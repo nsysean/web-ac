@@ -1,1 +1,16 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[108.33s] booted=true state={"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+[111.70s] click Quick Race -> Quick RaceGrid start against AI
+[120.13s] select probe {"state":"select","countdownT":0,"dirLights":null,"hold":null,"speedKmh":null,"signedKmh":null,"x":null,"z":null,"jump":null,"aiSigned":[],"rpm":null,"entries":0,"loading":false,"housingShown":null,"hudLights":[],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":null}
+[180.40s] shot loading ERR attempt=1 shot timeout 60s
+[241.50s] shot loading ERR attempt=2 shot timeout 60s
+[304.60s] loading probe {"state":"countdown","countdownT":7.26,"phase":"countdown","dirLights":{"lit":0,"total":5,"state":"red"},"hold":2.46,"speedKmh":0,"signedKmh":0,"x":49.2,"z":30.9,"thr":0,"brk":0,"hb":true,"jump":false,"aiSigned":[0,0,0],"gear":1,"rpm":900,"entries":12,"loading":false,"housingShown":true,"hudLights":["off","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[304.61s] click Go! -> Go!
+[369.21s] shot grid ERR attempt=1 shot timeout 60s
+[430.22s] shot grid ERR attempt=2 shot timeout 60s
+[431.22s] grid {"state":"countdown","countdownT":6.86,"phase":"countdown","dirLights":{"lit":0,"total":5,"state":"red"},"hold":2.46,"speedKmh":0,"signedKmh":0,"x":49.2,"z":30.9,"thr":1,"brk":0,"hb":true,"jump":false,"aiSigned":[0,0,0],"gear":1,"rpm":3494,"entries":12,"loading":false,"housingShown":true,"hudLights":["off","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[431.22s] lights red=0 green=0 {"state":"countdown","countdownT":6.86,"phase":"countdown","dirLights":{"lit":0,"total":5,"state":"red"},"hold":2.46,"speedKmh":0,"signedKmh":0,"x":49.2,"z":30.9,"thr":1,"brk":0,"hb":true,"jump":false,"aiSigned":[0,0,0],"gear":1,"rpm":3494,"entries":12,"loading":false,"housingShown":true,"hudLights":["off","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[527.50s] lights red=1 green=0 {"state":"countdown","countdownT":6.26,"phase":"countdown","dirLights":{"lit":1,"total":5,"state":"red"},"hold":2.46,"speedKmh":0,"signedKmh":0,"x":49.2,"z":30.9,"thr":1,"brk":0,"hb":true,"jump":false,"aiSigned":[0,0,0],"gear":1,"rpm":3899,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[547.47s] final {"probeError":"Error: Attempted to use detached Frame '579B81F747A65D9D95BB083E3D5D4944'."}
+[547.47s] errors: none
+[547.49s] closed

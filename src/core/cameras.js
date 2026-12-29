@@ -31,8 +31,8 @@ export const CAMERA_MODES = ['chase', 'chaseFar', 'cockpit', 'hood', 'bumper', '
 /** Per-class cockpit eye + gaze pitch (recon cockpit-dash-deep §1).
  *  Mirrors COCKPIT_EYES in world/cockpit.js — keep in sync. */
 export const COCKPIT_EYES = {
-  road: { x: -0.38, y: 1.10, z: 0.15, pitchDeg: 5 },
-  gt3: { x: -0.35, y: 1.05, z: 0.15, pitchDeg: 4 },
+  road: { x: -0.38, y: 1.04, z: 0.15, pitchDeg: 6 },
+  gt3: { x: -0.35, y: 1.00, z: 0.15, pitchDeg: 5 },
   formula: { x: 0, y: 0.85, z: 0.20, pitchDeg: 2 },
   classic: { x: 0, y: 0.95, z: 0.15, pitchDeg: 3 },
   drift: { x: -0.38, y: 1.05, z: 0.15, pitchDeg: 5 },

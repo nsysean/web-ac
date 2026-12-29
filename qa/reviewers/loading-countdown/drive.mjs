@@ -5,7 +5,7 @@ import { launchGame, clickText, shot, sleep, gameState } from '../harness.mjs';
 
 const iter = process.argv[2] || 'iter1';
 const dir = 'qa/reviewers/loading-countdown';
-const s = await launchGame({ width: 960, height: 540 });
+const s = await launchGame({ width: 800, height: 450 });
 const log = [];
 const t0 = Date.now();
 const note = (m) => { const line = `[${((Date.now() - t0) / 1000).toFixed(2)}s] ${m}`; log.push(line); console.log(line); };
@@ -60,14 +60,14 @@ try {
   // Hold W from before lights-out: false-start / locked-car check + launch.
   await s.page.keyboard.down('KeyW');
   let shotGrid = false, shotMid = false, shotGo = false, prevLit = -1, maxPreGoSpeed = 0, maxPreGoRpm = 0, minSignedPreGo = 0, gridPos = null;
-  const deadline = Date.now() + 240000;
+  const deadline = Date.now() + 900000;
   while (Date.now() < deadline) {
     const p = await probe(s.page);
     const lit = (p.hudLights || []).filter((c) => c.includes('red')).length;
     const green = (p.hudLights || []).filter((c) => c.includes('green')).length;
     if (p.state === 'countdown') {
       maxPreGoSpeed = Math.max(maxPreGoSpeed, Math.abs(p.signedKmh || 0)); minSignedPreGo = Math.min(minSignedPreGo, p.signedKmh || 0); maxPreGoRpm = Math.max(maxPreGoRpm, p.rpm || 0); if (!gridPos && p.x != null) gridPos = [p.x, p.z];
-      if (!shotGrid) { await shotSafe('grid'); shotGrid = true; note(`grid ${JSON.stringify(p)}`); }
+      if (!shotGrid && lit >= 1) { await shotSafe('grid'); shotGrid = true; note(`grid ${JSON.stringify(p)}`); }
       if (lit !== prevLit) { note(`lights red=${lit} green=${green} ${JSON.stringify(p)}`); prevLit = lit; }
       if (lit >= 3 && !shotMid) { await shotSafe('lights'); shotMid = true; }
     }

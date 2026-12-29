@@ -107,3 +107,14 @@ shot retry qa/reviewers/track-select/iter2.png Page.captureScreenshot timed out.
  ],
  "bodyTextHasChoose": true
 }
+elshot Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+click Spa card @ 724,356 "Spa-Francorchamps
+      Belgium · 7004 m"
+shot retry qa/reviewers/track-select/iter2-spa-selected.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+shot retry qa/reviewers/track-select/iter2-spa-selected.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+shot retry qa/reviewers/track-select/iter2-spa-selected.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+SHOT FAILED qa/reviewers/track-select/iter2-spa-selected.png
+detail after Spa: Track Spa-Francorchamps Francorchamps, Belgium 7004 m · 24 pit boxes Length7004 m Pit Boxes24 Width12 m DirectionClockwise Details CountryBelgiumCityFrancorchampsFolderspa circuitoriginalBelgium About The 7.004 km Ardennes rollercoaster: La Source hairpin, Eau Rouge-Raidillon, the Kemmel Straight, Les Combes, Bruxelles, Pouhon, Fagnes, Campus, Blanchimont and the Bus Stop chicane, all threaded through forest. The endurance archetype. Corners La Source · Eau Rouge-Raidillon · Kemmel Straight · Les Combes · Bruxelles · Pouhon · Fagnes · Campus · Blanchimont · Bus Stop
+click search field @ 842,71 ""
+shot retry qa/reviewers/track-select/iter2-search.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+shot retry qa/reviewers/track-select/iter2-search.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.

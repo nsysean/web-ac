@@ -37,8 +37,8 @@ import * as THREE from 'three';
 export const COCKPIT_EYE = { x: -0.38, y: 1.10, z: 0.15 };
 /** Per-class driver eye (recon cockpit-dash-deep §1 seat table). */
 export const COCKPIT_EYES = {
-  road: { x: -0.38, y: 1.10, z: 0.15 },
-  gt3: { x: -0.35, y: 1.05, z: 0.15 },
+  road: { x: -0.38, y: 1.04, z: 0.15 },
+  gt3: { x: -0.35, y: 1.00, z: 0.15 },
   formula: { x: 0, y: 0.85, z: 0.20 },
   classic: { x: 0, y: 0.95, z: 0.15 },
   drift: { x: -0.38, y: 1.05, z: 0.15 },
@@ -1287,6 +1287,29 @@ export function buildCockpit(carDef, colorHex) {
 
   // Paint an initial frame so the screen is never blank before first update.
   update({ gear: 0, speedKmh: 0, rpm: idle });
+
+  // Closed-body cars wear a scaled GLB shell whose cabin/roofline does not
+  // match this interior (short road cars scale the shell to ~0.90 m roof,
+  // under the eye), so from the driver eye the shell occluded the dash and
+  // wheel (perf5-cockpit: white bodywork, dash/wheel barely visible).
+  // When the camera is at the eye (cockpit cam only; hood is ~1.65 m away,
+  // chase far more) draw the interior depth-prioritised over the shell,
+  // painter-ordered far->near by authored z so dials/needles/LCD layer
+  // correctly. From any external camera depth testing is untouched.
+  root.updateMatrixWorld(true);
+  const _eyeW = new THREE.Vector3();
+  const _meshW = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.getWorldPosition(_meshW);
+    o.renderOrder = 1000 + Math.round((_meshW.z + 1.2) * 100);
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    o.onBeforeRender = (renderer, scene, camera) => {
+      root.getWorldPosition(_eyeW);
+      const nearEye = camera.position.distanceToSquared(_eyeW) < 0.64;
+      for (const m of mats) if (m) m.depthTest = !nearEye;
+    };
+  });
 
   root.userData = {
     steeringWheel, display, update,
