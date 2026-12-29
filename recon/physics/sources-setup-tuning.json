@@ -1,0 +1,44 @@
+[
+ {
+  "file": "images/physics/setup-ac-tyres.jpg",
+  "license-note": "Reference only, copyright Kunos/Steam uploader; do not ship",
+  "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2074708848",
+  "topic": "AC1 Tyres tab compound + 4-corner pressures, Car Status overlay",
+  "url": "https://images.steamusercontent.com/ugc/1001431655189126922/F0A3A7223F278DF2BAECBE3005B89E2FB08F582F/"
+ },
+ {
+  "file": "images/physics/setup-acc-aero.jpg",
+  "license-note": "Reference only, copyright Kunos/Driver61; do not ship",
+  "source": "https://driver61.com/sim-racing/assetto-corsa-competizione-setup-guide/",
+  "topic": "ACC Aero tab, airflow streamlines, ride height/wing/ducts panels",
+  "url": "https://driver61.com/wp-content/uploads/2021/03/Capture-e1615981489639.jpg"
+ },
+ {
+  "file": "images/physics/setup-acc-aero2.jpg",
+  "license-note": "Reference only, copyright Kunos/Traxion; do not ship",
+  "source": "https://traxion.gg/assetto-corsa-competizione-basic-setup-guide/",
+  "topic": "ACC Aero Safe preset, front aero variation readout",
+  "url": "https://traxion.gg/wp-content/uploads/2021/03/5-1024x576.jpg"
+ },
+ {
+  "file": "images/physics/setup-evo-tyres.jpg",
+  "license-note": "Reference only, copyright Kunos/Hrej; do not ship",
+  "source": "https://hrej.cz/article-gallery/assetto-corsa-evo-dojmy-z-hrani-realistickych-zavodu?photo=6",
+  "topic": "AC EVO Tyres tab sliders, last readings, presets bar",
+  "url": "https://hrej.cz/cdn/media/images/pogo55dgwf27t6s678e762a5458f117943480.jpg"
+ },
+ {
+  "file": "images/physics/setup-acc-aero3.jpg",
+  "url": "https://simracingsetup.com/wp-content/uploads/2020/06/ACC-Aero-setup-1024x576.webp",
+  "source": "https://simracingsetup.com/assetto-corsa/acc-beginners-setup-guide/",
+  "license-note": "Reference only, copyright Kunos/site; do not ship",
+  "topic": "ACC Aero Aggressive preset panels + streamlines"
+ },
+ {
+  "file": "images/physics/setup-acc-aero4.jpg",
+  "url": "https://images.steamusercontent.com/ugc/1892093899046538647/11B47B7F8A7E768390ED08C84D6249F97318CD77/",
+  "source": "https://steamsolo.com/guide/acc-easy-startup-guide-for-my-friends-assetto-corsa-competizione/",
+  "license-note": "Reference only, copyright Kunos/Steam uploader; do not ship",
+  "topic": "ACC Aero Safe preset, rear wing 11, ducts 4"
+ }
+]

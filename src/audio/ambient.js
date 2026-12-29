@@ -1,0 +1,431 @@
+// ambient.js — original procedural ambience (WebAudio synthesis only, no samples).
+//
+// Layers, all deliberately quiet under the engine:
+//   - crowd murmur : band-passed noise with slow, unsynchronised LFO swells;
+//                    louder near the start/finish (state.progress near 0/1)
+//   - rain patter  : high-passed noise, level from the weather's rain amount
+//   - wind in trees: low-passed noise, filter + gain slowly wandering
+//   - birds        : sparse tiny sine glissandi, clear daytime only
+//   - PA chime     : a very occasional, muffled two-tone blip near the pits
+//
+// Team API (audioContext.js): getAudioContext(), masterGain(), makeNoiseBuffer(ctx).
+// Everything is defensive: no AudioContext (Node, autoplay policy, teardown
+// races) means every method is a harmless no-op rather than a throw.
+
+import { getAudioContext, masterGain, makeNoiseBuffer } from './audioContext.js';
+
+const clamp01 = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+};
+const smoothstep = (a, b, x) => {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+/**
+ * Normalise the many shapes weather might arrive in:
+ *   'clear' | 'rain' | ...                        (string)
+ *   { type|condition|name, rain|rainIntensity|precipitation,
+ *     wind|windSpeed, timeOfDay, isDay|daytime, sunElevation }  (object)
+ * -> { rain: 0..1, clear: bool, daytime: bool, wind: 0..1 }
+ */
+function normalizeWeather(weather) {
+  const out = { rain: 0, clear: true, daytime: true, wind: 0.25 };
+  if (!weather) return out;
+
+  let type = '';
+  if (typeof weather === 'string') {
+    type = weather.toLowerCase();
+  } else if (typeof weather === 'object') {
+    type = String(weather.type ?? weather.condition ?? weather.name ?? '').toLowerCase();
+
+    const rainRaw = weather.rain ?? weather.rainIntensity ?? weather.precipitation;
+    if (rainRaw != null) out.rain = clamp01(rainRaw);
+
+    const windRaw = weather.wind ?? weather.windSpeed;
+    if (windRaw != null) {
+      const w = Number(windRaw);
+      // <=1 reads as a normalised amount, larger as m/s (~20 m/s = full).
+      if (Number.isFinite(w)) out.wind = clamp01(w <= 1 ? w : w / 20);
+    }
+
+    if (typeof weather.isDay === 'boolean') out.daytime = weather.isDay;
+    else if (typeof weather.daytime === 'boolean') out.daytime = weather.daytime;
+    else if (Number.isFinite(Number(weather.sunElevation))) {
+      out.daytime = Number(weather.sunElevation) > 0.02;
+    } else if (weather.timeOfDay != null) {
+      const t = Number(weather.timeOfDay);
+      if (Number.isFinite(t)) {
+        // >1: hour of day (0..24). <=1: fraction of day.
+        const hour = t > 1 ? t : t * 24;
+        out.daytime = hour >= 6.5 && hour <= 19.5;
+      }
+    }
+    if (/night|dusk|dawn/.test(type)) out.daytime = type !== 'night' ? out.daytime : false;
+  }
+
+  if (type) {
+    if (/storm|heavy|downpour/.test(type)) { out.rain = Math.max(out.rain, 1); out.clear = false; }
+    else if (/rain|shower/.test(type)) { out.rain = Math.max(out.rain, 0.7); out.clear = false; }
+    else if (/drizzle/.test(type)) { out.rain = Math.max(out.rain, 0.35); out.clear = false; }
+    else if (/overcast|cloud|fog|mist|grey|gray/.test(type)) out.clear = false;
+    else if (/clear|sun|fair/.test(type)) out.clear = true;
+    if (/wind/.test(type)) out.wind = Math.max(out.wind, 0.7);
+  }
+  if (out.rain > 0.05) out.clear = false;
+  return out;
+}
+
+export class AmbientAudio {
+  constructor() {
+    this._ctx = null;
+    this._out = null;          // own gain -> masterGain()
+    this._layers = null;       // { crowd, crowdHi, rain, wind } gain nodes
+    this._sources = [];        // looping noise sources + LFO oscillators
+    this._nodes = [];          // everything else, for disconnect on stop()
+    this._oneShots = new Set();// live bird / PA nodes
+    this._running = false;
+    this._volume = 0.8;
+    this._crowdLevel = 1;      // setCrowd() multiplier, 0..1
+    this._acc = 1;             // throttle accumulator (start > interval: apply at once)
+    this._birdTimer = rand(4, 12);
+    this._paTimer = rand(40, 80);
+    this._last = { rain: 0, clear: true, daytime: true, wind: 0.25, proximity: 0 };
+  }
+
+  /** Idempotent. Safe to call before a user gesture; retries on later calls. */
+  start() {
+    if (this._running) return;
+    let ctx = null;
+    try { ctx = getAudioContext(); } catch { ctx = null; }
+    if (!ctx || typeof ctx.createGain !== 'function') return;
+    try { if (ctx.state === 'suspended') ctx.resume?.()?.catch?.(() => {}); } catch { /* ignore */ }
+
+    try {
+      this._ctx = ctx;
+      this._out = ctx.createGain();
+      this._out.gain.value = 0; // fade in via _applyLevels / setVolume path
+      this._out.connect(this._resolveMaster(ctx));
+      this._nodes.push(this._out);
+
+      // --- crowd murmur: two decorrelated band-passed noise beds ----------
+      const crowd = this._noiseLayer({ type: 'bandpass', freq: 520, q: 0.55, rate: 0.92 });
+      const crowdHi = this._noiseLayer({ type: 'bandpass', freq: 1150, q: 0.8, rate: 1.07 });
+      // Slow swells, unsynchronised so the crowd breathes rather than pulses.
+      this._lfo(crowd.gain.gain, 0.07, 0.35);   // depth as fraction, scaled below
+      this._lfo(crowdHi.gain.gain, 0.11, 0.3);
+      this._lfo(crowd.filter.frequency, 0.045, 90); // murmur pitch drift (Hz)
+
+      // --- rain patter: bright hiss ---------------------------------------
+      const rain = this._noiseLayer({ type: 'highpass', freq: 1900, q: 0.4, rate: 1.0 });
+      const rainBody = this._noiseLayer({ type: 'bandpass', freq: 3400, q: 0.5, rate: 1.13 });
+      rainBody.gain.gain.value = 0; // driven at a fraction of `rain` in _applyLevels
+
+      // --- wind in trees: dark wash, wandering cutoff ----------------------
+      const wind = this._noiseLayer({ type: 'lowpass', freq: 480, q: 0.4, rate: 0.7 });
+      this._lfo(wind.filter.frequency, 0.06, 220);
+      this._lfo(wind.gain.gain, 0.05, 0.4);
+
+      this._layers = { crowd, crowdHi, rain, rainBody, wind };
+      this._running = true;
+      this._acc = 1;
+      this._applyLevels(0.6); // gentle fade-in
+    } catch {
+      this._teardown(0); // never leave a half-built graph behind
+    }
+  }
+
+  /**
+   * Per-frame update.
+   * @param {object} [state]   vehicle/race state; uses .progress (0..1 around
+   *                           the lap, 0 = start/finish) and .speedKmh if present.
+   * @param {object|string} [weather] see normalizeWeather().
+   * @param {number} [dt]      seconds since last frame.
+   */
+  update(state, weather, dt) {
+    if (!this._running || !this._ctx) return;
+    const step = Number.isFinite(Number(dt)) ? Math.min(0.25, Math.max(0, Number(dt))) : 0;
+
+    const w = normalizeWeather(weather);
+    const progress = state && Number.isFinite(Number(state.progress))
+      ? ((Number(state.progress) % 1) + 1) % 1
+      : null;
+    // 1 at the start/finish line, fading to 0 about a quarter-lap away.
+    const proximity = progress == null
+      ? 0.35
+      : 1 - smoothstep(0.02, 0.25, Math.min(progress, 1 - progress));
+    const speedKmh = state && Number.isFinite(Number(state.speedKmh))
+      ? Math.abs(Number(state.speedKmh)) : 0;
+
+    this._last = { ...w, proximity, speedKmh };
+
+    // Smooth level changes at ~12 Hz; setTargetAtTime does the actual glide.
+    this._acc += step;
+    if (this._acc >= 0.08) {
+      this._acc = 0;
+      this._applyLevels(0.35);
+    }
+
+    // Sparse one-shots, timed off dt so pausing the game pauses them too.
+    this._birdTimer -= step;
+    if (this._birdTimer <= 0) {
+      if (w.clear && w.daytime && w.rain < 0.05 && speedKmh < 90) this._chirp();
+      this._birdTimer = rand(7, 20);
+    }
+    this._paTimer -= step;
+    if (this._paTimer <= 0) {
+      if (proximity > 0.45 && this._crowdLevel > 0.15 && speedKmh < 70) this._paChime();
+      this._paTimer = rand(55, 110);
+    }
+  }
+
+  /** Fade out and release every node. Safe to call repeatedly / when stopped. */
+  stop() {
+    if (!this._running && !this._ctx) return;
+    this._teardown(0.45);
+  }
+
+  /** Overall ambience volume, 0..1. Applies immediately if running. */
+  setVolume(v) {
+    this._volume = clamp01(v);
+    if (this._running) this._applyLevels(0.15);
+  }
+
+  /** Crowd density/enthusiasm, 0..1 (0 = empty grandstands). */
+  setCrowd(level) {
+    this._crowdLevel = clamp01(level);
+    if (this._running) this._applyLevels(0.4);
+  }
+
+  // ---------------------------------------------------------------- internal
+
+  _resolveMaster(ctx) {
+    try {
+      const m = masterGain(ctx) ?? masterGain();
+      if (m && typeof m.connect === 'function') return m;
+    } catch { /* fall through */ }
+    return ctx.destination;
+  }
+
+  _noiseBuffer(ctx) {
+    try {
+      const buf = makeNoiseBuffer(ctx);
+      if (buf && buf.length) return buf;
+    } catch { /* fall through to local buffer */ }
+    const len = Math.floor(ctx.sampleRate * 2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { // slightly pink-ish, loops without a click seam
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = (last * 3 + white * 0.35) * 0.6;
+    }
+    return buf;
+  }
+
+  /** Looping noise -> filter -> gain(0) -> out. Returns the chain's nodes. */
+  _noiseLayer({ type, freq, q, rate }) {
+    const ctx = this._ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(ctx);
+    src.loop = true;
+    src.playbackRate.value = rate;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(this._out);
+    try { src.start(0, Math.random() * 1.5); } catch { src.start(); }
+    this._sources.push(src);
+    this._nodes.push(filter, gain);
+    return { src, filter, gain };
+  }
+
+  /**
+   * Sine LFO into an AudioParam. For gain params `depth` is a fraction of the
+   * layer's nominal level, re-scaled in _applyLevels via the stored record;
+   * for frequency params it is an absolute Hz swing.
+   */
+  _lfo(param, rateHz, depth) {
+    const ctx = this._ctx;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = rateHz * rand(0.85, 1.15);
+    const depthGain = ctx.createGain();
+    // Fractional (gain) depths start at 0 and are scaled to the layer's
+    // level in _applyLevels — starting at the raw fraction would blast
+    // ±0.35 of noise through a layer whose level is ~0.03.
+    depthGain.gain.value = depth <= 1 ? 0 : depth;
+    osc.connect(depthGain).connect(param);
+    osc.start();
+    this._sources.push(osc);
+    this._nodes.push(depthGain);
+    (this._lfos ??= []).push({ param, depthGain, depth, isGain: depth <= 1 });
+    return depthGain;
+  }
+
+  /** Compute target gains from the last update() and glide to them. */
+  _applyLevels(timeConstant) {
+    if (!this._running || !this._ctx || !this._layers) return;
+    const { rain, wind, proximity, speedKmh } = this._last;
+    const t = this._ctx.currentTime;
+    const glide = (param, value) => {
+      try { param.setTargetAtTime(Math.max(0, value), t, timeConstant); } catch { param.value = value; }
+    };
+
+    // Engine/wind noise at speed masks the quiet layers.
+    const duck = 1 / (1 + speedKmh / 110);
+
+    const crowdBase = (0.012 + 0.055 * proximity) * this._crowdLevel
+      * (1 - 0.35 * rain) * (0.35 + 0.65 * duck);
+    const targets = new Map([
+      [this._layers.crowd.gain.gain, crowdBase],
+      [this._layers.crowdHi.gain.gain, crowdBase * 0.45],
+      // Rain patter stays audible at speed (it hits the car), slight lift.
+      [this._layers.rain.gain.gain, Math.pow(rain, 1.25) * 0.055 * (0.8 + 0.2 * Math.min(1, speedKmh / 160))],
+      [this._layers.rainBody.gain.gain, Math.pow(rain, 1.25) * 0.03],
+      [this._layers.wind.gain.gain, (0.006 + 0.02 * wind + 0.012 * rain) * (0.3 + 0.7 * duck)],
+    ]);
+    for (const [param, value] of targets) glide(param, value);
+
+    // Keep fractional LFO depths proportional to their layer's current level
+    // so swells never drive a gain negative or overwhelm a quiet layer.
+    for (const lfo of this._lfos ?? []) {
+      if (lfo.isGain) glide(lfo.depthGain.gain, (targets.get(lfo.param) ?? 0) * lfo.depth);
+    }
+
+    glide(this._out.gain, this._volume * 0.9);
+  }
+
+  /** One distant bird: 2-3 tiny sine glissandi, panned, barely there. */
+  _chirp() {
+    const ctx = this._ctx;
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.02;
+      const base = rand(2600, 3800);
+      const syllables = 2 + (Math.random() < 0.5 ? 1 : 0);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      let tail = gain;
+      if (typeof ctx.createStereoPanner === 'function') {
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = rand(-0.8, 0.8);
+        gain.connect(pan);
+        tail = pan;
+        this._trackOneShot(pan);
+      }
+      tail.connect(this._out);
+      this._trackOneShot(gain);
+
+      let t = t0;
+      for (let i = 0; i < syllables; i++) {
+        const dur = rand(0.09, 0.16);
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        const f = base * rand(0.94, 1.06);
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * rand(1.12, 1.3), t + dur * 0.45);
+        osc.frequency.exponentialRampToValueAtTime(f * rand(0.82, 0.95), t + dur);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(rand(0.008, 0.016), t + dur * 0.3);
+        env.gain.linearRampToValueAtTime(0, t + dur);
+        osc.connect(env).connect(gain);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+        this._trackOneShot(osc);
+        this._trackOneShot(env);
+        t += dur + rand(0.05, 0.11);
+      }
+    } catch { /* a missed chirp is not an error worth surfacing */ }
+  }
+
+  /** Muffled PA two-tone chime — the suggestion of an announcer, no voice. */
+  _paChime() {
+    const ctx = this._ctx;
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.02;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 900;
+      filter.Q.value = 1.4;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      filter.connect(gain).connect(this._out);
+      this._trackOneShot(filter);
+      this._trackOneShot(gain);
+
+      [660, 520].forEach((freq, i) => {
+        const t = t0 + i * 0.28;
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(0.02, t + 0.03);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+        osc.connect(env).connect(filter);
+        osc.start(t);
+        osc.stop(t + 0.3);
+        this._trackOneShot(osc);
+        this._trackOneShot(env);
+      });
+    } catch { /* ignore */ }
+  }
+
+  _trackOneShot(node) {
+    this._oneShots.add(node);
+    if (typeof node.addEventListener === 'function' && 'onended' in node) {
+      node.onended = () => {
+        this._oneShots.delete(node);
+        try { node.disconnect(); } catch { /* ignore */ }
+      };
+    } else {
+      // Non-source nodes: sweep them on the next stop(); they are tiny.
+      setTimeout(() => {
+        this._oneShots.delete(node);
+        try { node.disconnect(); } catch { /* ignore */ }
+      }, 2500);
+    }
+  }
+
+  _teardown(fadeSeconds) {
+    const ctx = this._ctx;
+    const out = this._out;
+    const sources = this._sources;
+    const nodes = this._nodes;
+    const oneShots = [...this._oneShots];
+    this._ctx = null;
+    this._out = null;
+    this._layers = null;
+    this._sources = [];
+    this._nodes = [];
+    this._lfos = [];
+    this._oneShots.clear();
+    this._running = false;
+
+    const kill = () => {
+      for (const s of sources) { try { s.stop(); } catch { /* already stopped */ } }
+      for (const n of [...sources, ...nodes, ...oneShots]) {
+        try { n.disconnect(); } catch { /* ignore */ }
+      }
+    };
+    if (ctx && out && fadeSeconds > 0) {
+      try {
+        out.gain.setTargetAtTime(0, ctx.currentTime, fadeSeconds / 3);
+        setTimeout(kill, fadeSeconds * 1000 + 60);
+        return;
+      } catch { /* fall through to immediate kill */ }
+    }
+    kill();
+  }
+}
+
+export default AmbientAudio;

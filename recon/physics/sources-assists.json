@@ -1,0 +1,6 @@
+[
+{"file":"assists-presets.jpg","url":"https://tipidpc.com/topics/289509?page=1","source":"Original diagram by recon worker, preset values from cited sources in assists.md","license-note":"Original artwork, reference only","topic":"Gamer/Racer/Pro presets"},
+{"file":"assists-slip-thresholds.jpg","url":"https://isrtv.com/two-new-updates-to-assetto-corsa/","source":"Original diagram, ABS 0.14-0.20 / TC 0.08 slip limits from cited sources","license-note":"Original artwork, reference only","topic":"ABS/TC slip-ratio thresholds"},
+{"file":"assists-ideal-line.jpg","url":"https://www.overtake.gg/downloads/dynamic-racing-line.89948/","source":"Original diagram, static green/yellow/red ideal line semantics","license-note":"Original artwork, reference only","topic":"Ideal line colours/rendering"},
+{"file":"assists-intervention-flow.jpg","url":"https://wiki.acmods.cn/en/car/physics/traction-control.html","source":"Original diagram, intervention order synthesised from cited sources","license-note":"Original artwork, reference only","topic":"Assist intervention order"}
+]

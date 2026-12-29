@@ -1,0 +1,51 @@
+[
+  {
+    "file": "images/physics/weather-acc-dawn-headlights.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/ae39ccca56617ec8e3cf9495e84bee15c9a2dce1/ss_ae39ccca56617ec8e3cf9495e84bee15c9a2dce1.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC dawn/dusk headlights, low sun"
+  },
+  {
+    "file": "images/physics/weather-acc-night-headlights.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/b6f40edeb91d14d78b5fb38311af236458dab35f/ss_b6f40edeb91d14d78b5fb38311af236458dab35f.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC night headlight glare"
+  },
+  {
+    "file": "images/physics/weather-acc-night-floodlit.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/c5682efc86c8485ed1fae1d907d7b790bebdc869/ss_c5682efc86c8485ed1fae1d907d7b790bebdc869.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC night floodlit corner"
+  },
+  {
+    "file": "images/physics/weather-acc-wet-dusk-spray.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/f9ad3c3f559162567aae95877859e31cbbb1a51f/ss_f9ad3c3f559162567aae95877859e31cbbb1a51f.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC wet/dusk spray and reflections"
+  },
+  {
+    "file": "images/physics/weather-acc-clear-day.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/a3b80a5ddf444189f0934003c3c69cc99ae4836e/ss_a3b80a5ddf444189f0934003c3c69cc99ae4836e.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC clear day optimum grip baseline"
+  },
+  {
+    "file": "images/physics/weather-ac-overcast.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshot, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "AC vanilla overcast/cloud preset look"
+  },
+  {
+    "file": "images/physics/weather-ac-golden-hour.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_61a962d326288c0dcd88edcd062a62b89e41d77d.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshot, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "AC low sun golden hour (08/18h limit)"
+  }
+]

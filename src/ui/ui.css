@@ -1,15 +1,578 @@
-/* WEB-AC UI — AC-style: near-black panels, red accent, italic condensed headings.
-   UI teams (B6/B7) own and expand this file. */
+/* ==========================================================================
+   WEB-AC UI — original AC-style design system (B6-5).
+   Near-black translucent panels, red accent, white italic condensed-feel
+   headings, clipped corners, thin borders, uppercase micro-labels.
+   No external fonts/assets. HUD (B7) and menu (B6) teams build on these
+   classes and may inject their own layout styles on top.
+
+   Pointer-events convention:
+     #ui-root itself is pointer-events:none so the canvas stays clickable.
+     Interactive descendants (buttons, inputs, cards, [data-interactive],
+     .ac-interactive) re-enable pointer-events:auto. Full menu screens use
+     .ac-screen (auto); in-race layers use .ac-screen--hud (none, children
+     opt in). Never set pointer-events:auto on a full-screen HUD wrapper.
+   Markup patterns:
+     Slider : <input class="ac-slider" type="range" style="--val:60%">
+              (JS updates --val 0%..100% for the filled track; optional)
+     Toggle : <label class="ac-toggle-wrap"><input class="ac-toggle"
+              type="checkbox"><span>ABS</span></label>
+     Stat   : <div class="ac-bar"><div class="ac-bar-fill"
+              style="--val:72%"></div></div>
+     Toast  : <div class="ac-toasts"><div class="ac-toast">…</div></div>
+   ========================================================================== */
+/* ---- Design tokens ------------------------------------------------------- */
 :root{
+  /* Palette (scaffold names/values kept; additions below) */
   --ac-bg:#0b0b0d; --ac-panel:rgba(18,18,22,.88); --ac-panel2:rgba(28,28,34,.92);
   --ac-border:rgba(255,255,255,.12); --ac-text:#f2f2f2; --ac-muted:rgba(242,242,242,.62);
   --ac-red:#e10600; --ac-red2:#ff2a1f; --ac-green:#2ee66b; --ac-amber:#ffb300;
+  --ac-purple:#b537f2;            /* best lap / best sector */
+  --ac-blue:#2ea6ff;              /* info / delta-ahead / selected */
+  --ac-red-dark:#8f0400;
+  --ac-panel-solid:#141419;
+  --ac-panel-soft:rgba(18,18,22,.72);   /* HUD: see-through over track */
+  --ac-panel-hover:rgba(42,42,52,.94);
+  --ac-border-strong:rgba(255,255,255,.28);
+  --ac-border-faint:rgba(255,255,255,.06);
+  --ac-faint:rgba(242,242,242,.38);
+  --ac-on-red:#fff;
+  --ac-track:rgba(255,255,255,.16);     /* slider / bar empty track */
+  /* Type: system stack only. Condensed feel via narrow faces where the OS
+     ships them, font-stretch, tight tracking and italic on headings. */
+  --ac-font:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --ac-font-cond:"Arial Narrow","HelveticaNeue-CondensedBold","Roboto Condensed",
+    "Segoe UI",system-ui,sans-serif;
+  --ac-font-mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  --ac-fs-micro:10px; --ac-fs-xs:11px; --ac-fs-sm:12px; --ac-fs-md:14px;
+  --ac-fs-lg:17px;    --ac-fs-xl:22px; --ac-fs-2xl:30px; --ac-fs-3xl:44px;
+  --ac-fs-display:clamp(44px,8vw,96px);
+  --ac-ls-micro:.18em; --ac-ls-label:.12em; --ac-ls-title:.03em;
+  /* Spacing / shape / motion */
+  --ac-space-1:4px;  --ac-space-2:8px;  --ac-space-3:12px; --ac-space-4:16px;
+  --ac-space-5:24px; --ac-space-6:32px; --ac-space-7:48px;
+  --ac-radius:2px;                    /* AC look is sharp; keep tiny */
+  --ac-clip:10px;                     /* clipped-corner size, buttons */
+  --ac-clip-lg:16px;                  /* clipped-corner size, panels/cards */
+  --ac-shadow:0 10px 32px rgba(0,0,0,.55);
+  --ac-shadow-sm:0 4px 14px rgba(0,0,0,.45);
+  --ac-glow-red:0 0 18px rgba(225,6,0,.45);
+  --ac-blur:blur(8px) saturate(1.1);
+  --ac-ease:cubic-bezier(.22,.9,.28,1);
+  --ac-dur-fast:120ms; --ac-dur:200ms; --ac-dur-slow:360ms;
+  /* Stacking (inside #ui-root) */
+  --ac-z-hud:10; --ac-z-menu:20; --ac-z-overlay:30; --ac-z-toast:40;
+  --ac-z-countdown:50;
 }
-.ac-panel{background:var(--ac-panel);border:1px solid var(--ac-border);color:var(--ac-text)}
-.ac-title{font-style:italic;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
-.ac-btn{background:var(--ac-panel2);color:var(--ac-text);border:1px solid var(--ac-border);
-  padding:10px 18px;font:inherit;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
-  cursor:pointer;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-.ac-btn:hover,.ac-btn:focus-visible{background:var(--ac-red);outline:none}
-.ac-btn.primary{background:var(--ac-red)}
-.ac-btn.primary:hover{background:var(--ac-red2)}
+/* ---- Root / base --------------------------------------------------------- */
+#ui-root,.ac-root{
+  position:fixed; inset:0; z-index:10;
+  pointer-events:none;                 /* canvas receives clicks by default */
+  font-family:var(--ac-font); font-size:var(--ac-fs-md);
+  color:var(--ac-text); line-height:1.4;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  user-select:none; -webkit-user-select:none;
+}
+#ui-root *,#ui-root *::before,#ui-root *::after,
+.ac-root *, .ac-root *::before, .ac-root *::after{box-sizing:border-box}
+#ui-root button,#ui-root input,#ui-root select,#ui-root textarea,
+.ac-root button,.ac-root input,.ac-root select,.ac-root textarea{
+  font:inherit; color:inherit;
+}
+/* Interactive opt-in (see convention note at top) */
+#ui-root .ac-btn,#ui-root .ac-card,#ui-root .ac-interactive,
+#ui-root a,#ui-root button,#ui-root input,#ui-root select,#ui-root textarea,
+#ui-root label,#ui-root [tabindex],#ui-root [data-interactive],
+.ac-root .ac-btn,.ac-root .ac-card,.ac-root .ac-interactive{
+  pointer-events:auto;
+}
+.ac-no-pointer{pointer-events:none !important}
+.ac-interactive{pointer-events:auto}
+/* Full-screen layers */
+.ac-screen{
+  position:absolute; inset:0; z-index:var(--ac-z-menu);
+  display:flex; flex-direction:column;
+  pointer-events:auto; overflow:hidden;
+}
+.ac-screen--hud{z-index:var(--ac-z-hud); pointer-events:none}
+.ac-screen[hidden],.ac-hidden{display:none !important}
+/* ---- Overlay / vignette --------------------------------------------------- */
+.ac-overlay{
+  position:absolute; inset:0; z-index:var(--ac-z-overlay);
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 120% 90% at 50% 42%,transparent 55%,rgba(0,0,0,.55) 100%),
+    linear-gradient(180deg,rgba(0,0,0,.45) 0%,transparent 18%,
+      transparent 78%,rgba(0,0,0,.6) 100%);
+}
+.ac-overlay--menu{   /* darker left/bottom so menu text sits on near-black */
+  background:
+    linear-gradient(90deg,rgba(5,5,8,.88) 0%,rgba(5,5,8,.55) 45%,transparent 75%),
+    linear-gradient(0deg,rgba(5,5,8,.85) 0%,transparent 40%),
+    radial-gradient(ellipse 120% 90% at 50% 42%,transparent 55%,rgba(0,0,0,.5) 100%);
+}
+.ac-overlay--dim{background:rgba(4,4,6,.72); backdrop-filter:var(--ac-blur)}
+.ac-overlay--red-flash{   /* damage / penalty flash; toggle .is-on briefly */
+  background:radial-gradient(ellipse at center,transparent 45%,rgba(225,6,0,.5) 100%);
+  opacity:0; transition:opacity var(--ac-dur-fast) linear;
+}
+.ac-overlay--red-flash.is-on{opacity:1}
+/* ---- Panels, cards, titles, labels --------------------------------------- */
+.ac-panel{
+  background:var(--ac-panel); border:1px solid var(--ac-border);
+  color:var(--ac-text); box-shadow:var(--ac-shadow);
+  padding:var(--ac-space-5);
+  clip-path:polygon(0 0,calc(100% - var(--ac-clip-lg)) 0,100% var(--ac-clip-lg),
+    100% 100%,var(--ac-clip-lg) 100%,0 calc(100% - var(--ac-clip-lg)));
+}
+.ac-panel--flat{clip-path:none; border-radius:var(--ac-radius)}
+.ac-panel--soft{background:var(--ac-panel-soft); backdrop-filter:var(--ac-blur)}
+.ac-panel--accent{border-top:3px solid var(--ac-red)}
+.ac-panel-head{
+  display:flex; align-items:baseline; justify-content:space-between;
+  gap:var(--ac-space-4); margin-bottom:var(--ac-space-4);
+  padding-bottom:var(--ac-space-3); border-bottom:1px solid var(--ac-border-faint);
+}
+.ac-title{
+  font-family:var(--ac-font-cond); font-style:italic; font-weight:800;
+  font-stretch:condensed; letter-spacing:var(--ac-ls-title);
+  text-transform:uppercase; line-height:.95; margin:0;
+  font-size:var(--ac-fs-3xl); color:var(--ac-text);
+}
+.ac-title--display{font-size:var(--ac-fs-display)}
+.ac-title--lg{font-size:var(--ac-fs-2xl)}
+.ac-title--sm{font-size:var(--ac-fs-xl)}
+.ac-title .ac-accent,.ac-accent{color:var(--ac-red2)}
+.ac-subtitle{
+  font-size:var(--ac-fs-md); color:var(--ac-muted); margin:var(--ac-space-2) 0 0;
+  max-width:56ch;
+}
+/* Uppercase micro-label: section tags, stat names, table heads */
+.ac-label,.ac-micro{
+  font-size:var(--ac-fs-micro); font-weight:700;
+  letter-spacing:var(--ac-ls-micro); text-transform:uppercase;
+  color:var(--ac-muted);
+}
+.ac-label--red{color:var(--ac-red2)}
+.ac-rule{height:1px; background:var(--ac-border); border:0; margin:var(--ac-space-4) 0}
+.ac-rule--red{height:3px; background:linear-gradient(90deg,var(--ac-red),transparent)}
+/* Selectable card (car / track / mode tiles) */
+.ac-card{
+  position:relative; display:block; width:100%; text-align:left;
+  background:var(--ac-panel2); color:var(--ac-text);
+  border:1px solid var(--ac-border); box-shadow:var(--ac-shadow-sm);
+  padding:var(--ac-space-4); cursor:pointer;
+  clip-path:polygon(0 0,calc(100% - var(--ac-clip)) 0,100% var(--ac-clip),
+    100% 100%,0 100%);
+  transition:background var(--ac-dur-fast) var(--ac-ease),
+    border-color var(--ac-dur-fast) var(--ac-ease),
+    transform var(--ac-dur-fast) var(--ac-ease);
+}
+.ac-card:hover{background:var(--ac-panel-hover); border-color:var(--ac-border-strong)}
+.ac-card:focus-visible{outline:none; border-color:var(--ac-text);
+  box-shadow:inset 0 0 0 2px var(--ac-text)}
+.ac-card.is-selected,.ac-card[aria-selected="true"]{
+  background:linear-gradient(135deg,rgba(225,6,0,.28),var(--ac-panel2) 55%);
+  border-color:var(--ac-red);
+  box-shadow:inset 3px 0 0 var(--ac-red),var(--ac-shadow-sm);
+}
+.ac-card.is-disabled,.ac-card[disabled]{opacity:.42; cursor:not-allowed}
+.ac-card-title{
+  font-family:var(--ac-font-cond); font-style:italic; font-weight:800;
+  font-stretch:condensed; text-transform:uppercase;
+  letter-spacing:var(--ac-ls-title); font-size:var(--ac-fs-lg); line-height:1.05;
+}
+.ac-card-sub{color:var(--ac-muted); font-size:var(--ac-fs-sm); margin-top:2px}
+/* Badges / chips: class tags (GT3, ROAD…), NEW, PB */
+.ac-badge{
+  display:inline-flex; align-items:center; gap:var(--ac-space-1);
+  padding:2px 8px; border:1px solid var(--ac-border-strong);
+  background:rgba(255,255,255,.07); color:var(--ac-text);
+  font-size:var(--ac-fs-micro); font-weight:800;
+  letter-spacing:var(--ac-ls-label); text-transform:uppercase; line-height:1.5;
+  clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
+  white-space:nowrap;
+}
+.ac-badge--red{background:var(--ac-red); border-color:var(--ac-red); color:var(--ac-on-red)}
+.ac-badge--green{background:var(--ac-green); border-color:var(--ac-green); color:#04140a}
+.ac-badge--amber{background:var(--ac-amber); border-color:var(--ac-amber); color:#1a1000}
+.ac-badge--purple{background:var(--ac-purple); border-color:var(--ac-purple); color:#fff}
+.ac-badge--blue{background:var(--ac-blue); border-color:var(--ac-blue); color:#02131f}
+.ac-badge--ghost{background:transparent; color:var(--ac-muted)}
+/* ---- Buttons -------------------------------------------------------------- */
+.ac-btn{
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:var(--ac-space-2);
+  background:var(--ac-panel2); color:var(--ac-text);
+  border:1px solid var(--ac-border);
+  padding:10px 18px; font:inherit; font-size:var(--ac-fs-sm); font-weight:700;
+  letter-spacing:.06em; text-transform:uppercase; text-decoration:none;
+  cursor:pointer; white-space:nowrap;
+  clip-path:polygon(var(--ac-clip) 0,100% 0,calc(100% - var(--ac-clip)) 100%,0 100%);
+  transition:background var(--ac-dur-fast) var(--ac-ease),
+    color var(--ac-dur-fast) var(--ac-ease),
+    transform var(--ac-dur-fast) var(--ac-ease),opacity var(--ac-dur-fast);
+}
+.ac-btn:hover{background:var(--ac-red); color:var(--ac-on-red)}
+.ac-btn:active{transform:translateY(1px)}
+/* clip-path eats outlines: focus ring is an inset shadow instead */
+.ac-btn:focus-visible{
+  outline:none; background:var(--ac-red); color:var(--ac-on-red);
+  box-shadow:inset 0 0 0 2px #fff;
+}
+.ac-btn.primary,.ac-btn--primary,.ac-btn-primary{
+  background:var(--ac-red); border-color:var(--ac-red); color:var(--ac-on-red);
+}
+.ac-btn.primary:hover,.ac-btn--primary:hover,.ac-btn-primary:hover,
+.ac-btn.primary:focus-visible,.ac-btn--primary:focus-visible{
+  background:var(--ac-red2);
+}
+.ac-btn.ghost,.ac-btn--ghost,.ac-btn-ghost{
+  background:transparent; border-color:var(--ac-border-strong); color:var(--ac-text);
+}
+.ac-btn.ghost:hover,.ac-btn--ghost:hover,.ac-btn-ghost:hover,
+.ac-btn.ghost:focus-visible,.ac-btn--ghost:focus-visible{
+  background:rgba(255,255,255,.12); color:var(--ac-text);
+}
+.ac-btn--lg{padding:14px 30px; font-size:var(--ac-fs-md)}
+.ac-btn--sm{padding:6px 12px; font-size:var(--ac-fs-xs)}
+.ac-btn--block{display:flex; width:100%}
+.ac-btn:disabled,.ac-btn.disabled,.ac-btn--disabled,.ac-btn[aria-disabled="true"]{
+  opacity:.38; cursor:not-allowed; pointer-events:none; transform:none;
+}
+.ac-btn-row{display:flex; flex-wrap:wrap; gap:var(--ac-space-3); align-items:center}
+/* Generic focus for anything else interactive */
+#ui-root a:focus-visible,#ui-root [tabindex]:focus-visible{
+  outline:2px solid var(--ac-red2); outline-offset:2px;
+}
+/* ---- Form controls -------------------------------------------------------- */
+.ac-field{display:flex; flex-direction:column; gap:var(--ac-space-2);
+  margin-bottom:var(--ac-space-4)}
+.ac-field>label,.ac-field-label{   /* micro-label above a control */
+  font-size:var(--ac-fs-micro); font-weight:700;
+  letter-spacing:var(--ac-ls-micro); text-transform:uppercase; color:var(--ac-muted);
+}
+.ac-select,#ui-root select,.ac-root select,
+.ac-input,#ui-root input[type="text"],#ui-root input[type="number"],
+#ui-root input[type="search"],.ac-root input[type="text"]{
+  appearance:none; -webkit-appearance:none;
+  background:var(--ac-panel-solid); color:var(--ac-text);
+  border:1px solid var(--ac-border); border-radius:var(--ac-radius);
+  padding:9px 12px; font-size:var(--ac-fs-md); min-height:38px;
+  transition:border-color var(--ac-dur-fast),box-shadow var(--ac-dur-fast);
+}
+.ac-select,#ui-root select,.ac-root select{
+  padding-right:34px; cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 48%,var(--ac-muted) 48%,
+      var(--ac-muted) 58%,transparent 58%),
+    linear-gradient(-45deg,transparent 48%,var(--ac-muted) 48%,
+      var(--ac-muted) 58%,transparent 58%);
+  background-position:calc(100% - 18px) 55%,calc(100% - 12px) 55%;
+  background-size:6px 6px; background-repeat:no-repeat;
+}
+.ac-select:hover,#ui-root select:hover,.ac-input:hover{border-color:var(--ac-border-strong)}
+.ac-select:focus-visible,#ui-root select:focus-visible,
+.ac-input:focus-visible,#ui-root input[type="text"]:focus-visible,
+#ui-root input[type="number"]:focus-visible{
+  outline:none; border-color:var(--ac-red);
+  box-shadow:0 0 0 1px var(--ac-red);
+}
+.ac-select:disabled,.ac-input:disabled,#ui-root select:disabled{
+  opacity:.42; cursor:not-allowed;
+}
+#ui-root option{background:var(--ac-panel-solid); color:var(--ac-text)}
+/* Range slider. Fill uses --val (0%..100%, set by JS); defaults to half. */
+.ac-slider,#ui-root input[type="range"],.ac-root input[type="range"]{
+  --val:50%;
+  appearance:none; -webkit-appearance:none;
+  width:100%; height:22px; background:transparent; cursor:pointer; margin:0;
+}
+.ac-slider::-webkit-slider-runnable-track{
+  height:4px;
+  background:linear-gradient(90deg,var(--ac-red) var(--val),var(--ac-track) var(--val));
+}
+.ac-slider::-webkit-slider-thumb{
+  -webkit-appearance:none; width:14px; height:18px; margin-top:-7px;
+  background:#fff; border:none;
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);
+  transition:background var(--ac-dur-fast);
+}
+.ac-slider::-moz-range-track{height:4px; background:var(--ac-track)}
+.ac-slider::-moz-range-progress{height:4px; background:var(--ac-red)}
+.ac-slider::-moz-range-thumb{
+  width:14px; height:18px; background:#fff; border:none; border-radius:0;
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);
+}
+.ac-slider:hover::-webkit-slider-thumb,.ac-slider:active::-webkit-slider-thumb{
+  background:var(--ac-red2);
+}
+.ac-slider:focus-visible{outline:none}
+.ac-slider:focus-visible::-webkit-slider-thumb{
+  background:var(--ac-red2); box-shadow:0 0 0 2px #fff;
+}
+.ac-slider:focus-visible::-moz-range-thumb{background:var(--ac-red2)}
+.ac-slider:disabled{opacity:.38; cursor:not-allowed}
+.ac-slider-row{display:flex; align-items:center; gap:var(--ac-space-3)}
+.ac-slider-val{   /* numeric readout beside a slider */
+  min-width:52px; text-align:right; font-variant-numeric:tabular-nums;
+  font-weight:700; font-size:var(--ac-fs-sm);
+}
+/* Toggle switch (checkbox). Wrap in .ac-toggle-wrap for a text label. */
+.ac-toggle-wrap{
+  display:inline-flex; align-items:center; gap:var(--ac-space-3);
+  cursor:pointer; font-size:var(--ac-fs-sm); font-weight:600;
+  letter-spacing:.04em; text-transform:uppercase;
+}
+.ac-toggle,#ui-root input[type="checkbox"].ac-toggle{
+  appearance:none; -webkit-appearance:none; flex:none;
+  position:relative; width:44px; height:22px; margin:0; cursor:pointer;
+  background:rgba(255,255,255,.14); border:1px solid var(--ac-border-strong);
+  clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);
+  transition:background var(--ac-dur-fast) var(--ac-ease);
+}
+.ac-toggle::after{   /* knob */
+  content:""; position:absolute; top:2px; left:4px; width:16px; height:16px;
+  background:var(--ac-muted);
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);
+  transition:transform var(--ac-dur-fast) var(--ac-ease),
+    background var(--ac-dur-fast);
+}
+.ac-toggle:checked{background:var(--ac-red); border-color:var(--ac-red)}
+.ac-toggle:checked::after{transform:translateX(20px); background:#fff}
+.ac-toggle:focus-visible{outline:none; box-shadow:inset 0 0 0 2px #fff}
+.ac-toggle:disabled{opacity:.38; cursor:not-allowed}
+.ac-toggle-wrap:has(.ac-toggle:disabled){opacity:.5; cursor:not-allowed}
+/* Segmented control (mode / assists pickers): buttons inside one strip */
+.ac-segmented{display:inline-flex; border:1px solid var(--ac-border);
+  background:var(--ac-panel-solid);
+  clip-path:polygon(var(--ac-clip) 0,100% 0,calc(100% - var(--ac-clip)) 100%,0 100%)}
+.ac-segmented button{
+  background:transparent; border:0; color:var(--ac-muted); cursor:pointer;
+  padding:8px 16px; font-size:var(--ac-fs-xs); font-weight:700;
+  letter-spacing:var(--ac-ls-label); text-transform:uppercase;
+  transition:background var(--ac-dur-fast),color var(--ac-dur-fast);
+}
+.ac-segmented button:hover{color:var(--ac-text)}
+.ac-segmented button.is-active,.ac-segmented button[aria-pressed="true"]{
+  background:var(--ac-red); color:#fff;
+}
+.ac-segmented button:focus-visible{outline:none;
+  box-shadow:inset 0 0 0 2px #fff}
+/* ---- Stat bars ------------------------------------------------------------ */
+/* <div class="ac-stat"><span class="ac-label">Power</span>
+     <div class="ac-bar"><div class="ac-bar-fill" style="--val:72%"></div></div>
+     <span class="ac-stat-val">510 hp</span></div> */
+.ac-stat{display:grid; grid-template-columns:86px 1fr auto; align-items:center;
+  gap:var(--ac-space-3); margin-bottom:var(--ac-space-2)}
+.ac-stat-val{font-size:var(--ac-fs-sm); font-weight:700;
+  font-variant-numeric:tabular-nums; min-width:56px; text-align:right}
+.ac-bar{
+  --val:50%;
+  position:relative; height:6px; overflow:hidden;
+  background:var(--ac-track);
+  clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%);
+}
+.ac-bar-fill{
+  height:100%; width:var(--val,50%); max-width:100%;
+  background:linear-gradient(90deg,var(--ac-red-dark),var(--ac-red2));
+  transition:width var(--ac-dur) var(--ac-ease);
+}
+.ac-bar--green .ac-bar-fill{background:linear-gradient(90deg,#0d7a38,var(--ac-green))}
+.ac-bar--amber .ac-bar-fill{background:linear-gradient(90deg,#8a5c00,var(--ac-amber))}
+.ac-bar--blue  .ac-bar-fill{background:linear-gradient(90deg,#0b5d94,var(--ac-blue))}
+.ac-bar--purple .ac-bar-fill{background:linear-gradient(90deg,#5d147f,var(--ac-purple))}
+.ac-bar--lg{height:10px}
+.ac-bar--segments{   /* notched RPM/ERS-style bar */
+  -webkit-mask-image:repeating-linear-gradient(90deg,#000 0 10px,transparent 10px 12px);
+          mask-image:repeating-linear-gradient(90deg,#000 0 10px,transparent 10px 12px);
+}
+/* ---- Tables (results / standings / timing) -------------------------------- */
+.ac-table-wrap{overflow:auto; border:1px solid var(--ac-border);
+  background:var(--ac-panel-soft)}
+.ac-table{width:100%; border-collapse:collapse; font-size:var(--ac-fs-md);
+  font-variant-numeric:tabular-nums}
+.ac-table th{
+  position:sticky; top:0; z-index:1; text-align:left;
+  background:var(--ac-panel-solid); color:var(--ac-muted);
+  font-size:var(--ac-fs-micro); font-weight:800;
+  letter-spacing:var(--ac-ls-micro); text-transform:uppercase;
+  padding:10px 12px; border-bottom:2px solid var(--ac-red); white-space:nowrap;
+}
+.ac-table td{padding:9px 12px; border-bottom:1px solid var(--ac-border-faint);
+  white-space:nowrap}
+.ac-table tbody tr{transition:background var(--ac-dur-fast)}
+.ac-table tbody tr:nth-child(even){background:rgba(255,255,255,.025)}
+.ac-table tbody tr:hover{background:rgba(255,255,255,.07)}
+.ac-table .num,.ac-table td.num,.ac-table th.num{text-align:right}
+.ac-table .is-player td{   /* the human's row */
+  background:rgba(225,6,0,.16); font-weight:700;
+  box-shadow:inset 3px 0 0 var(--ac-red);
+}
+.ac-table .is-podium td:first-child{color:var(--ac-amber); font-weight:800}
+.ac-table .best{color:var(--ac-purple); font-weight:800}   /* best lap/sector */
+.ac-table .pos{font-family:var(--ac-font-cond); font-style:italic;
+  font-weight:800; font-size:var(--ac-fs-lg); width:1%}
+/* Timing colours, usable anywhere (HUD delta, sectors) */
+.ac-time-best{color:var(--ac-purple); font-weight:800}
+.ac-time-good,.ac-delta--ahead{color:var(--ac-green); font-weight:700}
+.ac-time-bad,.ac-delta--behind{color:var(--ac-red2); font-weight:700}
+.ac-delta{font-variant-numeric:tabular-nums; font-weight:800}
+.ac-muted{color:var(--ac-muted)}
+.ac-mono{font-family:var(--ac-font-mono); font-variant-numeric:tabular-nums}
+/* ---- Scrollbars ----------------------------------------------------------- */
+.ac-scroll{overflow-y:auto; overflow-x:hidden; scrollbar-width:thin;
+  scrollbar-color:var(--ac-red) rgba(255,255,255,.06);
+  overscroll-behavior:contain}
+.ac-scroll::-webkit-scrollbar{width:8px; height:8px}
+.ac-scroll::-webkit-scrollbar-track{background:rgba(255,255,255,.06)}
+.ac-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);
+  border:2px solid transparent; background-clip:content-box}
+.ac-scroll::-webkit-scrollbar-thumb:hover{background:var(--ac-red);
+  background-clip:content-box}
+/* ---- HUD panels ----------------------------------------------------------- */
+.ac-hud-panel{
+  background:var(--ac-panel-soft); border:1px solid var(--ac-border);
+  color:var(--ac-text); backdrop-filter:var(--ac-blur);
+  box-shadow:var(--ac-shadow-sm); padding:var(--ac-space-3) var(--ac-space-4);
+  clip-path:polygon(0 0,calc(100% - var(--ac-clip)) 0,100% var(--ac-clip),
+    100% 100%,0 100%);
+  font-variant-numeric:tabular-nums; pointer-events:none;
+}
+.ac-hud-panel--accent{border-left:3px solid var(--ac-red)}
+.ac-hud-label{font-size:var(--ac-fs-micro); font-weight:700;
+  letter-spacing:var(--ac-ls-micro); text-transform:uppercase; color:var(--ac-muted)}
+.ac-hud-value{font-family:var(--ac-font-cond); font-style:italic; font-weight:800;
+  font-stretch:condensed; font-size:var(--ac-fs-2xl); line-height:1;
+  font-variant-numeric:tabular-nums}
+.ac-hud-value--xl{font-size:56px}
+.ac-hud-unit{font-size:var(--ac-fs-xs); font-weight:700; color:var(--ac-muted);
+  letter-spacing:var(--ac-ls-label); text-transform:uppercase; margin-left:4px}
+/* ---- Key caps ------------------------------------------------------------- */
+.ac-kbd{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:26px; height:26px; padding:0 7px;
+  background:linear-gradient(180deg,#2c2c34,#17171c);
+  border:1px solid var(--ac-border-strong); border-bottom-width:3px;
+  border-radius:4px; color:var(--ac-text);
+  font-family:var(--ac-font-mono); font-size:var(--ac-fs-xs); font-weight:700;
+  line-height:1; white-space:nowrap; vertical-align:middle;
+}
+.ac-kbd--wide{min-width:64px}
+.ac-kbd-row{display:flex;align-items:center;gap:var(--ac-space-2);font-size:var(--ac-fs-sm);color:var(--ac-muted)}
+/* ---- Toasts --------------------------------------------------------------- */
+.ac-toasts{
+  position:absolute; left:50%; bottom:8vh; transform:translateX(-50%);
+  z-index:var(--ac-z-toast); display:flex; flex-direction:column;
+  align-items:center; gap:var(--ac-space-2); pointer-events:none;
+  width:max-content; max-width:min(92vw,560px);
+}
+.ac-toast{
+  background:var(--ac-panel2); color:var(--ac-text);
+  border:1px solid var(--ac-border); border-left:4px solid var(--ac-red);
+  box-shadow:var(--ac-shadow); padding:10px 18px;
+  font-size:var(--ac-fs-sm); font-weight:600; letter-spacing:.03em;
+  text-align:center; max-width:100%;
+  clip-path:polygon(var(--ac-clip) 0,100% 0,calc(100% - var(--ac-clip)) 100%,0 100%);
+  animation:ac-toast-in var(--ac-dur) var(--ac-ease) both;
+}
+.ac-toast--success{border-left-color:var(--ac-green)}
+.ac-toast--warn{border-left-color:var(--ac-amber)}
+.ac-toast--error{border-left-color:var(--ac-red2); animation:
+  ac-toast-in var(--ac-dur) var(--ac-ease) both, ac-pulse-red 1s ease-in-out 2}
+.ac-toast--best{border-left-color:var(--ac-purple)}
+.ac-toast.is-leaving{opacity:0; transform:translateY(8px);
+  transition:opacity var(--ac-dur) var(--ac-ease),
+    transform var(--ac-dur) var(--ac-ease)}
+/* ---- Countdown / start lights --------------------------------------------- */
+.ac-countdown{
+  position:absolute; inset:0; z-index:var(--ac-z-countdown);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:var(--ac-space-4); pointer-events:none; text-align:center;
+}
+.ac-countdown-num{
+  font-family:var(--ac-font-cond); font-style:italic; font-weight:900;
+  font-stretch:condensed; line-height:.9; color:#fff;
+  font-size:clamp(96px,22vw,240px);
+  text-shadow:0 6px 40px rgba(0,0,0,.7),0 0 60px rgba(225,6,0,.35);
+  animation:ac-countdown-pop 900ms var(--ac-ease) both;
+}
+.ac-countdown-num.go{color:var(--ac-green);
+  text-shadow:0 6px 40px rgba(0,0,0,.7),0 0 60px rgba(46,230,107,.45)}
+.ac-countdown-lights{display:flex; gap:var(--ac-space-3);
+  background:rgba(10,10,13,.85); border:1px solid var(--ac-border);
+  padding:12px 18px;
+  clip-path:polygon(var(--ac-clip) 0,100% 0,calc(100% - var(--ac-clip)) 100%,0 100%)}
+.ac-countdown-light{width:34px; height:34px; border-radius:50%;
+  background:rgba(255,255,255,.1); border:1px solid var(--ac-border);
+  transition:background 90ms linear,box-shadow 90ms linear}
+.ac-countdown-light.on{background:var(--ac-red); border-color:var(--ac-red2);
+  box-shadow:0 0 22px rgba(225,6,0,.8)}
+.ac-countdown-light.go{background:var(--ac-green); border-color:var(--ac-green);
+  box-shadow:0 0 22px rgba(46,230,107,.8)}
+/* ---- Layout helpers ------------------------------------------------------- */
+.ac-row{display:flex; align-items:center; gap:var(--ac-space-3)}
+.ac-col{display:flex; flex-direction:column; gap:var(--ac-space-3)}
+.ac-spread{display:flex;align-items:center;justify-content:space-between;gap:var(--ac-space-4)}
+.ac-grid{display:grid; gap:var(--ac-space-4)}
+.ac-grid--cards{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.ac-grow{flex:1 1 auto; min-width:0}
+.ac-text-right{text-align:right}
+.ac-truncate{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+/* ---- Animations ----------------------------------------------------------- */
+@keyframes fadeSlideIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes ac-fade-in{from{opacity:0} to{opacity:1}}
+@keyframes pulseRed{0%,100%{box-shadow:0 0 0 0 rgba(225,6,0,0)}50%{box-shadow:0 0 0 3px rgba(225,6,0,.55),var(--ac-glow-red)}}
+@keyframes ac-toast-in{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes ac-countdown-pop{0%{opacity:0;transform:scale(1.6)}18%{opacity:1;transform:scale(1)}82%{opacity:1}100%{opacity:.92;transform:scale(.96)}}
+@keyframes ac-blink{0%,100%{opacity:1} 50%{opacity:.25}}
+.ac-anim-in{animation:fadeSlideIn var(--ac-dur-slow) var(--ac-ease) both}
+.ac-anim-fade{animation:ac-fade-in var(--ac-dur) var(--ac-ease) both}
+.ac-anim-pulse-red{animation:pulseRed 1.4s ease-in-out infinite}
+.ac-anim-blink{animation:ac-blink 1s steps(1) infinite}
+/* Stagger children: set style="--i:2" per item */
+.ac-stagger>*{animation:fadeSlideIn var(--ac-dur-slow) var(--ac-ease) both;
+  animation-delay:calc(var(--i,0)*55ms)}
+/* ---- Responsive ----------------------------------------------------------- */
+@media (max-width:1024px){
+  .ac-panel{padding:var(--ac-space-4)}
+  .ac-title{font-size:var(--ac-fs-2xl)}
+  .ac-title--display{font-size:clamp(38px,9vw,64px)}
+  .ac-grid--cards{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+}
+@media (max-width:720px){
+  :root{--ac-fs-md:13px; --ac-fs-3xl:34px; --ac-fs-2xl:24px}
+  .ac-panel{padding:var(--ac-space-4) var(--ac-space-3)}
+  .ac-btn{padding:9px 14px}
+  .ac-btn--lg{padding:12px 20px}
+  .ac-hud-value{font-size:var(--ac-fs-xl)}
+  .ac-hud-value--xl{font-size:40px}
+  .ac-table{font-size:var(--ac-fs-sm)}
+  .ac-table th,.ac-table td{padding:7px 8px}
+  .ac-stat{grid-template-columns:64px 1fr auto}
+  .ac-countdown-light{width:24px; height:24px}
+  .ac-hide-sm{display:none !important}
+}
+@media (max-width:440px){
+  .ac-grid--cards{grid-template-columns:1fr}
+  .ac-btn-row .ac-btn{flex:1 1 auto}
+  .ac-toasts{bottom:12vh; width:94vw}
+  .ac-hide-xs{display:none !important}
+}
+/* Short landscape (phones in-race): shrink HUD chrome */
+@media (max-height:480px){
+  .ac-hud-panel{padding:var(--ac-space-2) var(--ac-space-3)}
+  .ac-hud-value--xl{font-size:34px}
+  .ac-countdown-num{font-size:clamp(64px,30vh,140px)}
+}
+/* ---- Reduced motion / contrast -------------------------------------------- */
+@media (prefers-reduced-motion:reduce){
+  #ui-root *,#ui-root *::before,#ui-root *::after,
+  .ac-root *,.ac-root *::before,.ac-root *::after{
+    animation-duration:.01ms !important; animation-iteration-count:1 !important;
+    transition-duration:.01ms !important; scroll-behavior:auto !important;
+  }
+  .ac-countdown-num{animation:none}
+}
+@media (prefers-contrast:more){
+  :root{--ac-border:rgba(255,255,255,.4); --ac-muted:rgba(242,242,242,.85);
+    --ac-panel:rgba(10,10,13,.96); --ac-panel-soft:rgba(10,10,13,.9)}
+}

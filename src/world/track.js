@@ -1,0 +1,1023 @@
+// track.js — spline circuit: geometry, surface sampling, racing line, grid/pits.
+//
+// Conventions (shared across web-ac):
+//   heading 0 = facing -Z;  forward = (sin h, -cos h);  right = (cos h, sin h)
+//   tangent heading = atan2(dx, -dz);  lateral + = right of travel.
+//   progress 0 = start/finish line, increasing in direction of travel, wraps 0..1.
+//   trackDef.startProgress = where the start line sits on the raw control-point
+//   spline (0..1); it is folded in here so callers only ever see progress 0 = start.
+//
+// computeSpline() is pure maths (no THREE objects) so node tests / AI / minimap
+// can reuse it. buildTrack() adds the meshes and the fast surface sampler.
+
+import * as THREE from 'three';
+
+export const SURFACE_GRIP = { asphalt: 1.0, kerb: 0.85, pit: 0.95, grass: 0.45, gravel: 0.3 };
+
+const TAU = Math.PI * 2;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const wrap01 = (v) => ((v % 1) + 1) % 1;
+const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Circular box blur over a plain array (samples form a closed loop).
+function blurCircular(src, radius, passes = 1) {
+  const n = src.length;
+  let cur = Float64Array.from(src);
+  if (radius <= 0 || n === 0) return cur;
+  for (let p = 0; p < passes; p++) {
+    const out = new Float64Array(n);
+    // Sliding window sum, seeded for i = 0.
+    let sum = 0;
+    for (let k = -radius; k <= radius; k++) sum += cur[((k % n) + n) % n];
+    const w = radius * 2 + 1;
+    for (let i = 0; i < n; i++) {
+      out[i] = sum / w;
+      sum -= cur[(((i - radius) % n) + n) % n];
+      sum += cur[(i + radius + 1) % n];
+    }
+    cur = out;
+  }
+  return cur;
+}
+
+// Dilate a boolean ring by `radius` samples each way (fills small gaps too).
+function dilateCircular(flags, radius) {
+  const n = flags.length;
+  const out = new Array(n).fill(false);
+  for (let i = 0; i < n; i++) {
+    if (!flags[i]) continue;
+    for (let k = -radius; k <= radius; k++) out[(((i + k) % n) + n) % n] = true;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Pure spline
+// ---------------------------------------------------------------------------
+
+/**
+ * Closed Catmull-Rom through trackDef.controlPoints, resampled by arc length
+ * every ~stepM metres and rotated so sample 0 is the start/finish line.
+ * Returns { samples, lengthM, width, halfWidth, spacing, startProgress,
+ *           racingLine, pointAt(progress, lateral?) , trackDef }
+ * sample: { x, z, heading, curvature, s, progress, tx, tz, rx, rz,
+ *           isCorner, gravelSide }  (t = forward, r = right, unit vectors;
+ *           curvature signed, + = turning right; s = metres from start line)
+ */
+export function computeSpline(trackDef, stepM = 4) {
+  if (!trackDef || !Array.isArray(trackDef.controlPoints) || trackDef.controlPoints.length < 4) {
+    throw new Error('computeSpline: trackDef.controlPoints needs >= 4 [x,z] points');
+  }
+  const pts = trackDef.controlPoints.map((p) => [Number(p[0]), Number(p[1])]);
+  const width = Number(trackDef.width) > 0 ? Number(trackDef.width) : 12;
+  const halfWidth = width / 2;
+  const startProgress = wrap01(Number(trackDef.startProgress) || 0);
+  const m = pts.length;
+
+  // Dense evaluation of the closed uniform Catmull-Rom spline.
+  const dense = []; // {x,z,dx,dz} derivative wrt segment parameter
+  for (let i = 0; i < m; i++) {
+    const p0 = pts[(i - 1 + m) % m], p1 = pts[i], p2 = pts[(i + 1) % m], p3 = pts[(i + 2) % m];
+    const chord = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const sub = clamp(Math.round(chord / 2), 8, 96);
+    for (let j = 0; j < sub; j++) {
+      const t = j / sub, t2 = t * t, t3 = t2 * t;
+      const out = [0, 0], der = [0, 0];
+      for (let a = 0; a < 2; a++) {
+        out[a] = 0.5 * (2 * p1[a] + (-p0[a] + p2[a]) * t
+          + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2
+          + (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * t3);
+        der[a] = 0.5 * ((-p0[a] + p2[a])
+          + 2 * (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t
+          + 3 * (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * t2);
+      }
+      dense.push({ x: out[0], z: out[1], dx: der[0], dz: der[1] });
+    }
+  }
+
+  // Arc-length table over the dense polyline (closed).
+  const dn = dense.length;
+  const cum = new Float64Array(dn + 1);
+  for (let i = 0; i < dn; i++) {
+    const a = dense[i], b = dense[(i + 1) % dn];
+    cum[i + 1] = cum[i] + Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  const lengthM = cum[dn];
+  if (!(lengthM > 50)) throw new Error('computeSpline: track spline is degenerate');
+
+  const atRawS = (s) => {
+    // Position + unit tangent at raw arc length s (0 = controlPoints[0] area).
+    let ss = ((s % lengthM) + lengthM) % lengthM;
+    let lo = 0, hi = dn;
+    while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (cum[mid] <= ss) lo = mid; else hi = mid; }
+    const a = dense[lo % dn], b = dense[(lo + 1) % dn];
+    const segLen = Math.max(cum[lo + 1] - cum[lo], 1e-9);
+    const t = clamp((ss - cum[lo]) / segLen, 0, 1);
+    let dx = lerp(a.dx, b.dx, t), dz = lerp(a.dz, b.dz, t);
+    const dl = Math.hypot(dx, dz) || 1;
+    dx /= dl; dz /= dl;
+    return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), tx: dx, tz: dz };
+  };
+
+  // Even resample, rotated so index 0 sits on the start/finish line.
+  const count = Math.max(64, Math.round(lengthM / Math.max(stepM, 1)));
+  const spacing = lengthM / count;
+  const startS = startProgress * lengthM;
+  const samples = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const p = atRawS(startS + i * spacing);
+    const heading = Math.atan2(p.tx, -p.tz);
+    samples[i] = {
+      x: p.x, z: p.z, heading, curvature: 0,
+      s: i * spacing, progress: i / count,
+      tx: p.tx, tz: p.tz,
+      rx: Math.cos(heading), rz: Math.sin(heading),
+      isCorner: false, gravelSide: 0,
+    };
+  }
+
+  // Signed curvature = d(heading)/ds (+ turning right), smoothed.
+  const rawK = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const prev = samples[(i - 1 + count) % count], next = samples[(i + 1) % count];
+    rawK[i] = wrapAngle(next.heading - prev.heading) / (2 * spacing);
+  }
+  const kSmooth = blurCircular(blurCircular(rawK, 2, 2), 1, 1);
+  const kWide = blurCircular(rawK, 4, 2); // corner detection / kerb & gravel zones
+  for (let i = 0; i < count; i++) samples[i].curvature = kSmooth[i];
+
+  // Corner = radius under ~220 m sustained; dilated so kerbs run continuously.
+  const cornerRaw = Array.from(kWide, (k) => Math.abs(k) > 0.0045);
+  const corner = dilateCircular(cornerRaw, 4);
+  // Gravel traps outside fast corners (radius ~45..330 m): outside is opposite
+  // the turn direction, i.e. lateral sign = -sign(curvature).
+  const gravelRaw = Array.from(kWide, (k) => Math.abs(k) > 0.003 && Math.abs(k) < 0.022);
+  const gravel = dilateCircular(gravelRaw, 6);
+  for (let i = 0; i < count; i++) {
+    samples[i].isCorner = corner[i];
+    samples[i].gravelSide = gravel[i] && Math.abs(kWide[i]) > 0.0015 ? -Math.sign(kWide[i]) : 0;
+  }
+
+  const pointAt = (progress, lateral = 0) => {
+    const f = wrap01(progress) * count;
+    const i0 = Math.floor(f) % count, i1 = (i0 + 1) % count, t = f - Math.floor(f);
+    const a = samples[i0], b = samples[i1];
+    const heading = a.heading + wrapAngle(b.heading - a.heading) * t;
+    const cx = lerp(a.x, b.x, t), cz = lerp(a.z, b.z, t);
+    return {
+      x: cx + Math.cos(heading) * lateral,
+      z: cz + Math.sin(heading) * lateral,
+      heading,
+      curvature: lerp(a.curvature, b.curvature, t),
+      progress: wrap01(progress),
+      s: wrap01(progress) * lengthM,
+    };
+  };
+
+  const racingLine = computeRacingLine(samples, spacing, halfWidth);
+  return { samples, lengthM, width, halfWidth, spacing, startProgress, racingLine, pointAt, trackDef };
+}
+
+/**
+ * Racing line: lateral offset pulled toward the apex by (wide-smoothed)
+ * curvature, which naturally gives out-in-out through a corner, then a target
+ * speed per point from v = sqrt(mu*g/|k|) with a braking-zone backward pass
+ * and an acceleration forward pass. Pure; exported for AI/tests.
+ * -> [{ x, z, speed (m/s), heading, progress, curvature, lateral }]
+ */
+export function computeRacingLine(samples, spacing, halfWidth) {
+  const n = samples.length;
+  const maxOff = Math.max(0, halfWidth - 1.9);
+  const kWide = blurCircular(samples.map((s) => s.curvature), 5, 2);
+  // Apex side: turning right (k>0) apex is on the right (+lateral).
+  let offset = Array.from(kWide, (k) => maxOff * Math.tanh(k / 0.0075));
+  // Long smoothing (~60 m radius, repeated) turns apex pull into out-in-out.
+  const radius = Math.max(4, Math.round(56 / spacing));
+  offset = Array.from(blurCircular(offset, radius, 3));
+  for (let i = 0; i < n; i++) offset[i] = clamp(offset[i], -maxOff, maxOff);
+
+  const line = samples.map((s, i) => ({
+    x: s.x + s.rx * offset[i],
+    z: s.z + s.rz * offset[i],
+    speed: 0, heading: s.heading, progress: s.progress, curvature: 0, lateral: offset[i],
+  }));
+  // Heading/curvature of the offset line itself (what the car actually drives).
+  for (let i = 0; i < n; i++) {
+    const prev = line[(i - 1 + n) % n], next = line[(i + 1) % n];
+    line[i].heading = Math.atan2(next.x - prev.x, -(next.z - prev.z));
+  }
+  const rawK = line.map((p, i) => {
+    const prev = line[(i - 1 + n) % n], next = line[(i + 1) % n];
+    return wrapAngle(next.heading - prev.heading) / (2 * spacing);
+  });
+  const kLine = blurCircular(rawK, 2, 2);
+
+  const MU = 1.4, G = 9.81, V_MAX = 92, V_MIN = 11;
+  for (let i = 0; i < n; i++) {
+    line[i].curvature = kLine[i];
+    line[i].speed = clamp(Math.sqrt((MU * G) / Math.max(Math.abs(kLine[i]), 1e-5)), V_MIN, V_MAX);
+  }
+  // Braking backward pass (two laps so the wrap settles), then accel forward.
+  const A_BRAKE = 15, A_ACCEL = 9;
+  for (let lap = 0; lap < 2; lap++) {
+    for (let i = n - 1; i >= 0; i--) {
+      const next = line[(i + 1) % n];
+      const allowed = Math.sqrt(next.speed * next.speed + 2 * A_BRAKE * spacing);
+      if (line[i].speed > allowed) line[i].speed = allowed;
+    }
+  }
+  for (let lap = 0; lap < 2; lap++) {
+    for (let i = 0; i < n; i++) {
+      const prev = line[(i - 1 + n) % n];
+      const allowed = Math.sqrt(prev.speed * prev.speed + 2 * A_ACCEL * spacing);
+      if (line[i].speed > allowed) line[i].speed = allowed;
+    }
+  }
+  return line;
+}
+
+// ---------------------------------------------------------------------------
+// Procedural canvas textures (original art; falls back to flat colour in node)
+// ---------------------------------------------------------------------------
+
+function seededRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeTexture(size, draw, anisotropy) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = size[0]; canvas.height = size[1];
+  draw(canvas.getContext('2d'), size[0], size[1]);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = anisotropy;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function speckle(ctx, w, h, rng, count, colours, maxR = 1.6) {
+  for (let i = 0; i < count; i++) {
+    ctx.fillStyle = colours[(rng() * colours.length) | 0];
+    const r = 0.5 + rng() * maxR;
+    ctx.fillRect(rng() * w, rng() * h, r, r);
+  }
+}
+
+function buildTextures(quality, trackName) {
+  const aniso = quality === 0 ? 2 : quality === 1 ? 4 : 8;
+  const S = quality === 0 ? 128 : 256;
+  const rng = seededRng(0x5eed);
+  const tex = {};
+
+  // Asphalt: u across the road (0..1), v along it. Edge lines + tyre wear.
+  tex.asphalt = makeTexture([S, S], (ctx, w, h) => {
+    ctx.fillStyle = '#333336'; ctx.fillRect(0, 0, w, h);
+    speckle(ctx, w, h, rng, S * 14, ['#2b2b2e', '#3c3c40', '#46464a', '#262628']);
+    // Dark polished bands where tyres run, plus a lighter centre.
+    for (const u of [0.27, 0.73]) {
+      const g = ctx.createLinearGradient((u - 0.13) * w, 0, (u + 0.13) * w, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0.34)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect((u - 0.13) * w, 0, 0.26 * w, h);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0.46 * w, 0, 0.08 * w, h);
+    // Edge lines.
+    ctx.fillStyle = '#e8e8e6';
+    ctx.fillRect(0.012 * w, 0, 0.022 * w, h);
+    ctx.fillRect(0.966 * w, 0, 0.022 * w, h);
+    speckle(ctx, w, h, rng, S * 2, ['rgba(0,0,0,0.25)']);
+  }, aniso);
+
+  tex.kerb = makeTexture([64, S], (ctx, w, h) => {
+    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 0, w, h / 2);
+    ctx.fillStyle = '#ececea'; ctx.fillRect(0, h / 2, w, h / 2);
+    speckle(ctx, w, h, rng, 500, ['rgba(0,0,0,0.18)', 'rgba(255,255,255,0.12)']);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(0, 0, w, 3); ctx.fillRect(0, h / 2, w, 3);
+  }, aniso);
+
+  tex.grass = makeTexture([S, S], (ctx, w, h) => {
+    ctx.fillStyle = '#4a7a34'; ctx.fillRect(0, 0, w, h);
+    speckle(ctx, w, h, rng, S * 22, ['#3e6b2b', '#578c3d', '#679c47', '#355e24', '#7aa653'], 2.2);
+    // Mow stripes.
+    ctx.fillStyle = 'rgba(255,255,255,0.045)'; ctx.fillRect(0, 0, w / 2, h);
+  }, aniso);
+
+  tex.gravel = makeTexture([S, S], (ctx, w, h) => {
+    ctx.fillStyle = '#b39a72'; ctx.fillRect(0, 0, w, h);
+    speckle(ctx, w, h, rng, S * 26, ['#9c835c', '#c8b088', '#8a7350', '#d6c09a', '#77613f'], 2.4);
+  }, aniso);
+
+  tex.checker = makeTexture([128, 64], (ctx, w, h) => {
+    const cw = w / 4, ch = h / 2;
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) {
+      ctx.fillStyle = (x + y) % 2 ? '#141414' : '#f2f2f0';
+      ctx.fillRect(x * cw, y * ch, cw, ch);
+    }
+  }, aniso);
+
+  // Armco: u along the barrier (red/white top band), v = height.
+  tex.armco = makeTexture([S, 64], (ctx, w, h) => {
+    ctx.fillStyle = '#9aa0a4'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 0, w / 2, h * 0.34);
+    ctx.fillStyle = '#ececea'; ctx.fillRect(w / 2, 0, w / 2, h * 0.34);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(0, h * 0.34, w, 3); ctx.fillRect(0, h * 0.62, w, 3); ctx.fillRect(0, h - 4, w, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fillRect(0, h * 0.42, w, h * 0.1);
+    speckle(ctx, w, h, rng, 350, ['rgba(0,0,0,0.15)']);
+  }, aniso);
+
+  // Catch fencing: transparent mesh grid.
+  tex.fence = makeTexture([64, 64], (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(200,205,210,0.85)'; ctx.lineWidth = 1.4;
+    for (let i = -h; i < w + h; i += 8) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + h, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(i + h, 0); ctx.lineTo(i, h); ctx.stroke();
+    }
+  }, aniso);
+
+  tex.banner = makeTexture([1024, 128], (ctx, w, h) => {
+    ctx.fillStyle = '#101216'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, h - 14, w, 14);
+    ctx.fillStyle = '#f4f4f2';
+    ctx.font = '700 58px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText((trackName || 'WEB-AC').toUpperCase().slice(0, 34), w / 2, h / 2 - 6);
+  }, aniso);
+  if (tex.banner) { tex.banner.wrapS = tex.banner.wrapT = THREE.ClampToEdgeWrapping; }
+
+  tex.pitBuilding = makeTexture([512, 128], (ctx, w, h) => {
+    ctx.fillStyle = '#d8d5cf'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#2b3542';
+    for (let x = 10; x < w - 30; x += 42) { ctx.fillRect(x, 18, 30, 34); ctx.fillRect(x, 66, 30, 40); }
+    ctx.fillStyle = 'rgba(160,210,255,0.35)';
+    for (let x = 10; x < w - 30; x += 42) ctx.fillRect(x, 18, 30, 10);
+    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 56, w, 6);
+  }, aniso);
+
+  tex.board = {};
+  for (const label of ['50', '100', '150']) {
+    tex.board[label] = makeTexture([128, 128], (ctx, w, h) => {
+      ctx.fillStyle = '#f2f2f0'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#141414'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, w - 8, h - 8);
+      ctx.fillStyle = '#141414';
+      ctx.font = '800 52px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, w / 2, h / 2 + 2);
+    }, aniso);
+    if (tex.board[label]) tex.board[label].wrapS = tex.board[label].wrapT = THREE.ClampToEdgeWrapping;
+  }
+  return tex;
+}
+
+// ---------------------------------------------------------------------------
+// Geometry helpers (merged ribbons / quad soups; no per-segment meshes)
+// ---------------------------------------------------------------------------
+
+// Flat ribbon through points [{lx,lz,rx,rz,v}] (left/right edge, v along).
+function ribbonGeometry(points, y, closed = false) {
+  const pts = closed && points.length > 1
+    ? [...points, { ...points[0], v: points[points.length - 1].v + (points[1].v - points[0].v) }]
+    : points;
+  const n = pts.length;
+  const pos = new Float32Array(n * 2 * 3);
+  const nor = new Float32Array(n * 2 * 3);
+  const uv = new Float32Array(n * 2 * 2);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    pos.set([p.lx, y, p.lz, p.rx, y, p.rz], i * 6);
+    nor.set([0, 1, 0, 0, 1, 0], i * 6);
+    uv.set([p.uL ?? 0, p.v, p.uR ?? 1, p.v], i * 4);
+  }
+  const idx = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 2;
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// Vertical ribbon (barrier / wall / fence): points [{x,z,v}], y0..y1.
+function wallGeometry(points, y0, y1, closed = false) {
+  const pts = closed && points.length > 1
+    ? [...points, { ...points[0], v: points[points.length - 1].v + (points[1].v - points[0].v) }]
+    : points;
+  const n = pts.length;
+  const pos = new Float32Array(n * 2 * 3);
+  const uv = new Float32Array(n * 2 * 2);
+  for (let i = 0; i < n; i++) {
+    pos.set([pts[i].x, y0, pts[i].z, pts[i].x, y1, pts[i].z], i * 6);
+    uv.set([pts[i].v, 0, pts[i].v, 1], i * 4);
+  }
+  const idx = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 2;
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// Non-indexed quad soup for segmented strips (kerbs, gravel) and markings.
+class QuadSoup {
+  constructor() { this.pos = []; this.uv = []; }
+  quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, uvs) {
+    this.pos.push(ax, ay, az, cx, cy, cz, bx, by, bz, ax, ay, az, dx, dy, dz, cx, cy, cz);
+    const u = uvs || [[0, 0], [0, 1], [1, 1], [1, 0]];
+    this.uv.push(...u[0], ...u[2], ...u[1], ...u[0], ...u[3], ...u[2]);
+  }
+  // Flat quad from centre + forward/right axes: half-length hl, half-width hw.
+  flatRect(cx, cz, fx, fz, rx, rz, hl, hw, y, uvScale = null) {
+    const c = [
+      [cx - fx * hl - rx * hw, cz - fz * hl - rz * hw],
+      [cx + fx * hl - rx * hw, cz + fz * hl - rz * hw],
+      [cx + fx * hl + rx * hw, cz + fz * hl + rz * hw],
+      [cx - fx * hl + rx * hw, cz - fz * hl + rz * hw],
+    ];
+    const uvs = uvScale
+      ? [[0, 0], [0, uvScale[1]], [uvScale[0], uvScale[1]], [uvScale[0], 0]]
+      : null;
+    this.quad(c[0][0], y, c[0][1], c[1][0], y, c[1][1], c[2][0], y, c[2][1], c[3][0], y, c[3][1], uvs);
+  }
+  get empty() { return this.pos.length === 0; }
+  build() {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// buildTrack
+// ---------------------------------------------------------------------------
+
+const PIT_DS_MIN = -150; // pit lane extent in signed metres from the start line
+const PIT_DS_MAX = 120;
+const KERB_W = 1.2;
+const GRAVEL_W = 16; // gravel reaches halfWidth + GRAVEL_W
+
+function normaliseQuality(q) {
+  if (q === 'low' || q === 0) return 0;
+  if (q === 'high' || q === 2) return 2;
+  return 1; // 'medium' / undefined / anything else
+}
+
+/**
+ * buildTrack(trackDef, scene, opts={quality:'low'|'medium'|'high'|0|1|2})
+ * -> { group, sampleSurface(x,z), racingLine, checkpoints, gridSlots(n),
+ *      pitBox, startPose, pointAt(progress,lateral?), width, barrierLateral,
+ *      lengthM, trackDef, samples, dispose() }
+ * group.userData.startLights = [lamp meshes] (see setStartLights).
+ * Pass opts.geometry === false to skip meshes (sampler/logic only).
+ */
+export function buildTrack(trackDef, scene, opts = {}) {
+  const quality = normaliseQuality(opts.quality);
+  const spline = computeSpline(trackDef);
+  const { samples, lengthM, width, halfWidth, spacing, racingLine, pointAt } = spline;
+  const n = samples.length;
+  const barrierLateral = halfWidth + 13;
+  const pitLat0 = halfWidth + 1.5, pitLat1 = halfWidth + 8.5; // pit lane, right side
+
+  // Signed metres from start line for a progress value, in [-length/2, length/2).
+  const signedDs = (progress) => (wrap01(progress + 0.5) - 0.5) * lengthM;
+
+  // --- Spatial grid over centreline samples for fast nearest lookup --------
+  const CELL = 16;
+  const grid = new Map();
+  const cellKey = (ix, iz) => (ix << 16) ^ (iz & 0xffff);
+  for (let i = 0; i < n; i++) {
+    const key = cellKey(Math.floor(samples[i].x / CELL), Math.floor(samples[i].z / CELL));
+    let bucket = grid.get(key);
+    if (!bucket) grid.set(key, (bucket = []));
+    bucket.push(i);
+  }
+
+  function nearestSample(x, z) {
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    let best = -1, bestD2 = Infinity;
+    for (let r = 0; r <= 40; r++) {
+      for (let ix = cx - r; ix <= cx + r; ix++) {
+        for (let iz = cz - r; iz <= cz + r; iz++) {
+          if (r > 0 && Math.abs(ix - cx) < r && Math.abs(iz - cz) < r) continue; // ring only
+          const bucket = grid.get(cellKey(ix, iz));
+          if (!bucket) continue;
+          for (let j = 0; j < bucket.length; j++) {
+            const s = samples[bucket[j]];
+            const dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; best = bucket[j]; }
+          }
+        }
+      }
+      // Unexplored cells are at least r*CELL away; stop once we beat that.
+      if (best >= 0 && r >= 1 && bestD2 <= (r * CELL) * (r * CELL)) return best;
+    }
+    if (best < 0) { // absurdly far away: brute force fallback
+      for (let i = 0; i < n; i++) {
+        const dx = x - samples[i].x, dz = z - samples[i].z, d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) { bestD2 = d2; best = i; }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Surface under a point. Fast (grid + 2 segment projections); safe to call
+   * for every car every physics tick.
+   * -> { surface, grip, progress, lateral, heading, curvature, distance, s }
+   * lateral + = right of travel; distance = metres to the centreline.
+   */
+  function sampleSurface(x, z) {
+    const idx = nearestSample(x, z);
+    // Refine on the two segments touching the nearest sample.
+    let best = null;
+    for (let e = 0; e < 2; e++) {
+      const i0 = e === 0 ? (idx - 1 + n) % n : idx;
+      const i1 = (i0 + 1) % n;
+      const a = samples[i0], b = samples[i1];
+      const abx = b.x - a.x, abz = b.z - a.z;
+      const len2 = abx * abx + abz * abz || 1e-9;
+      const t = clamp(((x - a.x) * abx + (z - a.z) * abz) / len2, 0, 1);
+      const px = a.x + abx * t, pz = a.z + abz * t;
+      const dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz;
+      if (!best || d2 < best.d2) best = { i0, i1, t, px, pz, d2 };
+    }
+    const a = samples[best.i0], b = samples[best.i1];
+    const heading = a.heading + wrapAngle(b.heading - a.heading) * best.t;
+    const progress = wrap01((best.i0 + best.t) / n);
+    const lateral = (x - best.px) * Math.cos(heading) + (z - best.pz) * Math.sin(heading);
+    const absLat = Math.abs(lateral);
+    const near = best.t < 0.5 ? a : b; // flags from the nearer endpoint
+    const ds = signedDs(progress);
+
+    let surface;
+    if (absLat <= halfWidth) surface = 'asphalt';
+    else if (lateral >= pitLat0 && lateral <= pitLat1 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) surface = 'pit';
+    else if (absLat <= halfWidth + KERB_W && near.isCorner) surface = 'kerb';
+    else if (near.gravelSide !== 0 && Math.sign(lateral) === near.gravelSide
+      && absLat <= halfWidth + GRAVEL_W) surface = 'gravel';
+    else surface = 'grass';
+
+    return {
+      surface,
+      grip: SURFACE_GRIP[surface],
+      progress,
+      lateral,
+      heading,
+      curvature: lerp(a.curvature, b.curvature, best.t),
+      distance: Math.sqrt(best.d2),
+      s: progress * lengthM,
+    };
+  }
+
+  // --- Grid, pits, checkpoints ---------------------------------------------
+  function gridSlots(count) {
+    const slots = [];
+    for (let i = 0; i < count; i++) {
+      const row = Math.floor(i / 2);
+      const side = i % 2 === 0 ? -1 : 1; // pole on the left, staggered pairs
+      const behind = 14 + row * 8 + (i % 2) * 4;
+      const p = pointAt(1 - behind / lengthM, side * width * 0.24);
+      slots.push({ x: p.x, z: p.z, heading: p.heading });
+    }
+    return slots;
+  }
+
+  const pitPoint = pointAt(20 / lengthM, (pitLat0 + pitLat1) / 2);
+  const pitBox = { x: pitPoint.x, z: pitPoint.z, heading: pitPoint.heading, progress: pitPoint.progress };
+  const startPose = gridSlots(1)[0];
+  const checkpoints = [0.25, 0.5, 0.75];
+
+  // --- Geometry --------------------------------------------------------------
+  const group = new THREE.Group();
+  group.name = `track:${trackDef.id || trackDef.name || 'circuit'}`;
+  group.userData.startLights = [];
+  let disposed = false;
+
+  if (opts.geometry !== false) buildGeometry();
+
+  function buildGeometry() {
+    const tex = buildTextures(quality, trackDef.name);
+    const std = (params) => new THREE.MeshStandardMaterial(params);
+    const flat = (params) => new THREE.MeshStandardMaterial({
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...params,
+    });
+    const matAsphalt = flat({ map: tex.asphalt, color: tex.asphalt ? 0xffffff : 0x333336, roughness: 0.94 });
+    const matKerb = flat({ map: tex.kerb, color: tex.kerb ? 0xffffff : 0xc0272d, roughness: 0.85 });
+    const matGrass = std({ map: tex.grass, color: tex.grass ? 0xffffff : 0x4a7a34, roughness: 1 });
+    const matGravel = flat({ map: tex.gravel, color: tex.gravel ? 0xffffff : 0xb39a72, roughness: 1 });
+    const matWhite = flat({ color: 0xececea, roughness: 0.8 });
+    const matArmco = std({ map: tex.armco, color: tex.armco ? 0xffffff : 0x9aa0a4, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide });
+    const matConcrete = std({ color: 0xb9b7b0, roughness: 0.95, side: THREE.DoubleSide });
+    const matDark = std({ color: 0x1c1e22, roughness: 0.7, metalness: 0.3 });
+    const matSteel = std({ color: 0x8b9096, roughness: 0.45, metalness: 0.6 });
+
+    const addMesh = (geo, mat, { y = 0, receive = true, cast = false } = {}) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = y;
+      mesh.receiveShadow = receive;
+      mesh.castShadow = cast;
+      group.add(mesh);
+      return mesh;
+    };
+    // Edge points of a ribbon at lateral offsets [latL, latR] for sample i.
+    const edge = (s, latL, latR, v, uMetres = false) => ({
+      lx: s.x + s.rx * latL, lz: s.z + s.rz * latL,
+      rx: s.x + s.rx * latR, rz: s.z + s.rz * latR,
+      v, uL: uMetres ? latL / 8 : 0, uR: uMetres ? latR / 8 : 1,
+    });
+
+    // Grass ground: one huge plane under everything.
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of samples) {
+      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
+      if (s.z < minZ) minZ = s.z; if (s.z > maxZ) maxZ = s.z;
+    }
+    const groundSize = Math.max(maxX - minX, maxZ - minZ) + 900;
+    if (tex.grass) tex.grass.repeat.set(groundSize / 22, groundSize / 22);
+    const ground = addMesh(new THREE.PlaneGeometry(groundSize, groundSize), matGrass);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+
+    // Asphalt ribbon (closed; v repeats every 12 m).
+    addMesh(
+      ribbonGeometry(samples.map((s, i) => edge(s, -halfWidth, halfWidth, (i * spacing) / 12)), 0.02, true),
+      matAsphalt,
+    );
+
+    // Kerbs + gravel traps: segmented quads only where the flags say so.
+    const kerbSoup = new QuadSoup();
+    const gravelSoup = new QuadSoup();
+    for (let i = 0; i < n; i++) {
+      const a = samples[i], b = samples[(i + 1) % n];
+      const v0 = (i * spacing) / 4, v1 = ((i + 1) * spacing) / 4;
+      const inPitZone = signedDs(a.progress) >= PIT_DS_MIN && signedDs(a.progress) <= PIT_DS_MAX;
+      if (a.isCorner || b.isCorner) {
+        for (const side of [-1, 1]) {
+          if (side > 0 && inPitZone) continue; // pit lane replaces the right kerb there
+          const l0 = side * halfWidth, l1 = side * (halfWidth + KERB_W);
+          // Reverse corner order on the left so the quad faces up on both sides.
+          const kc = [
+            [a.x + a.rx * l0, a.z + a.rz * l0], [b.x + b.rx * l0, b.z + b.rz * l0],
+            [b.x + b.rx * l1, b.z + b.rz * l1], [a.x + a.rx * l1, a.z + a.rz * l1],
+          ];
+          const ku = [[0, v0], [0, v1], [1, v1], [1, v0]];
+          if (side < 0) { kc.reverse(); ku.reverse(); }
+          kerbSoup.quad(
+            kc[0][0], 0.035, kc[0][1], kc[1][0], 0.035, kc[1][1],
+            kc[2][0], 0.035, kc[2][1], kc[3][0], 0.035, kc[3][1], ku,
+          );
+        }
+      }
+      if (a.gravelSide !== 0 && !(a.gravelSide > 0 && inPitZone)) {
+        const side = a.gravelSide;
+        const l0 = side * (halfWidth + KERB_W), l1 = side * (halfWidth + GRAVEL_W);
+        const gv0 = (i * spacing) / 8, gv1 = ((i + 1) * spacing) / 8;
+        const gc = [
+          [a.x + a.rx * l0, a.z + a.rz * l0], [b.x + b.rx * l0, b.z + b.rz * l0],
+          [b.x + b.rx * l1, b.z + b.rz * l1], [a.x + a.rx * l1, a.z + a.rz * l1],
+        ];
+        const gu = [[l0 / 8, gv0], [l0 / 8, gv1], [l1 / 8, gv1], [l1 / 8, gv0]];
+        if (side < 0) { gc.reverse(); gu.reverse(); }
+        gravelSoup.quad(
+          gc[0][0], 0.012, gc[0][1], gc[1][0], 0.012, gc[1][1],
+          gc[2][0], 0.012, gc[2][1], gc[3][0], 0.012, gc[3][1], gu,
+        );
+      }
+    }
+    if (!kerbSoup.empty) addMesh(kerbSoup.build(), matKerb);
+    if (!gravelSoup.empty) addMesh(gravelSoup.build(), matGravel);
+
+    // Pit lane ribbon (tail + head of the sample ring, in travel order).
+    const pitIdx = [];
+    for (let i = 0; i < n; i++) if (signedDs(samples[i].progress) >= PIT_DS_MIN) pitIdx.push(i);
+    // pitIdx currently holds ds in [PIT_DS_MIN, length/2); keep only the pit span,
+    // ordered from PIT_DS_MIN up through 0 to PIT_DS_MAX.
+    const pitOrdered = pitIdx
+      .filter((i) => signedDs(samples[i].progress) <= PIT_DS_MAX)
+      .sort((i, j) => signedDs(samples[i].progress) - signedDs(samples[j].progress));
+    if (pitOrdered.length > 1) {
+      addMesh(
+        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat0, pitLat1, (k * spacing) / 12)), 0.025),
+        matAsphalt,
+      );
+      // White pit-entry line + pit wall with a cap.
+      addMesh(
+        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat0 - 0.18, pitLat0, k)), 0.04),
+        matWhite,
+      );
+      const wallPts = pitOrdered.map((i, k) => {
+        const s = samples[i], lat = pitLat1 + 0.7;
+        return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, v: k * spacing };
+      });
+      addMesh(wallGeometry(wallPts, 0, 0.95), matConcrete, { cast: quality > 0 });
+      addMesh(
+        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat1 + 0.45, pitLat1 + 0.95, k)), 0.95),
+        matConcrete,
+      );
+    }
+
+    // Start/finish checker + grid slot markings + pit box marking.
+    const start = pointAt(0);
+    const sfx = Math.sin(start.heading), sfz = -Math.cos(start.heading);
+    const srx = Math.cos(start.heading), srz = Math.sin(start.heading);
+    const checkerSoup = new QuadSoup();
+    checkerSoup.flatRect(start.x, start.z, sfx, sfz, srx, srz, 1.6, halfWidth, 0.045,
+      [Math.max(2, Math.round(width / 1.4)), 1]);
+    addMesh(checkerSoup.build(),
+      flat({ map: tex.checker, color: tex.checker ? 0xffffff : 0x222222, roughness: 0.85 }));
+
+    const markSoup = new QuadSoup();
+    const outline = (cx, cz, heading, hl, hw) => {
+      const fx = Math.sin(heading), fz = -Math.cos(heading);
+      const rx = Math.cos(heading), rz = Math.sin(heading);
+      const t = 0.09; // half thickness of the painted line
+      markSoup.flatRect(cx + fx * hl, cz + fz * hl, fx, fz, rx, rz, t, hw, 0.045);
+      markSoup.flatRect(cx - fx * hl, cz - fz * hl, fx, fz, rx, rz, t, hw, 0.045);
+      markSoup.flatRect(cx + rx * hw, cz + rz * hw, fx, fz, rx, rz, hl, t, 0.045);
+      markSoup.flatRect(cx - rx * hw, cz - rz * hw, fx, fz, rx, rz, hl, t, 0.045);
+    };
+    for (const slot of gridSlots(16)) outline(slot.x, slot.z, slot.heading, 2.6, 1.35);
+    outline(pitBox.x, pitBox.z, pitBox.heading, 3.4, 1.7);
+    addMesh(markSoup.build(), matWhite);
+
+    // Armco barriers both sides at barrierLateral (gap on the right at pits).
+    for (const side of [-1, 1]) {
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const s = samples[i];
+        const ds = signedDs(s.progress);
+        if (side > 0 && ds >= PIT_DS_MIN - 6 && ds <= PIT_DS_MAX + 6) {
+          if (pts.length > 1) addMesh(wallGeometry(pts, 0.12, 0.92), matArmco);
+          pts.length = 0;
+          continue;
+        }
+        pts.push({ x: s.x + s.rx * side * barrierLateral, z: s.z + s.rz * side * barrierLateral, v: (i * spacing) / 8 });
+      }
+      if (pts.length > 1) {
+        // Left side (and right if the pit gap somehow never triggered) is a
+        // closed loop; the right side remainder is one open run.
+        addMesh(wallGeometry(pts, 0.12, 0.92, side < 0), matArmco);
+      }
+    }
+
+    // Barrier posts (instanced) + tyre stacks on corner outsides (instanced).
+    const dummy = new THREE.Object3D();
+    const postStep = quality === 0 ? 4 : 2; // every ~16 m / ~8 m
+    const postMats = [];
+    for (let i = 0; i < n; i += postStep) {
+      const s = samples[i], ds = signedDs(s.progress);
+      for (const side of [-1, 1]) {
+        if (side > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
+        const lat = side * (barrierLateral + 0.35);
+        postMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
+      }
+    }
+    if (postMats.length) {
+      const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.95, 0.18), matSteel, postMats.length);
+      postMats.forEach(([x, z, h], i) => {
+        dummy.position.set(x, 0.47, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix(); posts.setMatrixAt(i, dummy.matrix);
+      });
+      posts.instanceMatrix.needsUpdate = true;
+      group.add(posts);
+    }
+
+    const tyreStep = quality === 0 ? 4 : 2;
+    const tyreMats = [];
+    for (let i = 0; i < n; i += tyreStep) {
+      const s = samples[i];
+      if (!s.isCorner) continue;
+      const ds = signedDs(s.progress);
+      // Outside of the turn, plus the inside of very tight corners.
+      const sides = [s.gravelSide || -Math.sign(s.curvature || 1)];
+      if (Math.abs(s.curvature) > 0.025) sides.push(-sides[0]);
+      for (const side of sides) {
+        if (side > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
+        const lat = side * (barrierLateral - 0.85);
+        tyreMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
+      }
+    }
+    if (tyreMats.length) {
+      const seg = quality === 0 ? 8 : 12;
+      const tyres = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.56, 0.62, 1.05, seg),
+        std({ color: 0xffffff, roughness: 0.95 }), tyreMats.length);
+      const palette = [new THREE.Color(0xc0272d), new THREE.Color(0xececea), new THREE.Color(0x24262a)];
+      tyreMats.forEach(([x, z, h], i) => {
+        dummy.position.set(x, 0.52, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix(); tyres.setMatrixAt(i, dummy.matrix);
+        tyres.setColorAt(i, palette[i % palette.length]);
+      });
+      tyres.instanceMatrix.needsUpdate = true;
+      if (tyres.instanceColor) tyres.instanceColor.needsUpdate = true;
+      tyres.castShadow = quality > 0;
+      tyres.receiveShadow = true;
+      group.add(tyres);
+    }
+
+    // Catch fencing near the start straight (posts + mesh), both sides.
+    if (quality > 0 && tex.fence) {
+      const fenceMat = new THREE.MeshStandardMaterial({
+        map: tex.fence, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide,
+        roughness: 0.6, metalness: 0.4, depthWrite: false,
+      });
+      const fenceIdx = [];
+      for (let i = 0; i < n; i++) {
+        const ds = signedDs(samples[i].progress);
+        if (ds >= -130 && ds <= 90) fenceIdx.push(i);
+      }
+      fenceIdx.sort((i, j) => signedDs(samples[i].progress) - signedDs(samples[j].progress));
+      const fencePostMats = [];
+      for (const side of [-1, 1]) {
+        const pts = fenceIdx.map((i, k) => {
+          const s = samples[i], lat = side * (barrierLateral + 0.6);
+          if (k % 3 === 0) fencePostMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
+          return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, v: (k * spacing) / 3 };
+        });
+        if (pts.length > 1) addMesh(wallGeometry(pts, 0.3, 3.7), fenceMat, { receive: false });
+      }
+      if (fencePostMats.length) {
+        const fp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.06, 3.8, 6), matSteel, fencePostMats.length);
+        fencePostMats.forEach(([x, z, h], i) => {
+          dummy.position.set(x, 1.9, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix(); fp.setMatrixAt(i, dummy.matrix);
+        });
+        fp.instanceMatrix.needsUpdate = true;
+        group.add(fp);
+      }
+    }
+
+    buildGantry(tex, matDark, matSteel);
+    if (quality > 0) buildPitBuilding(tex, matDark);
+    if (quality > 0) buildDistanceBoards(tex, matSteel);
+  }
+
+  // Start gantry: columns, banner beam, 5 start lights facing the grid.
+  function buildGantry(tex, matDark, matSteel) {
+    const start = pointAt(0);
+    const gantry = new THREE.Group();
+    gantry.position.set(start.x, 0, start.z);
+    gantry.rotation.y = -start.heading; // yaw=-h: local +X = right, +Z = back toward grid
+    const span = halfWidth + 2.6, beamY = 7.1;
+    for (const side of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, beamY + 0.6, 0.65), matSteel);
+      col.position.set(side * span, (beamY + 0.6) / 2, 0);
+      col.castShadow = quality > 0;
+      gantry.add(col);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 1.5), matDark);
+      foot.position.set(side * span, 0.4, 0);
+      gantry.add(foot);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 0.7, 1.25, 0.6), matDark);
+    beam.position.set(0, beamY, 0);
+    beam.castShadow = quality > 0;
+    gantry.add(beam);
+    if (tex.banner) {
+      const banner = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.min(span * 2 - 1, 26), 1.15),
+        new THREE.MeshStandardMaterial({ map: tex.banner, roughness: 0.8 }));
+      banner.position.set(0, beamY, 0.32); // faces the grid (+Z local)
+      gantry.add(banner);
+    }
+    // Light housing + lamps under the beam.
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.95, 0.35), matDark);
+    housing.position.set(0, beamY - 1.15, 0.1);
+    gantry.add(housing);
+    const lamps = [];
+    for (let i = 0; i < 5; i++) {
+      const lampMat = new THREE.MeshStandardMaterial({
+        color: 0x2a0d0d, emissive: 0x000000, emissiveIntensity: 1, roughness: 0.35,
+      });
+      const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), lampMat);
+      lamp.position.set((i - 2) * 1.25, beamY - 1.15, 0.29);
+      lamp.userData.isStartLight = true;
+      gantry.add(lamp);
+      lamps.push(lamp);
+    }
+    group.add(gantry);
+    group.userData.startLights = lamps;
+    group.userData.gantry = gantry;
+  }
+
+  function buildPitBuilding(tex, matDark) {
+    const anchor = pointAt(10 / lengthM, pitLat1 + 9.5);
+    const b = new THREE.Group();
+    b.position.set(anchor.x, 0, anchor.z);
+    b.rotation.y = -anchor.heading; // local Z runs along the track
+    const matWall = new THREE.MeshStandardMaterial({
+      map: tex.pitBuilding, color: tex.pitBuilding ? 0xffffff : 0xd8d5cf, roughness: 0.9,
+    });
+    const main = new THREE.Mesh(new THREE.BoxGeometry(13, 11, 96), matWall);
+    main.position.y = 5.5;
+    main.castShadow = true; main.receiveShadow = true;
+    b.add(main);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.7, 98), matDark);
+    roof.position.y = 11.35;
+    roof.castShadow = true;
+    b.add(roof);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(10, 17, 12), matWall);
+    tower.position.set(0, 8.5, -38);
+    tower.castShadow = true;
+    b.add(tower);
+    group.add(b);
+  }
+
+  // Braking boards (150/100/50) before each significant corner entry.
+  function buildDistanceBoards(tex, matSteel) {
+    let boards = 0;
+    for (let i = 0; i < n && boards < 60; i++) {
+      const prev = samples[(i - 1 + n) % n], cur = samples[i];
+      if (cur.isCorner && !prev.isCorner && Math.abs(cur.curvature) > 0.006) {
+        const outside = -Math.sign(cur.curvature || 1);
+        for (const dist of [150, 100, 50]) {
+          const p = pointAt(cur.progress - dist / lengthM, outside * (halfWidth + 3.2));
+          const ds = signedDs(p.progress);
+          if (outside > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
+          const label = String(dist);
+          const board = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.5, 1.5),
+            new THREE.MeshStandardMaterial({
+              map: tex.board[label], color: tex.board[label] ? 0xffffff : 0xf2f2f0,
+              roughness: 0.8, side: THREE.DoubleSide,
+            }));
+          board.position.set(p.x, 1.35, p.z);
+          board.rotation.y = -p.heading; // front (+Z) faces oncoming cars
+          group.add(board);
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.1), matSteel);
+          post.position.set(p.x, 0.7, p.z);
+          group.add(post);
+          boards++;
+        }
+        i += Math.round(120 / spacing); // don't retrigger inside the same corner
+      }
+    }
+  }
+
+  if (scene) scene.add(group);
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    if (group.parent) group.parent.remove(group);
+    group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+      for (const mat of mats) {
+        if (mat.map) mat.map.dispose();
+        mat.dispose();
+      }
+      if (obj.isInstancedMesh && obj.dispose) obj.dispose();
+    });
+    grid.clear();
+  }
+
+  return {
+    group, sampleSurface, racingLine, checkpoints, gridSlots,
+    pitBox, startPose, pointAt, width, barrierLateral, lengthM,
+    trackDef, samples, dispose,
+  };
+}
+
+/**
+ * Drive the start gantry lights.
+ * stage: 0/'off' = all dark, 1..5 = that many reds lit (countdown),
+ *        6/'green'/'go' = all green.
+ */
+export function setStartLights(trackObj, stage) {
+  const lights = trackObj?.group?.userData?.startLights
+    || trackObj?.userData?.startLights || [];
+  const green = stage === 'green' || stage === 'go' || stage >= 6;
+  const reds = green ? 0 : clamp(Math.round(Number(stage) || 0), 0, 5);
+  lights.forEach((lamp, i) => {
+    const mat = lamp.material;
+    if (!mat) return;
+    if (green) { mat.color.setHex(0x0d2a12); mat.emissive.setHex(0x1fe04a); }
+    else if (i < reds) { mat.color.setHex(0x2a0d0d); mat.emissive.setHex(0xff2213); }
+    else { mat.color.setHex(0x2a0d0d); mat.emissive.setHex(0x000000); }
+    mat.emissiveIntensity = green || i < reds ? 2.2 : 1;
+  });
+}

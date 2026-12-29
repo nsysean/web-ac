@@ -1,0 +1,51 @@
+[
+  {
+    "file": "minimap-steam-01.jpg",
+    "license-note": "Reference only, copyright Kunos/505, do not ship",
+    "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
+    "topic": "official screenshot track/HUD context",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.1920x1080.jpg?t=1793288663"
+  },
+  {
+    "file": "minimap-steam-02.jpg",
+    "license-note": "Reference only, copyright Kunos/505, do not ship",
+    "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
+    "topic": "official screenshot track/HUD context",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663"
+  },
+  {
+    "file": "minimap-steam-03.jpg",
+    "license-note": "Reference only, copyright Kunos/505, do not ship",
+    "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
+    "topic": "official screenshot track/HUD context",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663"
+  },
+  {
+    "file": "minimap-met-map.jpg",
+    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/map.webp",
+    "source": "MET Overlay - Mueldursu eSport Team",
+    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+    "topic": "track map widget all cars class colours"
+  },
+  {
+    "file": "minimap-met-flags.jpg",
+    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/flags.webp",
+    "source": "MET Overlay - Mueldursu eSport Team",
+    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+    "topic": "flags widget blue yellow black-white chequered penalty"
+  },
+  {
+    "file": "minimap-met-showcase.jpg",
+    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/showcase.jpg",
+    "source": "MET Overlay - Mueldursu eSport Team",
+    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+    "topic": "full HUD showcase in cockpit"
+  },
+  {
+    "file": "minimap-met-radar.jpg",
+    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/radar.webp",
+    "source": "MET Overlay - Mueldursu eSport Team",
+    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+    "topic": "proximity radar adjacent to minimap"
+  }
+]

@@ -4,36 +4,226 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>WEB-AC — Browser Racing Simulator</title>
-<meta name="description" content="An Assetto Corsa-style racing simulator in the browser, built with Three.js.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111111'/%3E%3Cpath d='M4 24 L14 8 L18 8 L10 24 Z' fill='%23e10600'/%3E%3Cpath d='M16 24 L26 8 L29 8 L21 24 Z' fill='%23ffffff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="src/ui/ui.css">
+<meta name="description" content="WEB-AC is an original racing simulator that runs entirely in your browser: fictional cars and circuits, simulated tyres and weight transfer, AI opponents, replays and synthesised engine audio. No install, no downloads.">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="color-scheme" content="dark">
+<meta name="application-name" content="WEB-AC">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<!-- Open Graph / social cards (original copy; no image asset shipped yet) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="WEB-AC">
+<meta property="og:title" content="WEB-AC — Browser Racing Simulator">
+<meta property="og:description" content="Original cars, fictional circuits, real physics feel — a full racing simulator in one browser tab. Keyboard, gamepad or touch.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="WEB-AC — Browser Racing Simulator">
+<meta name="twitter:description" content="Original cars, fictional circuits, real physics feel — a full racing simulator in one browser tab.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0d'/%3E%3Cpath d='M8 48 26 14h8L20 48z' fill='%23e10600'/%3E%3Cpath d='M28 48 46 14h7L39 48z' fill='%23f2f2f2'/%3E%3Cpath d='M8 54h12v4H8zm24 0h12v4H32z' fill='%23f2f2f2' opacity='.55'/%3E%3C/svg%3E">
+<!-- Critical CSS: first paint (canvas, UI layer, boot screen) must look right
+     before src/ui/ui.css arrives. Palette/type mirror the ui.css tokens.
+     System font stack only; no external resources anywhere on this page. -->
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#0b0b0d;color:#f2f2f2;
-    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
-  #game-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-  #ui-root{position:fixed;inset:0;pointer-events:none}
-  #ui-root button,#ui-root input,#ui-root select{pointer-events:auto}
-  #boot{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;
-    justify-content:center;background:radial-gradient(120% 120% at 50% 20%,#1c1c22 0%,#0b0b0d 70%);z-index:50}
-  #boot .logo{font-size:56px;font-weight:800;letter-spacing:.04em;font-style:italic}
-  #boot .logo span{color:#e10600}
-  #boot .sub{opacity:.65;letter-spacing:.28em;font-size:12px;text-transform:uppercase}
-  #boot .bar{width:min(420px,80vw);height:4px;background:#26262e;overflow:hidden}
-  #boot .bar i{display:block;height:100%;width:35%;background:#e10600;animation:boot 1.1s infinite alternate ease-in-out}
-  @keyframes boot{from{transform:translateX(-60%)}to{transform:translateX(240%)}}
+  :root{
+    color-scheme:dark;
+    --boot-bg:#0b0b0d; --boot-panel:#141419; --boot-text:#f2f2f2;
+    --boot-muted:rgba(242,242,242,.62); --boot-faint:rgba(242,242,242,.38);
+    --boot-red:#e10600; --boot-red2:#ff2a1f;
+    --boot-border:rgba(255,255,255,.12); --boot-track:rgba(255,255,255,.16);
+    --boot-font:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Roboto,Arial,sans-serif;
+    --boot-font-cond:"Arial Narrow","HelveticaNeue-CondensedBold","Roboto Condensed",
+      "Segoe UI",system-ui,sans-serif;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{height:100%}
+  html{overscroll-behavior:none}
+  body{
+    position:fixed; inset:0; margin:0; height:100dvh; overflow:hidden;
+    background:var(--boot-bg); color:var(--boot-text);
+    font-family:var(--boot-font); line-height:1.4;
+    overscroll-behavior:none;          /* no pull-to-refresh / scroll chaining */
+    touch-action:none;                 /* game owns every touch gesture */
+    -webkit-tap-highlight-color:transparent;
+    -webkit-text-size-adjust:100%; text-size-adjust:100%;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+    user-select:none; -webkit-user-select:none;
+  }
+  #game-canvas{
+    position:fixed; inset:0; display:block; width:100%; height:100%;
+    touch-action:none; outline:none;
+  }
+  #ui-root{position:fixed; inset:0; z-index:10; pointer-events:none}
+  #ui-root a,#ui-root button,#ui-root input,#ui-root select,
+  #ui-root textarea,#ui-root label,#ui-root [tabindex]{pointer-events:auto}
+  /* Scrollable menu lists still pan vertically despite body touch-action. */
+  #ui-root .ac-scroll{touch-action:pan-y; overscroll-behavior:contain}
+
+  /* ---- Boot / loading screen (removed by src/main.js once the game starts;
+         main.js writes failure text into #boot .sub, so keep that hook) ---- */
+  #boot{
+    position:fixed; inset:0; z-index:50; display:flex;
+    align-items:center; justify-content:center; overflow:hidden;
+    touch-action:none;
+    padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right))
+            max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+    background:
+      radial-gradient(90% 65% at 50% 0%,rgba(225,6,0,.16),transparent 55%),
+      radial-gradient(120% 120% at 50% 18%,#1e1e26 0%,var(--boot-bg) 68%);
+  }
+  /* Diagonal speed lines, fading towards the edges. */
+  #boot::before{
+    content:""; position:absolute; inset:-20%;
+    background:repeating-linear-gradient(115deg,transparent 0 46px,
+      rgba(255,255,255,.028) 46px 47px);
+    -webkit-mask-image:radial-gradient(70% 60% at 50% 45%,#000 30%,transparent 78%);
+            mask-image:radial-gradient(70% 60% at 50% 45%,#000 30%,transparent 78%);
+  }
+  /* Chequered strip along the bottom edge. */
+  #boot::after{
+    content:""; position:absolute; left:0; right:0; bottom:0; height:10px; opacity:.45;
+    background:repeating-conic-gradient(#e8e8e8 0 25%,#101014 0 50%) 0 0/20px 20px;
+  }
+  .boot-inner{
+    position:relative; z-index:1; width:min(560px,100%);
+    display:flex; flex-direction:column; align-items:center; text-align:center;
+  }
+  .boot-kicker{
+    display:flex; align-items:center; gap:14px; margin:0 0 10px;
+    font-size:11px; font-weight:600; letter-spacing:.34em; text-indent:.34em;
+    text-transform:uppercase; color:var(--boot-muted); white-space:nowrap;
+  }
+  .boot-kicker::before,.boot-kicker::after{
+    content:""; width:min(64px,14vw); height:1px; background:var(--boot-border);
+  }
+  #boot .logo{
+    margin:0; font-family:var(--boot-font-cond); font-style:italic; font-weight:800;
+    font-size:clamp(58px,15vw,108px); line-height:.95; letter-spacing:.01em;
+    text-shadow:0 6px 32px rgba(0,0,0,.65);
+  }
+  #boot .logo span{color:var(--boot-red)}
+  .boot-tagline{
+    margin:12px 0 0; font-size:13px; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--boot-muted);
+  }
+  .boot-tagline b{color:var(--boot-text); font-weight:600}
+  #boot .bar{
+    width:min(440px,86vw); height:6px; margin-top:38px; overflow:hidden;
+    background:var(--boot-track);
+    clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);
+  }
+  #boot .bar i{
+    display:block; height:100%; width:38%;
+    background:linear-gradient(90deg,var(--boot-red),var(--boot-red2));
+    box-shadow:0 0 18px rgba(225,6,0,.55);
+    animation:boot-slide 1.15s cubic-bezier(.45,.05,.55,.95) infinite alternate;
+  }
+  @keyframes boot-slide{from{transform:translateX(-105%)}to{transform:translateX(268%)}}
+  .boot-status{
+    width:min(440px,86vw); margin-top:12px;
+    display:flex; justify-content:space-between; gap:16px;
+    font-size:11px; letter-spacing:.22em; text-transform:uppercase;
+  }
+  #boot .sub{margin:0; color:var(--boot-muted); text-align:left}
+  .boot-wait{color:var(--boot-faint); white-space:nowrap}
+  .boot-tips{
+    width:min(520px,92vw); margin-top:34px; padding:14px 18px 12px;
+    background:rgba(18,18,22,.72); border:1px solid var(--boot-border);
+    clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+  }
+  .boot-tips .tip-label{
+    display:inline-block; margin-bottom:6px; padding:2px 8px;
+    background:var(--boot-red); color:#fff; font-size:10px; font-weight:700;
+    letter-spacing:.26em; text-indent:.26em; text-transform:uppercase;
+    clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
+  }
+  .tip-stack{position:relative; height:2.8em}
+  .tip-stack span{
+    position:absolute; inset:0; display:flex; align-items:flex-start;
+    justify-content:center; font-size:14px; color:var(--boot-text);
+    opacity:0; animation:boot-tip 15s ease-in-out infinite;
+  }
+  .tip-stack span:nth-child(2){animation-delay:5s}
+  .tip-stack span:nth-child(3){animation-delay:10s}
+  @keyframes boot-tip{
+    0%{opacity:0; transform:translateY(6px)}
+    4%,29%{opacity:1; transform:translateY(0)}
+    33%,100%{opacity:0; transform:translateY(-6px)}
+  }
+  .boot-foot{
+    margin:30px 0 0; font-size:11px; letter-spacing:.26em; text-indent:.26em;
+    text-transform:uppercase; color:var(--boot-faint);
+  }
+  .boot-foot b{color:var(--boot-muted); font-weight:600}
+  .noscript{
+    position:fixed; inset:0; z-index:60; display:flex; flex-direction:column;
+    gap:12px; align-items:center; justify-content:center; text-align:center;
+    padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right))
+            max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+    background:radial-gradient(120% 120% at 50% 20%,#1c1c22 0%,var(--boot-bg) 70%);
+  }
+  .noscript .logo{
+    margin:0; font-family:var(--boot-font-cond); font-style:italic; font-weight:800;
+    font-size:clamp(44px,12vw,72px); line-height:.95;
+  }
+  .noscript .logo span{color:var(--boot-red)}
+  .noscript p{margin:0; max-width:44ch; color:var(--boot-muted); font-size:15px}
+  .noscript p b{color:var(--boot-text)}
+  /* Short landscape screens (phones): compress so nothing clips. */
+  @media (max-height:520px){
+    .boot-kicker{margin-bottom:2px}
+    #boot .logo{font-size:clamp(40px,11vh,64px)}
+    .boot-tagline{margin-top:6px}
+    #boot .bar{margin-top:20px}
+    .boot-tips{margin-top:18px; padding:10px 16px 8px}
+    .boot-foot{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #boot .bar i{animation:none; width:100%; opacity:.85}
+    .tip-stack span{animation:none}
+    .tip-stack span:first-child{opacity:1}
+  }
 </style>
+<noscript><style>#boot{display:none !important}</style></noscript>
+<link rel="stylesheet" href="src/ui/ui.css">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="./vendor/three.module.js">
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js"}}
 </script>
 </head>
 <body>
-<canvas id="game-canvas"></canvas>
+<canvas id="game-canvas" role="img" aria-label="WEB-AC racing simulator viewport"></canvas>
 <div id="ui-root"></div>
-<div id="boot">
-  <div class="logo">WEB<span>-AC</span></div>
-  <div class="bar"><i></i></div>
-  <div class="sub">Loading simulator</div>
+<div id="boot" role="status" aria-live="polite" aria-busy="true" aria-label="Loading WEB-AC">
+  <div class="boot-inner">
+    <p class="boot-kicker">Browser Racing Simulator</p>
+    <h1 class="logo">WEB<span>-AC</span></h1>
+    <p class="boot-tagline"><b>Original cars</b> · Fictional circuits · One browser tab</p>
+    <div class="bar" role="progressbar" aria-label="Loading"><i></i></div>
+    <div class="boot-status">
+      <p class="sub">Loading simulator…</p>
+      <span class="boot-wait" aria-hidden="true">Please wait</span>
+    </div>
+    <div class="boot-tips" aria-hidden="true">
+      <span class="tip-label">Tip</span>
+      <div class="tip-stack">
+        <span>Brake in a straight line, then ease off the pedal as you turn in.</span>
+        <span>Press C to cycle cameras — chase, cockpit, hood, bumper, trackside.</span>
+        <span>Short-shift on a slippery exit to keep the rear tyres hooked up.</span>
+      </div>
+    </div>
+    <p class="boot-foot"><b>Keyboard</b> · <b>Gamepad</b> · <b>Touch</b></p>
+  </div>
 </div>
+<noscript>
+  <div class="noscript">
+    <p class="logo">WEB<span>-AC</span></p>
+    <p><b>JavaScript is switched off.</b> WEB-AC simulates the car, the circuit
+       and every opponent live in your browser, so it cannot start without it.
+       Enable JavaScript for this site, then reload the page to race.</p>
+  </div>
+</noscript>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

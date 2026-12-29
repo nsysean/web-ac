@@ -79,3 +79,8 @@ fonts-by-description, what to replicate) + up to 8 images in `recon/images/<team
 entries appended to `recon/<team>/sources.json` ({file,url,source,license-note,topic}).
 Append to sources.json via read-modify-write of ONLY your own entries keyed by filename to avoid
 clobbering teammates; if conflict, write `sources-<topic>.json` instead and coordinator merges.
+
+## OVERRIDE — 02:10 HKT: exact clone
+Real car/track names, specs and circuit layouts from recon are now the shipped data (supersedes
+"fictional names" above). UI/HUD must match recon screenshot measurements. recon/images/ is
+committed and pushed. Assets remain original/procedural, built to match reference exactly.

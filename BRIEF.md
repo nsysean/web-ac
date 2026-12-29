@@ -53,3 +53,13 @@ fidelity pass during integration (UI layout, HUD apps, car/track data, specs).
 
 Stretch if swarm finishes early: career/special events, setup tuning screen (aero/suspension/tyres),
 damage model, pit stops, multiplayer ghost sharing via URL, leaderboard local.
+
+## OVERRIDE — Cosmic, 02:10 HKT 30 Dec: EXACT CLONE, PUSH EVERYTHING, MORE RECON
+- Target is now an EXACT CLONE of Assetto Corsa as closely as a browser allows: same menu flow,
+  screen layouts measured from recon screenshots, same HUD/apps in same positions, same car and
+  track roster names/specs/layouts (factual data), same modes, assists, setup options and numbers.
+- Push EVERYTHING to nsysean/web-ac, including recon/images/ screenshots. No gitignoring recon.
+  Intermediate WIP snapshot pushes are wanted, not just a final push.
+- Recon expands: wave 2 = 30 more agents (6 teams of 5) doing deep/exact recon on top of wave 1.
+- Still original code/assets under the hood: models, textures, sounds and UI art are built by us
+  to match reference, not ripped from the game. Match look/feel/data as exactly as possible.

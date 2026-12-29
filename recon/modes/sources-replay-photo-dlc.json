@@ -1,0 +1,51 @@
+[
+ {
+  "file": "replay-base.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663",
+  "source": "Steam store screenshot: Assetto Corsa base",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-dreampack1-nordschleife.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/347990/ss_1c01741cb018febe91fa0ff72c9025e204c0613e.1920x1080.jpg?t=1782208864",
+  "source": "Steam store screenshot: Dream Pack 1",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-japanese-pack.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/467980/ss_15a65e52a2342a4d46c1826a77fe2d9f2dd347cf.1920x1080.jpg?t=1782208923",
+  "source": "Steam store screenshot: Assetto corsa - Japanese Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-red-pack.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/493190/ss_6eac0776e9a4890a4e456abe6d8f80eb5340214f.1920x1080.jpg?t=1782209101",
+  "source": "Steam store screenshot: Assetto Corsa - Red Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-porsche-pack2.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/540710/ss_0714b49343e034f171fd51c70d391941166242d2.1920x1080.jpg?t=1479835015",
+  "source": "Steam store screenshot: Assetto Corsa - Porsche Pack II",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-ferrari-70th.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/675590/ss_f65d3608ab119cee4e93c4d9ea2a4d9c3a0d0829.1920x1080.jpg?t=1782209063",
+  "source": "Steam store screenshot: Assetto Corsa - Ferrari 70th Anniversary Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-ready-to-race.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/619680/ss_06a6ae5c1b2f87fff1bc56ce036e0de35d911621.1920x1080.jpg?t=1782209087",
+  "source": "Steam store screenshot: Assetto Corsa - Ready To Race Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ }
+]

@@ -1,0 +1,368 @@
+// src/core/settings.js — persisted user settings + best-lap records.
+// Pure module: no three.js import, safe to import in Node (no localStorage
+// there — an in-memory fallback keeps save/load round-trips working, and
+// every public function is guaranteed never to throw).
+
+export const SETTINGS_STORAGE_KEY = 'webac.settings.v1';
+export const BEST_LAP_KEY_PREFIX = 'webac.best.';
+
+// Allowed enum values (exported so menus can build their option lists).
+export const CAMERA_MODES = Object.freeze(['chase', 'chaseFar', 'cockpit', 'hood', 'bumper', 'tv']);
+export const QUALITY_LEVELS = Object.freeze(['low', 'medium', 'high', 'ultra']);
+export const TIMES_OF_DAY = Object.freeze([
+  'dawn', 'morning', 'noon', 'afternoon', 'sunset', 'dusk', 'night', 'midnight',
+]);
+export const WEATHERS = Object.freeze([
+  'clear', 'cloudy', 'overcast', 'fog', 'lightRain', 'rain', 'heavyRain', 'storm',
+]);
+export const UNITS = Object.freeze(['kmh', 'mph']);
+export const RACE_MODES = Object.freeze([
+  'race', 'practice', 'timeTrial', 'hotlap', 'qualifying', 'weekend',
+]);
+
+function deepFreeze(obj) {
+  if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
+    for (const key of Object.keys(obj)) deepFreeze(obj[key]);
+    Object.freeze(obj);
+  }
+  return obj;
+}
+
+export const DEFAULT_SETTINGS = deepFreeze({
+  assists: { abs: true, tc: true, autoGear: true, stability: 0.5 },
+  camera: 'chase',
+  fov: 70,
+  volume: 0.8,
+  musicVolume: 0.4,
+  quality: 'high',
+  timeOfDay: 'noon',
+  weather: 'clear',
+  units: 'kmh',
+  showHud: true,
+  bindings: {
+    throttle: 'KeyW',
+    brake: 'KeyS',
+    left: 'KeyA',
+    right: 'KeyD',
+    handbrake: 'Space',
+    gearUp: 'KeyE',
+    gearDown: 'KeyQ',
+    clutch: 'ShiftLeft',
+    lookBack: 'KeyB',
+    pause: 'Escape',
+    camera: 'KeyC',
+    reset: 'KeyR',
+    photo: 'F8',
+  },
+  lastConfig: {
+    mode: 'race',
+    carId: null,
+    trackId: null,
+    color: null,
+    opponents: 7,
+    laps: 3,
+    timeOfDay: 'noon',
+    weather: 'clear',
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Validation helpers
+// ---------------------------------------------------------------------------
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function cloneDefaults() {
+  // DEFAULT_SETTINGS is plain JSON-shaped data, so this is a safe deep clone.
+  return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+}
+
+/** Finite number from a number or numeric string, else null. Booleans rejected. */
+function toFiniteNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function clampNumber(v, min, max, fallback) {
+  const n = toFiniteNumber(v);
+  if (n === null) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function clampInt(v, min, max, fallback) {
+  const n = toFiniteNumber(v);
+  if (n === null) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function boolOr(v, fallback) {
+  return typeof v === 'boolean' ? v : fallback;
+}
+
+function enumOr(v, allowed, fallback) {
+  return typeof v === 'string' && allowed.includes(v) ? v : fallback;
+}
+
+/** null, or a non-empty trimmed string (ids). Anything else -> fallback. */
+function idOrNull(v, fallback) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    return s !== '' && s.length <= 128 ? s : fallback;
+  }
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return fallback;
+}
+
+/** Colour: null, a CSS/hex string, or a 0xRRGGBB integer. */
+function colorOrNull(v, fallback) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    return s !== '' && s.length <= 64 ? s : fallback;
+  }
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    return Math.min(0xffffff, Math.max(0, Math.round(v)));
+  }
+  return fallback;
+}
+
+// KeyboardEvent.code values: KeyW, Digit1, ShiftLeft, Space, Escape, F8,
+// ArrowUp, Numpad0, Semicolon, ... — alphanumeric, starting with a letter.
+const KEY_CODE_RE = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
+
+function bindingOr(v, fallback) {
+  return typeof v === 'string' && KEY_CODE_RE.test(v) ? v : fallback;
+}
+
+/**
+ * Validate an arbitrary value into a complete, clean settings object.
+ * Deep-merges over DEFAULT_SETTINGS: partial nested objects (assists,
+ * bindings, lastConfig) keep defaults for the fields they omit, every
+ * field is type-checked and clamped, and unknown keys are dropped.
+ * Never throws; non-object input yields a fresh copy of the defaults.
+ */
+export function validateSettings(input) {
+  const out = cloneDefaults();
+  try {
+    if (!isPlainObject(input)) return out;
+    const d = DEFAULT_SETTINGS;
+
+    if (isPlainObject(input.assists)) {
+      out.assists.abs = boolOr(input.assists.abs, d.assists.abs);
+      out.assists.tc = boolOr(input.assists.tc, d.assists.tc);
+      out.assists.autoGear = boolOr(input.assists.autoGear, d.assists.autoGear);
+      out.assists.stability = clampNumber(input.assists.stability, 0, 1, d.assists.stability);
+    }
+
+    out.camera = enumOr(input.camera, CAMERA_MODES, d.camera);
+    out.fov = clampNumber(input.fov, 40, 120, d.fov);
+    out.volume = clampNumber(input.volume, 0, 1, d.volume);
+    out.musicVolume = clampNumber(input.musicVolume, 0, 1, d.musicVolume);
+    out.quality = enumOr(input.quality, QUALITY_LEVELS, d.quality);
+    out.timeOfDay = enumOr(input.timeOfDay, TIMES_OF_DAY, d.timeOfDay);
+    out.weather = enumOr(input.weather, WEATHERS, d.weather);
+    out.units = enumOr(input.units, UNITS, d.units);
+    out.showHud = boolOr(input.showHud, d.showHud);
+
+    if (isPlainObject(input.bindings)) {
+      for (const action of Object.keys(d.bindings)) {
+        out.bindings[action] = bindingOr(input.bindings[action], d.bindings[action]);
+      }
+    }
+
+    if (isPlainObject(input.lastConfig)) {
+      const c = input.lastConfig;
+      const dc = d.lastConfig;
+      out.lastConfig.mode = enumOr(c.mode, RACE_MODES, dc.mode);
+      out.lastConfig.carId = idOrNull(c.carId, dc.carId);
+      out.lastConfig.trackId = idOrNull(c.trackId, dc.trackId);
+      out.lastConfig.color = colorOrNull(c.color, dc.color);
+      out.lastConfig.opponents = clampInt(c.opponents, 0, 23, dc.opponents);
+      out.lastConfig.laps = clampInt(c.laps, 1, 99, dc.laps);
+      out.lastConfig.timeOfDay = enumOr(c.timeOfDay, TIMES_OF_DAY, dc.timeOfDay);
+      out.lastConfig.weather = enumOr(c.weather, WEATHERS, dc.weather);
+    }
+  } catch {
+    return cloneDefaults();
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Storage backend (localStorage when available, in-memory otherwise)
+// ---------------------------------------------------------------------------
+
+const memoryStore = new Map();
+
+function getLocalStorage() {
+  try {
+    const ls = globalThis.localStorage;
+    if (!ls || typeof ls.getItem !== 'function' || typeof ls.setItem !== 'function') {
+      return null;
+    }
+    return ls;
+  } catch {
+    return null; // e.g. access itself throws in some privacy modes
+  }
+}
+
+function storageGet(key) {
+  const ls = getLocalStorage();
+  if (ls) {
+    try {
+      const v = ls.getItem(key);
+      if (v !== null && v !== undefined) return v;
+    } catch {
+      /* fall through to memory */
+    }
+  }
+  return memoryStore.has(key) ? memoryStore.get(key) : null;
+}
+
+function storageSet(key, value) {
+  memoryStore.set(key, value);
+  const ls = getLocalStorage();
+  if (ls) {
+    try {
+      ls.setItem(key, value);
+    } catch {
+      /* quota / private mode: the in-memory copy above still serves reads */
+    }
+  }
+}
+
+function storageRemove(key) {
+  memoryStore.delete(key);
+  const ls = getLocalStorage();
+  if (ls) {
+    try {
+      ls.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Settings persistence
+// ---------------------------------------------------------------------------
+
+/**
+ * Load persisted settings, deep-merged over the defaults and validated.
+ * Corrupt/missing data, or no localStorage (Node), yields the defaults
+ * (or whatever was saved earlier this session). Never throws.
+ */
+export function loadSettings() {
+  try {
+    const raw = storageGet(SETTINGS_STORAGE_KEY);
+    if (raw === null || raw === '') return cloneDefaults();
+    return validateSettings(JSON.parse(raw));
+  } catch {
+    return cloneDefaults();
+  }
+}
+
+/**
+ * Validate `settings`, persist the cleaned object, and return it.
+ * The returned object is a fresh copy the caller may freely mutate.
+ * Never throws (persistence failure still returns the cleaned settings).
+ */
+export function saveSettings(settings) {
+  const cleaned = validateSettings(settings);
+  try {
+    storageSet(SETTINGS_STORAGE_KEY, JSON.stringify(cleaned));
+  } catch {
+    /* validateSettings already cannot throw; storageSet swallows its own */
+  }
+  return cleaned;
+}
+
+/** Clear persisted settings and return a fresh copy of the defaults. */
+export function resetSettings() {
+  try {
+    storageRemove(SETTINGS_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+  return cloneDefaults();
+}
+
+// ---------------------------------------------------------------------------
+// Best-lap records: key `webac.best.<trackId>.<carId>`, value = ms (string)
+// ---------------------------------------------------------------------------
+
+function bestLapKey(trackId, carId) {
+  const t = idOrNull(trackId, null);
+  const c = idOrNull(carId, null);
+  if (t === null || c === null) return null;
+  // encodeURIComponent leaves simple ids untouched but keeps ids containing
+  // '.' or other separators unambiguous.
+  return `${BEST_LAP_KEY_PREFIX}${encodeURIComponent(t)}.${encodeURIComponent(c)}`;
+}
+
+function parseLapMs(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  let n = toFiniteNumber(raw);
+  if (n === null && typeof raw === 'string') {
+    // Tolerate a JSON payload such as {"ms": 83412} from other writers.
+    try {
+      const parsed = JSON.parse(raw);
+      if (isPlainObject(parsed)) n = toFiniteNumber(parsed.ms);
+    } catch {
+      /* not JSON */
+    }
+  }
+  // A lap must be positive and under a day; anything else is corrupt data.
+  if (n === null || n <= 0 || n >= 24 * 60 * 60 * 1000) return null;
+  return n;
+}
+
+/**
+ * Record a lap time (ms) for a track/car pair, keeping only the fastest.
+ * Returns the stored best in ms, or null if the arguments are invalid.
+ * Never throws.
+ */
+export function saveBestLap(trackId, carId, ms) {
+  try {
+    const key = bestLapKey(trackId, carId);
+    const value = parseLapMs(typeof ms === 'number' || typeof ms === 'string' ? ms : null);
+    if (key === null || value === null) return null;
+    const existing = parseLapMs(storageGet(key));
+    const best = existing === null ? value : Math.min(existing, value);
+    storageSet(key, String(best));
+    return best;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fastest recorded lap (ms) for a track/car pair, or null if none.
+ * Never throws.
+ */
+export function loadBestLap(trackId, carId) {
+  try {
+    const key = bestLapKey(trackId, carId);
+    if (key === null) return null;
+    return parseLapMs(storageGet(key));
+  } catch {
+    return null;
+  }
+}
+
+/** Forget the best lap for a track/car pair. Never throws. */
+export function clearBestLap(trackId, carId) {
+  try {
+    const key = bestLapKey(trackId, carId);
+    if (key !== null) storageRemove(key);
+  } catch {
+    /* ignore */
+  }
+}

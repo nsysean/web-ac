@@ -1,0 +1,58 @@
+[
+  {
+    "file": "images/tracks/spa-01-aerial-layout.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3ACircuit_de_Spa-Francorchamps%2C_April_22%2C_2018_SkySat_%28cropped%29.jpg",
+    "source": "Wikimedia Commons: File:Circuit de Spa-Francorchamps, April 22, 2018 SkySat (cropped).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "aerial layout Ardennes forest"
+  },
+  {
+    "file": "images/tracks/spa-02-track-diagram.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3ASpa_Francorchamps_2007.jpg",
+    "source": "Wikimedia Commons: File:Spa Francorchamps 2007.jpg",
+    "license-note": "Public domain; reference only, resized/compressed",
+    "topic": "layout diagram corners"
+  },
+  {
+    "file": "images/tracks/spa-03-eau-rouge.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3AEau_Rouge_at_Spa_Francorchamps.jpg",
+    "source": "Wikimedia Commons: File:Eau Rouge at Spa Francorchamps.jpg",
+    "license-note": "CC0; reference only, resized/compressed",
+    "topic": "Eau Rouge"
+  },
+  {
+    "file": "images/tracks/spa-04-raidillon.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3AFrancorchamps01.jpg",
+    "source": "Wikimedia Commons: File:Francorchamps01.jpg",
+    "license-note": "Public domain; reference only, resized/compressed",
+    "topic": "Raidillon climb valley"
+  },
+  {
+    "file": "images/tracks/spa-05-eau-rouge-snow-kerbs.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3AEauRougeInTheSnow.jpg",
+    "source": "Wikimedia Commons: File:EauRougeInTheSnow.jpg",
+    "license-note": "CC BY-SA 3.0; reference only, resized/compressed",
+    "topic": "Eau Rouge elevation kerbs runoff"
+  },
+  {
+    "file": "images/tracks/spa-06-race-forest-1.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3A2023_6_Hours_of_Spa-Francorchamps_%28DSC08060%29.jpg",
+    "source": "Wikimedia Commons: File:2023 6 Hours of Spa-Francorchamps (DSC08060).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "race cars forest kerbs"
+  },
+  {
+    "file": "images/tracks/spa-07-race-forest-2.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3A2023_6_Hours_of_Spa-Francorchamps_%28DSC08385%29.jpg",
+    "source": "Wikimedia Commons: File:2023 6 Hours of Spa-Francorchamps (DSC08385).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "race cars circuit scenery"
+  },
+  {
+    "file": "images/tracks/spa-08-race-forest-3.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3A2023_6_Hours_of_Spa-Francorchamps_%28DSC08643%29.jpg",
+    "source": "Wikimedia Commons: File:2023 6 Hours of Spa-Francorchamps (DSC08643).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "race cars circuit scenery"
+  }
+]
