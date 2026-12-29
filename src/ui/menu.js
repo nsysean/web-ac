@@ -1,17 +1,20 @@
 /**
  * WEB-AC — main menu (exact-clone UI pass F3).
  *
- * Layout measured from recon/ui/main-menu-launcher.md (AC PC launcher):
- * dark teal-grey backdrop #172224 vignetted to near-black, content in a
- * centred column (~55-65% of width), solid red left icon rail
- * (#C4000B, bright state #E30613) with thin white line icons and the
- * active section title in large thin type LEFT of the rail, centre column
- * with circular avatar + driver name over a stacked translucent row list
- * (red scrollbar), right column with a Favourites panel over a 16:9 media
- * panel with a 4px red right-edge bar. Panels rgba(18,22,24,.78), square
- * corners everywhere (circles only for avatar/rail focus), 1px hairline
- * top edges, no shadows, no skew/clip-path, light humanist system sans,
- * transitions <=200ms transform/opacity/background only.
+ * Layout measured from recon/ui/main-menu-deep.md (supersedes wave 1)
+ * + main-menu-launcher.md (AC PC launcher): FIXED 816x664 stage centred
+ * horizontally, top-anchored 36px, scaled whole (never reflowed) on
+ * small viewports, over a #172224 -> #17181C backdrop (horizon band
+ * 24-64%, vignette). Red rail #C4000B (bright #E30613): 5 square cells
+ * 74x75, 34px white line icons, logo badge 74x47 above; the active cell
+ * pops +74px right leaving a gap, section title 30px/300 right-aligned
+ * ending 12px LEFT of the rail with 11px grey subtitle. Centre column
+ * x90: driver card (avatar D64, name 17px), 3 icon tabs, 44px mode rows
+ * (red 6px scrollbar). Right column x397 w419: Favorites heading 17px,
+ * channel thumb 419x159 with 8px red right bar + 11px caption.
+ * Panels rgba(18,22,24,.78), square corners (circles only avatar/GO/
+ * badges), no shadows, light humanist system sans, 180ms content
+ * fade+8px slide / 120ms cell pop.
  *
  * API (unchanged): mount(rootEl, game) -> { unmount() }, unmount().
  * Navigation: game.openSelect(mode) with canonical mode ids
@@ -52,7 +55,7 @@ const MENU_ITEMS = [
   { id: 'practice', kind: 'mode', mode: 'practice', icon: 'cone', label: 'Practice', sub: 'Free running, no pressure' },
   { id: 'quali', kind: 'mode', mode: 'quali', icon: 'calendar', label: 'Race Weekend', sub: 'Qualifying, then the race' },
   { id: 'career', kind: 'mode', mode: 'quali', icon: 'trophy', label: 'Career', sub: 'A series of race weekends' },
-  { id: 'settings', kind: 'settings', icon: 'gear', label: 'Settings', sub: 'Assists, camera, audio, controls', groupBreak: true },
+  { id: 'settings', kind: 'settings', icon: 'gear', label: 'Settings', sub: 'Assists, camera, controls' },
   { id: 'how-to-play', kind: 'help', icon: 'help', label: 'How to Play', sub: 'Controls and driving basics' },
 ];
 
@@ -82,74 +85,79 @@ const CONTROLS = [
 
 const CSS = `
 .acm-root{position:absolute;inset:0;overflow:hidden;z-index:10;
-  --acm-bg:#172224;--acm-red:#C4000B;--acm-red-bright:#E30613;
+  --acm-bg:#172224;--acm-bg-bot:#17181C;--acm-red:#C4000B;--acm-red-bright:#E30613;
   --acm-panel:rgba(18,22,24,.78);--acm-row:#2A2F31;--acm-row-hi:#3A4043;
   --acm-text:#F2F2F2;--acm-muted:#9AA3A6;--acm-line:rgba(255,255,255,.08);
+  --acm-scale:1;
+  background:linear-gradient(180deg,var(--acm-bg),var(--acm-bg-bot));
   font-family:system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   font-weight:300;color:var(--acm-text)}
-.acm-root *{box-sizing:border-box;border-radius:0}
+.acm-root *{box-sizing:border-box;border-radius:0;box-shadow:none}
 .acm-backdrop{position:absolute;inset:0;pointer-events:none;background:
-  radial-gradient(120% 90% at 50% 38%,rgba(23,34,36,0) 0%,rgba(5,8,9,.55) 62%,rgba(2,4,5,.94) 100%),
-  linear-gradient(180deg,rgba(23,34,36,.72) 0%,rgba(23,34,36,.38) 34%,rgba(6,10,11,.82) 100%)}
+  radial-gradient(120% 90% at 50% 44%,rgba(23,34,36,0) 0%,rgba(5,8,9,.45) 62%,rgba(2,4,5,.88) 100%),
+  linear-gradient(180deg,#172224 0%,#1B2A2C 24%,#232F31 44%,#141B1D 64%,#17181C 100%)}
 .acm-icon{display:inline-flex;flex:none;line-height:0}
 
-/* centred content block: title | rail | centre | right (recon grid) */
-.acm-layout{position:relative;height:100%;margin:0 auto;width:min(1180px,94vw);
-  display:grid;grid-template-columns:190px 56px 340px 1fr;column-gap:14px;
-  padding-top:clamp(64px,13vh,140px);align-content:start}
+/* fixed-size stage (deep correction): 816x664 @1920x1080, x582-1398,
+   y36-700; scaled whole on small viewports, never reflowed */
+.acm-layout{position:absolute;left:50%;top:36px;width:816px;height:664px;
+  transform:translateX(-50%) scale(var(--acm-scale));transform-origin:top center}
 
 /* ---- wordmark + section title, left of rail ---- */
-.acm-side{text-align:right;padding-top:2px;animation:acm-fade .25s ease both}
-.acm-wordmark{font-size:30px;font-weight:200;letter-spacing:.14em;line-height:1;color:#fff;white-space:nowrap}
+/* logo badge above rail (74x47 @ y80-127) + section title left of rail */
+.acm-side{position:absolute;left:0;top:44px;width:74px;animation:acm-fade .18s ease-out both}
+.acm-wordmark{width:74px;height:47px;display:flex;flex-direction:column;justify-content:center;
+  font-size:17px;font-weight:200;letter-spacing:.1em;line-height:1.05;color:#fff;white-space:nowrap}
 .acm-wordmark b{font-weight:600}
 .acm-wordmark .acm-dash{color:var(--acm-red-bright);font-weight:600}
-.acm-wordmark-sub{margin-top:5px;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:var(--acm-muted)}
-.acm-section{margin-top:clamp(38px,8vh,76px)}
-.acm-section-title{margin:0;font-size:34px;font-weight:200;line-height:1.08;color:#fff}
-.acm-section-sub{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--acm-muted)}
+.acm-wordmark-sub{margin-top:3px;font-size:7.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--acm-muted)}
+.acm-section{position:absolute;right:86px;top:91px;width:260px;text-align:right;
+  transition:top .12s ease-out}
+.acm-section-title{margin:0;font-size:30px;font-weight:300;line-height:1.1;color:#fff;white-space:nowrap}
+.acm-section-sub{margin:4px 0 0;font-size:11px;line-height:1.4;color:var(--acm-muted)}
 
 /* ---- solid red icon rail ---- */
-.acm-rail{background:var(--acm-red);height:fit-content;display:flex;flex-direction:column;
-  animation:acm-fade .25s ease both}
-.acm-rail-btn{position:relative;width:56px;height:56px;border:0;padding:0;cursor:pointer;
-  background:transparent;color:rgba(255,255,255,.88);display:grid;place-items:center;
-  transition:background .15s ease,color .15s ease,transform .15s ease}
-.acm-rail-btn:hover{background:rgba(255,255,255,.14);color:#fff}
+/* 5 square cells 74x75 from y127; each cell red so popped cell leaves gap */
+.acm-rail{position:absolute;left:0;top:91px;width:74px;display:flex;flex-direction:column;
+  animation:acm-fade .18s ease-out both}
+.acm-rail-btn{position:relative;width:74px;height:75px;border:0;padding:0;cursor:pointer;
+  background:var(--acm-red);color:#fff;display:grid;place-items:center;
+  transition:background .12s ease-out,transform .12s ease-out}
+.acm-rail-btn:hover{background:var(--acm-red-bright)}
 .acm-rail-btn:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.acm-rail-btn.is-selected{background:var(--acm-red-bright);color:#fff;transform:translateX(8px)}
-.acm-rail-sep{height:1px;margin:0 10px;background:rgba(255,255,255,.35)}
+.acm-rail-btn.is-selected{background:var(--acm-red);transform:translateX(74px)}
 
 /* ---- centre column: driver card + mode rows ---- */
-.acm-centre{min-width:0;animation:acm-fade .25s ease .04s both}
-.acm-driver{display:flex;align-items:center;gap:12px;padding:2px 2px 12px}
-.acm-avatar{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;
+/* centre starts x164, clear of popped cell (ends 148); AC home column
+   x90 w154 is news-only -- mode rows need the extra width (see report) */
+.acm-centre{position:absolute;left:164px;top:94px;width:217px;animation:acm-fade .18s ease-out both}
+.acm-driver{display:flex;align-items:center;gap:12px;min-height:64px;padding:0 2px}
+.acm-avatar{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;
   border:2px solid rgba(255,255,255,.85);color:#fff;background:rgba(18,22,24,.55)}
 .acm-driver-name{font-size:17px;font-weight:400;color:#fff;line-height:1.15}
 .acm-driver-status{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:var(--acm-muted)}
 .acm-dot{width:7px;height:7px;border-radius:50%;background:#7ac74f}
-.acm-driver-rows{margin-left:auto;text-align:right;font-size:11px;line-height:1.7;color:var(--acm-muted)}
+.acm-driver-rows{margin-top:16px;font-size:11px;line-height:1.8;color:var(--acm-muted)}
 .acm-driver-rows b{font-weight:400;color:var(--acm-text)}
-.acm-tabs{display:flex;gap:4px;margin-bottom:4px}
-.acm-tab{width:44px;height:30px;display:grid;place-items:center;background:var(--acm-panel);
+.acm-tabs{display:flex;gap:4px;margin:11px 0 5px}
+.acm-tab{width:50px;height:30px;display:grid;place-items:center;background:var(--acm-panel);
   border-top:1px solid var(--acm-line);color:var(--acm-muted)}
 .acm-tab.is-on{background:var(--acm-row-hi);color:#fff}
 
-.acm-menu{display:flex;flex-direction:column;gap:3px;max-height:min(52vh,470px);overflow-y:auto;
+.acm-menu{display:flex;flex-direction:column;gap:3px;overflow-y:auto;
   scrollbar-width:thin;scrollbar-color:var(--acm-red) transparent;padding-right:2px}
-.acm-menu::-webkit-scrollbar{width:5px}
+.acm-menu::-webkit-scrollbar{width:6px}
 .acm-menu::-webkit-scrollbar-thumb{background:var(--acm-red)}
 .acm-menu::-webkit-scrollbar-track{background:transparent}
-.acm-group-label{padding:10px 12px 3px;font-size:10px;letter-spacing:.3em;
-  text-transform:uppercase;color:var(--acm-muted)}
 .acm-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;
-  padding:10px 14px 10px 12px;background:var(--acm-panel);border:0;
+  min-height:44px;padding:6px 12px;background:var(--acm-panel);border:0;
   border-top:1px solid var(--acm-line);border-left:4px solid transparent;
   color:var(--acm-text);font:inherit;transition:background .15s ease,border-color .15s ease}
-.acm-item:hover{background:var(--acm-row)}
+.acm-item:hover{background:var(--acm-row);filter:brightness(1.15)}
 .acm-item:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .acm-item .acm-icon{color:var(--acm-muted);transition:color .15s ease}
 .acm-item-main{flex:1;min-width:0}
-.acm-item-label{display:block;font-size:16px;font-weight:400;line-height:1.2;color:#fff;
+.acm-item-label{display:block;font-size:14px;font-weight:400;line-height:1.2;color:#fff;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acm-item-sub{display:block;margin-top:1px;font-size:11.5px;color:var(--acm-muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -160,15 +168,17 @@ const CSS = `
 .acm-keys-hint kbd{font:inherit;color:var(--acm-text);border:1px solid rgba(255,255,255,.28);
   padding:0 5px}
 
-/* ---- right column: favourites + media ---- */
-.acm-right{min-width:0;padding-top:56px;animation:acm-fade .25s ease .08s both}
-.acm-panel{background:var(--acm-panel);border-top:1px solid var(--acm-line);padding:14px 16px}
-.acm-panel-title{margin:0 0 8px;font-size:15px;font-weight:300;color:#fff}
+/* ---- right column: Favorites + channel media ---- */
+/* right x397 w419 (979-1398@1920): Favorites y140, Channel y462 */
+.acm-right{position:absolute;left:397px;top:104px;width:419px;height:560px;
+  animation:acm-fade .18s ease-out both}
+.acm-panel{padding:0}
+.acm-panel-title{margin:0 0 8px;font-size:17px;font-weight:400;color:#fff}
 .acm-panel p{margin:0;font-size:12px;line-height:1.55;color:var(--acm-muted)}
 .acm-panel p b{font-weight:400;color:var(--acm-text)}
-.acm-media{margin-top:26px}
-.acm-media-frame{position:relative;aspect-ratio:16/9;overflow:hidden;
-  border-right:4px solid var(--acm-red);
+.acm-media{position:absolute;left:0;right:0;top:322px} /* heading 426, thumb 450-609, caption 609-664 stage */
+.acm-media-frame{position:relative;width:419px;height:159px;overflow:hidden;
+  border-right:8px solid var(--acm-red);
   background:
     linear-gradient(180deg,rgba(23,34,36,.05) 40%,rgba(4,7,8,.78) 100%),
     radial-gradient(90% 130% at 72% 18%,#5a6d6e 0%,#2c3a3c 42%,#141d1f 78%),
@@ -178,20 +188,15 @@ const CSS = `
   transform:perspective(320px) rotateX(58deg)}
 .acm-media-road::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:5px;margin-left:-2px;
   background:repeating-linear-gradient(180deg,rgba(255,255,255,.85) 0 26px,transparent 26px 52px)}
-.acm-media-flag{position:absolute;top:0;right:0;width:64px;height:16px;opacity:.9;
-  background:repeating-conic-gradient(#e8e8e8 0 25%,#15181a 0 50%) 0 0/16px 16px}
-.acm-media-go{position:absolute;right:18px;bottom:16px;width:52px;height:52px;border-radius:50%;
-  background:var(--acm-red);border:3px solid #fff;color:#fff;display:grid;place-items:center;
-  font-size:12px;font-weight:600;letter-spacing:.08em}
-.acm-media-caption{background:var(--acm-panel);border-top:1px solid var(--acm-line);
-  padding:9px 12px;font-size:12px;color:var(--acm-muted);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .2s ease}
+.acm-media-caption{height:55px;background:var(--acm-panel);border-top:1px solid var(--acm-line);
+  padding:9px 12px;font-size:11px;line-height:1.45;color:var(--acm-muted);
+  overflow:hidden;transition:opacity .2s ease}
 .acm-media-caption.is-fading{opacity:0}
 .acm-media-caption b{font-weight:400;color:#fff}
 
 /* ---- footer ---- */
 .acm-footer{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;
-  width:min(1180px,94vw);display:flex;justify-content:space-between;gap:16px;
+  width:816px;max-width:94vw;display:flex;justify-content:space-between;gap:16px;
   font-size:11px;color:var(--acm-muted)}
 .acm-footer button{background:none;border:0;padding:0;font:inherit;color:var(--acm-text);
   cursor:pointer;text-decoration:underline;text-underline-offset:3px;
@@ -204,10 +209,10 @@ const CSS = `
 .acm-overlay.is-open{opacity:1}
 .acm-overlay[hidden]{display:none}
 .acm-sheet{width:min(560px,94vw);max-height:min(84vh,760px);overflow:auto;
-  background:rgba(18,22,24,.94);border-top:2px solid var(--acm-red);padding:24px 28px 22px;
+  background:#23282B;border-top:2px solid var(--acm-red);padding:24px 28px 22px;
   scrollbar-width:thin;scrollbar-color:var(--acm-red) transparent}
 .acm-sheet-kicker{font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:var(--acm-muted)}
-.acm-sheet-title{margin:5px 0 14px;font-size:30px;font-weight:200;color:#fff}
+.acm-sheet-title{margin:5px 0 14px;font-size:30px;font-weight:300;color:#fff}
 .acm-sheet p{margin:0 0 12px;font-size:13.5px;line-height:1.6;color:var(--acm-muted)}
 .acm-controls{width:100%;border-collapse:collapse;margin:2px 0 14px}
 .acm-controls td{padding:7px 6px;border-bottom:1px solid var(--acm-line);font-size:13px;color:var(--acm-text)}
@@ -219,28 +224,9 @@ const CSS = `
   padding:9px 22px;cursor:pointer;transition:background .15s ease}
 .acm-close:hover,.acm-close:focus-visible{background:var(--acm-red-bright);outline:none}
 
-@keyframes acm-fade{from{opacity:0}to{opacity:1}}
+@keyframes acm-fade{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:translateX(0)}}
 
-@media (max-width:1020px){
-  .acm-layout{grid-template-columns:150px 56px minmax(280px,380px);justify-content:center}
-  .acm-right{display:none}
-}
-@media (max-width:680px){
-  .acm-layout{grid-template-columns:48px 1fr;column-gap:10px;padding-top:22px;width:94vw}
-  .acm-side{display:none}
-  .acm-rail-btn{width:48px;height:48px}
-  .acm-driver-rows{display:none}
-  .acm-footer{display:none}
-}
-@media (max-height:640px){
-  .acm-layout{padding-top:26px}
-  .acm-section{margin-top:26px}
-  .acm-rail-btn{height:44px}
-  .acm-item{padding-top:7px;padding-bottom:7px}
-  .acm-item-sub{display:none}
-  .acm-right{padding-top:8px}
-  .acm-keys-hint{display:none}
-}
+/* small viewports: whole stage scaled via --acm-scale (JS), no reflow */
 @media (prefers-reduced-motion:reduce){
   .acm-root *, .acm-root *::before, .acm-root *::after{
     animation-duration:.001s !important;transition-duration:.001s !important}
@@ -329,17 +315,25 @@ export function mount(rootEl, game = {}) {
   side.append(wordmark, el('div', 'acm-wordmark-sub', 'Racing Simulator'), section);
   layout.appendChild(side);
 
-  /* Solid red rail: one white line icon per menu item. */
+  /* Red rail: 5 measured cells (home/drive/career/replay/options).
+     Mode items all live under Drive; home cell returns to Drive. */
+  const RAIL = [
+    { icon: 'home', label: 'Home', item: 0 },
+    { icon: 'wheel', label: 'Drive', item: 0 },
+    { icon: 'trophy', label: 'Career', item: 5 },
+    { icon: 'help', label: 'How to Play', item: 7 },
+    { icon: 'gear', label: 'Options', item: 6 },
+  ];
+  const SECTION_OF = [1, 1, 1, 1, 1, 2, 4, 3]; // menu index -> rail cell
   const rail = el('nav', 'acm-rail');
   rail.setAttribute('aria-label', 'Sections');
-  const railBtns = MENU_ITEMS.map((item, i) => {
-    if (item.groupBreak) rail.appendChild(el('div', 'acm-rail-sep'));
+  const railBtns = RAIL.map((cell) => {
     const btn = el('button', 'acm-rail-btn');
     btn.type = 'button';
     btn.tabIndex = -1;
-    btn.title = item.label;
-    btn.setAttribute('aria-label', item.label);
-    btn.appendChild(icon(item.icon, 23));
+    btn.title = cell.label;
+    btn.setAttribute('aria-label', cell.label);
+    btn.appendChild(icon(cell.icon, 34));
     rail.appendChild(btn);
     return btn;
   });
@@ -350,18 +344,18 @@ export function mount(rootEl, game = {}) {
   const driver = el('div', 'acm-driver');
   driver.setAttribute('aria-label', 'Driver profile and current settings');
   const avatar = el('div', 'acm-avatar');
-  avatar.appendChild(icon('home', 24));
+  avatar.appendChild(icon('home', 32));
   const driverMeta = el('div');
   const status = el('div', 'acm-driver-status');
   status.append(el('span', 'acm-dot'), el('span', null, 'Ready to drive'));
   driverMeta.append(el('div', 'acm-driver-name', 'Driver'), status);
   const driverRows = el('div', 'acm-driver-rows');
-  driver.append(avatar, driverMeta, driverRows);
+  driver.append(avatar, driverMeta);
   centre.appendChild(driver);
 
   const tabs = el('div', 'acm-tabs');
   tabs.setAttribute('aria-hidden', 'true');
-  ['wheel', 'trophy', 'replay', 'star'].forEach((name, i) => {
+  ['wheel', 'trophy', 'replay'].forEach((name, i) => {
     const tab = el('div', `acm-tab${i === 0 ? ' is-on' : ''}`);
     tab.appendChild(icon(name, 17));
     tabs.appendChild(tab);
@@ -372,7 +366,6 @@ export function mount(rootEl, game = {}) {
   nav.setAttribute('aria-label', 'Main menu');
   const buttons = [];
   MENU_ITEMS.forEach((item) => {
-    if (item.groupBreak) nav.appendChild(el('div', 'acm-group-label', 'Garage'));
     const btn = el('button', 'acm-item');
     btn.type = 'button';
     btn.dataset.itemId = item.id;
@@ -392,20 +385,19 @@ export function mount(rootEl, game = {}) {
   centre.appendChild(hint);
   layout.appendChild(centre);
 
-  /* Right: Favourites panel + 16:9 media panel (red right edge). */
+  /* Right: Favorites + channel thumb 419x159 (8px red right edge). */
   const right = el('div', 'acm-right');
   const fav = el('section', 'acm-panel');
   const favBody = el('p');
-  fav.append(el('h2', 'acm-panel-title', 'Favourites'), favBody);
+  fav.append(el('h2', 'acm-panel-title', 'Favorites'), favBody, driverRows);
   const media = el('div', 'acm-media');
   const frame = el('div', 'acm-media-frame');
   frame.setAttribute('aria-hidden', 'true');
-  frame.append(el('div', 'acm-media-road'), el('div', 'acm-media-flag'),
-    el('div', 'acm-media-go', 'GO'));
+  frame.appendChild(el('div', 'acm-media-road'));
   const caption = el('div', 'acm-media-caption');
   const captionText = el('span', null, TIPS[0]);
-  caption.append(el('b', null, 'WEB-AC Channel  ·  '), captionText);
-  media.append(frame, caption);
+  caption.appendChild(captionText);
+  media.append(el('h2', 'acm-panel-title', 'WEB-AC Channel'), frame, caption);
   right.append(fav, media);
   layout.appendChild(right);
   root.appendChild(layout);
@@ -476,9 +468,11 @@ export function mount(rootEl, game = {}) {
       if (i === selected) btn.setAttribute('aria-current', 'true');
       else btn.removeAttribute('aria-current');
     });
-    railBtns.forEach((btn, i) => btn.classList.toggle('is-selected', i === selected));
-    sectionTitle.textContent = MENU_ITEMS[selected].label;
+    const cell = SECTION_OF[selected];
+    railBtns.forEach((btn, i) => btn.classList.toggle('is-selected', i === cell));
+    sectionTitle.textContent = RAIL[cell].label;
     sectionSub.textContent = MENU_ITEMS[selected].sub;
+    section.style.top = `${61 + cell * 75}px`; // side top44; cell row +14
     if (focus) buttons[selected].focus({ preventScroll: true });
   }
 
@@ -576,8 +570,8 @@ export function mount(rootEl, game = {}) {
     listen(btn, 'click', () => activate(i));
   });
   railBtns.forEach((btn, i) => {
-    listen(btn, 'mouseenter', () => { if (!overlayOpen) setSelected(i); });
-    listen(btn, 'click', () => activate(i));
+    listen(btn, 'mouseenter', () => { if (!overlayOpen && i > 0) setSelected(RAIL[i].item); });
+    listen(btn, 'click', () => activate(RAIL[i].item));
   });
   listen(creditsBtn, 'click', () => openSheet('credits'));
   listen(closeBtn, 'click', closeSheet);
@@ -640,6 +634,12 @@ export function mount(rootEl, game = {}) {
     }, 210);
   }, 6000);
 
+  const fitStage = () => {
+    const scale = Math.min(1, window.innerWidth / 1360, (window.innerHeight - 36) / 700);
+    root.style.setProperty('--acm-scale', String(Math.max(0.35, scale)));
+  };
+  fitStage();
+  listen(window, 'resize', fitStage);
   setSelected(0);
   if (!document.activeElement || document.activeElement === document.body) {
     buttons[0].focus({ preventScroll: true });

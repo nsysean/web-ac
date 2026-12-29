@@ -12,9 +12,16 @@
 //   * Manual paddles: pass gearUp/gearDown booleans; rising edges are
 //     detected internally (holding a paddle shifts once), with a short
 //     debounce + a small queue so rapid double-pulses still register.
-//     Every shift cuts drive torque for ~0.12 s (SHIFT_TIME_S).
-//   * Auto mode: upshift near redline, downshift at low rpm (wide
-//     hysteresis so it cannot hunt), kickdown on full throttle.
+//     Every shift cuts drive torque for the class shift time
+//     (this.shiftTimeS: formula 0.05 s, GT3 sequential 0.07, road DCT
+//     0.16, classic 0.28; SHIFT_TIME_S = 0.12 remains the default).
+//     NOTE vehicle.js adds its own 0.09 s / 25%-force shift cut on top.
+//   * Auto mode: upshift rpm rises with throttle (0.58x redline
+//     cruising to 0.97x at full throttle, AC auto-shifter behaviour),
+//     downshift at low rpm, earlier sequential downshifts under
+//     braking (brake input if passed, else inferred deceleration --
+//     vehicle.js currently does not pass brake), kickdown on full
+//     throttle. Wide hysteresis + 0.3 s anti-hunt: it cannot hunt.
 //     Paddles still work in auto and suppress auto shifting briefly.
 //   * Auto reverse: in auto mode, holding the brake at a standstill
 //     (throttle off) engages reverse; the THROTTLE then drives the car
@@ -36,6 +43,13 @@
 //     and carDef fields are sanitised/clamped in the constructor.
 
 export const SHIFT_TIME_S = 0.12;
+const SHIFT_TIME_BY_CLASS = Object.freeze({
+  formula: 0.05,
+  gt3: 0.07,
+  drift: 0.15,
+  road: 0.16,
+  classic: 0.28,
+});
 
 const HP_TO_W = 745.699872;
 const TWO_PI = Math.PI * 2;
@@ -106,6 +120,13 @@ function normalizeCarDef(carDef) {
       finiteOr(d.reverseRatio ?? d.reverseGear, gears[0] * 0.9),
       1.8,
       4.5,
+    ),
+    // Torque-cut duration per shift by gearbox class (AC feel: F1/GT3
+    // sequential is a blink, road DCT a beat, classic H-pattern slow).
+    shiftTimeS: clamp(
+      finiteOr(d.shiftTimeS, SHIFT_TIME_BY_CLASS[String(d.class || '').toLowerCase()] ?? SHIFT_TIME_S),
+      0.03,
+      0.6,
     ),
   };
 }
@@ -217,6 +238,7 @@ export class Drivetrain {
     this.carDef = normalizeCarDef(carDef);
     this.def = this.carDef; // alias
     this.numGears = this.carDef.gears.length;
+    this.shiftTimeS = this.carDef.shiftTimeS;
     this.reset();
   }
 
@@ -236,6 +258,8 @@ export class Drivetrain {
     this._prevGearUp = false;
     this._prevGearDown = false;
     this._prevBrake = 0;
+    this._prevSpeedDecel = null; // for inferred-braking downshifts
+    this._decelSmooth = 0; // m/s^2, positive when slowing
     this._brakeReverseLatch = false; // brake must release before re-toggle
     this._shiftedPending = false; // shift made outside update() (requestReverse)
     return this;
@@ -274,8 +298,8 @@ export class Drivetrain {
     const g = clamp(Math.trunc(newGear), -1, this.numGears);
     if (g === this.gear) return false;
     this.gear = g;
-    this._shiftTimer = SHIFT_TIME_S;
-    this._autoCooldown = Math.max(this._autoCooldown, 0.4);
+    this._shiftTimer = this.shiftTimeS;
+    this._autoCooldown = Math.max(this._autoCooldown, 0.3); // anti-hunt
     return true;
   }
 
@@ -374,7 +398,7 @@ export class Drivetrain {
         shifted = true;
         manualShifted = true;
         this._pendingManual -= dir;
-        this._manualCooldown = 0.09;
+        this._manualCooldown = Math.max(0.06, this.shiftTimeS * 0.85);
         if (auto) this._overrideTimer = 2.5;
       } else {
         this._pendingManual = 0; // blocked (end of box / protection)
@@ -382,39 +406,65 @@ export class Drivetrain {
     }
 
     // ---- automatic shifting ------------------------------------------
+    // Inferred braking: vehicle.js does not pass the brake pedal, so
+    // strong deceleration at closed throttle counts as braking for
+    // downshift purposes (assists.md SS4.3: downshift on braking).
+    if (step > 0 && this._prevSpeedDecel !== null) {
+      const decel = (this._prevSpeedDecel - speed) / step;
+      const blend = 1 - Math.exp(-step / 0.15);
+      this._decelSmooth += (clamp(decel, -20, 20) - this._decelSmooth) * blend;
+    }
+    this._prevSpeedDecel = speed;
+    const braking = brk > 0.3 || (thr < 0.08 && this._decelSmooth > 2.0 && speed > 5);
+
     if (auto && this.gear >= 1 && !manualShifted && this._autoCooldown <= 0) {
       const wheelRpm = rpmForSpeedDef(def, this.gear, speed);
       const override = this._overrideTimer > 0;
+      // Upshift point rises with throttle: ~0.58x redline cruising,
+      // 0.66x at 30% throttle, 0.97x flat out (was 0.90-0.97x always,
+      // so part-throttle auto held gears to near-redline like a
+      // stuck sport mode). Lift-off/braking holds the gear for engine
+      // braking unless over-revving.
+      // Closed throttle never economy-upshifts (lift-off at high rpm
+      // holds gear/engine braking; only over-rev protection shifts).
+      const upFrac = thr < 0.12
+        ? 0.96
+        : 0.58 + 0.39 * Math.pow(thr, 1.3);
 
       if (Math.abs(speed) < 1 && this.gear > 1 && thr < 0.9) {
         // Stopped in a high gear: drop straight to 1st for the launch.
         if (this._shiftTo(1)) shifted = true;
       } else if (
         this.gear < this.numGears &&
-        wheelRpm > def.redlineRpm * (0.9 + 0.07 * thr) &&
+        wheelRpm > def.redlineRpm * upFrac &&
         rpmForSpeedDef(def, this.gear + 1, speed) > def.idleRpm * 1.5
       ) {
-        // Upshift near redline (earlier at part throttle). Runs even
-        // during paddle override: it is also the over-rev protection.
+        // Runs even during paddle override at high rpm: over-rev guard.
         if (this._shiftTo(this.gear + 1)) shifted = true;
       } else if (!override && this.gear > 1) {
+        const predictedDown = rpmForSpeedDef(def, this.gear - 1, speed);
         const kickdown =
           thr > 0.85 &&
-          wheelRpm < def.redlineRpm * 0.62 &&
-          rpmForSpeedDef(def, this.gear - 1, speed) < def.redlineRpm * 0.92;
+          wheelRpm < def.redlineRpm * 0.6 &&
+          predictedDown < def.redlineRpm * 0.88;
+        // Braking downshift: sequential steps keeping rpm in the
+        // 0.52-0.88x redline band, so engine braking + corner-exit
+        // gear are ready (was: only below ~0.33x redline, i.e. the
+        // box sat in 6th until ~90 km/h). Predicted-rpm cap is the
+        // over-rev protection; 0.3 s anti-hunt spaces the steps.
+        const brakeDown =
+          braking &&
+          wheelRpm < def.redlineRpm * 0.52 &&
+          predictedDown < def.redlineRpm * 0.88;
         const lowRpm =
           wheelRpm <
-            Math.max(def.idleRpm * 1.7, def.redlineRpm * (0.3 + 0.1 * thr)) &&
-          rpmForSpeedDef(def, this.gear - 1, speed) < def.redlineRpm * 0.95;
-        // Downshift threshold (<=~0.4 redline, kickdown <=0.62) sits far
-        // below the upshift threshold (>=0.9 redline): hysteresis means
-        // the box cannot hunt between two gears. Kickdown repeats on
-        // successive cooldowns if one step is not enough.
-        if (kickdown || lowRpm) {
-          if (this._shiftTo(this.gear - 1)) {
-            shifted = true;
-            if (kickdown) this._autoCooldown = 0.3;
-          }
+            Math.max(def.idleRpm * 1.7, def.redlineRpm * (0.32 + 0.12 * thr)) &&
+          predictedDown < def.redlineRpm * 0.95;
+        // Downshift thresholds (<=0.52x braking, <=0.44x low-rpm,
+        // kickdown <=0.65x at full throttle where upshift is 0.97x)
+        // sit below the matching upshift points: no hunting.
+        if (kickdown || brakeDown || lowRpm) {
+          if (this._shiftTo(this.gear - 1)) shifted = true;
         }
       }
     }
@@ -507,8 +557,11 @@ export class Drivetrain {
       const engagement = gear === 1 || gear === -1 ? 1 - slipBase : 1;
       const speedFactor = clamp01((Math.abs(speed) - 0.3) / 1.7);
       if (thr < 1 && speedFactor > 0 && wheelRpm > def.idleRpm * 1.2) {
+        // Friction/pumping torque ~10% of peak torque at 0.7x redline
+        // (trimmed from 0.05+0.16x^2: GT3 3rd@6000rpm lift-off was
+        // 1.01 m/s^2 before aero/rolling, now ~0.82; road 3rd ~0.55).
         const frictionTorque =
-          def.torqueNm * (0.05 + 0.16 * Math.pow(effRpm / def.redlineRpm, 2));
+          def.torqueNm * (0.04 + 0.13 * Math.pow(effRpm / def.redlineRpm, 2));
         engineBraking =
           ((1 - thr) * frictionTorque * totalRatio * def.efficiency) /
           def.wheelRadius;

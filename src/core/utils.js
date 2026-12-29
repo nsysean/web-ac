@@ -240,8 +240,8 @@ export function dist(x1, z1, x2, z2) {
  */
 export function formatTime(ms) {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return '--:--.---';
-  const sign = ms < 0 ? '-' : '';
   const total = Math.round(Math.abs(ms));
+  const sign = ms < 0 && total > 0 ? '-' : ''; // never '-0:00.000'
   const minutes = Math.floor(total / 60000);
   const seconds = Math.floor((total % 60000) / 1000);
   const millis = total % 1000;
@@ -306,6 +306,9 @@ function hashSeedString(str) {
  * The returned function yields floats in [0, 1) and carries two helpers:
  *   rng.range(min, max) -> float in [min, max)
  *   rng.int(min, max)   -> integer in [min, max], both ends inclusive
+ *     (bounds may be in either order; a range containing no integer, or
+ *     non-finite bounds, returns the ceiling of the lower bound, or 0
+ *     if that is not finite)
  *
  * @param {number|string} [seed=0]
  * @returns {(() => number) & {range: Function, int: Function}}
@@ -323,6 +326,8 @@ export function seededRandom(seed = 0) {
   rng.int = (min, max) => {
     const lo = Math.ceil(Math.min(min, max));
     const hi = Math.floor(Math.max(min, max));
+    if (!(hi >= lo)) return Number.isFinite(lo) ? lo : 0; // no integer in range / NaN
+    if (!Number.isFinite(hi)) return Number.isFinite(lo) ? lo : 0;
     return lo + Math.floor(rng() * (hi - lo + 1));
   };
   return rng;
@@ -463,7 +468,7 @@ export function deepMerge(target, source) {
  */
 export function debounce(fn, wait = 0, options = {}) {
   if (typeof fn !== 'function') throw new TypeError('debounce: fn must be a function');
-  const waitMs = Math.max(0, Number(wait) || 0);
+  const waitMs = Math.min(2147483647, Math.max(0, Number(wait) || 0)); // cap: larger waits overflow setTimeout to ~1ms
   const leading = !!(options && options.leading);
   const trailing = !options || options.trailing !== false;
 
@@ -543,7 +548,7 @@ export function debounce(fn, wait = 0, options = {}) {
  */
 export function throttle(fn, wait = 0, options = {}) {
   if (typeof fn !== 'function') throw new TypeError('throttle: fn must be a function');
-  const waitMs = Math.max(0, Number(wait) || 0);
+  const waitMs = Math.min(2147483647, Math.max(0, Number(wait) || 0)); // cap: larger waits overflow setTimeout to ~1ms
   const leading = !options || options.leading !== false;
   const trailing = !options || options.trailing !== false;
 

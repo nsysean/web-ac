@@ -9,8 +9,13 @@
 //   camera.position.addScaledVector(camRight, fx.shakeX); // metres, + = right
 //   camera.position.addScaledVector(camUp,    fx.shakeY); // metres, + = up
 //   camera.rotateZ(fx.shakeRoll);                          // radians, + = CCW from behind
-//   camera.fov = baseFov + fx.fovKick;                     // degrees, 0..8
+//   camera.fov = baseFov + fx.fovKick;                     // degrees, 0..3 default
 //   camera.updateProjectionMatrix(); // only when fov changed meaningfully
+//
+// Tuning is deliberately restrained, AC-like: the rig already adds its own
+// speed-FOV and g-roll, so these defaults are the subtle top-up (a degree or
+// two of FOV at speed, <1 degree of g-roll), not an arcade kick. Raise
+// maxFovKick / the *Scale options if a rig applies nothing of its own.
 //
 // Sign conventions (flip the matching *Scale option negative if your physics
 // uses the opposite sign):
@@ -64,12 +69,15 @@ function sineNoise(phase, offset) {
 const SURFACE_RUMBLE = {
   asphalt: { ampX: 0, ampY: 0, ampRoll: 0, freqHz: 16 },
   pit: { ampX: 0, ampY: 0, ampRoll: 0, freqHz: 16 },
-  kerb: { ampX: 0.007, ampY: 0.012, ampRoll: 0.006, freqHz: 21 },
-  grass: { ampX: 0.014, ampY: 0.02, ampRoll: 0.01, freqHz: 8 },
-  gravel: { ampX: 0.018, ampY: 0.026, ampRoll: 0.013, freqHz: 13 },
+  // Frequencies stay below ~17 Hz: faster buzz aliases against a 60 Hz
+  // frame into visible judder rather than reading as vibration.
+  kerb: { ampX: 0.0055, ampY: 0.0095, ampRoll: 0.0045, freqHz: 17 },
+  grass: { ampX: 0.011, ampY: 0.016, ampRoll: 0.008, freqHz: 7.5 },
+  gravel: { ampX: 0.014, ampY: 0.021, ampRoll: 0.01, freqHz: 11.5 },
   // Aliases, in case a track sampler grows extra surface names.
-  dirt: { ampX: 0.014, ampY: 0.02, ampRoll: 0.01, freqHz: 8 },
-  sand: { ampX: 0.016, ampY: 0.022, ampRoll: 0.011, freqHz: 11 },
+  curb: { ampX: 0.0055, ampY: 0.0095, ampRoll: 0.0045, freqHz: 17 },
+  dirt: { ampX: 0.011, ampY: 0.016, ampRoll: 0.008, freqHz: 7.5 },
+  sand: { ampX: 0.013, ampY: 0.018, ampRoll: 0.009, freqHz: 10 },
 };
 
 const MAX_SHAKE_M = 0.09; // hard bound on shakeX / shakeY, metres
@@ -85,7 +93,7 @@ export class CameraEffects {
    * @param {number} [opts.rumbleScale=1]     Kerb/off-track rumble scale.
    * @param {number} [opts.impactScale=1]     addShake() spring scale.
    * @param {number} [opts.fovScale=1]        FOV-kick scale.
-   * @param {number} [opts.maxFovKick=8]      FOV-kick ceiling, degrees (0..8).
+   * @param {number} [opts.maxFovKick=3]      FOV-kick ceiling, degrees (0..8).
    * @param {number} [opts.gRollScale=1]      G-force roll hint scale (signed).
    * @param {number} [opts.gShiftScale=1]     G-force lateral shift scale (signed).
    * @param {number} [opts.gDipScale=1]       Accel/brake seat-dip scale (signed).
@@ -98,7 +106,7 @@ export class CameraEffects {
     this.rumbleScale = clamp(finiteOr(o.rumbleScale, 1), 0, 3);
     this.impactScale = clamp(finiteOr(o.impactScale, 1), 0, 3);
     this.fovScale = clamp(finiteOr(o.fovScale, 1), 0, 3);
-    this.maxFovKick = clamp(finiteOr(o.maxFovKick, 8), 0, 8);
+    this.maxFovKick = clamp(finiteOr(o.maxFovKick, 3), 0, 8);
     this.gRollScale = clamp(finiteOr(o.gRollScale, 1), -3, 3);
     this.gShiftScale = clamp(finiteOr(o.gShiftScale, 1), -3, 3);
     this.gDipScale = clamp(finiteOr(o.gDipScale, 1), -3, 3);
@@ -150,15 +158,16 @@ export class CameraEffects {
     const angle = this._impactCount * GOLDEN_ANGLE;
     this._impactCount += 1;
     const s = a * this.impactScale;
-    // Impulse velocity chosen so peak displacement is ~0.055 m (x/y) and
-    // ~0.045 rad (roll) for amount = 1: peak ~= vel / omega.
-    this._impact.x.vel += Math.cos(angle) * 3.1 * s;
-    this._impact.y.vel += Math.sin(angle) * 3.8 * s;
-    this._impact.roll.vel += Math.sin(angle + 0.9) * 2.0 * s;
+    // Impulse velocity chosen so peak displacement is ~0.035 m (x/y) and
+    // ~0.03 rad (roll) for amount = 1: peak ~= vel / omega. A thump, not a
+    // jelly wobble — the rig adds its own impulse shake on top of this.
+    this._impact.x.vel += Math.cos(angle) * 2.2 * s;
+    this._impact.y.vel += Math.sin(angle) * 2.7 * s;
+    this._impact.roll.vel += Math.sin(angle + 0.9) * 1.35 * s;
     // Bound the springs so spammed impacts can't explode the camera.
     for (const key of ['x', 'y', 'roll']) {
       const spring = this._impact[key];
-      spring.vel = clamp(spring.vel, -9, 9);
+      spring.vel = clamp(spring.vel, -6.5, 6.5);
     }
     return this;
   }
@@ -173,7 +182,7 @@ export class CameraEffects {
    * @param {string|object} surface  Surface name or { surface } sample.
    * @returns {{shakeX:number, shakeY:number, shakeRoll:number, fovKick:number}}
    *   shakeX/shakeY in metres (camera-local right/up), shakeRoll in radians,
-   *   fovKick in degrees (0..8) to add to the base FOV. Fresh object per call.
+   *   fovKick in degrees (0..maxFovKick) to add to the base FOV. Fresh object.
    */
   update(dt, speedKmh, gLat, gLong, surface) {
     const step = clamp(finiteOr(dt, 0), 0, 0.1);
@@ -190,17 +199,21 @@ export class CameraEffects {
           : 'asphalt';
     const rumbleDef = SURFACE_RUMBLE[surfaceName] || SURFACE_RUMBLE.asphalt;
 
-    // --- Smoothed inputs (g hints and FOV must not jitter with raw physics)
-    this._speedSmooth += (forwardSpeed - this._speedSmooth) * expAlpha(step, 0.3);
-    this._gLatSmooth += (gLatIn - this._gLatSmooth) * expAlpha(step, 0.22);
-    this._gLongSmooth += (gLongIn - this._gLongSmooth) * expAlpha(step, 0.18);
+    // --- Smoothed inputs (g hints and FOV must not jitter with raw physics).
+    // G attacks faster than it releases, so roll builds with the corner but
+    // doesn't snap off on a mid-corner correction or a kerb strike.
+    this._speedSmooth += (forwardSpeed - this._speedSmooth) * expAlpha(step, 0.45);
+    const latTau = Math.abs(gLatIn) > Math.abs(this._gLatSmooth) ? 0.14 : 0.3;
+    const longTau = Math.abs(gLongIn) > Math.abs(this._gLongSmooth) ? 0.16 : 0.28;
+    this._gLatSmooth += (gLatIn - this._gLatSmooth) * expAlpha(step, latTau);
+    this._gLongSmooth += (gLongIn - this._gLongSmooth) * expAlpha(step, longTau);
 
-    // --- Speed vibration: tiny at road speeds, growing hard past 200 km/h.
-    // ~1.2 mm at 180, ~2.6 mm at 250, ~7 mm at 300, ~10 mm at 350 (Y axis).
+    // --- Speed vibration: barely-there at road speeds, growing past 210.
+    // ~0.8 mm at 190, ~1.3 mm at 250, ~4.6 mm at 300, ~6.5 mm at 350 (Y).
     const vibAmpY =
-      0.0012 * smoothstep(30, 180, speed) +
-      0.009 * Math.pow(smoothstep(200, 350, speed), 1.4);
-    const vibFreqHz = 11 + speed * 0.025; // 16 Hz @ 200, ~19 Hz @ 320
+      0.0008 * smoothstep(40, 190, speed) +
+      0.006 * Math.pow(smoothstep(210, 360, speed), 1.5);
+    const vibFreqHz = 10 + speed * 0.022; // ~14 Hz @ 200, ~17 Hz @ 320
     this._vibPhase += step * 2 * Math.PI * vibFreqHz;
     const vibX = sineNoise(this._vibPhase, 0.0) * vibAmpY * 0.6;
     const vibY = sineNoise(this._vibPhase, 2.4) * vibAmpY;
@@ -209,11 +222,11 @@ export class CameraEffects {
     // --- Surface rumble: envelope ramps in fast, releases slower, so
     // clipping a kerb edge doesn't pop. Scales with speed; zero at a stop.
     const rumbleSpeedFactor =
-      smoothstep(5, 60, speed) * (0.7 + 0.6 * smoothstep(60, 220, speed));
+      smoothstep(5, 60, speed) * (0.65 + 0.45 * smoothstep(60, 220, speed));
     const targetAmpX = rumbleDef.ampX * rumbleSpeedFactor;
     const targetAmpY = rumbleDef.ampY * rumbleSpeedFactor;
     const targetAmpRoll = rumbleDef.ampRoll * rumbleSpeedFactor;
-    const envTau = targetAmpY > this._rumbleAmpY ? 0.03 : 0.09;
+    const envTau = targetAmpY > this._rumbleAmpY ? 0.025 : 0.11;
     const envAlpha = expAlpha(step, envTau);
     this._rumbleAmpX += (targetAmpX - this._rumbleAmpX) * envAlpha;
     this._rumbleAmpY += (targetAmpY - this._rumbleAmpY) * envAlpha;
@@ -225,14 +238,14 @@ export class CameraEffects {
     const rumbleRoll = sineNoise(this._rumblePhase, 5.8) * this._rumbleAmpRoll;
 
     // --- Impact springs: under-damped oscillators, sub-stepped so a long
-    // frame (tab switch, hitch) stays stable. zeta 0.09 -> visible ~0.7 s.
+    // frame (tab switch, hitch) stays stable. zeta 0.14 -> settled ~0.45 s.
     if (step > 0) {
       const subSteps = Math.max(1, Math.ceil(step / (1 / 240)));
       const h = step / subSteps;
       for (const key of ['x', 'y', 'roll']) {
         const spring = this._impact[key];
         const stiffness = spring.omega * spring.omega;
-        const damping = 2 * 0.09 * spring.omega;
+        const damping = 2 * 0.14 * spring.omega;
         for (let i = 0; i < subSteps; i += 1) {
           const accel = -stiffness * spring.pos - damping * spring.vel;
           spring.vel += accel * h;
@@ -247,18 +260,26 @@ export class CameraEffects {
     }
 
     // --- G-force hints: outward roll + lateral shift under cornering,
-    // slight seat dip under acceleration (rise under braking).
-    const gLatClamped = clamp(this._gLatSmooth, -2.5, 2.5);
-    const gRoll = gLatClamped * 0.02 * this.gRollScale; // ~1.15 deg per g
-    const gShiftX = -gLatClamped * 0.006 * this.gShiftScale; // 6 mm per g
-    const gDipY = -clamp(this._gLongSmooth, -2, 2) * 0.003 * this.gDipScale;
+    // slight seat dip under acceleration (rise under braking). A small
+    // deadzone keeps straights/banking noise still, and tanh saturation
+    // means 2 g is not simply twice 1 g: roll is ~0.5 deg at 1 g,
+    // ~0.75 deg at 2 g, capped under a degree — a hint, not a tilt.
+    const deadzone = (g) => Math.sign(g) * Math.max(0, Math.abs(g) - 0.07);
+    const latSat = Math.tanh(deadzone(clamp(this._gLatSmooth, -3, 3)) / 1.2);
+    const longSat = Math.tanh(deadzone(clamp(this._gLongSmooth, -2.5, 2.5)) / 0.9);
+    const gRoll = latSat * 0.014 * this.gRollScale;
+    const gShiftX = -latSat * 0.005 * this.gShiftScale;
+    const gDipY = -longSat * 0.0025 * this.gDipScale;
 
-    // --- FOV kick: mostly speed, topped up by acceleration, eased off
-    // under braking; smoothed with a slower release than attack.
-    const speedPart = 6.2 * Math.pow(smoothstep(60, 300, this._speedSmooth), 1.2);
-    const accelPart = 1.8 * clamp(this._gLongSmooth / 0.8, -0.6, 1);
+    // --- FOV kick: a whisper of speed widening from ~90 km/h, topped up
+    // slightly by acceleration once rolling (never on launch), eased off
+    // under braking. Slow attack/release so throttle blips don't pump it.
+    // ~1 deg at a 200 km/h cruise, ~3 deg flat-out at 300+ (the ceiling).
+    const speedPart = 2.4 * Math.pow(smoothstep(90, 310, this._speedSmooth), 1.3);
+    const accelPart =
+      0.7 * clamp(this._gLongSmooth / 0.7, -0.5, 1) * smoothstep(25, 80, this._speedSmooth);
     const fovTarget = clamp((speedPart + accelPart) * this.fovScale, 0, this.maxFovKick);
-    const fovTau = fovTarget > this._fovKick ? 0.4 : 0.65;
+    const fovTau = fovTarget > this._fovKick ? 0.9 : 1.5;
     this._fovKick += (fovTarget - this._fovKick) * expAlpha(step, fovTau);
     this._fovKick = clamp(this._fovKick, 0, this.maxFovKick);
 

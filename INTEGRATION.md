@@ -18,3 +18,56 @@ Patches to `src/core/game.js` (only file patched at integration so far):
 
 ## Exact-clone override (Cosmic 02:10 HKT)
 5 finisher agents: F1 real car roster/specs (cars.js), F2 real circuits Monza/Spa/Brands Hatch Indy scaled to real lengths (tracks.js), F3 AC launcher menu (menu.js), F4 ACC HUD cluster + delta sign convention (hud.js/deltaBar.js), F5 CM-style select + green GO (select.js). Assets remain original/procedural.
+
+Test fixes (tests were written blind to sibling APIs): formatTime/formatDelta take ms per CONTRACT (test fed seconds); LapTimer.deltaMs(nowMs) must be called with clock (test probed it as property); AI tests pass {startDelay:0} (launch reaction delay otherwise holds brake on first frame); barrier test uses real barrierCollision(state, track) API; ABS test steer 0.1 and ends at 3 m/s (held steer to standstill rotates car at creep speed — control, not spin).
+
+## Wave 2 — 30 Dec 2026 (W2-10e integration log)
+
+### Structure and ownership
+- Build wave 2: **50 agents = 10 teams × 5**, fidelity / polish / bugfix / QA after wave-1
+  integration, disjoint file ownership per `CONTRACT.md` (no team edits files it does not own;
+  integration may patch any file only to fix breaks, logged here).
+- W2-1 Core: `src/core/game.js`, `input.js`, `settings.js`, `events.js`.
+- W2-2 Physics: `src/physics/vehicle.js`, `tyres.js`, `drivetrain.js`, `collision.js`,
+  `tests/physics.test.js`.
+- W2-3 Data+Cars: `src/data/cars.js`, `tracks.js`, `src/world/carMesh.js`, `cockpit.js`.
+- W2-4 World: `src/world/track.js`, `scenery.js`, `environment.js`, `skidmarks.js`.
+- W2-5 Race/AI: `src/race/director.js`, `ai.js`, `timing.js`, `tests/timing.test.js`.
+- W2-6 UI menus: `src/ui/menu.js`, `select.js`, `results.js`, `settingsScreen.js`, `ui.css`.
+- W2-7 HUD: `src/ui/hud.js`, `minimap.js`, `apps.js` (plus `deltaBar.js` fidelity work).
+- W2-8 Audio: `src/audio/engine.js`, `sfx.js`, `music.js` (original synth only).
+- W2-9 Camera: `src/core/cameras.js`, `src/race/replay.js`, `src/ui/photoMode.js`.
+- W2-10 Integrate/QA: `src/main.js`, `index.html`, `README.md`, `tests/smoke.test.js`,
+  QA screenshots, this log; coordinator owns commits/pushes (workers: no git).
+
+### GitHub Pages
+- Repo `nsysean/web-ac` is public; Pages is LIVE, source = `main` `/`, site =
+  https://ensy.zip/web-ac/ (subpath `/web-ac/` — all asset paths MUST stay relative).
+- `.nojekyll` added; every push to `main` redeploys the site, so snapshot pushes are the
+  deploy mechanism. No build step: vanilla ES modules + vendored three.js.
+
+### Test evidence: 30/38 → 33/38
+- Baseline at 02:15 HKT: 30/38 pass. Failing then: ABS stability, barrier collision,
+  car roster specs, formatTime, formatDelta, LapTimer best/delta, AI racing-line steer ×2.
+- Re-run (W2-10e, `node --test tests/physics.test.js tests/smoke.test.js tests/timing.test.js`):
+  **38 tests, 33 pass, 5 fail** (~7.2 s).
+- Fixes that landed (tests had been written blind to sibling APIs; see test-fixes note above):
+  formatTime/formatDelta now fed ms per CONTRACT (was seconds); `LapTimer.deltaMs(nowMs)`
+  called with the clock (was probed as a property); barrier test uses the real
+  `barrierCollision(state, track)` API; AI tests pass `{startDelay:0}` so launch reaction
+  delay does not hold the brake on frame one; ABS test steer 0.1 ending at 3 m/s.
+  Net effect: barrier, formatTime, formatDelta and LapTimer best/delta now pass;
+  a braking-distance failure is now in the failing set, so the net gain is +3.
+
+### Remaining 5 failures (exact, from the re-run above)
+1. `tests/physics.test.js:189` — braking from 200 km/h stops in a sane distance:
+   still moving at 10.4 km/h after 4.3 s braking.
+2. `tests/physics.test.js:282` — ABS braking is no less stable than no-ABS braking:
+   ABS heading deviation 2.320 rad suggests a spin (no-ABS 1.579 rad).
+3. `tests/smoke.test.js:157` — cars: roster has >=6 cars, every class, unique ids, sane
+   specs: car `ferrari-sf15-t` idleRpm 4000 outside generous band [400, 3000]
+   (real F1 idle vs test band — fix code or test, whichever is wrong, with evidence).
+4. `tests/timing.test.js:591` — AI: offset from the line steers back toward it (correct
+   sign): inside the line, steer 0.0557… should be negative (toward the line).
+5. `tests/timing.test.js:610` — AI: slow target speed ahead -> brake:
+   brake 0 should be > 0 approaching a 6 m/s zone at 35 m/s.

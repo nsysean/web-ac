@@ -23,11 +23,11 @@ function fmtDelta(ms) {
 }
 function fmtGap(sec, position) {
   if (typeof sec === 'string' && sec.trim()) return sec.trim();
-  if (!has(sec)) return position === 1 ? 'LEADER' : '--';
-  if (+sec <= 0.0005) return position === 1 ? 'LEADER' : '+0.000';
-  if (+sec >= 90) return `+${Math.floor(+sec / 60)}:${String(Math.floor(+sec % 60)).padStart(2, '0')}`;
-  return `+${(+sec).toFixed(3)}`;
+  if (!has(sec)) return position === 1 ? '—' : '--';
+  if (+sec <= 0.0005) return position === 1 ? '—' : '+0.000';
+  return `+${(+sec).toFixed(3)}`; // GAP/INT always 3 decimals (recon)
 }
+const isInvalid = (lap, data) => !!(lap?.invalidLap || lap?.invalid || lap?.lapInvalid || data?.lapInvalid || data?.invalidLap);
 function gearLabel(g) {
   if (!has(g)) return 'N';
   g = Math.round(+g);
@@ -44,92 +44,173 @@ function frac(v, capacity) {
 
 const CSS = `
 .ac-hud{position:absolute;inset:0;z-index:30;pointer-events:none;overflow:hidden;
-  font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-family:"Barlow Condensed","Arial Narrow","Roboto Condensed","Segoe UI",system-ui,Arial,sans-serif;
   color:#f2f4f6;-webkit-font-smoothing:antialiased;user-select:none}
 .ac-hud *{box-sizing:border-box}
 .ac-hud .ac-num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
-.ac-panel{background:linear-gradient(160deg,rgba(10,12,16,.82),rgba(10,12,16,.62));
-  border:1px solid rgba(255,255,255,.14);border-top:3px solid #e10600;border-radius:6px;
-  box-shadow:0 6px 24px rgba(0,0,0,.45);backdrop-filter:blur(3px)}
+.ac-panel{background:linear-gradient(160deg,rgba(10,14,20,.72),rgba(10,14,20,.58));
+  border:1px solid rgba(255,255,255,.13);border-radius:5px;
+  box-shadow:0 6px 24px rgba(0,0,0,.4);backdrop-filter:blur(3px)}
 .ac-label{font-size:10px;font-weight:700;letter-spacing:.18em;color:#9aa7b4;text-transform:uppercase}
 
-/* ---- top-left timing ---- */
-.ac-timing{position:absolute;top:16px;left:16px;min-width:232px;padding:10px 14px 12px}
-.ac-timing-head{display:flex;justify-content:space-between;align-items:baseline;gap:14px}
-.ac-lap-big{font-size:30px;font-weight:800;font-style:italic;line-height:1}
+/* ---- top-left timing + position (MyHud cockpit widget) ---- */
+.ac-timing{position:absolute;top:2.2vh;left:1vw;width:min(19.5vw,372px);min-width:272px;padding:0;
+  background:none;border:0;box-shadow:none;backdrop-filter:none}
+.ac-chip{background:rgba(0,0,0,.72);clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
+  padding:4px 16px 5px 18px}
+.ac-timing-main{display:flex;gap:5px;align-items:stretch}
+.ac-timing-sub{margin:4px 0 0 26px;padding:5px 16px 6px 18px}
+.ac-session{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;gap:0;align-items:center;
+  background:rgba(0,0,0,.85);clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,50% calc(100% - 7px),14px 100%);
+  padding:5px 26px 12px;font-size:17px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.ac-session b{color:#00c853;font-weight:900;padding:0 9px}
+.ac-session .ac-sess-clock{font-variant-numeric:tabular-nums}
+.ac-warning{display:none;margin:0 auto 10px;width:max-content;min-width:230px;text-align:center;
+  background:rgba(0,0,0,.85);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.ac-warning.ac-show{display:block}
+.ac-warning header{background:#e10600;color:#fff;font-size:14px;font-weight:900;letter-spacing:.22em;padding:3px 0}
+.ac-warning .ac-warn-body{padding:7px 18px 9px;font-size:21px;font-weight:800;text-transform:uppercase}
+.ac-invalid-tag{display:none;background:#e10600;color:#fff;font-size:10px;font-weight:900;letter-spacing:.14em;
+  padding:1px 6px;border-radius:2px;vertical-align:3px;margin-left:7px}
+.ac-invalid-tag.ac-show{display:inline-block}
+.ac-timing-head{display:flex;gap:10px;align-items:stretch}
+.ac-pos-chip{background:#fff;min-width:58px;padding:3px 12px 4px 14px;text-align:center;color:#000;
+  display:flex;flex-direction:column;justify-content:center;
+  clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.ac-pos-chip.ac-p1{background:#ffd400;color:#000} /* gold P1 chip */
+.ac-pos-big{font-size:31px;font-weight:800;font-style:italic;line-height:1}
+.ac-pos-big small{font-size:15px;font-style:normal;opacity:.75}
+.ac-pos-label{font-size:9px;font-weight:800;letter-spacing:.18em;opacity:.8;text-transform:uppercase}
+.ac-lap-block{flex:1;min-width:0;background:rgba(0,0,0,.72);padding:2px 8px 3px 16px;
+  clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.ac-delta-chip{flex:none;display:flex;flex-direction:column;justify-content:center;text-align:center;
+  background:rgba(0,0,0,.72);padding:2px 14px 3px 16px;min-width:76px;
+  clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.ac-delta-chip .ac-delta-val{font-size:21px}
+.ac-lap-big{font-size:27px;font-weight:800;font-style:italic;line-height:1.05}
 .ac-lap-big small{font-size:15px;color:#9aa7b4;font-style:normal}
 .ac-mode-tag{font-size:10px;font-weight:800;letter-spacing:.16em;color:#fff;background:#e10600;
-  padding:2px 7px;border-radius:3px;text-transform:uppercase;white-space:nowrap}
-.ac-track-name{margin-top:3px;font-size:11px;color:#c7d0da;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
-.ac-time-row{display:flex;justify-content:space-between;align-items:baseline;margin-top:5px;gap:18px}
+  padding:2px 7px;border-radius:3px;text-transform:uppercase;white-space:nowrap;align-self:flex-start}
+.ac-track-name{margin-top:3px;font-size:11px;color:#c7d0da;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-time-row{display:flex;justify-content:space-between;align-items:baseline;margin-top:3px;gap:14px}
+.ac-time-row .ac-label{width:46px}
 .ac-time-row .ac-val{font-size:17px;font-weight:700}
-.ac-time-row.ac-current .ac-val{font-size:23px;font-weight:800}
-.ac-time-row.ac-best .ac-val{color:#c792ff}
+.ac-time-row.ac-current{margin-top:5px}
+.ac-time-row.ac-current .ac-val{font-size:31px;font-weight:800;color:#fff;line-height:1}
+.ac-time-row.ac-pred .ac-val{color:#c7d0da}
+.ac-time-row.ac-current .ac-val.ac-invalid{color:#ff5546} /* invalid lap red */
+.ac-time-row.ac-best .ac-val{color:#c04dff}  /* session best purple */
+.ac-time-row.ac-pb .ac-val{color:#2ee66b}    /* personal best green */
 .ac-time-row.ac-last .ac-val{color:#dbe4ec}
+.ac-time-row.ac-gap-row .ac-val{color:#ff8c1a} /* GAP orange, 3dp */
 .ac-delta-val{font-size:17px;font-weight:800}
-.ac-good{color:#2ee66b!important}.ac-bad{color:#ff4b42!important}.ac-neutral{color:#dbe4ec!important}
-.ac-sectors{display:flex;gap:6px;margin-top:8px;align-items:center}
-.ac-sector-dot{width:26px;height:5px;border-radius:2px;background:rgba(255,255,255,.18)}
-.ac-sector-dot.ac-on{background:#ffb400;box-shadow:0 0 8px rgba(255,180,0,.7)}
-.ac-sector-dot.ac-done{background:#2ee66b}
-
-/* ---- top-right position ---- */
-.ac-position{position:absolute;top:16px;right:16px;min-width:158px;padding:10px 14px 12px;text-align:right}
-.ac-pos-big{font-size:40px;font-weight:800;font-style:italic;line-height:1}
-.ac-pos-big small{font-size:16px;color:#9aa7b4;font-style:normal}
-.ac-gap{margin-top:4px;font-size:16px;font-weight:700;color:#ffd23e}
-.ac-neighbour{margin-top:3px;font-size:11px;color:#aeb9c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.ac-good{color:#00e676!important}.ac-bad{color:#ff2a20!important}.ac-neutral{color:#dbe4ec!important}
+.ac-neighbours{display:flex;justify-content:space-between;gap:10px;margin-top:2px;
+  font-size:11px;color:#aeb9c6;white-space:nowrap;overflow:hidden}
+.ac-neighbours span{overflow:hidden;text-overflow:ellipsis}
+.ac-sectors{display:flex;gap:5px;margin-top:7px;align-items:center}
+.ac-sector-dot{flex:1;text-align:center;font-size:10px;font-weight:800;letter-spacing:.1em;
+  padding:2px 0;border-radius:3px;background:rgba(255,255,255,.12);color:#9aa7b4}
+.ac-sector-dot.ac-on{background:#ffd400;color:#000}   /* current sector yellow */
+.ac-sector-dot.ac-done{background:#00c853;color:#04150a} /* completed green */
 .ac-pos-gain{animation:ac-pos-gain .9s ease-out}
 .ac-pos-loss{animation:ac-pos-loss .9s ease-out}
-@keyframes ac-pos-gain{0%{box-shadow:0 0 0 2px #2ee66b,0 6px 24px rgba(0,0,0,.45)}100%{box-shadow:0 6px 24px rgba(0,0,0,.45)}}
-@keyframes ac-pos-loss{0%{box-shadow:0 0 0 2px #ff4b42,0 6px 24px rgba(0,0,0,.45)}100%{box-shadow:0 6px 24px rgba(0,0,0,.45)}}
+@keyframes ac-pos-gain{0%{box-shadow:0 0 0 3px #2ee66b}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes ac-pos-loss{0%{box-shadow:0 0 0 3px #ff4b42}100%{box-shadow:0 0 0 0 transparent}}
 
-/* ---- centre-top delta / minimap / apps slots ---- */
-.ac-delta-slot{position:absolute;top:16px;left:50%;transform:translateX(-50%);min-width:240px;
+/* ---- delta top-centre / minimap bottom-left / standings tower LEFT ---- */
+.ac-delta-slot{position:absolute;top:52px;left:50%;transform:translateX(-50%);min-width:240px;
   display:flex;justify-content:center}
-.ac-minimap-slot{position:absolute;left:16px;bottom:16px;width:184px;height:184px;
+.ac-minimap-slot{position:absolute;left:14px;bottom:14px;width:184px;height:184px;
   display:flex;align-items:center;justify-content:center}
 .ac-minimap-slot>*{max-width:100%;max-height:100%}
-.ac-apps-slot{position:absolute;right:16px;top:150px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.ac-apps-slot{position:absolute;left:1vw;top:calc(2.2vh + 288px);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+/* Real apps module self-positions fixed right; exact-clone tower is LEFT,
+   under timing and above the minimap. Inline drag position still wins. */
+.ac-hud .ac-apps-slot>*{left:1vw;right:auto;top:calc(2.2vh + 288px);width:min(17vw,300px);min-width:238px;
+  max-height:calc(100vh - 536px);min-height:0;font-family:inherit}
+.ac-hud .ac-apps-slot .wa-app{background:rgba(10,14,20,.62);border-color:rgba(255,255,255,.1)}
+.ac-hud .ac-apps-slot .wa-row:nth-child(even){background:rgba(255,255,255,.07)} /* zebra */
+.ac-hud .ac-apps-slot .wa-row.wa-player{background:rgba(22,104,220,.5);color:#fff}
+.ac-hud .ac-apps-slot .wa-pos{background:#1668dc;color:#fff;border-radius:3px;width:26px;
+  text-align:center;padding:1px 0;font-weight:800} /* blue position chip */
+.ac-hud .ac-apps-slot .wa-row:first-child .wa-pos{background:#ffd400;color:#000} /* gold P1 */
+.ac-hud .ac-apps-slot .wa-gap{color:#ff8c1a;font-weight:700} /* GAP orange */
+.ac-hud .ac-apps-slot .wa-name{font-weight:700}
 
-/* ---- bottom-right speedo cluster ---- */
-.ac-speedo{position:absolute;right:16px;bottom:16px;width:248px;padding:12px 16px 12px;text-align:center}
-.ac-shift-lights{display:flex;justify-content:center;gap:5px;margin-bottom:2px}
-.ac-led{width:15px;height:9px;border-radius:2px;background:rgba(255,255,255,.13);
-  transform:skewX(-14deg);transition:background .04s}
-.ac-led.ac-on.ac-led-g{background:#2ee66b;box-shadow:0 0 9px rgba(46,230,107,.9)}
-.ac-led.ac-on.ac-led-a{background:#ffb400;box-shadow:0 0 9px rgba(255,180,0,.9)}
-.ac-led.ac-on.ac-led-r{background:#ff2a20;box-shadow:0 0 11px rgba(255,42,32,1)}
-.ac-shift-flash .ac-led{animation:ac-led-flash .16s steps(2,start) infinite}
-@keyframes ac-led-flash{50%{background:#ff2a20;box-shadow:0 0 14px rgba(255,42,32,1)}}
-.ac-dial{position:relative;width:196px;height:158px;margin:0 auto}
+/* ---- bottom-right ACC cluster: huge gear, speed right, RPM arc + LEDs ---- */
+.ac-speedo{position:absolute;right:0;bottom:0;width:min(30vw,480px);min-width:352px;
+  padding:6px 14px 10px 8px;isolation:isolate;color:#fff}
+.ac-speedo-back{position:absolute;inset:-22px 0 0 -34px;z-index:-1;pointer-events:none;
+  clip-path:polygon(13% 0,100% 0,100% 100%,0 100%); /* slanted left edge */
+  background:linear-gradient(102deg,transparent 0,rgba(0,0,0,.40) 27%,rgba(0,0,0,.60) 62%,rgba(0,0,0,.54)),
+    radial-gradient(115% 125% at 72% 58%,rgba(0,0,0,.52),transparent 74%); /* feathered, no hard box */
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 20%,#000 90%,transparent);
+  mask-image:linear-gradient(180deg,transparent,#000 20%,#000 90%,transparent)}
+.ac-leds{display:flex;gap:4px;justify-content:center;margin:0 6px 0 34px}
+.ac-led{flex:1;max-width:23px;height:10px;border-radius:2px;background:#262a30;
+  transform:skewX(-18deg);transition:background .04s}
+.ac-led.ac-on.ac-led-g{background:#00e676;box-shadow:0 0 9px rgba(0,230,118,.9)}
+.ac-led.ac-on.ac-led-r{background:#ff1744;box-shadow:0 0 10px rgba(255,23,68,.95)}
+.ac-led.ac-on.ac-led-b{background:#2979ff;box-shadow:0 0 10px rgba(41,121,255,.95)}
+.ac-shift-flash .ac-led{animation:ac-led-flash .125s steps(2,start) infinite} /* 8Hz blue flash at optimum */
+@keyframes ac-led-flash{0%,49%{background:#2979ff;box-shadow:0 0 14px rgba(41,121,255,1)}
+  50%,100%{background:#12315e;box-shadow:none}}
+.ac-cluster{display:flex;align-items:flex-end;gap:4px}
+.ac-fuel-block{width:88px;flex:none;padding-bottom:26px;font-size:14px;font-weight:700;
+  text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.ac-fuel-block .ac-label{font-size:10px}
+.ac-fuel-block .ac-bar{height:5px;margin:3px 0 7px}
+.ac-dial{position:relative;width:196px;height:196px;flex:none;margin-left:-6px}
 .ac-dial svg{position:absolute;inset:0;width:100%;height:100%}
-.ac-gear{position:absolute;left:0;right:0;top:26px;font-size:86px;font-weight:800;font-style:italic;
-  line-height:1;text-shadow:0 3px 14px rgba(0,0,0,.65)}
-.ac-gear.ac-reverse{color:#ffb400}
-.ac-speed{position:absolute;left:0;right:0;top:116px;font-size:34px;font-weight:800;line-height:1}
-.ac-speed small{font-size:12px;font-weight:700;color:#9aa7b4;letter-spacing:.12em;margin-left:4px}
-.ac-rpm-num{position:absolute;left:0;right:0;top:6px;font-size:11px;font-weight:700;color:#aeb9c6;letter-spacing:.08em}
-.ac-pedals{margin-top:8px;display:grid;grid-template-columns:34px 1fr;gap:5px 8px;align-items:center;text-align:left}
-.ac-bar{height:9px;border-radius:2px;background:rgba(255,255,255,.13);overflow:hidden}
+.ac-rpm-track{stroke:rgba(255,255,255,.28)}
+.ac-rpm-arc{stroke:#fff;transition:stroke .08s}
+.ac-rpm-arc.ac-hot{stroke:#ff1744}
+.ac-rpm-arc.ac-arc-flash{animation:ac-blink .125s steps(2,start) infinite}
+.ac-gear{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);width:1.15ch;text-align:center;
+  font-size:clamp(88px,11vh,124px);font-weight:700;line-height:.9;color:#fff;
+  text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.ac-gear.ac-reverse{color:#ffb300}
+.ac-gear.ac-limiter{color:#2979ff} /* blue at shift optimum, matches LED flash */
+.ac-gear.ac-pop-up{animation:ac-gear-pop-up .16s ease-out}
+.ac-gear.ac-pop-down{animation:ac-gear-pop-down .16s ease-out}
+@keyframes ac-gear-pop-up{40%{transform:translate(-50%,-52%) scale(1.14);color:#ff1744}}
+@keyframes ac-gear-pop-down{40%{transform:translate(-50%,-52%) scale(1.14);color:#fff}}
+.ac-speed-block{flex:1;min-width:96px;text-align:right;padding-bottom:38px;
+  text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.ac-rpm-num{font-size:19px;font-weight:700;line-height:1.1}
+.ac-rpm-num small{display:block;font-size:10px;font-weight:600;letter-spacing:.14em;color:rgba(255,255,255,.65)}
+.ac-speed-unit{margin-top:16px;font-size:15px;font-weight:600;color:rgba(255,255,255,.72)}
+.ac-speed{font-size:clamp(38px,4.6vh,52px);font-weight:700;line-height:1}
+.ac-bar{height:8px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden}
 .ac-bar-fill{height:100%;width:100%;transform-origin:left center;transform:scaleX(0);border-radius:2px}
 .ac-throttle-fill{background:linear-gradient(90deg,#159947,#2ee66b)}
 .ac-brake-fill{background:linear-gradient(90deg,#a1120c,#ff4b42)}
-.ac-mini-row{margin-top:9px;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
-.ac-mini .ac-bar{height:6px;margin-top:3px}
 .ac-fuel-fill{background:linear-gradient(90deg,#c98a00,#ffd23e)}
 .ac-damage-fill{background:linear-gradient(90deg,#159947,#ffb400 60%,#ff2a20)}
-.ac-mini-head{display:flex;justify-content:space-between;align-items:baseline}
-.ac-mini-val{font-size:12px;font-weight:800}
 .ac-low{color:#ff4b42!important;animation:ac-blink .7s steps(2,start) infinite}
 @keyframes ac-blink{50%{opacity:.25}}
-.ac-assists{display:flex;gap:5px;justify-content:center;margin-top:9px;min-height:16px}
-.ac-assist{font-size:9px;font-weight:800;letter-spacing:.12em;padding:2px 6px;border-radius:3px;
-  background:rgba(255,255,255,.1);color:#7e8b99}
-.ac-assist.ac-on{background:#14532d;color:#2ee66b}
-.ac-steer{position:relative;height:4px;margin:8px 26px 0;border-radius:2px;background:rgba(255,255,255,.14)}
+.ac-steer{position:relative;height:4px;margin:2px 84px 4px;border-radius:2px;background:rgba(255,255,255,.18)}
 .ac-steer-dot{position:absolute;top:50%;left:50%;width:12px;height:12px;border-radius:50%;
-  background:#fff;border:2px solid #e10600;transform:translate(-50%,-50%)}
+  background:#fff;border:2px solid #1668dc;transform:translate(-50%,-50%)}
+/* slanted ACC electronics strip */
+.ac-strip{margin-left:44px}
+.ac-strip-row{position:relative;display:flex;align-items:center;gap:10px;margin-top:2px;padding:3px 18px 3px 22px;
+  background:rgba(0,0,0,.68);clip-path:polygon(11px 0,100% 0,calc(100% - 11px) 100%,0 100%);
+  font-size:15px;font-weight:700;min-height:26px;overflow:hidden}
+.ac-strip-fill{position:absolute;inset:0;transform-origin:left center;transform:scaleX(0);opacity:.55;pointer-events:none}
+.ac-strip-row>*{position:relative}
+.ac-strip-cell.ac-active{background:#ffb300;color:#000;border-radius:2px;padding:0 5px}
+.ac-clutch-fill{background:linear-gradient(90deg,#2b4bd8,#5b7fff)}
+.ac-strip-label{width:62px;flex:none;font-size:11px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;color:rgba(255,255,255,.82)}
+.ac-strip-row .ac-bar{flex:1}
+.ac-strip-cell{flex:none;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.ac-assists{display:flex;gap:5px;align-items:center;flex:1;min-height:16px}
+.ac-assist{font-size:10px;font-weight:800;letter-spacing:.1em;padding:2px 7px;border-radius:2px;
+  background:rgba(255,255,255,.13);color:#8b98a5}
+.ac-assist.ac-on{background:rgba(255,255,255,.26);color:#fff}
+.ac-assist.ac-map{background:#ffd400;color:#000} /* ACC MAP cell: only saturated strip element */
 
 /* ---- centre: countdown, toasts, warnings ---- */
 .ac-centre{position:absolute;left:50%;top:21%;transform:translateX(-50%);text-align:center;width:max-content;max-width:92vw}
@@ -175,27 +256,44 @@ const CSS = `
 .ac-touch-slot>*{pointer-events:auto}
 
 /* ---- built-in fallbacks (only if a team module is absent) ---- */
-.ac-fallback-map{background:rgba(10,12,16,.62);border:1px solid rgba(255,255,255,.14);border-radius:8px}
+.ac-fallback-map{background:rgba(10,14,20,.55);border:1px solid rgba(255,255,255,.13);border-radius:6px}
 .ac-fallback-delta{width:280px;padding:7px 12px 9px;text-align:center}
-.ac-fallback-delta .ac-bar{position:relative;height:8px;margin-top:5px}
+.ac-fallback-delta .ac-bar{position:relative;height:9px;margin-top:5px}
+.ac-fallback-delta .ac-bar::after{content:"";position:absolute;top:0;bottom:0;left:calc(50% - 1px);
+  width:2px;background:rgba(255,255,255,.85)}
 .ac-fallback-delta-fill{position:absolute;top:0;bottom:0;left:50%;width:50%;transform-origin:left center;transform:scaleX(0)}
-.ac-fallback-apps{width:196px;padding:9px 12px}
-.ac-fallback-apps .ac-row{display:flex;justify-content:space-between;font-size:12px;padding:2px 0;color:#c7d0da}
-.ac-fallback-apps .ac-row.ac-me{color:#fff;font-weight:800}
-.ac-fallback-apps .ac-row.ac-me span:first-child{color:#ffd23e}
+.ac-fallback-apps{padding:8px 10px 9px;background:rgba(10,14,20,.62)}
+.ac-fallback-head,.ac-fallback-apps .ac-row{display:flex;align-items:center;gap:7px;padding:2px 4px}
+.ac-fallback-head{font-size:9px;font-weight:800;letter-spacing:.16em;color:#9aa7b4;text-transform:uppercase}
+.ac-fallback-apps .ac-row{font-size:13px;color:#dbe4ec;border-radius:3px}
+.ac-fallback-apps .ac-row:nth-child(even){background:rgba(255,255,255,.07)} /* zebra */
+.ac-fallback-apps .ac-row.ac-me{background:rgba(22,104,220,.5);color:#fff;font-weight:800}
+.ac-fallback-chip{background:#1668dc;color:#fff;border-radius:3px;min-width:26px;text-align:center;
+  padding:1px 0;font-weight:800;font-variant-numeric:tabular-nums}
+.ac-fallback-chip.ac-p1{background:#ffd400;color:#000}
+.ac-fallback-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.ac-fallback-gap{color:#ff8c1a;font-weight:700;font-variant-numeric:tabular-nums;min-width:58px;text-align:right}
+.ac-fallback-head .ac-fallback-gap{color:#9aa7b4}
 
 @media (max-width:820px){
-  .ac-timing{top:10px;left:10px;min-width:178px;padding:8px 11px 9px}
-  .ac-lap-big{font-size:23px}.ac-time-row .ac-val{font-size:14px}.ac-time-row.ac-current .ac-val{font-size:18px}
-  .ac-track-name{display:none}
-  .ac-position{top:10px;right:10px;min-width:116px;padding:8px 11px 9px}
-  .ac-pos-big{font-size:30px}.ac-neighbour{display:none}
-  .ac-delta-slot{top:auto;bottom:196px;min-width:200px}
+  .ac-timing{top:8px;left:8px;width:218px;min-width:0}
+  .ac-timing-sub{margin-left:12px}.ac-session{display:none}.ac-delta-chip{min-width:62px}
+  .ac-delta-chip .ac-delta-val{font-size:16px}
+  .ac-pos-chip{min-width:48px}.ac-pos-big{font-size:24px}.ac-lap-big{font-size:21px}
+  .ac-time-row .ac-val{font-size:14px}.ac-time-row.ac-current .ac-val{font-size:19px}
+  .ac-track-name,.ac-neighbours{display:none}
+  .ac-delta-slot{top:auto;bottom:300px;min-width:180px}
   .ac-minimap-slot{left:10px;bottom:10px;width:112px;height:112px}
   .ac-apps-slot{display:none}
-  .ac-speedo{right:10px;bottom:10px;width:186px;padding:9px 11px}
-  .ac-dial{width:150px;height:122px}.ac-gear{font-size:64px;top:20px}
-  .ac-speed{font-size:26px;top:90px}.ac-led{width:11px}
+  .ac-speedo{width:min(66vw,348px);min-width:0;padding:4px 10px 8px 4px}
+  .ac-leds{margin-left:18px}.ac-led{height:8px}
+  .ac-fuel-block{width:62px;padding-bottom:16px;font-size:12px}
+  .ac-dial{width:132px;height:132px}
+  .ac-gear{font-size:clamp(64px,10.5vh,88px)}
+  .ac-speed-block{min-width:70px;padding-bottom:24px}
+  .ac-speed{font-size:34px}.ac-rpm-num{font-size:15px}.ac-speed-unit{margin-top:8px;font-size:12px}
+  .ac-strip{margin-left:16px}.ac-strip-label{width:50px}.ac-strip-cell{min-width:52px}
+  .ac-steer{margin:2px 44px 3px}
   .ac-light{width:34px;height:34px}.ac-lights{gap:9px;padding:12px 15px}
   .ac-wrongway{font-size:21px}.ac-toast{font-size:15px}
   .ac-hint{display:none}
@@ -261,11 +359,13 @@ function fallbackDeltaBar() {
       if (txt !== last) {
         last = txt;
         val.textContent = txt;
-        val.className = 'ac-num ac-delta-val ' + (!has(deltaMs) ? 'ac-neutral' : deltaMs <= 0 ? 'ac-good' : 'ac-bad');
+        val.className = 'ac-num ac-delta-val ' + (!has(deltaMs) ? 'ac-neutral' : Math.abs(deltaMs) < 20 ? 'ac-neutral' : deltaMs < 0 ? 'ac-good' : 'ac-bad');
       }
+      // deltaMs < 0 = faster/gaining -> green extends RIGHT of centre;
+      // deltaMs > 0 = losing -> red extends LEFT (scaleX flips the fill).
       const f = has(deltaMs) ? clamp(deltaMs / 2000, -1, 1) : 0;
-      fill.style.transform = `scaleX(${f})`;
-      fill.style.background = f <= 0 ? '#2ee66b' : '#ff4b42';
+      fill.style.transform = `scaleX(${-f})`;
+      fill.style.background = f <= 0 ? '#00e676' : '#ff2a20';
     },
   };
 }
@@ -273,7 +373,8 @@ function fallbackDeltaBar() {
 function fallbackApps() {
   const element = document.createElement('div');
   element.className = 'ac-panel ac-fallback-apps';
-  element.innerHTML = '<div class="ac-label">Standings</div><div class="ac-rows"></div>';
+  element.innerHTML = '<div class="ac-fallback-head"><span class="ac-fallback-chip" style="background:none;color:#9aa7b4">POS</span>' +
+    '<span class="ac-fallback-name">Driver</span><span class="ac-fallback-gap">GAP</span></div><div class="ac-rows"></div>';
   const rows = element.querySelector('.ac-rows');
   let last = '';
   return {
@@ -281,21 +382,25 @@ function fallbackApps() {
     update(data) {
       const st = Array.isArray(data?.standings) ? data.standings : [];
       const me = data?.playerIndex;
-      const sig = st.map((e, i) => `${i}:${e?.name || e?.driver || ''}:${has(e?.gapSec) ? (+e.gapSec).toFixed(1) : ''}`).join('|') + '#' + me;
+      const sig = st.map((e, i) => `${i}:${e?.name || e?.driver || ''}:${has(e?.gapSec) ? (+e.gapSec).toFixed(3) : ''}:${e?.isPlayer ? 1 : 0}`).join('|') + '#' + me;
       if (sig === last) return;
       last = sig;
-      rows.innerHTML = st.slice(0, 10).map((e, i) => {
+      rows.innerHTML = st.slice(0, 12).map((e, i) => {
         const name = String(e?.name || e?.driver || `Car ${i + 1}`).replace(/[<>&"]/g, '');
-        const gap = i === 0 ? 'Leader' : fmtGap(e?.gapSec ?? e?.gap, i + 1);
-        return `<div class="ac-row${i === me ? ' ac-me' : ''}"><span>P${i + 1} ${name}</span><span class="ac-num">${gap}</span></div>`;
-      }).join('') || '<div class="ac-row"><span>—</span></div>';
+        const lapsDown = e?.lapsBehind ?? e?.gapLaps;
+        const gap = has(lapsDown) && +lapsDown > 0 ? `+${Math.round(+lapsDown)} laps`
+          : i === 0 ? '—' : fmtGap(e?.gapSec ?? e?.gap, i + 1);
+        const isMe = i === me || e?.isPlayer;
+        return `<div class="ac-row${isMe ? ' ac-me' : ''}"><span class="ac-fallback-chip${i === 0 ? ' ac-p1' : ''}">${i + 1}</span>` +
+          `<span class="ac-fallback-name">${name}</span><span class="ac-fallback-gap ac-num">${gap}</span></div>`;
+      }).join('') || '<div class="ac-row"><span class="ac-fallback-name">—</span></div>';
     },
   };
 }
 
-const ARC_R = 86;
+const ARC_R = 92;
 const ARC_C = 2 * Math.PI * ARC_R;
-const ARC_LEN = ARC_C * 0.75; // 270° sweep
+const ARC_LEN = ARC_C * (220 / 360); // ~220° ACC sweep, left/below gear up over the top
 
 class Hud {
   constructor(rootEl, game) {
@@ -313,6 +418,8 @@ class Hud {
     this.finalLapShownFor = null;
     this.wasInvalid = false;
     this.prevPosition = null;
+    this.prevGear = null;
+    this.fuelAtLapStart = null; this.fuelLapNo = null; this.fuelPerLap = null;
     this.hintShownAt = performance.now();
     this.hintKey = '';
     this.minimap = null; this.minimapKey = undefined; this.MinimapClass = undefined;
@@ -327,69 +434,85 @@ class Hud {
     this.el = document.createElement('div');
     this.el.className = 'ac-hud';
     this.el.innerHTML = `
-      <section class="ac-panel ac-timing" aria-label="Lap timing">
-        <div class="ac-timing-head">
-          <div><div class="ac-label">Lap</div>
-            <div class="ac-lap-big ac-num"><span data-r="lap">1</span><small data-r="lapTotal">/--</small></div></div>
-          <div class="ac-mode-tag" data-r="mode">Race</div>
+      <div class="ac-session" data-r="session"><span class="ac-sess-clock ac-num" data-r="sessClock">0:00</span><b>|</b><span data-r="sessMode">Race</span><b>|</b><span data-r="sessLap">Lap 1</span></div>
+      <section class="ac-panel ac-timing" aria-label="Lap timing and position">
+        <div class="ac-timing-main">
+          <div class="ac-pos-chip" data-r="posChip">
+            <div class="ac-pos-big ac-num"><span data-r="pos">-</span><small data-r="posTotal">/--</small></div>
+            <div class="ac-pos-label">Pos</div>
+          </div>
+          <div class="ac-lap-block">
+            <div class="ac-label">Current<span class="ac-invalid-tag" data-r="invalidTag">Invalid</span></div>
+            <div class="ac-time-row ac-current" style="margin:0"><span class="ac-val ac-num" data-r="cur">--:--.---</span></div>
+          </div>
+          <div class="ac-delta-chip"><div class="ac-label">Delta</div>
+            <span class="ac-delta-val ac-num ac-neutral" data-r="delta">--.---</span></div>
         </div>
-        <div class="ac-track-name" data-r="trackName"></div>
-        <div class="ac-time-row ac-current"><span class="ac-label">Time</span><span class="ac-val ac-num" data-r="cur">--:--.---</span></div>
-        <div class="ac-time-row ac-last"><span class="ac-label">Last</span><span class="ac-val ac-num" data-r="last">--:--.---</span></div>
-        <div class="ac-time-row ac-best"><span class="ac-label">Best</span><span class="ac-val ac-num" data-r="best">--:--.---</span></div>
-        <div class="ac-time-row"><span class="ac-label">Delta</span><span class="ac-delta-val ac-num ac-neutral" data-r="delta">--.---</span></div>
-        <div class="ac-sectors"><span class="ac-label" data-r="sectorLabel">Sector</span>
-          <span class="ac-sector-dot" data-sector="1"></span><span class="ac-sector-dot" data-sector="2"></span><span class="ac-sector-dot" data-sector="3"></span></div>
-      </section>
-
-      <section class="ac-panel ac-position" data-r="posPanel" aria-label="Race position">
-        <div class="ac-label">Position</div>
-        <div class="ac-pos-big ac-num"><span data-r="pos">P-</span><small data-r="posTotal">/--</small></div>
-        <div class="ac-gap ac-num" data-r="gap">--</div>
-        <div class="ac-neighbour" data-r="ahead"></div>
-        <div class="ac-neighbour" data-r="behind"></div>
+        <div class="ac-chip ac-timing-sub">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+            <span class="ac-lap-big ac-num" style="font-size:19px">Lap <span data-r="lap">1</span><small data-r="lapTotal">/--</small></span>
+            <span class="ac-mode-tag" data-r="mode">Race</span></div>
+          <div class="ac-track-name" data-r="trackName"></div>
+          <div class="ac-time-row ac-best"><span class="ac-label">Best</span><span class="ac-val ac-num" data-r="best">--:--.---</span></div>
+          <div class="ac-time-row ac-last"><span class="ac-label">Last</span><span class="ac-val ac-num" data-r="last">--:--.---</span></div>
+          <div class="ac-time-row ac-pred"><span class="ac-label">Pred</span><span class="ac-val ac-num" data-r="pred">--:--.---</span></div>
+          <div class="ac-time-row ac-pb"><span class="ac-label">PB</span><span class="ac-val ac-num" data-r="pb">--:--.---</span></div>
+          <div class="ac-time-row ac-gap-row"><span class="ac-label">Gap</span><span class="ac-val ac-num" data-r="gap">--</span></div>
+          <div class="ac-neighbours"><span data-r="ahead"></span><span data-r="behind"></span></div>
+          <div class="ac-sectors"><span class="ac-label" data-r="sectorLabel">Sector</span><span data-r="sectorDots" style="display:contents"></span></div>
+        </div>
       </section>
 
       <div class="ac-delta-slot" data-r="deltaSlot"></div>
       <div class="ac-minimap-slot" data-r="minimapSlot"></div>
       <div class="ac-apps-slot" data-r="appsSlot"></div>
 
-      <section class="ac-panel ac-speedo" data-r="speedo" aria-label="Speedometer">
-        <div class="ac-shift-lights" data-r="leds" aria-hidden="true"></div>
-        <div class="ac-dial">
-          <svg viewBox="0 0 196 158" aria-hidden="true">
-            <defs><linearGradient id="ac-rpm-grad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stop-color="#2ee66b"/><stop offset=".62" stop-color="#ffd23e"/>
-              <stop offset=".85" stop-color="#ff7a1a"/><stop offset="1" stop-color="#ff2a20"/>
-            </linearGradient></defs>
-            <circle cx="98" cy="86" r="${ARC_R}" fill="none" stroke="rgba(255,255,255,.13)" stroke-width="9"
-              stroke-linecap="round" stroke-dasharray="${ARC_LEN} ${ARC_C}"
-              transform="rotate(135 98 86)"/>
-            <circle data-r="rpmArc" cx="98" cy="86" r="${ARC_R}" fill="none" stroke="url(#ac-rpm-grad)"
-              stroke-width="9" stroke-linecap="round" stroke-dasharray="${ARC_LEN} ${ARC_C}"
-              stroke-dashoffset="${ARC_LEN}" transform="rotate(135 98 86)"/>
-          </svg>
-          <div class="ac-rpm-num ac-num" data-r="rpm">0 RPM</div>
-          <div class="ac-gear ac-num" data-r="gear">N</div>
-          <div class="ac-speed ac-num"><span data-r="speed">0</span><small data-r="speedUnit">KM/H</small></div>
-        </div>
-        <div class="ac-pedals">
-          <span class="ac-label">Thr</span><div class="ac-bar"><div class="ac-bar-fill ac-throttle-fill" data-r="throttle"></div></div>
-          <span class="ac-label">Brk</span><div class="ac-bar"><div class="ac-bar-fill ac-brake-fill" data-r="brake"></div></div>
+      <section class="ac-speedo" data-r="speedo" aria-label="Speedometer">
+        <div class="ac-speedo-back" aria-hidden="true"></div>
+        <div class="ac-leds" data-r="leds" aria-hidden="true"></div>
+        <div class="ac-cluster">
+          <div class="ac-fuel-block">
+            <div><span class="ac-label">Fuel:</span> <span class="ac-num" data-r="fuelVal">--</span></div>
+            <div class="ac-bar"><div class="ac-bar-fill ac-fuel-fill" data-r="fuelBar"></div></div>
+            <div><span class="ac-label">Laps:</span> <span class="ac-num" data-r="lapsLeft">--</span></div>
+            <div><span class="ac-label">Fuel/Lap:</span> <span class="ac-num" data-r="fuelLap">--</span></div>
+            <div style="margin-top:6px"><span class="ac-label">Dmg:</span> <span class="ac-num" data-r="damageVal">--</span></div>
+            <div class="ac-bar"><div class="ac-bar-fill ac-damage-fill" data-r="damageBar"></div></div>
+          </div>
+          <div class="ac-dial">
+            <svg viewBox="0 0 220 220" aria-hidden="true">
+              <circle class="ac-rpm-track" cx="110" cy="110" r="${ARC_R}" fill="none" stroke-width="11"
+                stroke-linecap="round" stroke-dasharray="${ARC_LEN} ${ARC_C}"
+                transform="rotate(120 110 110)"/>
+              <circle class="ac-rpm-arc" data-r="rpmArc" cx="110" cy="110" r="${ARC_R}" fill="none"
+                stroke-width="11" stroke-linecap="round" stroke-dasharray="${ARC_LEN} ${ARC_C}"
+                stroke-dashoffset="${ARC_LEN}" transform="rotate(120 110 110)"/>
+            </svg>
+            <div class="ac-gear ac-num" data-r="gear">N</div>
+          </div>
+          <div class="ac-speed-block">
+            <div class="ac-rpm-num ac-num"><span data-r="rpm">0</span><small>RPM</small></div>
+            <div class="ac-speed-unit" data-r="speedUnit">km/h</div>
+            <div class="ac-speed ac-num" data-r="speed">0</div>
+          </div>
         </div>
         <div class="ac-steer" aria-hidden="true"><div class="ac-steer-dot" data-r="steerDot"></div></div>
-        <div class="ac-mini-row">
-          <div class="ac-mini"><div class="ac-mini-head"><span class="ac-label">Fuel</span>
-            <span class="ac-mini-val ac-num" data-r="fuelVal">--</span></div>
-            <div class="ac-bar"><div class="ac-bar-fill ac-fuel-fill" data-r="fuelBar"></div></div></div>
-          <div class="ac-mini"><div class="ac-mini-head"><span class="ac-label">Damage</span>
-            <span class="ac-mini-val ac-num" data-r="damageVal">--</span></div>
-            <div class="ac-bar"><div class="ac-bar-fill ac-damage-fill" data-r="damageBar"></div></div></div>
+        <div class="ac-strip">
+          <div class="ac-strip-row"><div class="ac-strip-fill ac-throttle-fill" data-r="throttle"></div>
+            <span class="ac-strip-label">Throttle</span><span style="flex:1"></span>
+            <span class="ac-strip-cell" data-r="tcCell">TC: --</span></div>
+          <div class="ac-strip-row"><div class="ac-strip-fill ac-brake-fill" data-r="brake"></div>
+            <span class="ac-strip-label">Brake</span><span style="flex:1"></span>
+            <span class="ac-strip-cell" data-r="absCell">ABS: --</span>
+            <span class="ac-strip-cell" data-r="bbCell"></span></div>
+          <div class="ac-strip-row"><div class="ac-strip-fill ac-clutch-fill" data-r="clutch"></div>
+            <span class="ac-strip-label">CL</span>
+            <div class="ac-assists" data-r="assists"></div></div>
         </div>
-        <div class="ac-assists" data-r="assists"></div>
       </section>
 
       <div class="ac-centre">
+        <div class="ac-warning" data-r="warning"><header>Warning</header><div class="ac-warn-body" data-r="warnBody"></div></div>
         <div class="ac-wrongway" data-r="wrongWay">! Wrong Way !</div>
         <div class="ac-paused" data-r="paused">Paused</div>
         <div class="ac-lights" data-r="lights" aria-hidden="true">
@@ -406,13 +529,14 @@ class Hud {
     this.r = {};
     this.el.querySelectorAll('[data-r]').forEach((n) => { this.r[n.dataset.r] = n; });
     this.leds = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 15; i++) {
       const led = document.createElement('div');
-      led.className = 'ac-led ' + (i < 4 ? 'ac-led-g' : i < 7 ? 'ac-led-a' : 'ac-led-r');
+      led.className = 'ac-led ' + (i < 5 ? 'ac-led-g' : i < 10 ? 'ac-led-r' : 'ac-led-b');
       this.r.leds.appendChild(led);
       this.leds.push(led);
     }
-    this.sectorDots = [...this.el.querySelectorAll('[data-sector]')];
+    this.sectorDots = [];
+    this.sectorCount = 0;
     this.lights = [...this.r.lights.children];
     rootEl.appendChild(this.el);
 
@@ -431,7 +555,7 @@ class Hud {
     if (this.destroyed) return;
     this.MinimapClass = mm?.Minimap || FallbackMinimap;
     try {
-      this.apps = apps?.createApps ? apps.createApps() : fallbackApps();
+      this.apps = apps?.createApps ? apps.createApps({ visible: ['standings'] }) : fallbackApps();
       if (this.apps?.element) this.r.appsSlot.appendChild(this.apps.element);
     } catch { this.apps = fallbackApps(); this.r.appsSlot.appendChild(this.apps.element); }
     try {
@@ -526,7 +650,7 @@ class Hud {
 
     this.ensureMinimap(trackDef);
     this.maybeTouch();
-    this.renderSpeedo(data, state, settings, carDef);
+    this.renderSpeedo(data, state, settings, carDef, lap);
     this.renderTiming(data, lap, mode, trackDef, carDef);
     this.renderPosition(lap, standings, playerIndex);
     this.renderCentre(data, lap, state, phase, now);
@@ -548,35 +672,80 @@ class Hud {
     try { this.deltaBar?.update?.(has(lap.deltaMs) ? +lap.deltaMs : null); } catch { /* decorative */ }
   }
 
-  renderSpeedo(data, state, settings, carDef) {
+  renderSpeedo(data, state, settings, carDef, lap = {}) {
     const kmh = has(state.speedKmh) ? Math.abs(+state.speedKmh)
       : has(state.speed) ? Math.abs(+state.speed) * 3.6
       : Math.hypot(num(state.vx), num(state.vz)) * 3.6;
     const units = String(settings.units || '').toLowerCase();
     const mph = units.includes('mph') || units.includes('imperial') || units === 'mi';
     this.setText('speed', this.r.speed, String(Math.round(mph ? kmh * 0.621371 : kmh)));
-    this.setText('speedUnit', this.r.speedUnit, mph ? 'MPH' : 'KM/H');
+    this.setText('speedUnit', this.r.speedUnit, mph ? 'mph' : 'km/h');
 
     const gear = gearLabel(state.gear);
     this.setText('gear', this.r.gear, gear);
-    this.toggle('gearRev', this.r.gear, 'ac-reverse', gear === 'R');
 
     const redline = has(carDef.redlineRpm) ? +carDef.redlineRpm
       : has(state.redlineRpm) ? +state.redlineRpm : 8000;
+    const shiftRpm = has(carDef.shiftRpm) ? +carDef.shiftRpm
+      : has(state.shiftRpm) ? +state.shiftRpm : redline * 0.97;
     const rpm = clamp(num(state.rpm), 0, redline * 1.08);
     const rpmFrac = redline > 0 ? rpm / redline : 0;
-    this.setText('rpm', this.r.rpm, `${Math.round(rpm / 10) * 10} RPM`);
+    const shiftFrac = shiftRpm > 0 ? rpm / shiftRpm : 0;
+    this.setText('rpm', this.r.rpm, String(Math.round(rpm)));
     const offset = Math.round(ARC_LEN * (1 - clamp(rpmFrac, 0, 1)));
     if (this.cache.arc !== offset) {
       this.cache.arc = offset;
       this.r.rpmArc.style.strokeDashoffset = String(offset);
     }
-    const lit = rpmFrac < 0.55 ? 0 : clamp(Math.round(((rpmFrac - 0.55) / 0.45) * 10), 0, 10);
+    this.toggle('arcHot', this.r.rpmArc, 'ac-hot', shiftFrac >= 0.95);
+    this.toggle('arcFlash', this.r.rpmArc, 'ac-arc-flash', shiftFrac >= 1 && gear !== 'N' && gear !== 'R');
+    // Shift LEDs from 70% of shift point: 5 green -> 5 red -> 5 blue,
+    // all-blue 8Hz flash at >=99% (optimum). See recon thresholds table.
+    const lit = shiftFrac < 0.70 ? 0 : clamp(Math.floor((shiftFrac - 0.70) / 0.02) + 1, 0, 15);
     if (this.cache.leds !== lit) {
       this.cache.leds = lit;
       this.leds.forEach((led, i) => led.classList.toggle('ac-on', i < lit));
     }
-    this.toggle('shiftFlash', this.r.leds, 'ac-shift-flash', rpmFrac >= 0.97 && gear !== 'N' && gear !== 'R');
+    this.toggle('shiftFlash', this.r.leds, 'ac-shift-flash',
+      shiftFrac >= 0.99 && gear !== 'N' && gear !== 'R');
+    // Gear glyph: white normal, amber R, blue at optimum; pop on change
+    // (red flash upshift, white downshift — MET convention).
+    const gearNum = has(state.gear) ? Math.round(+state.gear) : 0;
+    const gearCls = 'ac-gear ac-num' + (gear === 'R' ? ' ac-reverse'
+      : shiftFrac >= 0.99 && gear !== 'N' ? ' ac-limiter' : '');
+    if (this.prevGear !== null && gearNum !== this.prevGear) {
+      this.r.gear.className = gearCls;
+      void this.r.gear.offsetWidth; // restart pop animation
+      this.r.gear.classList.add(gearNum > this.prevGear ? 'ac-pop-up' : 'ac-pop-down');
+      this.cache.gearCls = gearCls + '|pop';
+    } else if (this.cache.gearCls !== gearCls && !String(this.cache.gearCls || '').endsWith('|pop')) {
+      this.cache.gearCls = gearCls;
+      this.r.gear.className = gearCls;
+    } else if (String(this.cache.gearCls || '').endsWith('|pop')
+      && this.cache.gearCls !== gearCls + '|pop') {
+      this.cache.gearCls = gearCls;
+      this.r.gear.className = gearCls;
+    }
+    this.prevGear = gearNum;
+    const totalLaps = has(lap.totalLaps) ? +lap.totalLaps : 0;
+    const lapNo = has(lap.lap) ? Math.max(1, Math.round(+lap.lap)) : 1;
+    const fuelNow = frac(state.fuel ?? data.fuel,
+      carDef.fuelCapacityL ?? carDef.fuelCapacity ?? carDef.tankCapacityL ?? carDef.tankCapacity);
+    if (fuelNow !== null && lapNo !== this.fuelLapNo) {
+      if (this.fuelAtLapStart !== null && lapNo > (this.fuelLapNo ?? 0)) {
+        const used = (this.fuelAtLapStart - fuelNow) / (lapNo - this.fuelLapNo);
+        if (used > 0.0005 && used < 0.5) this.fuelPerLap = used;
+      }
+      this.fuelAtLapStart = fuelNow; this.fuelLapNo = lapNo;
+    }
+    const estLaps = fuelNow !== null && this.fuelPerLap ? fuelNow / this.fuelPerLap : null;
+    this.setText('lapsLeft', this.r.lapsLeft,
+      estLaps !== null ? estLaps.toFixed(1)
+        : totalLaps > 0 ? String(Math.max(0, totalLaps - lapNo + 1)) : '--');
+    this.toggle('lapsLow', this.r.lapsLeft, 'ac-low',
+      estLaps !== null && totalLaps > 0 && estLaps < totalLaps - lapNo + 1);
+    this.setText('fuelLap', this.r.fuelLap,
+      this.fuelPerLap ? `${(this.fuelPerLap * 100).toFixed(1)}%` : '--');
 
     // Pedals: accept input from data, state, or the live game input object.
     const gi = this.game.input || {};
@@ -585,6 +754,9 @@ class Hud {
     const pedal = (v) => (has(v) ? clamp(+v > 1 ? +v / 100 : +v, 0, 1) : 0);
     this.setScale('thr', this.r.throttle, pedal(data.throttle ?? state.throttle ?? inp.throttle));
     this.setScale('brk', this.r.brake, pedal(data.brake ?? state.brake ?? inp.brake));
+    this.setScale('clu', this.r.clutch, pedal(data.clutch ?? state.clutch ?? inp.clutch));
+    this.toggle('tcActive', this.r.tcCell, 'ac-active', !!state.tcActive);
+    this.toggle('absActive', this.r.absCell, 'ac-active', !!state.absActive);
 
     const steer = has(state.steeringAngle) ? clamp(+state.steeringAngle / 0.55, -1, 1)
       : has(inp.steer) ? clamp(+inp.steer, -1, 1) : 0;
@@ -599,7 +771,7 @@ class Hud {
     this.setScale('fuel', this.r.fuelBar, fuel ?? 0);
     this.setText('fuelVal', this.r.fuelVal,
       fuel === null ? '--'
-        : has(state.fuel) && +state.fuel > 1 && has(capacity) ? `${(+state.fuel).toFixed(1)}L`
+        : has(state.fuel) && +state.fuel > 1 && has(capacity) ? `${(+state.fuel).toFixed(1)} l`
         : `${Math.round(fuel * 100)}%`);
     this.toggle('fuelLow', this.r.fuelVal, 'ac-low', fuel !== null && fuel < 0.1);
 
@@ -609,15 +781,23 @@ class Hud {
     this.toggle('dmgBad', this.r.damageVal, 'ac-bad', damage !== null && damage > 0.6);
 
     const a = data.assists || settings.assists || this.game.settings?.assists || settings;
+    const cell = (name, v) => (v === undefined ? `${name}: --`
+      : typeof v === 'number' ? `${name}: ${v}` : `${name}: ${v ? 'ON' : 'OFF'}`);
+    this.setText('tcCell', this.r.tcCell, cell('TC', a.tc ?? a.tractionControl));
+    this.setText('absCell', this.r.absCell, cell('ABS', a.abs));
+    const bb = a.brakeBalance ?? a.bb;
+    this.setText('bbCell', this.r.bbCell, has(bb) ? `BB: ${(+bb).toFixed(1)} %` : '');
+    const mapVal = a.map ?? a.ecuMap ?? a.engineMap;
     const pills = [
-      ['ABS', a.abs], ['TC', a.tc ?? a.tractionControl],
-      ['AUTO', a.autoGear ?? a.autoShift], ['STM', has(a.stability) ? +a.stability > 0 : a.stability],
+      ['AUTO', a.autoGear ?? a.autoShift],
+      ['STM', has(a.stability) ? +a.stability > 0 : a.stability],
     ].filter(([, v]) => v !== undefined);
-    const sig = pills.map(([n, v]) => n + (v ? 1 : 0)).join(',');
+    const sig = pills.map(([n, v]) => n + (v ? 1 : 0)).join(',') + '|MAP:' + (mapVal ?? '');
     if (this.cache.assists !== sig) {
       this.cache.assists = sig;
-      this.r.assists.innerHTML = pills
-        .map(([n, v]) => `<span class="ac-assist${v ? ' ac-on' : ''}">${n}</span>`).join('');
+      this.r.assists.innerHTML = (mapVal !== undefined && mapVal !== null
+        ? `<span class="ac-assist ac-map">MAP: ${String(mapVal).replace(/[<>&"]/g, '')}</span>` : '')
+        + pills.map(([n, v]) => `<span class="ac-assist${v ? ' ac-on' : ''}">${n}</span>`).join('');
     }
   }
 
@@ -626,7 +806,7 @@ class Hud {
     const lapNo = has(lap.lap) ? Math.max(1, Math.round(+lap.lap)) : 1;
     this.setText('lap', this.r.lap, String(total > 0 ? Math.min(lapNo, total) : lapNo));
     this.setText('lapTotal', this.r.lapTotal, total > 0 ? `/${total}` : '');
-    this.setText('mode', this.r.mode, String(mode || 'Race'));
+    this.setText('mode', this.r.mode, String(mode || 'Race').replace(/([a-z])([A-Z])/g, '$1 $2'));
     const names = [trackDef?.name, carDef?.name].filter(Boolean).join('  ·  ');
     this.setText('trackName', this.r.trackName, names);
     if (this.cache.trackNameShow !== !!names) {
@@ -637,12 +817,38 @@ class Hud {
     this.setText('cur', this.r.cur, fmtTime(lap.currentLapMs ?? lap.currentMs));
     this.setText('last', this.r.last, fmtTime(lap.lastLapMs ?? lap.lastMs));
     this.setText('best', this.r.best, fmtTime(lap.bestLapMs ?? lap.bestMs));
+    this.setText('pb', this.r.pb,
+      fmtTime(lap.pbMs ?? lap.personalBestMs ?? lap.pbLapMs ?? data.pbMs ?? data.personalBestMs));
+    const invalid = isInvalid(lap, data);
+    this.toggle('curInvalid', this.r.cur, 'ac-invalid', invalid);
+    this.toggle('invalidTag', this.r.invalidTag, 'ac-show', invalid);
     const delta = lap.deltaMs;
+    const bestMs = lap.bestLapMs ?? lap.bestMs;
+    this.setText('pred', this.r.pred,
+      has(bestMs) && has(delta) ? fmtTime(+bestMs + +delta) : '--:--.---'); // PRED = ref + delta
+    const tSec = has(data.time) ? Math.max(0, +data.time) : null;
+    this.setText('sessClock', this.r.sessClock, tSec === null ? '0:00'
+      : `${Math.floor(tSec / 60)}:${String(Math.floor(tSec % 60)).padStart(2, '0')}`);
+    this.setText('sessMode', this.r.sessMode, String(mode || 'Race'));
+    this.setText('sessLap', this.r.sessLap, total > 0 ? `Lap ${Math.min(lapNo, total)}/${total}` : `Lap ${lapNo}`);
     this.setText('delta', this.r.delta, fmtDelta(delta));
     this.setClass('deltaCls', this.r.delta,
-      'ac-delta-val ac-num ' + (!has(delta) ? 'ac-neutral' : +delta <= 0 ? 'ac-good' : 'ac-bad'));
+      'ac-delta-val ac-num ' + (!has(delta) || Math.abs(+delta) < 20 ? 'ac-neutral'
+        : +delta < 0 ? 'ac-good' : 'ac-bad')); // negative = faster = green
 
-    const sector = has(lap.sector) ? clamp(Math.round(+lap.sector), 0, 3) : 0;
+    const sectorCount = clamp(has(lap.sectorCount) ? Math.round(+lap.sectorCount) : 3, 1, 9);
+    if (sectorCount !== this.sectorCount) {
+      this.sectorCount = sectorCount;
+      this.r.sectorDots.replaceChildren();
+      this.sectorDots = Array.from({ length: sectorCount }, (_, i) => {
+        const d = document.createElement('span');
+        d.className = 'ac-sector-dot'; d.textContent = `S${i + 1}`;
+        this.r.sectorDots.appendChild(d);
+        return d;
+      });
+      this.cache.sector = null;
+    }
+    const sector = has(lap.sector) ? clamp(Math.round(+lap.sector), 0, sectorCount) : 0;
     this.setText('sectorLabel', this.r.sectorLabel, sector ? `Sector ${sector}` : 'Sector');
     if (this.cache.sector !== sector) {
       this.cache.sector = sector;
@@ -656,14 +862,15 @@ class Hud {
     const pos = has(lap.position) ? Math.round(+lap.position)
       : playerIndex >= 0 ? playerIndex + 1 : null;
     const total = standings.length || (has(lap.totalCars) ? +lap.totalCars : 0);
-    this.setText('pos', this.r.pos, pos ? `P${pos}` : 'P-');
+    this.setText('pos', this.r.pos, pos ? String(pos) : '-');
+    this.toggle('p1', this.r.posChip, 'ac-p1', pos === 1);
     this.setText('posTotal', this.r.posTotal, total ? `/${total}` : '');
     this.setText('gap', this.r.gap, fmtGap(lap.gapSec ?? lap.gap, pos));
     const nameOf = (e) => (e ? String(e.name || e.driver || '') : '');
     this.setText('ahead', this.r.ahead, pos && pos > 1 && nameOf(standings[pos - 2]) ? `▲ ${nameOf(standings[pos - 2])}` : '');
     this.setText('behind', this.r.behind, pos && nameOf(standings[pos]) ? `▼ ${nameOf(standings[pos])}` : '');
     if (pos && this.prevPosition && pos !== this.prevPosition) {
-      const panel = this.r.posPanel;
+      const panel = this.r.posChip;
       panel.classList.remove('ac-pos-gain', 'ac-pos-loss');
       void panel.offsetWidth; // restart the pulse animation
       panel.classList.add(pos < this.prevPosition ? 'ac-pos-gain' : 'ac-pos-loss');
@@ -674,7 +881,7 @@ class Hud {
   renderCentre(data, lap, state, phase, now) {
     const countdown = has(data.countdown) ? +data.countdown : null;
     if ((this.prevCountdown !== null && this.prevCountdown > 0 && (countdown === null || countdown <= 0))
-      || (this.prevPhase === 'countdown' && phase === 'running')) {
+      || (this.prevPhase === 'countdown' && (phase === 'running' || phase === 'race'))) {
       this.goUntil = now + 1500;
     }
     this.prevCountdown = countdown;
@@ -696,7 +903,13 @@ class Hud {
     const wrongWay = !!(data.wrongWay || lap.wrongWay || state.wrongWay);
     this.toggle('wrongWay', this.r.wrongWay, 'ac-show', wrongWay);
     this.toggle('paused', this.r.paused, 'ac-show', phase === 'paused' || !!data.paused);
-    this.toggle('finishStrip', this.r.finishStrip, 'ac-show', phase === 'finished');
+    const finished = phase === 'finished' || phase === 'results' || !!lap.finished;
+    this.toggle('finishStrip', this.r.finishStrip, 'ac-show', finished);
+    const penalty = lap.penalty ?? data.penalty;
+    const warnText = penalty ? String(penalty === true ? 'Penalty' : penalty)
+      : data.pitLimiter || state.pitLimiter ? 'Pit limiter' : '';
+    this.setText('warnBody', this.r.warnBody, warnText);
+    this.toggle('warning', this.r.warning, 'ac-show', !!warnText && !wrongWay);
 
     // Explicit message from the race director (string or {text,type}).
     const msg = data.message;
@@ -710,14 +923,14 @@ class Hud {
     // Derived race events.
     const total = has(lap.totalLaps) ? +lap.totalLaps : has(data.totalLaps) ? +data.totalLaps : 0;
     const lapNo = has(lap.lap) ? Math.round(+lap.lap) : 0;
-    if (total > 1 && lapNo === total && phase !== 'finished' && this.finalLapShownFor !== lapNo) {
+    if (total > 1 && lapNo === total && !finished && this.finalLapShownFor !== lapNo) {
       this.finalLapShownFor = lapNo;
       if (!msgText) this.showToast('Final Lap', 'warn', now);
     }
-    const invalid = !!(lap.invalid || lap.lapInvalid || data.lapInvalid);
+    const invalid = isInvalid(lap, data);
     if (invalid && !this.wasInvalid && !msgText) this.showToast('Lap Invalid', 'bad', now);
     this.wasInvalid = invalid;
-    if (phase === 'finished' && this.cache.finishToast !== 1) {
+    if (finished && phase !== 'results' && this.cache.finishToast !== 1) {
       this.cache.finishToast = 1;
       if (!msgText) this.showToast('Finish', 'good', now);
     }
@@ -728,7 +941,7 @@ class Hud {
   }
 
   renderHint(data, settings, mode, now) {
-    const camera = data.camera || settings.camera || this.game.cameraMode || this.game.camera?.mode || '';
+    const camera = data.cameraMode || data.camera || settings.camera || this.game.cameraMode || this.game.camera?.mode || '';
     const parts = [mode, camera && `${camera} cam`,
       this.coarse?.matches ? 'Touch controls' : 'C camera · Esc pause · R reset']
       .filter(Boolean).join('  ·  ');

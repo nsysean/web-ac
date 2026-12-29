@@ -4,10 +4,13 @@
 // Conventions (binding, see CONTRACT.md / task spec):
 //   heading 0 = facing -Z, car nose points -Z, group.rotation.y = -heading.
 //   Car origin is ground centre. Left-hand drive: driver at x = -0.36.
-//   State: { x, z, heading, vx, vz, speedKmh, rpm, gear, steeringAngle,
-//            wheelSpin:[fl,fr,rl,rr] (rad/s, signed so that += spin*dt rolls
-//            the wheel correctly, i.e. negative when driving forwards),
-//            gLat, gLong (in g; gLong + = accelerating), brake 0..1, ... }
+//   State: { x, z, heading, vx, vz, speedKmh, rpm, gear, steeringAngle
+//            (+ = steer right), wheelSpin:[fl,fr,rl,rr] (rad/s, + = rolling
+//            forwards, matching physics u/wheelRadius; applied as
+//            rotation.x -= spin*dt because the nose is -Z),
+//            gLat (+ = lateral accel to the car's right, i.e. turning
+//            right, body rolls left), gLong (+ = accelerating, squat;
+//            braking dives), brake 0..1, rumble 0..1, ... }
 //   CarDef extras used when present: lengthM, widthM, wheelbaseM,
 //   wheelRadius, class ('road'|'gt3'|'formula'|'classic'|'drift'), colors[].
 //
@@ -23,20 +26,71 @@ import * as cockpitModule from './cockpit.js';
 const num = (v, fallback) => (Number.isFinite(v) ? v : fallback);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// Fallback dims = medians of the 12 real AC cars in src/data/cars.js
+// (road spans Abarth 500 3.66m to GT-R 4.67m; GT3 trio ~4.51-4.66 x ~2.0;
+// SF15-T 4.99 x 1.80, wb 3.30; 312T 4.49 x 1.93; E30 Drift 4.35 x 1.75).
 const CLASS_DIMS = {
-  road:    { lengthM: 4.40, widthM: 1.85, wheelbaseM: 2.65, wheelRadius: 0.34 },
-  gt3:     { lengthM: 4.70, widthM: 2.00, wheelbaseM: 2.70, wheelRadius: 0.36 },
-  formula: { lengthM: 5.30, widthM: 2.00, wheelbaseM: 3.30, wheelRadius: 0.37 },
-  classic: { lengthM: 4.30, widthM: 1.75, wheelbaseM: 2.50, wheelRadius: 0.35 },
-  drift:   { lengthM: 4.50, widthM: 1.90, wheelbaseM: 2.65, wheelRadius: 0.34 },
+  road:    { lengthM: 4.35, widthM: 1.85, wheelbaseM: 2.55, wheelRadius: 0.335 },
+  gt3:     { lengthM: 4.56, widthM: 2.01, wheelbaseM: 2.62, wheelRadius: 0.35 },
+  formula: { lengthM: 4.99, widthM: 1.80, wheelbaseM: 3.30, wheelRadius: 0.33 },
+  classic: { lengthM: 4.49, widthM: 1.93, wheelbaseM: 2.56, wheelRadius: 0.34 },
+  drift:   { lengthM: 4.35, widthM: 1.75, wheelbaseM: 2.57, wheelRadius: 0.32 },
 };
+
+// Per-class stance / suspension-visual tuning.
+//   roll/pitch: rad per g (road ~2.3deg/g soft, GT3 ~0.9, formula ~0.35,
+//     classic soft period springs, drift soft + long travel)
+//   camber: static negative camber deg [front, rear]
+//   inset: outer sidewall tucked inside body half-width, m [front, rear]
+//     (0 = flush with arch lip / overall width, open-wheel style)
+//   squash: loaded tyre radius / free radius (hub height + arch gap)
+//   wheelHalfDeg: steering-wheel travel each way (recon: formula ~270deg
+//     lock-to-lock, GT3 ~540, road ~900, classic/drift in between)
+//   aero: heave drop (m) at 240 km/h from downforce compression
+const CLASS_TUNE = {
+  road:    { roll: 0.040, pitch: 0.030, rollTau: 0.20, pitchTau: 0.16, pivotY: 0.32,
+             camber: [1.0, 1.4], inset: [0.025, 0.018], squash: 0.982,
+             wheelHalfDeg: 420, aero: 0.006, lockDeg: 31 },
+  gt3:     { roll: 0.016, pitch: 0.014, rollTau: 0.11, pitchTau: 0.10, pivotY: 0.22,
+             camber: [2.6, 2.0], inset: [0.006, 0.002], squash: 0.988,
+             wheelHalfDeg: 270, aero: 0.026, lockDeg: 24 },
+  formula: { roll: 0.006, pitch: 0.005, rollTau: 0.07, pitchTau: 0.07, pivotY: 0.16,
+             camber: [3.2, 1.6], inset: [0.0, 0.0], squash: 0.990,
+             wheelHalfDeg: 150, aero: 0.030, lockDeg: 16 },
+  classic: { roll: 0.024, pitch: 0.020, rollTau: 0.17, pitchTau: 0.14, pivotY: 0.26,
+             camber: [1.2, 0.6], inset: [0.010, 0.0], squash: 0.986,
+             wheelHalfDeg: 200, aero: 0.010, lockDeg: 22 },
+  drift:   { roll: 0.038, pitch: 0.032, rollTau: 0.19, pitchTau: 0.15, pivotY: 0.30,
+             camber: [3.0, 1.0], inset: [0.012, 0.006], squash: 0.984,
+             wheelHalfDeg: 300, aero: 0.004, lockDeg: 50 },
+};
+const tuneOf = (carDef) => CLASS_TUNE[carDef?.class] || CLASS_TUNE.road;
+
+// Tyre width: prefer the parts team's table so fitment maths matches the
+// built wheel exactly; mirror it here only for the fallback wheel.
+const FALLBACK_TYRE_W = {
+  road: [0.24, 0.26], gt3: [0.32, 0.36], formula: [0.38, 0.42],
+  classic: [0.18, 0.20], drift: [0.28, 0.32],
+};
+function tyreWidthOf(carDef, front) {
+  try {
+    if (typeof parts.wheelWidthFor === 'function') {
+      const w = parts.wheelWidthFor(carDef, front);
+      if (Number.isFinite(w) && w > 0.05) return w;
+    }
+  } catch { /* fall through */ }
+  const t = FALLBACK_TYRE_W[carDef?.class] || FALLBACK_TYRE_W.road;
+  return t[front ? 0 : 1];
+}
 
 function dimsOf(carDef) {
   const base = CLASS_DIMS[carDef?.class] || CLASS_DIMS.road;
+  const lengthM = clamp(num(carDef?.lengthM, base.lengthM), 2.5, 6.5);
   return {
-    lengthM: clamp(num(carDef?.lengthM, base.lengthM), 2.5, 6.5),
+    lengthM,
     widthM: clamp(num(carDef?.widthM, base.widthM), 1.2, 2.6),
-    wheelbaseM: clamp(num(carDef?.wheelbaseM, base.wheelbaseM), 1.6, 4.2),
+    // Axles must stay inside the bodywork (parts team uses the same cap).
+    wheelbaseM: clamp(num(carDef?.wheelbaseM, base.wheelbaseM), 1.6, Math.min(4.2, lengthM * 0.92)),
     wheelRadius: clamp(num(carDef?.wheelRadius, base.wheelRadius), 0.2, 0.55),
   };
 }
@@ -52,10 +106,17 @@ function normalizeColor(carDef, colorHex) {
 
 function setShadows(root, cast) {
   root.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = cast && !o.userData.noShadow;
-      o.receiveShadow = true;
-    }
+    if (!o.isMesh) return;
+    // Lenses, glass, arch cavities and decals must not cast: the parts
+    // builders flag some via castShadow=false, but a blanket traverse
+    // would resurrect them as little shadow-casting slabs.
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const seeThrough = mats.some((m) => m && (m.transparent || (m.opacity ?? 1) < 0.95));
+    const glowing = mats.some((m) => m && (m.emissiveIntensity ?? 0) > 0.3
+      && /light|lens|rain|marker/i.test(o.name || ''));
+    const flat = /arch|roundel|decal|blob|greenhouse|glass/i.test(o.name || '');
+    o.castShadow = cast && !o.userData.noShadow && !seeThrough && !glowing && !flat;
+    o.receiveShadow = !seeThrough && !o.userData.noShadow;
   });
 }
 
@@ -100,8 +161,10 @@ function fallbackBody(carDef, colorHex, dims) {
   const addLights = (y, z, w, h, spread) => {
     for (const s of [-1, 1]) {
       const b = box(w, h, 0.04, brakeMat, s * spread, y, L / 2 - 0.01);
+      b.name = 'brakeLight';
       group.add(b); brakeLights.push(b);
       const hd = box(w * 1.15, h, 0.04, headMat, s * spread, y + 0.02, -L / 2 + 0.01);
+      hd.name = 'headlight';
       group.add(hd); headlights.push(hd);
     }
   };
@@ -127,6 +190,7 @@ function fallbackBody(carDef, colorHex, dims) {
     halo.rotation.set(0, Math.PI / 2, 0);
     group.add(halo);
     const rain = box(0.1, 0.16, 0.04, brakeMat, 0, 0.55, L / 2 - 0.02);
+    rain.name = 'rainLight';
     group.add(rain); brakeLights.push(rain);
     return { group, brakeLights, headlights, materials: { paint, glass, carbon } };
   }
@@ -158,9 +222,10 @@ function fallbackBody(carDef, colorHex, dims) {
     new THREE.CylinderGeometry(0.62, 1, cabinH, 4, 1), glass);
   cabin.rotation.y = Math.PI / 4;
   cabin.scale.set((W - 0.34) / 1.42, 1, (L * 0.42) / 1.42);
-  cabin.position.set(0, beltY + cabinH / 2 - 0.02, L * 0.04);
+  const cabinZ = L * (cls === 'gt3' ? 0.10 : cls === 'classic' ? 0.07 : 0.04);
+  cabin.position.set(0, beltY + cabinH / 2 - 0.02, cabinZ);
   group.add(cabin);
-  const roof = box(W - 0.52, 0.05, L * 0.26, paint, 0, beltY + cabinH - 0.01, L * 0.05);
+  const roof = box(W - 0.52, 0.05, L * 0.26, paint, 0, beltY + cabinH - 0.01, cabinZ + L * 0.01);
   group.add(roof);
 
   // Bumpers / splitter / skirts / mirrors / exhausts.
@@ -206,9 +271,10 @@ function fallbackBody(carDef, colorHex, dims) {
   addLights(cls === 'classic' ? 0.5 : 0.56, 0, 0.34, 0.1, W * 0.31);
   // Wheel-arch darkening discs behind wheels (cheap depth cue).
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const arch = new THREE.Mesh(new THREE.CircleGeometry(r + 0.07, 20),
+    const arch = new THREE.Mesh(new THREE.CircleGeometry(r + 0.055, 20),
       new THREE.MeshBasicMaterial({ color: 0x0a0b0d }));
-    arch.position.set(sx * (W / 2 - 0.005), r, sz * dims.wheelbaseM / 2);
+    arch.name = 'archCavity';
+    arch.position.set(sx * (W / 2 - 0.09), r, sz * dims.wheelbaseM / 2);
     arch.rotation.y = sx * Math.PI / 2;
     arch.userData.noShadow = true;
     group.add(arch);
@@ -219,8 +285,7 @@ function fallbackBody(carDef, colorHex, dims) {
 function fallbackWheel(carDef, front, dims) {
   const cls = carDef?.class || 'road';
   const r = dims.wheelRadius;
-  const width = cls === 'formula' ? (front ? 0.38 : 0.44)
-    : front ? 0.26 : (cls === 'drift' || cls === 'gt3' ? 0.34 : 0.30);
+  const width = tyreWidthOf(carDef, front);
   const g = new THREE.Group(); // origin at hub, spins around X
   const tyre = new THREE.Mesh(
     new THREE.CylinderGeometry(r, r, width, 28),
@@ -294,11 +359,12 @@ function collectLights(entries) {
       records.push({ mat: o, baseEmissive: num(o.emissiveIntensity, 1) });
       return;
     }
+    const rain = /rain/i.test(o.name || '');
     if (o.isMesh) {
       if (Array.isArray(o.material)) o.material = o.material.map((m) => m.clone());
       else if (o.material) o.material = o.material.clone();
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) if (m) records.push({ mat: m, baseEmissive: num(m.emissiveIntensity, 1) });
+      for (const m of mats) if (m) records.push({ mat: m, baseEmissive: num(m.emissiveIntensity, 1), rain });
     }
     if (o.children) for (const c of o.children) visit(c);
   };
@@ -306,27 +372,61 @@ function collectLights(entries) {
   return records;
 }
 
-let blobTexture = null;
-function makeBlobShadow(dims) {
-  if (!blobTexture) {
+// Blob shadow: a soft rounded-rectangle body shadow with four darker
+// contact patches under the tyres, drawn per-car (cached by rounded dims)
+// so the grounding reads even where the real shadow map is coarse/absent.
+// Canvas top = nose (-Z) after the plane's -90deg X rotation.
+const blobCache = new Map();
+function makeBlobShadow(dims, trackF, trackR) {
+  const planeW = dims.widthM * 1.16;
+  const planeL = dims.lengthM * 1.05;
+  const key = [planeW, planeL, trackF, trackR, dims.wheelbaseM]
+    .map((v) => v.toFixed(2)).join(':');
+  let tex = blobCache.get(key);
+  if (!tex) {
     const cv = document.createElement('canvas');
-    cv.width = cv.height = 128;
+    cv.width = 192; cv.height = 320;
     const ctx = cv.getContext('2d');
-    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
-    grad.addColorStop(0, 'rgba(0,0,0,0.55)');
-    grad.addColorStop(0.65, 'rgba(0,0,0,0.32)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
-    blobTexture = new THREE.CanvasTexture(cv);
+    const px = (x) => (x / planeW + 0.5) * cv.width;   // car x -> canvas
+    const pz = (z) => (z / planeL + 0.5) * cv.height;  // car z (nose -) -> canvas y
+    // Body shadow: layered rounded rects, softest/widest first.
+    for (const [grow, alpha] of [[0.16, 0.10], [0.09, 0.14], [0.03, 0.18], [0, 0.22]]) {
+      const w = dims.widthM * 0.94 + grow * 2;
+      const l = dims.lengthM * 0.985 + grow * 2;
+      ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+      ctx.beginPath();
+      ctx.roundRect(px(-w / 2), pz(-l / 2), px(w / 2) - px(-w / 2),
+        pz(l / 2) - pz(-l / 2), 26 + grow * 120);
+      ctx.fill();
+    }
+    // Contact patches: darkest right under each tyre.
+    for (const [tx, tz] of [[-trackF, -dims.wheelbaseM / 2], [trackF, -dims.wheelbaseM / 2],
+                            [-trackR, dims.wheelbaseM / 2], [trackR, dims.wheelbaseM / 2]]) {
+      const cx = px(tx), cy = pz(tz);
+      const rx = (0.30 / planeW) * cv.width, ry = (dims.wheelRadius * 1.15 / planeL) * cv.height;
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry));
+      grad.addColorStop(0, 'rgba(0,0,0,0.50)');
+      grad.addColorStop(0.7, 'rgba(0,0,0,0.28)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.translate(cx, cy); ctx.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry));
+      ctx.translate(-cx, -cy);
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(rx, ry), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    tex = new THREE.CanvasTexture(cv);
+    blobCache.set(key, tex);
   }
   const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(dims.widthM * 1.25, dims.lengthM * 1.08),
+    new THREE.PlaneGeometry(planeW, planeL),
     new THREE.MeshBasicMaterial({
-      map: blobTexture, transparent: true, depthWrite: false, opacity: 0.85,
+      map: tex, transparent: true, depthWrite: false, opacity: 0.92,
+      polygonOffset: true, polygonOffsetFactor: -1,
     }));
+  m.name = 'blobShadow';
   m.rotation.x = -Math.PI / 2;
-  m.position.y = 0.015;
+  m.position.y = 0.012;
   m.renderOrder = 1;
   m.userData.noShadow = true;
   return m;
@@ -356,7 +456,8 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
 
   // Body group pivots near the roll centre so syncCarMesh can apply
   // roll/pitch/bob to the sprung mass while wheels stay planted.
-  const ROLL_PIVOT_Y = 0.35;
+  const tune = tuneOf(carDef);
+  const ROLL_PIVOT_Y = tune.pivotY; // approx roll-centre height per class
   const bodyGroup = new THREE.Group();
   bodyGroup.position.y = ROLL_PIVOT_Y;
   const sprung = new THREE.Group();
@@ -430,8 +531,9 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
     // Cockpit team positions the group at the driver eye; only place it
     // ourselves if they left it at the origin (built around eye origin).
     if (cockpit.group.position.lengthSq() < 1e-6) {
-      if (carDef.class === 'formula') cockpit.group.position.set(0, 0.82, 0.1);
-      else cockpit.group.position.set(-0.36, 1.05, 0.1);
+      // Eye height per class: GT3 seat is low in a ~1.2m roof, road ~1.27m.
+      const eyeY = { formula: 0.82, gt3: 1.00, classic: 0.98, drift: 1.06 }[carDef.class] ?? 1.10;
+      cockpit.group.position.set(carDef.class === 'formula' ? 0 : -0.36, eyeY, 0.1);
     }
     sprung.add(cockpit.group);
     steeringWheel = cockpit.steeringWheel || null;
@@ -453,19 +555,33 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   }
 
   // --- wheels: steer pivots at the corners, spin groups inside ---
-  const trackX = dims.widthM / 2 - 0.16;
+  // Fitment: place each tyre by its real width so the outer sidewall sits
+  // flush with the arch lip (minus a small class inset) instead of a fixed
+  // track offset that poked GT3 rears out and tucked classic tyres 7cm in.
   const halfBase = dims.wheelbaseM / 2;
+  const trackOf = (front) => Math.max(0.3,
+    dims.widthM / 2 - tune.inset[front ? 0 : 1] - tyreWidthOf(carDef, front) / 2);
+  const trackF = trackOf(true);
+  const trackR = trackOf(false);
   const corners = [
-    { x: -trackX, z: -halfBase, front: true },   // fl
-    { x: trackX, z: -halfBase, front: true },    // fr
-    { x: -trackX, z: halfBase, front: false },   // rl
-    { x: trackX, z: halfBase, front: false },    // rr
+    { x: -trackF, z: -halfBase, front: true },   // fl
+    { x: trackF, z: -halfBase, front: true },    // fr
+    { x: -trackR, z: halfBase, front: false },   // rl
+    { x: trackR, z: halfBase, front: false },    // rr
   ];
   const wheels = [];
   const steerPivots = [];
   for (const c of corners) {
     const pivot = new THREE.Group();
-    pivot.position.set(c.x, dims.wheelRadius, c.z);
+    pivot.rotation.order = 'YXZ'; // steer yaw outside, camber inside
+    // Hub at loaded radius; squash lives on the (non-spinning) pivot so
+    // the contact patch stays planted instead of orbiting with the wheel.
+    pivot.position.set(c.x, dims.wheelRadius * tune.squash, c.z);
+    pivot.scale.y = tune.squash;
+    const camber = THREE.MathUtils.degToRad(tune.camber[c.front ? 0 : 1]);
+    pivot.rotation.z = Math.sign(c.x) * camber; // top of tyre leans inboard
+    pivot.userData.side = Math.sign(c.x);
+    pivot.userData.camber = pivot.rotation.z;
     let wheel = null;
     try {
       if (typeof parts.buildWheel === 'function') wheel = parts.buildWheel(carDef, c.front);
@@ -474,8 +590,8 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
       try { wheel = fallbackWheel(carDef, c.front, dims); }
       catch { wheel = new THREE.Group(); }
     }
-    // Mirror right-side wheels so rim faces point outwards.
-    if (c.x > 0) wheel.scale.x = -1;
+    // No mirroring: parts/fallback wheels are finished on both faces, and
+    // a -1 scale flips winding/normals for no visual gain.
     pivot.add(wheel);
     root.add(pivot);
     wheels.push(wheel);
@@ -487,17 +603,23 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   const headRecords = collectLights(body.headlights);
   // Real beams: two shadowless spotlights, off unless toggled on.
   const headlightSpots = [];
-  for (const s of [-1, 1]) {
-    const spot = new THREE.SpotLight(0xd8e8ff, 0, 70, 0.46, 0.55, 1.4);
-    spot.position.set(s * dims.widthM * 0.31, 0.62, -dims.lengthM / 2 + 0.05);
-    spot.target.position.set(s * dims.widthM * 0.4, 0.1, -dims.lengthM / 2 - 22);
-    spot.visible = false;
-    sprung.add(spot, spot.target);
-    headlightSpots.push(spot);
+  if (carDef.class !== 'formula') { // single-seaters carry no headlamps
+    const lensX = carDef.class === 'classic'
+      ? dims.widthM / 2 - 0.16 : dims.widthM * 0.29;
+    const lensY = { classic: 0.80, gt3: 0.57, drift: 0.59 }[carDef.class] ?? 0.61;
+    for (const s of [-1, 1]) {
+      const spot = new THREE.SpotLight(0xdceaff, 0, 80, 0.42, 0.6, 1.35);
+      spot.position.set(s * lensX, lensY, -dims.lengthM / 2 + 0.04);
+      // Aim slightly down and a touch outward, like a dipped beam.
+      spot.target.position.set(s * (lensX + 0.7), 0, -dims.lengthM / 2 - 20);
+      spot.visible = false;
+      sprung.add(spot, spot.target);
+      headlightSpots.push(spot);
+    }
   }
 
   if (opts.blobShadow !== false && typeof document !== 'undefined') {
-    try { root.add(makeBlobShadow(dims)); } catch { /* grounding aid only */ }
+    try { root.add(makeBlobShadow(dims, trackF, trackR)); } catch { /* grounding aid only */ }
   }
 
   setShadows(root, castShadows);
@@ -524,24 +646,29 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   ud._brakeRecords = brakeRecords;
   ud._headRecords = headRecords;
   ud._headlightSpots = headlightSpots;
-  ud._roll = 0; ud._pitch = 0; ud._brakeGlow = 0; ud._t = 0;
+  ud._roll = 0; ud._pitch = 0; ud._heave = 0; ud._brakeGlow = 0; ud._t = 0;
+  ud._tune = tune;
+  ud._trackF = trackF; ud._trackR = trackR;
+  ud._lockRad = THREE.MathUtils.degToRad(
+    clamp(num(carDef.steerLockDeg, tune.lockDeg), 8, 60));
   ud._rollPivotY = ROLL_PIVOT_Y;
 
   ud.setHeadlights = (on) => {
     ud.headlightsOn = !!on;
     for (const r of headRecords) {
       if (r.mat && 'emissiveIntensity' in r.mat) {
-        r.mat.emissiveIntensity = on ? Math.max(r.baseEmissive, 2.4) : r.baseEmissive;
+        // Off: faint DRL/lens glint only. On: clearly lit lens.
+        r.mat.emissiveIntensity = on ? 3.0 : Math.min(r.baseEmissive, 0.14);
       }
       if (r.light) { r.light.visible = !!on; r.light.intensity = on ? Math.max(r.baseIntensity, 1) : 0; }
     }
     for (const spot of headlightSpots) {
       spot.visible = !!on;
-      spot.intensity = on ? 140 : 0; // candela-ish (r155+ physical lights)
+      spot.intensity = on ? 260 : 0; // candela-ish (r155+ physical lights)
     }
   };
   ud.setCockpitVisible = (v) => { if (ud.cockpit) ud.cockpit.visible = !!v; };
-  if (opts.headlights) ud.setHeadlights(true);
+  ud.setHeadlights(!!opts.headlights); // normalise lens emissive from birth
 
   return root;
 }
@@ -562,34 +689,69 @@ export function syncCarMesh(group, state, dt) {
   group.position.set(num(state.x, group.position.x), num(state.y, 0), num(state.z, group.position.z));
   group.rotation.y = -num(state.heading, 0);
 
-  // --- sprung-mass roll/pitch, exponentially smoothed ---
+  // --- sprung-mass roll/pitch/heave, exponentially smoothed per class ---
+  const tune = ud._tune || CLASS_TUNE.road;
   const gLat = clamp(num(state.gLat, 0), -2.5, 2.5);
   const gLong = clamp(num(state.gLong, 0), -2.5, 2.5);
-  const isFormula = ud.carDef?.class === 'formula';
-  const rollTarget = -gLat * (isFormula ? 0.012 : 0.038); // lean out of the corner
-  const pitchTarget = gLong * (isFormula ? 0.008 : 0.026); // squat/dive
-  const k = step > 0 ? 1 - Math.exp(-step * 7) : 1;
-  ud._roll = num(ud._roll, 0) + (rollTarget - num(ud._roll, 0)) * k;
-  ud._pitch = num(ud._pitch, 0) + (pitchTarget - num(ud._pitch, 0)) * k;
+  const speedKmh = Math.abs(num(state.speedKmh, 0));
+  // Turning right (gLat > 0) loads the left tyres: body leans LEFT, top
+  // toward -X, which is rotation.z > 0 with the nose at -Z.
+  const rollTarget = clamp(gLat * tune.roll, -0.10, 0.10);
+  // Accelerating (gLong > 0) squats: nose (-Z) rises = rotation.x > 0.
+  // Braking dives. (This sign was already correct; roll was inverted.)
+  const pitchTarget = clamp(gLong * tune.pitch, -0.08, 0.08);
+  // Heave: aero compression grows with speed^2; longitudinal transfer
+  // settles the car slightly either way. Both only ever lower the body.
+  const aeroDrop = tune.aero * Math.min((speedKmh / 240) ** 2, 1);
+  const heaveTarget = -(aeroDrop + Math.abs(gLong) * tune.pitch * 0.22);
+  const smooth = (cur, target, tau) => {
+    const c = num(cur, 0);
+    return step > 0 ? c + (target - c) * (1 - Math.exp(-step / tau)) : target;
+  };
+  ud._roll = smooth(ud._roll, rollTarget, tune.rollTau);
+  ud._pitch = smooth(ud._pitch, pitchTarget, tune.pitchTau);
+  ud._heave = smooth(ud._heave, heaveTarget, 0.22);
 
   ud._t = num(ud._t, 0) + step;
-  const speedKmh = Math.abs(num(state.speedKmh, 0));
-  const bobAmp = Math.min(speedKmh / 220, 1) * 0.006;
-  const bob = Math.sin(ud._t * 23) * bobAmp + Math.sin(ud._t * 37.7) * bobAmp * 0.5;
+  // Shake comes from the surface (kerb/off-track rumble), not raw speed:
+  // a car at 250 on smooth asphalt sits still, one on a kerb buzzes.
+  const rumble = clamp(num(state.rumble, 0), 0, 1);
+  const bobAmp = rumble * 0.013 + Math.min(speedKmh / 300, 1) * 0.0012;
+  const bob = Math.sin(ud._t * 31) * bobAmp + Math.sin(ud._t * 47.3) * bobAmp * 0.55;
 
   if (ud.bodyGroup) {
     ud.bodyGroup.rotation.z = ud._roll;
     ud.bodyGroup.rotation.x = ud._pitch;
-    ud.bodyGroup.position.y = num(ud._rollPivotY, 0.35) + bob;
+    ud.bodyGroup.position.y = num(ud._rollPivotY, 0.32) + ud._heave + bob;
+    ud.bodyGroup.position.x = -ud._roll * 0.30; // mass shifts to loaded side
   }
 
-  // --- wheels: spin + front steer ---
+  // --- wheels: front steer (Ackermann) + spin ---
   // Steer right (+steeringAngle) with nose -Z => pivot rotation.y negative.
-  const steer = clamp(num(state.steeringAngle, 0), -0.75, 0.75);
-  if (ud.steerPivots) for (const p of ud.steerPivots) p.rotation.y = -steer;
+  // Clamp to the car's real lock (E30 drift 50deg was clipped at 43deg).
+  const lock = num(ud._lockRad, 0.55);
+  const steer = clamp(num(state.steeringAngle, 0), -lock - 0.04, lock + 0.04);
+  if (ud.steerPivots) {
+    const wb = ud.dims?.wheelbaseM || 2.6;
+    const track = (ud._trackF || 0.75) * 2;
+    // Turn radius to the rear-axle centre; inner wheel turns tighter.
+    // 65% Ackermann: race cars run partial geometry, not full.
+    const radius = Math.abs(steer) > 1e-4 ? wb / Math.tan(steer) : Infinity;
+    for (const p of ud.steerPivots) {
+      const side = p.userData.side || Math.sign(p.position.x) || 1;
+      let angle = steer;
+      if (Number.isFinite(radius)) {
+        const ack = Math.atan(wb / (radius - side * track / 2));
+        angle = steer + 0.65 * (ack - steer);
+      }
+      p.rotation.y = -angle;
+      // Caster: steering leans the outer wheel into extra negative camber.
+      p.rotation.z = num(p.userData.camber, 0) - Math.sin(steer) * 0.045;
+    }
+  }
 
   const r = ud.dims?.wheelRadius || 0.34;
-  let fallbackSpin = null; // rad/s, signed for += (negative = forwards)
+  let fallbackSpin = null; // rad/s, + = rolling forwards (physics sign)
   if (ud.wheels) {
     for (let i = 0; i < ud.wheels.length; i++) {
       const w = ud.wheels[i];
@@ -601,38 +763,70 @@ export function syncCarMesh(group, state, dt) {
           // forward vector = (sin h, -cos h) for nose -Z, rotation.y = -h
           const vFwd = Number.isFinite(state.vx) && Number.isFinite(state.vz)
             ? state.vx * Math.sin(h) - state.vz * Math.cos(h)
+            : Number.isFinite(state.speedMs) ? state.speedMs
             : (num(state.speedKmh, 0) / 3.6) * (state.gear === -1 ? -1 : 1);
-          fallbackSpin = -vFwd / r;
+          fallbackSpin = vFwd / r;
         }
         spin = fallbackSpin;
       }
-      w.rotation.x += spin * step;
+      // Nose -Z: forward roll is rotation.x DECREASING (top of tyre moves
+      // toward -Z). Physics wheelSpin is + forwards, hence -=. The old +=
+      // rolled every wheel backwards relative to travel.
+      w.rotation.x -= clamp(spin, -450, 450) * step;
     }
   }
 
-  // --- steering wheel: ~2.3:1 visual ratio, clockwise = right turn ---
-  const wheelAngle = -steer * 2.3;
+  // --- steering wheel: class travel / real road-wheel lock = ratio ---
+  // e.g. GT3 270deg wheel / 24deg lock, SF15-T 150/16, E30 drift 300/50.
+  // Clockwise (right turn) viewed by the driver is rotation.z negative.
+  const ratio = clamp(tune.wheelHalfDeg / Math.max(THREE.MathUtils.radToDeg(lock), 8), 1.5, 12);
+  const wheelHalf = THREE.MathUtils.degToRad(tune.wheelHalfDeg);
+  const wheelAngle = clamp(-steer * ratio, -wheelHalf, wheelHalf);
   if (ud.steeringPivot) ud.steeringPivot.rotation.z = wheelAngle;
   else if (ud.steeringWheel) ud.steeringWheel.rotation.z = wheelAngle;
 
-  // --- brake glow (smoothed so it doesn't strobe with ABS) ---
+  // --- brake / tail / rain lights ---
+  // Fast attack so the light snaps on with the pedal, slightly slower
+  // release; sqrt curve so light braking already reads clearly.
   const brake = clamp(num(state.brake, 0), 0, 1);
-  const glowTarget = brake > 0.05 ? 0.35 + brake * 0.65 : 0;
-  const bk = step > 0 ? 1 - Math.exp(-step * 18) : 1;
+  const glowTarget = brake > 0.03 ? Math.sqrt(brake) : 0;
+  const bk = step > 0
+    ? 1 - Math.exp(-step * (glowTarget > num(ud._brakeGlow, 0) ? 30 : 14)) : 1;
   ud._brakeGlow = num(ud._brakeGlow, 0) + (glowTarget - num(ud._brakeGlow, 0)) * bk;
+  // Tail-light idle: dim with lights off, brighter running light with
+  // headlights on; brake glow stacks on top either way.
+  const tailIdle = ud.headlightsOn ? 0.85 : 0.22;
+  // Rain/pit-limiter light blinks ~4 Hz when the state asks for it.
+  const rainBlink = (state.rainLight || state.pitLimiter)
+    ? (Math.sin(ud._t * Math.PI * 8) > 0 ? 1 : 0.04) : null;
   if (ud._brakeRecords) {
     for (const rec of ud._brakeRecords) {
-      if (rec.mat && 'emissiveIntensity' in rec.mat) {
-        rec.mat.emissiveIntensity = rec.baseEmissive + ud._brakeGlow * 3.2;
-      }
-      if (rec.light) rec.light.intensity = rec.baseIntensity * (0.3 + ud._brakeGlow * 2.5);
+      const level = rec.rain && rainBlink !== null
+        ? Math.max(rainBlink * 2.6, ud._brakeGlow * 3.4)
+        : tailIdle + ud._brakeGlow * 3.4;
+      if (rec.mat && 'emissiveIntensity' in rec.mat) rec.mat.emissiveIntensity = level;
+      if (rec.light) rec.light.intensity = rec.baseIntensity * (0.25 + level);
     }
   }
 
-  // --- headlights follow state only when the field is present ---
+  // --- headlights: follow state, plus AC-style flash (hold to flash) ---
   if (typeof state.headlights === 'boolean' && state.headlights !== ud.headlightsOn
       && typeof ud.setHeadlights === 'function') {
     ud.setHeadlights(state.headlights);
+  }
+  if (typeof state.flashHeadlights === 'boolean' && ud._headRecords) {
+    const flash = state.flashHeadlights;
+    if (flash !== ud._flashing) {
+      ud._flashing = flash;
+      if (flash) {
+        for (const rec of ud._headRecords) {
+          if (rec.mat && 'emissiveIntensity' in rec.mat) rec.mat.emissiveIntensity = 4.2;
+        }
+        for (const spot of ud._headlightSpots || []) { spot.visible = true; spot.intensity = 320; }
+      } else if (typeof ud.setHeadlights === 'function') {
+        ud.setHeadlights(ud.headlightsOn); // restore steady state
+      }
+    }
   }
 }
 
@@ -643,7 +837,7 @@ export function disposeCarMesh(group) {
     if (o.geometry) o.geometry.dispose();
     const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of mats) {
-      if (m.map && m.map !== blobTexture) m.map.dispose();
+      if (m.map && ![...blobCache.values()].includes(m.map)) m.map.dispose();
       m.dispose();
     }
   });

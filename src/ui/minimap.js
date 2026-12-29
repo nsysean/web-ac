@@ -14,10 +14,12 @@
 //   export class Minimap {
 //     constructor(trackDef, opts = { size: 180 })
 //     element                 // wrapper <div> containing the <canvas>
-//     update(positions)       // [{ x, z, isPlayer, heading? }, ...]
+//     update(positions, opts?)// [{ x, z, isPlayer, heading?,
+//                             //    isLeader?/position?, color? }, ...];
+//                             // opts: { yellowSector } | { yellowSectors: [0..2] }
 //     setTrack(trackDef)
 //     setSize(size)           // extra: resize the square panel (CSS px)
-//     unmount()
+//     unmount()               // destroy() alias
 //   }
 //   export function trackOutlinePoints(trackDef, n) -> [[x, z], ...]
 //
@@ -28,7 +30,7 @@
 
 const REDRAW_INTERVAL_MS = 50; // ~20 Hz cap, regardless of update() rate
 const OUTLINE_SAMPLES = 420; // spline samples for the drawn ribbon
-const MAX_DPR = 2; // cap backing-store scale; plenty for a HUD panel
+const MAX_DPR = 3; // cap backing-store scale (3x phones stay crisp)
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
@@ -68,28 +70,22 @@ function normalizeControlPoints(trackDef) {
 }
 
 /**
- * Centripetal Catmull-Rom (alpha = 0.5, Barry–Goldman form) through
- * p1 -> p2, with p0 / p3 as the neighbouring control points. Centripetal
- * parameterisation avoids cusps/loops when control-point spacing varies,
- * and matches the curve family the 3D track builder uses, so the map
- * ribbon follows the actual road. u is 0..1 across the segment.
+ * Uniform Catmull-Rom through p1 -> p2 (p0 / p3 neighbours), u 0..1.
+ * Deliberately the SAME spline family/formula as computeSpline() in
+ * src/world/track.js: a centripetal variant (tried earlier) deviates from
+ * the drivable road where control-point spacing varies (chicanes), so car
+ * dots drifted off the drawn ribbon. Keep these formulas in lockstep.
  */
 function catmullRomPoint(p0, p1, p2, p3, u) {
-  const knot = (a, b) =>
-    Math.max(1e-4, Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]), 0.5));
-  const t0 = 0;
-  const t1 = t0 + knot(p0, p1);
-  const t2 = t1 + knot(p1, p2);
-  const t3 = t2 + knot(p2, p3);
-  const t = t1 + (t2 - t1) * u;
-
-  const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-  const a1 = lerp(p0, p1, (t - t0) / (t1 - t0));
-  const a2 = lerp(p1, p2, (t - t1) / (t2 - t1));
-  const a3 = lerp(p2, p3, (t - t2) / (t3 - t2));
-  const b1 = lerp(a1, a2, (t - t0) / (t2 - t0));
-  const b2 = lerp(a2, a3, (t - t1) / (t3 - t1));
-  return lerp(b1, b2, (t - t1) / (t2 - t1));
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const axis = (a, b, c, d) =>
+    0.5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u2
+      + (-a + 3 * b - 3 * c + d) * u3);
+  return [
+    axis(p0[0], p1[0], p2[0], p3[0]),
+    axis(p0[1], p1[1], p2[1], p3[1]),
+  ];
 }
 
 /**
@@ -179,6 +175,8 @@ export class Minimap {
     this._showNorth = opts.north !== false;
 
     this._positions = [];
+    this._yellowSectors = [];
+    this._lastSignature = null;
     this._lastDraw = -Infinity;
     this._timer = null;
     this._mounted = true;
@@ -206,6 +204,7 @@ export class Minimap {
       display: 'block',
       width: '100%',
       height: '100%',
+      aspectRatio: '1 / 1',
     });
     el.appendChild(this._canvas);
     this.element = el;
@@ -220,7 +219,13 @@ export class Minimap {
   /** Replace the circuit and repaint immediately. */
   setTrack(trackDef) {
     this._trackDef = trackDef || null;
-    this._outline = trackOutlinePoints(trackDef, OUTLINE_SAMPLES);
+    // ~24 samples per control segment keeps tight chicanes round without
+    // a heavy Path2D; floor/ceiling bound tiny/huge control sets.
+    const m = normalizeControlPoints(trackDef).length;
+    const samples = clamp(m * 24, OUTLINE_SAMPLES, 960);
+    this._outline = trackOutlinePoints(trackDef, samples);
+    this._lastSignature = null;
+    this._cancelTimer();
     this._rebuildTransform();
     this._draw();
   }
@@ -232,6 +237,8 @@ export class Minimap {
     this._size = next;
     this.element.style.width = `${next}px`;
     this.element.style.height = `${next}px`;
+    this._lastSignature = null;
+    this._cancelTimer();
     this._rebuildTransform();
     this._draw();
   }
@@ -241,9 +248,22 @@ export class Minimap {
    * metres. Safe to call every frame — painting is throttled internally
    * to ~20 Hz, with a trailing paint so the last positions always land.
    */
-  update(positions) {
+  update(positions, opts) {
     if (!this._mounted) return;
     this._positions = Array.isArray(positions) ? positions.slice() : [];
+    if (opts && typeof opts === 'object') {
+      const raw = Array.isArray(opts.yellowSectors)
+        ? opts.yellowSectors
+        : (opts.yellowSector != null ? [opts.yellowSector] : []);
+      this._yellowSectors = [...new Set(raw
+        .map((v) => Math.floor(v))
+        .filter((v) => v >= 0 && v <= 2))];
+    }
+    // Idle/paused: identical quantized state (incl. DPR, so a zoom or
+    // monitor move still repaints crisp) needs no repaint at all.
+    const signature = this._signature();
+    if (signature === this._lastSignature) return;
+    this._lastSignature = signature;
 
     const now = performance.now();
     const elapsed = now - this._lastDraw;
@@ -257,15 +277,34 @@ export class Minimap {
     }
   }
 
-  /** Stop timers and detach the element. update() is a no-op afterwards. */
-  unmount() {
-    this._mounted = false;
+  _signature() {
+    const dpr = clamp(window.devicePixelRatio || 1, 1, MAX_DPR);
+    let sig = `${this._size}|${dpr}|${this._yellowSectors.join(',')}`;
+    for (const p of this._positions) {
+      if (!p) { sig += ';.'; continue; }
+      sig += `;${Math.round(p.x * 2)},${Math.round(p.z * 2)},${p.isPlayer ? 1 : 0}`
+        + `,${Number.isFinite(p.heading) ? Math.round(p.heading * 20) : ''}`
+        + `,${p.isLeader || p.position === 1 ? 1 : 0},${p.color || ''}`;
+    }
+    return sig;
+  }
+
+  _cancelTimer() {
     if (this._timer !== null) {
       clearTimeout(this._timer);
       this._timer = null;
     }
+  }
+
+  /** Stop timers and detach the element. update() is a no-op afterwards. */
+  unmount() {
+    this._mounted = false;
+    this._cancelTimer();
     if (this.element.parentNode) this.element.parentNode.removeChild(this.element);
   }
+
+  /** Alias for unmount() (HUD teardown calls both; both are idempotent). */
+  destroy() { this.unmount(); }
 
   // -- internals ------------------------------------------------------------
 
@@ -282,6 +321,8 @@ export class Minimap {
       this._trackPx = clamp(size * 0.045, 6, 11);
       this._path = null;
       this._start = null;
+      this._sectorTicks = [];
+      this._cumFrac = null;
       return;
     }
 
@@ -319,10 +360,21 @@ export class Minimap {
       this._path = path;
     }
 
-    const start = pointAtProgress(
-      this._outline,
-      this._trackDef ? this._trackDef.startProgress : 0,
-    );
+    this._startProgress = this._trackDef ? finiteOr(this._trackDef.startProgress, 0) : 0;
+    // Cumulative arc-length fractions, for sector arcs/ticks.
+    {
+      const m = this._outline.length;
+      const cum = new Float64Array(m + 1);
+      for (let i = 0; i < m; i++) {
+        const a = this._outline[i];
+        const b = this._outline[(i + 1) % m];
+        cum[i + 1] = cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
+      const total = cum[m] || 1;
+      for (let i = 0; i <= m; i++) cum[i] /= total;
+      this._cumFrac = cum;
+    }
+    const start = pointAtProgress(this._outline, this._startProgress);
     if (start) {
       const [sx, sy] = this._toScreen(start.x, start.z);
       // Tangent in screen space (x -> right, z -> down), normalised.
@@ -331,6 +383,41 @@ export class Minimap {
     } else {
       this._start = null;
     }
+
+    // Sector split ticks at 1/3 and 2/3 of lap distance from the start
+    // line (mod-style sector marks; no sector data ships in trackDef).
+    this._sectorTicks = [1 / 3, 2 / 3].map((f) => {
+      const pt = pointAtProgress(this._outline, this._startProgress + f);
+      if (!pt) return null;
+      const [sx, sy] = this._toScreen(pt.x, pt.z);
+      const tl = Math.hypot(pt.tx, pt.tz) || 1;
+      return { x: sx, y: sy, tx: pt.tx / tl, ty: pt.tz / tl };
+    }).filter(Boolean);
+  }
+
+  /** Screen-space Path2D (or point list) for sector k (0..2) of the lap. */
+  _sectorStroke(ctx, k) {
+    if (!this._cumFrac) return;
+    const m = this._outline.length;
+    const from = ((this._startProgress + k / 3) % 1 + 1) % 1;
+    const span = 1 / 3;
+    ctx.beginPath();
+    let started = false;
+    // Walk in arc order starting at the first vertex at/after `from`
+    // (wrapping past progress 1), so a sector crossing the start line
+    // still draws both pieces; dense vertices land ends within ~1 sample.
+    let first = 0;
+    while (first < m && this._cumFrac[first] < from) first++;
+    for (let step = 0; step <= m; step++) {
+      const i = (first + step) % m;
+      let f = this._cumFrac[i] - from;
+      if (f < 0) f += 1;
+      if (f > span) break;
+      const [sx, sy] = this._toScreen(this._outline[i][0], this._outline[i][1]);
+      if (!started) { ctx.moveTo(sx, sy); started = true; }
+      else ctx.lineTo(sx, sy);
+    }
+    if (started) ctx.stroke();
   }
 
   _toScreen(x, z) {
@@ -408,22 +495,52 @@ export class Minimap {
     strokeOutline();
     ctx.setLineDash([]);
 
-    // Start/finish tick, perpendicular to the direction of travel.
+    // Yellow-flag sector arcs tint the ribbon (mod convention).
+    if (this._yellowSectors.length) {
+      ctx.strokeStyle = 'rgba(255, 212, 0, 0.85)';
+      ctx.lineWidth = this._trackPx;
+      ctx.setLineDash([]);
+      for (const k of this._yellowSectors) this._sectorStroke(ctx, k);
+    }
+
+    // Sector split ticks: short, quiet, perpendicular to travel.
+    for (const t of this._sectorTicks || []) {
+      const half = this._trackPx / 2 + 1.5 * unit;
+      ctx.beginPath();
+      ctx.moveTo(t.x + t.ty * half, t.y - t.tx * half);
+      ctx.lineTo(t.x - t.ty * half, t.y + t.tx * half);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = Math.max(1, 1.4 * unit);
+      ctx.stroke();
+    }
+
+    // Start/finish: chequered band across the ribbon, perpendicular to
+    // the direction of travel (recon: chequered S/F tick).
     if (this._start) {
       const { x, y, tx, ty } = this._start;
-      const nx = -ty;
-      const ny = tx;
-      const half = this._trackPx / 2 + 2.5 * unit;
-      const tick = (width, style) => {
-        ctx.beginPath();
-        ctx.moveTo(x - nx * half, y - ny * half);
-        ctx.lineTo(x + nx * half, y + ny * half);
-        ctx.strokeStyle = style;
-        ctx.lineWidth = width;
-        ctx.stroke();
-      };
-      tick(4 * unit, 'rgba(0, 0, 0, 0.65)');
-      tick(2.2 * unit, '#ffffff');
+      const band = Math.max(4, 5 * unit); // along travel
+      const across = this._trackPx + 3 * unit; // across ribbon + edge
+      const rows = 2;
+      const cols = 6;
+      const cw = across / cols;
+      const ch = band / rows;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(ty, tx)); // +x = direction of travel
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-band / 2, -across / 2, band, across);
+      ctx.fillStyle = '#111318';
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if ((r + c) % 2 === 0) {
+            ctx.fillRect(-band / 2 + r * ch, -across / 2 + c * cw, ch, cw);
+          }
+        }
+      }
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.lineWidth = Math.max(0.75, unit * 0.75);
+      ctx.strokeRect(-band / 2, -across / 2, band, across);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -447,9 +564,12 @@ export class Minimap {
     for (const p of usable) {
       if (p.isPlayer) continue;
       const [sx, sy] = place(p);
+      const leader = p.isLeader === true || p.position === 1;
       ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(2, 3 * unit), 0, Math.PI * 2);
-      ctx.fillStyle = '#d7dade';
+      ctx.arc(sx, sy, Math.max(2, (leader ? 3.8 : 3) * unit), 0, Math.PI * 2);
+      ctx.fillStyle = typeof p.color === 'string' && p.color
+        ? p.color
+        : (leader ? '#ffffff' : '#c9ccd1');
       ctx.fill();
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
       ctx.lineWidth = 1;
@@ -483,8 +603,13 @@ export class Minimap {
       }
 
       ctx.beginPath();
+      ctx.arc(sx, sy, r + 2.5 * unit, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(225, 6, 0, 0.45)';
+      ctx.lineWidth = Math.max(1.5, 2 * unit);
+      ctx.stroke();
+      ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = '#e53935';
+      ctx.fillStyle = '#e10600';
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = Math.max(1.5, 2 * unit);
@@ -496,7 +621,10 @@ export class Minimap {
     const x = this._size - 11 * unit;
     const y = 13 * unit;
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    this._roundedRectPath(ctx, x - 8 * unit, y - 11 * unit, 16 * unit, 20 * unit, 5 * unit);
+    ctx.fillStyle = 'rgba(10, 12, 16, 0.55)';
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
     ctx.font = `600 ${Math.max(8, 9 * unit)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

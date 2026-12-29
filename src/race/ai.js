@@ -14,12 +14,25 @@
 //   input  = { throttle, brake, steer /*-1..1*/, clutch, handbrake,
 //              gearUp, gearDown, lookBack }
 //
-// Method: pure-pursuit steering to a speed-scaled lookahead point on the
-// racing line; target speed from a braking-curve scan ahead along the line
-// (allowed speed = min over points ahead of sqrt(v_i^2 + 2*a_plan*d_i)),
-// tracked with a feedforward+P speed controller. Deliberately conservative
-// (plan decel well below real brake capability, target speed x0.95) so the
-// car laps cleanly even if the line speeds are optimistic.
+// Method: steering blends pure pursuit to a speed-scaled lookahead point
+// with a Stanley-style heading + cross-track term and curvature
+// feedforward. Pure pursuit alone can steer the wrong way when the car is
+// far inside a bend (the lookahead point wraps around the corner, so the
+// target bearing flips even though the line is still to one side); the
+// cross-track term is sign-unambiguous and dominates as lateral error
+// grows. Target speed from a braking-curve scan ahead along the line
+// (allowed speed = min over interpolated points ahead of
+// sqrt(v_i^2 + 2*a_plan*d_i), d_i measured from the car's true arc
+// position), tracked with a feedforward+P speed controller. Deliberately
+// conservative (plan decel well below real brake capability) so the car
+// laps cleanly even if the line speeds are optimistic.
+//
+// AC numbers: skill = strength/100 (useful range 0.80..1.00, presets
+// Easy .88 / Medium .94 / Hard .98 / Alien 1.00). Strength scales target
+// corner speed (speedScale = 0.96 * skill^0.27, so 80% runs ~6-7% slower
+// than 100%, 90% ~3% slower) and braking point. Aggression is separate:
+// it does NOT change clean-air pace, only wheel-to-wheel decisions
+// (follow gap, overtake trigger/commit, side-by-side lift).
 //
 // opts: {
 //   carDef,          // cars.js entry (brakePower/topSpeedKmh/tyreGrip used if sane)
@@ -64,11 +77,15 @@ const blankInput = () => ({
 
 export class AIController {
   constructor(skill = 0.8, racingLine = [], opts = {}) {
-    this.skill = clamp(Number.isFinite(skill) ? skill : 0.8, 0, 1);
+    // Accept strength/aggression as fractions (0..1) or AC percents (80..100 / 0..100).
+    const frac = (v, dflt) => {
+      if (!Number.isFinite(v)) return dflt;
+      return clamp(v > 1.5 ? v / 100 : v, 0, 1);
+    };
+    this.skill = frac(skill, 0.8);
     this.opts = opts || {};
     const carDef = this.opts.carDef || {};
-    this.aggression = clamp(
-      Number.isFinite(this.opts.aggression) ? this.opts.aggression : this.skill, 0, 1);
+    this.aggression = frac(this.opts.aggression, this.skill);
 
     // --- vehicle-ish parameters (defensive about carDef units) ---
     this.wheelbase = this.opts.wheelbase || carDef.wheelbaseM || carDef.wheelbase || 2.7;
@@ -90,13 +107,15 @@ export class AIController {
     const plan = Number.isFinite(this.opts.brakeDecel)
       ? this.opts.brakeDecel
       : clamp(brakeFull * 0.52, 5.2, 8.5);
-    // Lower skill / lower aggression brakes earlier; aggression brakes later.
-    this.aPlan = plan * (0.86 + 0.14 * this.skill) * (0.92 + 0.16 * this.aggression);
+    // Lower strength brakes earlier. Aggression must not move the clean-air
+    // braking point (AC: it only changes wheel-to-wheel decisions).
+    this.aPlan = plan * (0.82 + 0.18 * this.skill);
 
-    // Target-speed scaling: skill 0.82..1.0, times a 0.95 safety factor.
-    this.speedScale = (0.82 + 0.18 * this.skill) * 0.95 *
-      (Number.isFinite(this.opts.speedFactor) ? this.opts.speedFactor : 1) *
-      (0.99 + 0.02 * this.aggression);
+    // Target-speed scaling from strength: 0.96 safety factor at 100%,
+    // ~0.933 at 90%, ~0.904 at 80% (AC: 80% ≈ 7% off the lap, 90% ≈ 2.5%).
+    // No aggression term: aggression is not pace.
+    this.speedScale = 0.96 * Math.pow(Math.max(this.skill, 0.05), 0.27) *
+      (Number.isFinite(this.opts.speedFactor) ? this.opts.speedFactor : 1);
 
     // --- racing line preprocessing ---
     const raw = Array.isArray(racingLine)
@@ -111,12 +130,14 @@ export class AIController {
     this.seed = seed;
     this._rng = mulberry32(seed);
     const rng = this._rng;
+    // Personal line offset is flavour, not pace: keep it well inside a car
+    // width so it can never fight rejoining the line or flip a steer sign.
     this.lineOffset = Number.isFinite(this.opts.lineOffset)
-      ? this.opts.lineOffset
-      : (rng() * 2 - 1) * (0.5 + 1.3 * (1 - this.skill)); // metres, +-~1.8 max
+      ? clamp(this.opts.lineOffset, -2.5, 2.5)
+      : (rng() * 2 - 1) * (0.3 + 0.8 * (1 - this.skill)); // metres, +-1.1 max
     this.wanderPhase = rng() * Math.PI * 2;
     this.wanderFreq = 0.04 + rng() * 0.07; // Hz, slow drift across the line
-    this.wanderAmp = 0.55 * (1.05 - this.skill);
+    this.wanderAmp = 0.35 * (1.05 - this.skill);
     this.noisePhase = rng() * Math.PI * 2;
     this._startDelayBase = Number.isFinite(this.opts.startDelay)
       ? Math.max(0, this.opts.startDelay)
@@ -224,11 +245,20 @@ export class AIController {
         const px = ax + abx * f, pz = az + abz * f;
         const dx = x - px, dz = z - pz;
         const d2 = dx * dx + dz * dz;
-        if (!best || d2 < best.d2) {
-          const h = this.headings[i];
-          // right vector = (cos h, sin h)
+        // Tie-break at a shared vertex toward the forward segment (f~0),
+        // not the segment behind (f~1): arc position / braking scan must
+        // start from where the car is, not one segment back.
+        const tieForward = best && Math.abs(d2 - best.d2) <= 1e-7 &&
+          best.f > 0.99 && f < 0.01;
+        if (!best || d2 < best.d2 - 1e-7 || tieForward) {
+          // Heading interpolated along the segment (wrap-safe): using the
+          // start vertex heading skews lat/headingErr on sparse lines and
+          // at the +-pi wrap.
+          const h = this.headings[i] +
+            wrapAngle(this.headings[j] - this.headings[i]) * f;
+          // right vector = (cos h, sin h); lat = signed metres right of line
           best = {
-            idx: i, d2, x: px, z: pz, heading: h,
+            idx: i, k, f, d2, x: px, z: pz, heading: h,
             s: this.cum[i] + f * this.segLen[i],
             lat: dx * Math.cos(h) + dz * Math.sin(h),
           };
@@ -236,8 +266,16 @@ export class AIController {
       }
     };
     if (this.hasIdx && n > 90) {
-      scan(this.lastIdx - 12, this.lastIdx + 70);
-      if (!best || best.d2 > 30 * 30) { best = null; scan(0, n - 1); }
+      const from = this.lastIdx - 12, to = this.lastIdx + 70;
+      scan(from, to);
+      // A window best at the window edge (or implausibly far) means the
+      // window is stale — teleport, reset, reused controller, big spin.
+      // The old 30 m acceptance let a segment ~25 m along the track pass
+      // as "nearest", shifting lookahead and the braking scan with it.
+      if (!best || best.d2 > 20 * 20 || best.k <= from + 1 || best.k >= to - 1) {
+        best = null;
+        scan(0, n - 1);
+      }
     } else {
       scan(0, n - 1);
     }
@@ -248,35 +286,30 @@ export class AIController {
   }
 
   // Interpolated line point at arc position s (wraps). Returns {x,z,heading,speed,idx}
+  // Binary search on cum[] — independent of lastIdx, so a stale nearest
+  // index can never send the lookahead target to the wrong part of the lap.
   _pointAt(s) {
     const n = this.n;
     let ss = s % this.totalLength;
     if (ss < 0) ss += this.totalLength;
-    // Walk forward from lastIdx — lookahead targets are always just ahead.
-    let i = this.lastIdx;
-    let guard = 0;
-    while (guard++ < n + 2) {
-      const j = (i + 1) % n;
-      const segStart = this.cum[i];
-      const segEnd = segStart + this.segLen[i];
-      const inSeg = segEnd <= this.totalLength
-        ? (ss >= segStart && ss <= segEnd)
-        : (ss >= segStart || ss <= segEnd - this.totalLength);
-      if (inSeg) {
-        const f = this.segLen[i] > 0
-          ? clamp((ss - segStart + this.totalLength) % this.totalLength / this.segLen[i], 0, 1)
-          : 0;
-        return {
-          x: this.xs[i] + (this.xs[j] - this.xs[i]) * f,
-          z: this.zs[i] + (this.zs[j] - this.zs[i]) * f,
-          heading: this.headings[i],
-          speed: this.speeds[i] + (this.speeds[j] - this.speeds[i]) * f,
-          idx: i,
-        };
-      }
-      i = j;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.cum[mid] <= ss) lo = mid; else hi = mid - 1;
     }
-    return { x: this.xs[0], z: this.zs[0], heading: this.headings[0], speed: this.speeds[0], idx: 0 };
+    const i = lo;
+    const j = (i + 1) % n;
+    const f = this.segLen[i] > 0
+      ? clamp((ss - this.cum[i]) / this.segLen[i], 0, 1)
+      : 0;
+    return {
+      x: this.xs[i] + (this.xs[j] - this.xs[i]) * f,
+      z: this.zs[i] + (this.zs[j] - this.zs[i]) * f,
+      heading: this.headings[i] +
+        wrapAngle(this.headings[j] - this.headings[i]) * f,
+      speed: this.speeds[i] + (this.speeds[j] - this.speeds[i]) * f,
+      idx: i,
+    };
   }
 
   // Braking-curve scan: highest speed we may carry now and still slow to
@@ -285,20 +318,49 @@ export class AIController {
   _targetSpeed(sPos, v) {
     const n = this.n;
     const a = this.aPlan;
-    const scanDist = clamp((v * v) / (2 * a) + 70, 90, 430);
+    // Scan far enough to brake from current speed to a near-stop, plus
+    // margin; the old 430 m cap truncated that at high speed / low skill.
+    const scanDist = clamp((v * v) / (2 * a) + 90, 110, 650);
     let allowed = Infinity;
     let bindDist = 0;
     let bindSpeed = Infinity;
-    let d = 0;
-    let i = this.lastIdx;
-    // Include the current point (d=0) then walk ahead.
-    for (let steps = 0; steps <= n; steps++) {
-      const vi = this.speeds[i] * this.speedScale;
-      const allowI = Math.sqrt(vi * vi + 2 * a * Math.max(0, d - 2));
+    const evaluate = (d, lineSpeed) => {
+      const vi = lineSpeed * this.speedScale;
+      const allowI = Math.sqrt(vi * vi + 2 * a * Math.max(0, d - 1));
       if (allowI < allowed) { allowed = allowI; bindDist = d; bindSpeed = vi; }
-      if (d > scanDist) break;
-      d += this.segLen[i];
-      i = (i + 1) % n;
+    };
+    // Start at the car's true arc position inside its segment — not at
+    // the segment's start vertex. The old scan charged the full segment
+    // length to the next vertex even when the car was already most of
+    // the way through it, and only sampled vertex speeds, so a slow
+    // zone beginning mid-segment (or on a sparse line) was seen late
+    // or not at all. Sample interpolated speeds every <=6 m instead.
+    let ss = sPos % this.totalLength;
+    if (ss < 0) ss += this.totalLength;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.cum[mid] <= ss) lo = mid; else hi = mid - 1;
+    }
+    let i = lo;
+    let offset = ss - this.cum[i]; // metres into segment i
+    let d = 0;
+    for (let steps = 0; steps <= n && d <= scanDist; steps++) {
+      const j = (i + 1) % n;
+      const segTotal = this.segLen[i];
+      const segDist = Math.max(0, segTotal - offset);
+      const f0 = segTotal > 0 ? clamp(offset / segTotal, 0, 1) : 0;
+      const v0 = this.speeds[i] + (this.speeds[j] - this.speeds[i]) * f0;
+      if (steps === 0) evaluate(0, v0);
+      const sub = Math.max(1, Math.ceil(segDist / 6));
+      for (let m = 1; m <= sub; m++) {
+        const dd = d + (segDist * m) / sub;
+        if (dd > scanDist + 6) break;
+        evaluate(dd, v0 + (this.speeds[j] - v0) * (m / sub));
+      }
+      d += segDist;
+      i = j;
+      offset = 0;
     }
     return { allowed: Math.min(allowed, this.topSpeed), bindDist, bindSpeed };
   }
@@ -311,13 +373,35 @@ export class AIController {
     if (this.recoverCooldown > 0) this.recoverCooldown -= dt;
     if (this.mistakeTimer > 0) this.mistakeTimer -= dt;
 
-    const heading = state.heading || 0;
+    // Velocity: prefer vx/vz, but if they are absent/zero while a scalar
+    // speed is reported, use it (assumed forward unless in reverse gear).
+    // Treating a car reported at 35 m/s as stationary meant no braking
+    // for a slow zone and a minimum-length lookahead.
+    let vx = Number.isFinite(state.vx) ? state.vx : 0;
+    let vz = Number.isFinite(state.vz) ? state.vz : 0;
+    const velObj = state.velocity || state.vel;
+    if (Math.hypot(vx, vz) < 0.01 && velObj &&
+        Number.isFinite(velObj.x) && Number.isFinite(velObj.z)) {
+      vx = velObj.x; vz = velObj.z;
+    }
+    const heading = Number.isFinite(state.heading)
+      ? state.heading
+      : (Math.hypot(vx, vz) > 0.5 ? Math.atan2(vx, -vz) : 0);
     const fx = Math.sin(heading), fz = -Math.cos(heading); // forward
     const rx = Math.cos(heading), rz = Math.sin(heading); // right
-    const vx = state.vx || 0, vz = state.vz || 0;
-    const vFwd = vx * fx + vz * fz; // signed speed along nose
-    const vAbs = Math.hypot(vx, vz) ||
-      (Number.isFinite(state.speedKmh) ? Math.abs(state.speedKmh) / 3.6 : 0);
+    let vFwd = vx * fx + vz * fz; // signed speed along nose
+    let vAbs = Math.hypot(vx, vz);
+    if (vAbs < 0.01) {
+      const scalar = Number.isFinite(state.speedKmh) ? Math.abs(state.speedKmh) / 3.6
+        : Number.isFinite(state.speedMs) ? Math.abs(state.speedMs)
+        : Number.isFinite(state.speed) ? Math.abs(state.speed)
+        : 0;
+      if (scalar > 0) {
+        vAbs = scalar;
+        vFwd = state.gear === -1 ? -scalar : scalar;
+        vx = fx * vFwd; vz = fz * vFwd;
+      }
+    }
     const v = Math.max(0, vFwd); // control speed (0 if rolling backwards)
 
     // --- launch reaction delay ---
@@ -347,7 +431,12 @@ export class AIController {
         const lat = dx * rx + dz * rz;
         if (lon < -12 || lon > 45 || Math.abs(lat) > 14) continue;
         if (Math.abs(lon) < 0.5 && Math.abs(lat) < 0.5) continue; // that's us
-        const oSpeed = (s.vx || 0) * fx + (s.vz || 0) * fz;
+        let oSpeed = (s.vx || 0) * fx + (s.vz || 0) * fz;
+        if (Math.abs(oSpeed) < 0.01 && Number.isFinite(s.speedKmh)) {
+          oSpeed = Math.abs(s.speedKmh) / 3.6; // assume travelling our way
+        } else if (Math.abs(oSpeed) < 0.01 && Number.isFinite(s.speed)) {
+          oSpeed = Math.abs(s.speed);
+        }
         traffic.push({ lon, lat, speed: oSpeed, dist: Math.hypot(dx, dz) });
       }
     }
@@ -424,35 +513,60 @@ export class AIController {
 
     if (this.mode === 'normal') {
       // --- avoidance: pick an overtake side, follow if boxed in ---
+      // Aggression lives here, not in clean-air pace: higher aggression
+      // triggers earlier, follows closer, commits harder side-by-side.
+      const agg = this.aggression;
       let followCap = Infinity;
       let wantOffset = 0;
+      let committed = false;
       if (carAhead) {
         const closing = v - carAhead.speed;
-        const safeGap = 4.5 + v * 0.2 * (1.15 - 0.4 * this.aggression);
-        if (carAhead.lon < 30 && (closing > 0.8 || carAhead.lon < 16)) {
+        const safeGap = 4 + v * 0.22 * (1.25 - 0.6 * agg);
+        const triggerDist = 24 + 20 * agg;
+        if (carAhead.lon < triggerDist &&
+            (closing > 1.3 - 0.8 * agg || carAhead.lon < 14)) {
           // Choose the side with room: unblocked and away from the line edge.
           const halfW = this.trackWidth / 2 - 1.6;
           let bestSide = 0, bestScore = -Infinity;
           for (const side of [1, -1]) {
             const blocked = traffic.some((c) =>
-              Math.abs(c.lon) < 8 && c.lat * side > 1.4 && c.lat * side < 4.6);
+              c.lon > -6 && c.lon < 10 && c.lat * side > 1.4 && c.lat * side < 4.6);
             if (blocked) continue;
             const room = halfW - side * near.lat; // space that way from the line
             const score = room + (side === this.overtakeSide ? 1.5 : 0); // stickiness
             if (score > bestScore) { bestScore = score; bestSide = side; }
           }
           this.overtakeSide = bestSide;
-          if (bestSide !== 0) wantOffset = bestSide * 2.9;
+          if (bestSide !== 0) wantOffset = bestSide * (2.7 + 0.5 * agg);
         }
-        // Don't rear-end: cap speed as the gap closes, whatever the plan.
-        if (carAhead.lon < safeGap + 6) {
-          followCap = Math.max(0, carAhead.speed + (carAhead.lon - safeGap) * 0.55);
+        // Don't rear-end: cap speed as the gap closes — but relax the cap
+        // by lateral overlap. Braking to the other car's speed before the
+        // lateral move finished stranded the AI alongside/behind forever,
+        // oscillating on the carAhead lateral boundary.
+        const overlap = clamp(1 - (Math.abs(carAhead.lat) - 0.9) / 1.5, 0, 1);
+        if (carAhead.lon < safeGap + 8 && overlap > 0.05) {
+          const cap = carAhead.speed + (carAhead.lon - safeGap) * 0.55;
+          followCap = Math.max(0, cap + (1 - overlap) * 16);
         }
-      } else {
-        this.overtakeSide = 0;
       }
-      // Ease the lateral offset in/out (no swerving).
-      const offRate = 2.6 * dt;
+      // Commit latch: once a side is chosen, hold the offset until the
+      // car is passed, even when it leaves the carAhead filter precisely
+      // because the move is working (|lat| > 2.4) or closing drops to ~0
+      // alongside. Clearing the side there caused steer-flip oscillation.
+      if (this.overtakeSide !== 0 && wantOffset === 0) {
+        const stillThere = traffic.some((c) =>
+          c.lon > -8 && c.lon < 34 && c.lat * this.overtakeSide < 1.2 &&
+          v - c.speed > -2);
+        if (stillThere) {
+          wantOffset = this.overtakeSide * (2.7 + 0.5 * agg);
+        } else if (!carAhead) {
+          this.overtakeSide = 0;
+        }
+      }
+      committed = wantOffset !== 0;
+      // Ease the lateral offset in/out (no swerving); move out faster
+      // than we return to the line.
+      const offRate = (Math.abs(wantOffset) > Math.abs(this.avoidOffset) ? 3.4 : 2.0) * dt;
       this.avoidOffset += clamp(wantOffset - this.avoidOffset, -offRate, offRate);
 
       // Side-by-side: shift away slightly, and don't steer into them (below).
@@ -463,22 +577,49 @@ export class AIController {
         }
       }
 
-      // --- steering: pure pursuit ---
-      const lookahead = clamp(5 + v * 0.42, 7, 34);
+      // --- steering: pure pursuit + Stanley cross-track blend ---
+      // Shorten the lookahead when far off the line: a long lookahead
+      // target wraps around the bend and its bearing can flip sign
+      // relative to the line (inside-offset car steering away from it).
+      let lookahead = clamp(5 + v * 0.42, 7, 34);
+      if (near.dist > 6) lookahead = Math.min(lookahead, clamp(7 + v * 0.25, 7, 18));
       const tgt = this._pointAt(near.s + lookahead);
       const wander = Math.sin(this.t * this.wanderFreq * Math.PI * 2 + this.wanderPhase) *
         this.wanderAmp;
-      let latOffset = this.lineOffset + wander + this.avoidOffset;
+      // Personality offset/wander fade out as lateral error grows: flavour
+      // near the line, never a fight against rejoining it. The overtake
+      // offset is intent, not personality, so it is not faded.
+      const persFade = clamp(1 - (near.dist - 3) / 7, 0, 1);
+      let latOffset = (this.lineOffset + wander) * persFade + this.avoidOffset;
       if (sideCar) latOffset -= Math.sign(sideCar.lat) * 0.8;
-      // Far off line (grass excursion): aim back at the line itself.
-      if (near.dist > 10) latOffset *= clamp(1 - (near.dist - 10) / 18, 0, 1);
       const tx = tgt.x + Math.cos(tgt.heading) * latOffset;
       const tz = tgt.z + Math.sin(tgt.heading) * latOffset;
       const dx = tx - state.x, dz = tz - state.z;
       const distTgt = Math.max(2, Math.hypot(dx, dz));
       const alpha = wrapAngle(Math.atan2(dx, -dz) - heading);
       const kappa = (2 * Math.sin(alpha)) / distTgt;
-      const steerAngle = Math.atan(this.wheelbase * kappa);
+      const ppAngle = Math.atan(this.wheelbase * kappa);
+      // Stanley term: desired heading = line heading angled back toward
+      // the desired lane by atan2(latErr, L); plus curvature feedforward
+      // from the line heading change over the lookahead. latErr > 0 means
+      // right of the desired lane, so the correction steers left — the
+      // sign is unambiguous however the lookahead bearing behaves.
+      const latErr = near.lat - latOffset;
+      const ctLen = clamp(9 + v * 0.45, 10, 28);
+      const desiredErr = headingErr - Math.atan2(latErr, ctLen);
+      const kappaLine = wrapAngle(tgt.heading - near.heading) / lookahead;
+      const stanleyAngle = Math.atan(this.wheelbase * kappaLine) + 0.6 * desiredErr;
+      const wStanley = clamp(0.35 + Math.abs(latErr) / 20, 0.35, 0.75);
+      let steerAngle = (1 - wStanley) * ppAngle + wStanley * stanleyAngle;
+      // Guardrail: far from the desired lane, never steer away from it
+      // (sparse-line chords / wrapped lookahead bearings can still flip
+      // the blend). Not applied when spun — recovery owns that case.
+      if (Math.abs(latErr) > 4 && Math.abs(headingErr) < 1.0 &&
+          Math.sign(steerAngle) === Math.sign(latErr)) {
+        steerAngle = -Math.sign(latErr) * Math.max(Math.abs(steerAngle), 0.06);
+      }
+      this.debug.lat = near.lat;
+      this.debug.latErr = latErr;
       steerTarget = (steerAngle / this.maxSteerRad) * 1.2; // gain: speed-sensitive racks
       // Small filtered reaction noise, less at high skill.
       this.steerNoise += ((this._rng() - 0.5) * 0.5 - this.steerNoise * 2.2) * dt * 6;
@@ -497,7 +638,12 @@ export class AIController {
       let allowed = Math.min(lineAllowed, followCap);
       if (near.dist > 9) allowed = Math.min(allowed, 16); // off line: slow down
       else if (near.dist > 6) allowed = Math.min(allowed, 26);
-      if (sideCar) allowed = Math.min(allowed, v + 2); // don't squeeze past blindly
+      if (sideCar) {
+        // Side-by-side: low aggression lifts, high aggression holds;
+        // a committed overtake accelerates through to complete the pass
+        // instead of hanging alongside at matched speed.
+        allowed = Math.min(allowed, v + (committed ? 3 + 4 * agg : -0.5 + 3 * agg));
+      }
 
       const brakingZone = bindSpeed < v - 2 && bindDist < 260 && lineAllowed < v + 2.5;
       // Rare low-skill mistake: brake late entering a braking zone.
@@ -531,8 +677,10 @@ export class AIController {
         throttleTarget = 0;
       }
       if (this.mistakeTimer > 0) brakeTarget *= 0.35;
-      // Emergency: closing fast on a car directly ahead.
-      if (carAhead && carAhead.lon < 5 && v - carAhead.speed > 2.5) {
+      // Emergency: closing fast on a car directly ahead (real overlap,
+      // not one we have already moved alongside).
+      if (carAhead && carAhead.lon < 5 && Math.abs(carAhead.lat) < 1.6 &&
+          v - carAhead.speed > 2.5) {
         brakeTarget = Math.max(brakeTarget, clamp((v - carAhead.speed) * 0.18, 0.4, 1));
         throttleTarget = 0;
       }

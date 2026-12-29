@@ -17,13 +17,30 @@
 // finalDrive is solved from that equation; gear ratios are real/typical
 // for each gearbox (e.g. GT-R GR6, M3 M-DCT, 458 DCT spacing).
 //
-// Field scales (for physics/audio/UI consumers):
-//   tyreGrip    multiplier, ~0.9 (drift rears) .. 1.45 (formula slicks)
-//   downforce   0..1 coefficient-ish: 0 = none, 1 = full formula aero
-//   brakePower  normalised braking capacity, ~0.95 (hatch) .. 1.55 (formula);
-//               treat as achievable deceleration in g on a grippy surface
+// Field scales (matched to the actual consumers, W2-4d audit 30 Dec 2026):
+//   tyreGrip    tyre mu multiplier: 0.94 drift (hard rears) .. 1.50 formula
+//               slicks; GT3 slicks 1.35 (BoP-equal), classic period slicks 0.98
+//   downforce   vehicle.js coefficient form: DF(N) = downforce * 3 * q,
+//               q = 0.5*1.225*v^2, i.e. ~578 kg at 200 km/h per 1.0.
+//               GT3 ~0.98-1.05 (570-610 kg @200, recon 550-650), SF15-T 2.10
+//               (~1,210 kg @200 = 1.72x weight, recon formula table), road
+//               cars 0.04-0.32, classic 0.28, drift 0.04 (cosmetic wing)
+//   brakePower  vehicle.js: target decel = brakePower * 11.5 m/s^2 (tyre
+//               ellipse caps it): 0.95 classic .. 1.45 GT3 (BoP-equal) ..
+//               1.90 formula; road 1.05-1.30 per road-cars replicate block
 //   steerLockDeg maximum road-wheel steering angle, degrees each way
-//   engine      sound-synthesis archetype for the audio team
+//               (formula 15, classic 25, drift 55 per recon steering table)
+//   engine      audio profile key; every string below is an exact profile
+//               in src/audio/engine.js (incl. flat12/v6turbo/v8turbo/i6/
+//               i4supercharged), so no exotic-string renaming was needed
+//
+// Audit notes: GT3 top speed 275 km/h + 0-100 3.2 s are BoP-equalised
+// estimates (AC UI blank / ~275 in recon); SF15-T power is the AC DLC
+// figure 840 hp (recon range 840-850); SF15-T idleRpm 3000 is a consumer
+// compromise (real/profile idle ~4000, physics clamps idle to 2000, smoke
+// band caps 3000); X-Bow R top 250 is the AC UI figure (race-deep recon
+// lists ~231 drag-limited - conflict recorded, AC parity kept); E30 Drift
+// gearbox is 5-speed here (recon lists 5/6, E46 donor was 6MT).
 
 export const CAR_CLASSES = {
   road:    { id: 'road',    label: 'Road',    desc: 'Production cars on road tyres. Forgiving, varied, and the best place to learn a circuit.' },
@@ -50,10 +67,10 @@ export const CARS = [
     idleRpm: 900,
     topSpeedKmh: 221,
     accel0_100: 6.0,
-    tyreGrip: 1.05,
-    downforce: 0.15,
+    tyreGrip: 1.08,
+    downforce: 0.10,
     brakePower: 1.05,
-    colors: ['#f2f2f2', '#c8102e', '#3a3f44', '#f5b301'],
+    colors: ['#f2f2f2', '#c8102e', '#3a3f44', '#101216'],
     desc: 'Abarth\'s one-make cup racer from Dream Pack 3: a stripped, caged 500 with a 1.4-litre turbo four making 195 hp ' +
       'for just 930 kg. Front-wheel drive, a sequential gearbox and semi-slick tyres make it eager and forgiving — ' +
       'lift off to rotate it, then let the front axle pull you out of the corner.',
@@ -81,9 +98,9 @@ export const CARS = [
     topSpeedKmh: 280,
     accel0_100: 4.3,
     tyreGrip: 1.05,
-    downforce: 0.18,
+    downforce: 0.06,
     brakePower: 1.10,
-    colors: ['#f4f6f8', '#a6192e', '#274156', '#8a8d93', '#101216'],
+    colors: ['#f4f6f8', '#a6192e', '#2c4a73', '#8a8d93', '#101216'],
     desc: 'The E92 M3 pairs a 4.0-litre naturally aspirated V8 with a seven-speed M-DCT gearbox. Its 414 hp all lives at ' +
       'the top of the 8,400 rpm rev range — with only 400 Nm, short-shifting is slow. Heavy but precise, with a ' +
       'carbon roof and near-50:50 balance; a base-game Assetto Corsa staple.',
@@ -111,9 +128,9 @@ export const CARS = [
     topSpeedKmh: 325,
     accel0_100: 3.3,
     tyreGrip: 1.15,
-    downforce: 0.35,
+    downforce: 0.25,
     brakePower: 1.30,
-    colors: ['#d40000', '#f5b301', '#f2f2f2', '#101216', '#8a8d93'],
+    colors: ['#d40000', '#ffcc00', '#f2f2f2', '#101216', '#c0c4cc'],
     desc: 'Ferrari\'s mid-engined V8 flagship of the base game: 570 hp from a 4.5-litre flat-plane V8 that revs to ' +
       '9,000 rpm, a seven-speed dual-clutch gearbox and an electronic differential. Razor-sharp throttle response ' +
       'and approachable manners at the limit made it the benchmark supercar of its era.',
@@ -141,7 +158,7 @@ export const CARS = [
     topSpeedKmh: 313,
     accel0_100: 2.7,
     tyreGrip: 1.15,
-    downforce: 0.32,
+    downforce: 0.18,
     brakePower: 1.25,
     colors: ['#f4f6f8', '#8a8d93', '#101216', '#c8102e'],
     desc: 'The Nismo GT-R turns its twin-turbo 3.8-litre V6 up to 592 hp and 652 Nm, deployed through the ATTESA ' +
@@ -165,14 +182,14 @@ export const CARS = [
     massKg: 1265,
     drivetrain: 'RWD',
     gears: [3.10, 2.20, 1.72, 1.38, 1.12, 0.92],
-    finalDrive: 4.39,
+    finalDrive: 4.44,
     redlineRpm: 8500,
     idleRpm: 1200,
-    topSpeedKmh: 278,
+    topSpeedKmh: 275,
     accel0_100: 3.2,
-    tyreGrip: 1.28,
-    downforce: 0.55,
-    brakePower: 1.35,
+    tyreGrip: 1.35,
+    downforce: 1.00,
+    brakePower: 1.45,
     colors: ['#f4f6f8', '#0033a0', '#e10600', '#101216'],
     desc: 'BMW\'s GT3 challenger wraps a 4.4-litre V8 — BoP-trimmed to about 530 hp — in the long-bonnet Z4 silhouette, ' +
       'with a huge rear wing, front splitter and fender louvres. One of the three base-game GT3 cars, it is stable ' +
@@ -195,15 +212,15 @@ export const CARS = [
     massKg: 1245,
     drivetrain: 'RWD',
     gears: [3.00, 2.15, 1.68, 1.35, 1.09, 0.88],
-    finalDrive: 4.24,
+    finalDrive: 4.26,
     redlineRpm: 7800,
     idleRpm: 1200,
-    topSpeedKmh: 276,
+    topSpeedKmh: 275,
     accel0_100: 3.2,
-    tyreGrip: 1.28,
-    downforce: 0.55,
-    brakePower: 1.35,
-    colors: ['#ff8000', '#f4f6f8', '#101216', '#c8102e'],
+    tyreGrip: 1.35,
+    downforce: 1.05,
+    brakePower: 1.45,
+    colors: ['#ff8000', '#f4f6f8', '#101216', '#a4133c'],
     desc: 'McLaren\'s first GT3 car: a carbon MonoCell tub and a 3.8-litre twin-turbo V8 restricted to roughly 500 hp ' +
       'under Balance of Performance. The lightest of the base-game GT3 trio at 1,245 kg, it is pointy and ' +
       'aero-led, with splitter, canards, flat floor and a swan-neck-style rear wing.',
@@ -225,15 +242,15 @@ export const CARS = [
     massKg: 1265,
     drivetrain: 'RWD',
     gears: [3.00, 2.10, 1.62, 1.30, 1.05, 0.85],
-    finalDrive: 4.16,
+    finalDrive: 4.24,
     redlineRpm: 7500,
     idleRpm: 1100,
-    topSpeedKmh: 280,
-    accel0_100: 3.3,
-    tyreGrip: 1.28,
-    downforce: 0.55,
-    brakePower: 1.35,
-    colors: ['#c0c4cc', '#101216', '#f4f6f8', '#00a19a'],
+    topSpeedKmh: 275,
+    accel0_100: 3.2,
+    tyreGrip: 1.35,
+    downforce: 0.98,
+    brakePower: 1.45,
+    colors: ['#c0c4cc', '#101216', '#f4f6f8', '#c8102e'],
     desc: 'The gullwing SLS turned GT3 racer: a front-mid 6.2-litre naturally aspirated V8 making about 520 hp and ' +
       '600 Nm in BoP trim, driving through a six-speed sequential transaxle. Torque-rich and kerb-tolerant, with ' +
       'a long bonnet, side exhausts and the full GT3 wing-and-splitter aero kit.',
@@ -250,29 +267,29 @@ export const CARS = [
     brand: 'Ferrari',
     class: 'formula',
     year: 2015,
-    powerHp: 850,
+    powerHp: 840,
     torqueNm: 720,
     massKg: 702,
     drivetrain: 'RWD',
     gears: [3.00, 2.45, 2.05, 1.75, 1.52, 1.34, 1.19, 1.05],
     finalDrive: 4.85,
     redlineRpm: 13500,
-    idleRpm: 4000,
+    idleRpm: 3000,
     topSpeedKmh: 330,
     accel0_100: 2.5,
-    tyreGrip: 1.45,
-    downforce: 1.00,
-    brakePower: 1.55,
+    tyreGrip: 1.50,
+    downforce: 2.10,
+    brakePower: 1.90,
     colors: ['#d40000', '#101216', '#f4f6f8'],
     desc: 'Ferrari\'s 2015 Formula 1 car from the Red Pack: a 1.6-litre V6 turbo hybrid with ERS producing around ' +
-      '850 hp in a 702 kg car (driver included), through an eight-speed semi-automatic gearbox. Pre-halo, with ' +
+      '840 hp in a 702 kg car (driver included), through an eight-speed semi-automatic gearbox. Pre-halo, with ' +
       'downforce that grows with speed — commit harder the faster you go.',
     lengthM: 4.99,
     widthM: 1.80,
     wheelbaseM: 3.30,
     wheelRadius: 0.33,
     engine: 'v6hybrid',
-    steerLockDeg: 16,
+    steerLockDeg: 15,
   },
   {
     id: 'ferrari-312t',
@@ -290,9 +307,9 @@ export const CARS = [
     idleRpm: 2000,
     topSpeedKmh: 320,
     accel0_100: 3.5,
-    tyreGrip: 1.05,
-    downforce: 0.35,
-    brakePower: 1.00,
+    tyreGrip: 0.98,
+    downforce: 0.28,
+    brakePower: 0.95,
     colors: ['#d40000', '#f4f6f8', '#101216'],
     desc: 'Niki Lauda\'s 1975 championship Ferrari: a 3.0-litre flat-12 making 495 hp at 12,500 rpm, mounted ahead of a ' +
       'transverse five-speed gearbox for agility. Tall rear wing and wide rear slicks give modest downforce by ' +
@@ -302,7 +319,7 @@ export const CARS = [
     wheelbaseM: 2.56,
     wheelRadius: 0.34,
     engine: 'flat12',
-    steerLockDeg: 22,
+    steerLockDeg: 25,
   },
   {
     id: 'bmw-m3-e30-drift',
@@ -320,19 +337,19 @@ export const CARS = [
     idleRpm: 1000,
     topSpeedKmh: 250,
     accel0_100: 5.3,
-    tyreGrip: 0.92,
-    downforce: 0.08,
+    tyreGrip: 0.94,
+    downforce: 0.04,
     brakePower: 1.05,
-    colors: ['#f4f6f8', '#101216', '#c8102e', '#274156'],
+    colors: ['#f2f3f0', '#17181c', '#c1272d', '#1f3a5f'],
     desc: 'Assetto Corsa\'s base-game drift car: an E30 M3 shell, stripped to 1,150 kg, with the E46 M3\'s 3.2-litre ' +
       'straight-six swapped in for 343 hp. Angle kit, welded-diff behaviour and a hydraulic handbrake — the rear ' +
       'tyres are a consumable and big opposite lock is the whole point.',
     lengthM: 4.35,
-    widthM: 1.75,
+    widthM: 1.68,
     wheelbaseM: 2.57,
     wheelRadius: 0.32,
     engine: 'i6',
-    steerLockDeg: 50,
+    steerLockDeg: 55,
   },
   {
     id: 'lotus-elise-sc',
@@ -350,10 +367,10 @@ export const CARS = [
     idleRpm: 900,
     topSpeedKmh: 235,
     accel0_100: 4.6,
-    tyreGrip: 1.08,
-    downforce: 0.12,
+    tyreGrip: 1.10,
+    downforce: 0.07,
     brakePower: 1.10,
-    colors: ['#f5b301', '#355e3b', '#c8102e', '#8a8d93', '#101216'],
+    colors: ['#f2c200', '#0b3d2e', '#c8102e', '#b9bdc2', '#101216'],
     desc: 'The supercharged Elise: a Toyota 1.8-litre four with a Roots blower making 217 hp in a 929 kg mid-engined ' +
       'chassis. Unassisted-feeling steering, telepathic turn-in and lift-off rotation on demand — a base-game ' +
       'Assetto Corsa lesson in momentum and low inertia.',
@@ -381,9 +398,9 @@ export const CARS = [
     topSpeedKmh: 250,
     accel0_100: 3.7,
     tyreGrip: 1.15,
-    downforce: 0.30,
+    downforce: 0.32,
     brakePower: 1.20,
-    colors: ['#ff6a00', '#101216', '#f4f6f8'],
+    colors: ['#ff6600', '#101216', '#f4f6f8'],
     desc: 'KTM\'s trackday special: an exposed carbon-fibre tub with no windscreen, an Audi 2.0-litre turbo four ' +
       'making 300 hp, and just 795 kg to move. Kart-like turn-in and huge mechanical grip for its power — the ' +
       'base game\'s lightweight handling showcase.',
@@ -396,8 +413,8 @@ export const CARS = [
   },
 ];
 
-// Look up a car by id; falls back to the first car for unknown/missing ids
-// so UI and race setup never have to null-check the result.
+// Look up a car by id; returns undefined for unknown/missing ids
+// (smoke-test contract; callers that need a default use CARS[0]).
 export function carById(id) {
-  return CARS.find((car) => car.id === id) || CARS[0];
+  return CARS.find((car) => car.id === id);
 }

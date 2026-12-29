@@ -1,0 +1,233 @@
+[
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "measured tightest radii Monza 11 bends",
+    "source": "Apex Grid",
+    "url": "https://www.f1apex.com/en/circuits/monza/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "measured tightest radii Spa 18 bends",
+    "source": "Apex Grid",
+    "url": "https://www.f1apex.com/en/circuits/spa/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "OSM centreline curvature Monza radii lower bound",
+    "source": "TRACK",
+    "url": "https://trackmotorsport.app/tracks/autodromo-nazionale-monza/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "official radii Biassono Lesmo Serraglio only",
+    "source": "Autodromo Nazionale Monza official",
+    "url": "https://www.monzanet.it/en/circuit/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "rejected arc-average Spa radii table",
+    "source": "Cuore Sportivo",
+    "url": "https://cuoresportivo.com/en/place/circuit-de-spa-francorchamps/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "FIA Vallelunga kerb 50 or 100mm figure",
+    "source": "FIA Internal Guidelines via bilsportboka",
+    "url": "https://bilsportboka.no/wp-content/uploads/2022/01/Vallelunga.pdf",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "sausage kerb typical 50mm survey",
+    "source": "Greenycars",
+    "url": "https://www.greenycars.com/f1-kerbs/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "sausage kerb 50mm Yas Marina",
+    "source": "RaceFans",
+    "url": "https://www.racefans.net/2018/11/24/f1-drivers-ask-fia-to-reconsider-sausage-kerbs-after-macau-crash/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "negative kerb 50mm type FIA note",
+    "source": "TracingInsights FIA doc",
+    "url": "https://tracinginsights.com/fia-docs/2018/australian-grand-prix/2018_australian_grand_prix_2018_race_directors_note_-_doc_2_0",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa 2015 kerb heights 50/100/30mm green paint 2m",
+    "source": "FIA Belgian GP notes via docslib",
+    "url": "https://docslib.org/download/12767054/2015-belgian-grand-prix-21-23-august-2015",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa 2022 changes T2 kerb 1.6m gravel",
+    "source": "FormulaRapida FIA list",
+    "url": "https://formularapida.net/en/fia-shares-changes-at-spa-francorchamps-circuit-drs-zones-more/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa T7 T14 exit kerb max 2m",
+    "source": "F1Technical",
+    "url": "https://www.f1technical.net/news/23410",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza sausage kerbs removed 2022",
+    "source": "Feeder Series",
+    "url": "https://feederseries.net/2022/09/08/sausage-kerbs-removed-at-monza-drivers-happy-we-will-be-safer-without/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza 2024 kerbs flattened Ascari practically no height",
+    "source": "AutoHebdo",
+    "url": "https://www.autohebdof1.com/news/f1/More-than-100-meters-of-DRS-added-to-Monza-for-the-2026-italian-GP.html",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza Ascari kerb tweaks trackside",
+    "source": "Autosport",
+    "url": "https://www.autosport.com/f1/news/how-the-controversial-kerb-tweaks-have-really-changed-monza/10649299/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Italy flag Pantone colours rendered RGB",
+    "source": "Wikimedia Commons",
+    "url": "https://commons.wikimedia.org/wiki/File:Flag_of_Italy.svg",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "flag hex approximate survey Italy Belgium",
+    "source": "AnalogousColors",
+    "url": "https://www.analogouscolors.com/flags/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza braking boards marshal stand Lesmo",
+    "source": "Le Mans Ultimate Wiki",
+    "url": "https://lemansultimate.wiki.gg/wiki/Track_Guide:_Monza",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza braking board table GT3",
+    "source": "rwxqsgd5 sim guide",
+    "url": "https://www.rwxqsgd5.com/monza-sim-racing-guide",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza board sides footbridge overhead signs",
+    "source": "AllFastThings",
+    "url": "https://allfastthings.com/en/sim-racing/blog-item/2023/10/23/Monza-Track-Guide",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza 2026 nine changes negative kerbs FIA verbatim",
+    "source": "FIA F3 Monza Competition Notes 2026 v2",
+    "url": "https://www.fia.com/system/files/documents/doc_18_-_2026_monza_event_-_f3_monza_competition_notes_2026_v2.pdf",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza 2026 kerbs rebuilt T1 T4 T8 T5 asphalt Pirelli",
+    "source": "Formula1.com",
+    "url": "https://www.formula1.com/en/latest/article/what-tyres-will-the-teams-and-drivers-have-for-the-2026-italian-grand-prix.7nOpWdCgvCBFDGlnODs0gk",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza 2026 changes summary escape road blocks",
+    "source": "MotorBiscuit",
+    "url": "https://www.motorbiscuit.com/fia-confirms-9-changes-made-to-monza-for-the-2026-italian-gp/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa braking boards Driver61 La Source Les Combes Bruxelles Fagnes Bus Stop",
+    "source": "Driver61",
+    "url": "https://driver61.com/circuit-guide/spa/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa GT7 braking boards Bus Stop Fagnes bridge claim",
+    "source": "STRAT1",
+    "url": "https://strat1.co.uk/gt7-spa-francorchamps-guide",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa GT board references 50 100",
+    "source": "GT Coach",
+    "url": "https://gtcoach.app/gt7/daily-races/2026-w42-race-b-spa-francorchamps/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa corner name origins no name boards",
+    "source": "Formula1.com",
+    "url": "https://www.formula1.com/en/latest/article/explained-how-every-corner-at-the-circuit-de-spa-francorchamps-got-names.1o6cyXf5F6q9VFFcgMqTqs",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Monza corner name origins",
+    "source": "Mercedes-AMG F1",
+    "url": "https://www.mercedesamgf1.com/news/explained-how-the-monza-corners-got-their-names",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Parabolica 2022 asphalt reduced 2m green gravel beyond",
+    "source": "AutoHebdo",
+    "url": "https://www.autohebdof1.com/news/f1/the-changes-made-at-Monza-for-the-Italian-Grand-Prix.html",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Parabolica 2014 gravel replaced 35 percent asphalt",
+    "source": "RACER",
+    "url": "https://racer.com/2014/09/01/f1-fia-defends-parabolica-gravel-changes-at-monza",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa tunnels GA viewpoints",
+    "source": "Oversteer48",
+    "url": "https://oversteer48.com/spa-general-admission-bronze-area-guide-tips-f1-belgian-gp/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa Speed Corner grandstand gantry T9 Pouhon",
+    "source": "Oversteer48",
+    "url": "https://oversteer48.com/speed-corner-spa-francorchamps-grandstand/",
+    "license-note": "Reference only; fictionalise, do not ship"
+  },
+  {
+    "file": "tracks/gap-monza-spa-corners.md",
+    "topic": "Spa circuit walk tunnels bridges",
+    "source": "Le Relais des Fagnes",
+    "url": "https://en.relais-des-fagnes.be/wandeling-circuit-f1",
+    "license-note": "Reference only; fictionalise, do not ship"
+  }
+]

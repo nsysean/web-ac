@@ -75,3 +75,11 @@ damage model, pit stops, multiplayer ghost sharing via URL, leaderboard local.
   hourly overnight loop respawns finishers, pushes snapshots, until playable+faithful or morning.
 - Known failing tests at 02:15 (30/38 pass): ABS stability, barrier collision, car roster specs,
   formatTime, formatDelta, LapTimer best/delta, AI racing-line steer x2. Fix code or test — whichever is wrong, with evidence.
+
+## OVERRIDE 3 — Cosmic, 02:17 HKT: 15 PLAYWRIGHT REVIEWERS, RECURSIVE SELF-IMPROVE
+- 15 reviewer agents actually launch the game (headless Chrome via puppeteer-core/playwright-core,
+  executable /opt/meta-chromium/chrome; puppeteer cache also present), screenshot every screen,
+  PLAY it with automated keyboard input, compare against recon/ reference screenshots, fix the
+  mismatches themselves, re-screenshot, and loop recursively until it looks like the real game.
+- Browser launches are serialized with flock (RAM): one browser at a time, reviewers do
+  code/recon comparison while queued. Screenshots: qa/reviewers/<area>/iter<N>.png, committed+pushed.

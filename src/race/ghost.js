@@ -1,32 +1,60 @@
-// ghost.js — best-lap ghost recording / playback for time-trial & hotlap modes.
+// ghost.js — AC hotlap best-lap ghost: record / playback / persistence.
 //
 // Pure module: no three.js, no DOM (localStorage access is guarded), safe to
-// import in Node for tests. All rendering of the ghost car is the caller's job:
-// feed playback() output into the same car-mesh sync used for real cars.
+// import in Node for tests. Rendering the ghost car is the caller's job: feed
+// playback() output into the same car-mesh sync used for real cars (it carries
+// x/z/heading/steeringAngle/wheelSpin, so wheels steer and spin correctly).
+//
+// ALL times are milliseconds. Two clocks are supported, do not mix them:
+//   a) lap-elapsed ms (preferred; what core/game.js uses):
+//        ghost.startLap(0);
+//        ghost.record(state, lapElapsedMs);        // every frame, throttled inside
+//        ghost.recordElapsed(state, lapElapsedMs); // same, explicit name
+//   b) wall clock ms (performance.now() / Date.now()):
+//        ghost.startLap(performance.now());
+//        ghost.record(state, performance.now());
+// playback(lapElapsedMs) is always lap-elapsed, clock-independent.
 //
 // Usage:
-//   const ghost = new Ghost();
-//   ghost.loadBest('web-ac:ghost:<trackId>:<carId>');   // optional, persisted best
-//   ghost.startLap(performance.now());                  // at lap start
-//   ghost.record(vehicle.state, performance.now());     // every frame; throttled inside
-//   const isBest = ghost.finishLap(lapTimeMs);          // at lap end
-//   if (isBest) ghost.saveBest('web-ac:ghost:<trackId>:<carId>');
-//   // while driving the next lap:
-//   const pose = ghost.playback(lapElapsedMs);          // -> state | null
+//   const key = ghostStorageKey(trackId, carId);     // per car/track PB
+//   const ghost = new Ghost({ advantageMs: 0 });     // AC/CM head-start offset
+//   ghost.loadBest(key);                             // persisted PB, if any
+//   ghost.startLap(0);
+//   ghost.record(vehicle.state, lapElapsedMs);
+//   const isBest = ghost.finishLap(lapTimeMs);       // valid laps only
+//   if (isBest) ghost.saveBest(key);                 // never overwrites a faster PB
+//   const pose = ghost.playback(lapElapsedMs);       // interpolated state | null
+//   const opacity = ghostFadeOpacity(distToPlayerM); // 12 m -> 4 m fade (GhostLab)
 //
-// Clock note: startLap()/record() must use the same clock (e.g. performance.now()
-// or Date.now()). playback() takes lap-elapsed milliseconds, clock-independent.
+// AC rules baked in: ghost is the personal-best valid lap for that car/track;
+// an invalid / messed-up lap never becomes the ghost (finishLap(ms,
+// { valid:false }) or cancelLap()); a slower lap never replaces the stored
+// PB, in memory or in localStorage; the ghost vanishes once it has crossed
+// the line (playback past bestLapMs -> null) instead of freezing on track.
 //
 // Recorded state shape (subset of the contract vehicle state):
-//   { x, z, heading, speedKmh, gear, rpm, steeringAngle }
+//   { x, z, heading, vx, vz, speedKmh, gear, rpm, steeringAngle,
+//     wheelSpin:[fl,fr,rl,rr] }
+// vx/vz/wheelSpin are optional on input (derived from speedKmh+heading when
+// absent) but always present on playback output. Heading convention matches
+// physics/carMesh: 0 = facing -Z, forward = (sin h, -cos h).
 
 export const GHOST_SAMPLE_HZ = 20;
 export const GHOST_MAX_LAP_MS = 10 * 60 * 1000; // laps up to 10 minutes
 export const GHOST_MAX_SAMPLES = GHOST_SAMPLE_HZ * (GHOST_MAX_LAP_MS / 1000); // 12,000
 export const DEFAULT_GHOST_KEY = 'web-ac:ghost:best';
+export const GHOST_DEFAULT_OPACITY = 0.45; // AC MAX_OPACITY-style default
+export const GHOST_FADE_START_M = 12; // fade begins this far from the player
+export const GHOST_FADE_END_M = 4; // fully invisible at/under this distance
+export const GHOST_MIN_PERSISTED_LAP_MS = 3000; // shorter "laps" are glitches, never a PB
 
 const TAU = Math.PI * 2;
-const SERIALIZE_VERSION = 1;
+const SERIALIZE_VERSION = 2; // v1 = 8-field samples (no vx/vz/wheelSpin), still readable
+const FIRST_SAMPLE_GRACE_MS = 250; // show the start pose slightly before sample[0]
+const EXTRAPOLATE_MAX_MS = 750; // past the last sample, coast on velocity at most this long
+const COVERAGE_HEAD_MS = 2000; // recording must start within this of the line...
+const COVERAGE_TAIL_MS = 2000; // ...and end within max(this, 5% of lap) of it
+const WHEEL_RADIUS_M = 0.34; // only for deriving wheelSpin when the caller omits it
 
 // ---------------------------------------------------------------------------
 // Small defensive helpers (everything here is NaN-safe)
@@ -61,34 +89,65 @@ function roundTo(v, decimals) {
   return r === 0 ? 0 : r;
 }
 
+function sanitizeWheelSpin(raw, fallback) {
+  if (!Array.isArray(raw)) return fallback.slice();
+  const out = [0, 0, 0, 0];
+  for (let i = 0; i < 4; i += 1) {
+    out[i] = isFiniteNumber(raw[i]) ? clamp(raw[i], -400, 400) : fallback[i];
+  }
+  return out;
+}
+
 /**
  * Validate/coerce a vehicle state into the recorded shape.
  * Returns null when the pose itself is unusable (non-finite x/z/heading);
- * secondary fields fall back to 0 rather than rejecting the sample.
+ * secondary fields fall back rather than rejecting the sample. Missing
+ * vx/vz are derived from speedKmh along the heading (ignores slip angle,
+ * good enough as an interpolation tangent); missing wheelSpin likewise.
  */
 function sanitizeState(state) {
   if (!state || typeof state !== 'object') return null;
   if (!isFiniteNumber(state.x) || !isFiniteNumber(state.z) || !isFiniteNumber(state.heading)) {
     return null;
   }
+  const heading = normalizeAngle(state.heading);
+  const speedKmh = isFiniteNumber(state.speedKmh) ? clamp(state.speedKmh, 0, 1000) : 0;
+  const gear = isFiniteNumber(state.gear) ? clamp(Math.round(state.gear), -1, 12) : 0;
+
+  let vx;
+  let vz;
+  if (isFiniteNumber(state.vx) && isFiniteNumber(state.vz)) {
+    vx = clamp(state.vx, -200, 200);
+    vz = clamp(state.vz, -200, 200);
+  } else {
+    const v = (speedKmh / 3.6) * (gear === -1 ? -1 : 1);
+    vx = v * Math.sin(heading);
+    vz = -v * Math.cos(heading);
+  }
+  const vFwd = vx * Math.sin(heading) - vz * Math.cos(heading);
+  const spin = -vFwd / WHEEL_RADIUS_M; // signed for rotation.x += spin*dt
+
   return {
     x: state.x,
     z: state.z,
-    heading: normalizeAngle(state.heading),
-    speedKmh: isFiniteNumber(state.speedKmh) ? clamp(state.speedKmh, 0, 1000) : 0,
-    gear: isFiniteNumber(state.gear) ? clamp(Math.round(state.gear), -1, 12) : 0,
+    heading,
+    vx,
+    vz,
+    speedKmh,
+    gear,
     rpm: isFiniteNumber(state.rpm) ? clamp(state.rpm, 0, 30000) : 0,
     steeringAngle: isFiniteNumber(state.steeringAngle)
       ? clamp(state.steeringAngle, -TAU, TAU)
       : 0,
+    wheelSpin: sanitizeWheelSpin(state.wheelSpin, [spin, spin, spin, spin]),
   };
 }
 
 /**
- * Validate one serialized sample. Accepts the compact array form written by
- * serialize() — [t, x, z, heading, speedKmh, gear, rpm, steeringAngle] —
- * and the object form { t, x, z, ... } for forward compatibility.
- * Returns an internal sample { t, ...state } or null.
+ * Validate one serialized sample. Accepts the compact array forms written by
+ * serialize() — v2 [t,x,z,heading,speedKmh,gear,rpm,steeringAngle,vx,vz,
+ * ws0,ws1,ws2,ws3] and v1 (first 8 fields only) — and the object form
+ * { t, x, z, ... } for forward compatibility. Returns { t, ...state } | null.
  */
 function sanitizeSample(raw) {
   let t;
@@ -103,6 +162,9 @@ function sanitizeSample(raw) {
       gear: raw[5],
       rpm: raw[6],
       steeringAngle: raw[7],
+      vx: raw[8],
+      vz: raw[9],
+      wheelSpin: raw.length > 10 ? [raw[10], raw[11], raw[12], raw[13]] : undefined,
     });
   } else if (raw && typeof raw === 'object') {
     t = raw.t;
@@ -132,15 +194,93 @@ function copyState(sample) {
     x: sample.x,
     z: sample.z,
     heading: sample.heading,
+    vx: sample.vx,
+    vz: sample.vz,
     speedKmh: sample.speedKmh,
     gear: sample.gear,
     rpm: sample.rpm,
     steeringAngle: sample.steeringAngle,
+    wheelSpin: sample.wheelSpin.slice(),
   };
 }
 
 function validKey(key) {
   return typeof key === 'string' && key.trim().length > 0 ? key : null;
+}
+
+function getStorage() {
+  try {
+    const storage = globalThis.localStorage;
+    return storage && typeof storage.getItem === 'function' ? storage : null;
+  } catch {
+    return null; // privacy mode / Node
+  }
+}
+
+/**
+ * Does this sample list actually cover a lap of lapMs, start line to finish
+ * line? A recording that started late or stopped early (pit, reset, messed-up
+ * lap) must not become the PB ghost.
+ */
+function coversLap(samples, lapMs) {
+  if (samples.length < 2 || !isFiniteNumber(lapMs) || lapMs <= 0) return false;
+  if (samples[0].t > COVERAGE_HEAD_MS) return false;
+  const tail = Math.max(COVERAGE_TAIL_MS, lapMs * 0.05);
+  const lastT = samples[samples.length - 1].t;
+  // Ends at the line: not stopped early, and not recorded far past it
+  // (which would mean the lap time and the samples disagree).
+  return lastT >= lapMs - tail && lastT <= lapMs + tail;
+}
+
+/** Velocity tangent (m/s) for Hermite interpolation at samples[i]. */
+function tangentAt(samples, i) {
+  const s = samples[i];
+  const speedMs = s.speedKmh / 3.6;
+  // Trust recorded velocity unless it contradicts the recorded speed
+  // (e.g. a caller that zeroes vx/vz) — then use finite differences.
+  if (speedMs < 1 || Math.hypot(s.vx, s.vz) > speedMs * 0.1) {
+    return { x: s.vx, z: s.vz };
+  }
+  const prev = samples[Math.max(0, i - 1)];
+  const next = samples[Math.min(samples.length - 1, i + 1)];
+  const dt = (next.t - prev.t) / 1000;
+  if (dt <= 0) return { x: s.vx, z: s.vz };
+  return { x: (next.x - prev.x) / dt, z: (next.z - prev.z) / dt };
+}
+
+// ---------------------------------------------------------------------------
+// Standalone helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * localStorage key for a car/track(/layout) personal-best ghost.
+ * Matches the format core/game.js already uses: web-ac:ghost:<track>:<car>.
+ * Missing ids fall back to DEFAULT_GHOST_KEY.
+ */
+export function ghostStorageKey(trackId, carId, layoutId) {
+  const clean = (v) => {
+    if (v === null || v === undefined) return '';
+    return String(v).trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  };
+  const track = clean(trackId);
+  const car = clean(carId);
+  if (!track || !car) return DEFAULT_GHOST_KEY;
+  const layout = clean(layoutId);
+  return layout ? `web-ac:ghost:${track}:${car}:${layout}` : `web-ac:ghost:${track}:${car}`;
+}
+
+/**
+ * Ghost opacity at a distance from the player: full maxOpacity at/over
+ * GHOST_FADE_START_M, fading smoothly to 0 at/under GHOST_FADE_END_M so the
+ * ghost never blocks the view when you catch it. Unknown distance = visible.
+ */
+export function ghostFadeOpacity(distanceM, maxOpacity = GHOST_DEFAULT_OPACITY) {
+  const max = isFiniteNumber(maxOpacity) ? clamp(maxOpacity, 0, 1) : GHOST_DEFAULT_OPACITY;
+  if (!isFiniteNumber(distanceM)) return max;
+  if (distanceM <= GHOST_FADE_END_M) return 0;
+  if (distanceM >= GHOST_FADE_START_M) return max;
+  const f = (distanceM - GHOST_FADE_END_M) / (GHOST_FADE_START_M - GHOST_FADE_END_M);
+  return max * f * f * (3 - 2 * f); // smoothstep
 }
 
 // ---------------------------------------------------------------------------
@@ -150,8 +290,11 @@ function validKey(key) {
 export class Ghost {
   /**
    * @param {object} [options]
-   * @param {number} [options.sampleHz=20]  Recording rate (clamped 1..120).
-   * @param {number} [options.maxSamples]   Sample cap (clamped 2..GHOST_MAX_SAMPLES).
+   * @param {number} [options.sampleHz=20]    Recording rate (clamped 1..120).
+   * @param {number} [options.maxSamples]     Sample cap (clamped 2..GHOST_MAX_SAMPLES).
+   * @param {number} [options.advantageMs=0]  Head start: playback is shifted
+   *        this many ms ahead of the player's lap clock (CM/CSP advantage
+   *        slider; 2000-3000 typical so the ghost does not clip the view).
    */
   constructor(options = {}) {
     const opts = options && typeof options === 'object' ? options : {};
@@ -161,6 +304,9 @@ export class Ghost {
     this._maxSamples = isFiniteNumber(opts.maxSamples)
       ? Math.round(clamp(opts.maxSamples, 2, GHOST_MAX_SAMPLES))
       : GHOST_MAX_SAMPLES;
+    this._advantageMs = isFiniteNumber(opts.advantageMs)
+      ? clamp(opts.advantageMs, -30000, 30000)
+      : 0;
 
     this._current = []; // samples of the lap being recorded
     this._best = []; // samples of the best completed lap
@@ -193,9 +339,20 @@ export class Ghost {
     return this._current.length;
   }
 
+  get advantageMs() {
+    return this._advantageMs;
+  }
+
+  /** Set the playback head-start offset (ms, clamped ±30 s). Returns it. */
+  setAdvantageMs(ms) {
+    if (isFiniteNumber(ms)) this._advantageMs = clamp(ms, -30000, 30000);
+    return this._advantageMs;
+  }
+
   /**
    * Begin recording a lap. Discards any in-progress recording; the stored
-   * best lap is untouched. Call record() with timestamps from the same clock.
+   * best lap is untouched. Pass 0 for lap-elapsed recording, or a wall-clock
+   * timestamp and feed record() from that same clock.
    */
   startLap(nowMs) {
     this._current = [];
@@ -209,8 +366,8 @@ export class Ghost {
    * call it every frame. If no lap is in progress, one is started implicitly
    * at this timestamp. Invalid states and out-of-order timestamps are ignored.
    *
-   * @param {object} state  { x, z, heading, speedKmh, gear, rpm, steeringAngle }
-   * @param {number} nowMs  Timestamp on the same clock as startLap().
+   * @param {object} state  Vehicle state (see header for the recorded shape).
+   * @param {number} nowMs  Lap-elapsed ms if startLap(0), else same clock as startLap().
    * @param {boolean|{force?: boolean}} [options]  force: record even inside
    *        the throttle window (e.g. the exact finish-line pose).
    * @returns {boolean} true when a sample was stored.
@@ -251,25 +408,42 @@ export class Ghost {
   }
 
   /**
-   * End the current lap. If it beats the stored best (or none exists), its
-   * samples become the ghost. The in-progress recording is always cleared.
+   * record() with an explicitly lap-elapsed timestamp, regardless of how the
+   * lap was started (rebases an empty recording to a 0 origin). Preferred
+   * when the caller tracks lap time itself, as core/game.js does.
+   */
+  recordElapsed(state, lapElapsedMs, options) {
+    if (!isFiniteNumber(lapElapsedMs)) return false;
+    if (!this._recording || (this._current.length === 0 && this._lapStartMs !== 0)) {
+      this.startLap(0);
+    }
+    return this.record(state, lapElapsedMs, options);
+  }
+
+  /**
+   * End the current lap. If it is valid, covers the whole lap, and beats the
+   * stored best (or none exists), its samples become the ghost. The
+   * in-progress recording is always cleared.
    *
    * @param {number} lapTimeMs  Official lap time; when missing/invalid it is
    *        derived from the last sample's timestamp.
+   * @param {{valid?: boolean}} [options]  valid:false = invalidated lap
+   *        (cut / pit / reset): discarded, never becomes the ghost.
    * @returns {boolean} true when this lap became the new best.
    */
-  finishLap(lapTimeMs) {
+  finishLap(lapTimeMs, options) {
     const samples = this._current;
+    const invalid = options != null && options.valid === false;
     this._current = [];
     this._recording = false;
     this._lapStartMs = null;
     this._intervalMs = this._baseIntervalMs;
 
-    if (samples.length === 0) return false;
+    if (invalid || samples.length < 2) return false;
     let lap = isFiniteNumber(lapTimeMs) && lapTimeMs > 0 ? lapTimeMs : samples[samples.length - 1].t;
     if (!isFiniteNumber(lap) || lap <= 0) return false;
     lap = roundTo(lap, 3);
-
+    if (!coversLap(samples, lap)) return false;
     if (this.hasGhost && lap >= this._bestLapMs) return false;
     this._best = samples;
     this._bestLapMs = lap;
@@ -284,7 +458,7 @@ export class Ghost {
     this._intervalMs = this._baseIntervalMs;
   }
 
-  /** Forget everything: stored best lap and any in-progress recording. */
+  /** Forget everything in memory: stored best lap and any recording. */
   reset() {
     this.cancelLap();
     this._best = [];
@@ -293,59 +467,118 @@ export class Ghost {
 
   /**
    * Interpolated ghost pose at a lap-elapsed time.
-   * x/z/speed/rpm/steering are linearly interpolated, heading takes the
-   * short way around the circle, gear steps at the segment midpoint.
-   * Times before the first / after the last sample clamp to those poses.
+   * Position uses cubic Hermite interpolation with recorded velocity as the
+   * tangent, so the ghost follows the driven line through corners instead of
+   * chord-cutting between 20 Hz samples; heading takes the short way around
+   * the circle; speed/rpm/steering/wheelSpin/vx/vz lerp; gear steps at the
+   * segment midpoint.
+   *
+   * Returns null when there is no ghost, before the recording starts, or
+   * once the ghost has crossed the line (elapsed + advantage > bestLapMs) —
+   * the caller should hide the ghost mesh, AC-style. Just past the last
+   * sample it coasts on velocity for up to 750 ms (the run to the line).
    *
    * @param {number} lapElapsedMs
-   * @returns {{x:number,z:number,heading:number,speedKmh:number,gear:number,
-   *            rpm:number,steeringAngle:number}|null}
-   *          null when there is no ghost or the time is not finite.
+   * @param {number|{advantageMs?: number}} [options]  Per-call advantage
+   *        override (ms); defaults to the constructor/setAdvantageMs value.
+   * @returns {object|null} Fresh state object the caller may mutate.
    */
-  playback(lapElapsedMs) {
+  playback(lapElapsedMs, options) {
     if (!this.hasGhost || !isFiniteNumber(lapElapsedMs)) return null;
+    let advantage = this._advantageMs;
+    if (isFiniteNumber(options)) advantage = clamp(options, -30000, 30000);
+    else if (options != null && isFiniteNumber(options.advantageMs)) {
+      advantage = clamp(options.advantageMs, -30000, 30000);
+    }
+    const t = lapElapsedMs + advantage;
+    if (t > this._bestLapMs) return null; // ghost already finished its lap
+
     const samples = this._best;
     const first = samples[0];
     const last = samples[samples.length - 1];
-    if (lapElapsedMs <= first.t) return copyState(first);
-    if (lapElapsedMs >= last.t) return copyState(last);
+    if (t < first.t - FIRST_SAMPLE_GRACE_MS) return null;
+    if (t <= first.t) return copyState(first);
+    if (t >= last.t) {
+      const overMs = t - last.t;
+      if (overMs > EXTRAPOLATE_MAX_MS) return null; // recording stopped early
+      const pose = copyState(last);
+      pose.x += last.vx * (overMs / 1000);
+      pose.z += last.vz * (overMs / 1000);
+      return pose;
+    }
 
-    // Binary search for the segment [a, b] with a.t <= elapsed < b.t.
+    // Binary search for the segment [a, b] with a.t <= t < b.t.
     let lo = 0;
     let hi = samples.length - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
-      if (samples[mid].t <= lapElapsedMs) lo = mid;
+      if (samples[mid].t <= t) lo = mid;
       else hi = mid;
     }
     const a = samples[lo];
     const b = samples[hi];
-    const span = b.t - a.t;
-    const f = span > 0 ? clamp((lapElapsedMs - a.t) / span, 0, 1) : 0;
+    const spanMs = b.t - a.t;
+    const f = spanMs > 0 ? clamp((t - a.t) / spanMs, 0, 1) : 0;
+    const dt = spanMs / 1000;
+
+    // Hermite position, with a linear fallback for implausible jumps
+    // (teleport/reset inside a recording) where tangents would fling it.
+    let x;
+    let z;
+    const segDist = Math.hypot(b.x - a.x, b.z - a.z);
+    const maxDist = Math.max(a.speedKmh, b.speedKmh) / 3.6 * dt * 1.5 + 5;
+    if (dt > 0 && segDist <= maxDist) {
+      const ma = tangentAt(samples, lo);
+      const mb = tangentAt(samples, hi);
+      const f2 = f * f;
+      const f3 = f2 * f;
+      const h00 = 2 * f3 - 3 * f2 + 1;
+      const h10 = f3 - 2 * f2 + f;
+      const h01 = -2 * f3 + 3 * f2;
+      const h11 = f3 - f2;
+      x = h00 * a.x + h10 * dt * ma.x + h01 * b.x + h11 * dt * mb.x;
+      z = h00 * a.z + h10 * dt * ma.z + h01 * b.z + h11 * dt * mb.z;
+    } else {
+      x = lerp(a.x, b.x, f);
+      z = lerp(a.z, b.z, f);
+    }
 
     return {
-      x: lerp(a.x, b.x, f),
-      z: lerp(a.z, b.z, f),
+      x,
+      z,
       heading: angleLerp(a.heading, b.heading, f),
+      vx: lerp(a.vx, b.vx, f),
+      vz: lerp(a.vz, b.vz, f),
       speedKmh: lerp(a.speedKmh, b.speedKmh, f),
       gear: f < 0.5 ? a.gear : b.gear,
       rpm: lerp(a.rpm, b.rpm, f),
       steeringAngle: lerp(a.steeringAngle, b.steeringAngle, f),
+      wheelSpin: [
+        lerp(a.wheelSpin[0], b.wheelSpin[0], f),
+        lerp(a.wheelSpin[1], b.wheelSpin[1], f),
+        lerp(a.wheelSpin[2], b.wheelSpin[2], f),
+        lerp(a.wheelSpin[3], b.wheelSpin[3], f),
+      ],
     };
   }
 
   /**
    * JSON-safe snapshot of the best lap. Samples are compact arrays
-   * [t, x, z, heading, speedKmh, gear, rpm, steeringAngle] with values
-   * rounded (mm / ~0.001 deg precision) to keep localStorage size sane:
-   * a full 10-minute lap serializes to roughly 0.5 MB worst case.
+   * [t,x,z,heading,speedKmh,gear,rpm,steeringAngle,vx,vz,ws0..ws3] with
+   * values rounded (mm precision) to keep localStorage size sane: a full
+   * 10-minute lap serializes to roughly 0.7 MB worst case, a typical
+   * 90-second lap to ~100 KB.
    */
   serialize() {
+    return this._serializeSamples(this._best);
+  }
+
+  _serializeSamples(samples) {
     return {
       version: SERIALIZE_VERSION,
       bestLapMs: this._bestLapMs,
       sampleHz: roundTo(1000 / this._baseIntervalMs, 3),
-      samples: this._best.map((s) => [
+      samples: samples.map((s) => [
         s.t,
         roundTo(s.x, 3),
         roundTo(s.z, 3),
@@ -354,14 +587,21 @@ export class Ghost {
         s.gear,
         Math.round(s.rpm),
         roundTo(s.steeringAngle, 4),
+        roundTo(s.vx, 3),
+        roundTo(s.vz, 3),
+        roundTo(s.wheelSpin[0], 2),
+        roundTo(s.wheelSpin[1], 2),
+        roundTo(s.wheelSpin[2], 2),
+        roundTo(s.wheelSpin[3], 2),
       ]),
     };
   }
 
   /**
-   * Rebuild a Ghost from serialize() output (object or JSON string).
-   * Untrusted input is sanitized sample-by-sample; anything unusable
-   * yields an empty Ghost. Never throws.
+   * Rebuild a Ghost from serialize() output (object or JSON string, v1 or
+   * v2). Untrusted input is sanitized sample-by-sample; anything unusable —
+   * including implausibly short laps and recordings that do not cover the
+   * lap — yields an empty Ghost. Never throws.
    */
   static deserialize(obj) {
     try {
@@ -383,13 +623,18 @@ export class Ghost {
         samples = decimate(samples);
         guard += 1;
       }
-      if (samples.length === 0) return new Ghost();
+      if (samples.length < 2) return new Ghost();
 
       const bestLapMs =
         isFiniteNumber(data.bestLapMs) && data.bestLapMs > 0
           ? roundTo(data.bestLapMs, 3)
           : samples[samples.length - 1].t;
-      if (!isFiniteNumber(bestLapMs) || bestLapMs <= 0) return new Ghost();
+      // A persisted PB must be a plausible, fully-covered lap. This also
+      // evicts glitch ghosts saved by older builds, letting saveBest()
+      // overwrite them instead of being blocked by a fake fast time.
+      if (bestLapMs < GHOST_MIN_PERSISTED_LAP_MS || !coversLap(samples, bestLapMs)) {
+        return new Ghost();
+      }
 
       const ghost = new Ghost(
         isFiniteNumber(data.sampleHz) ? { sampleHz: data.sampleHz } : undefined,
@@ -404,17 +649,72 @@ export class Ghost {
 
   /**
    * Persist the best lap to localStorage under `key`
-   * (suggested: `web-ac:ghost:<trackId>:<carId>`).
-   * @returns {boolean} false when there is no ghost, the key is invalid,
-   *          localStorage is unavailable (Node, privacy mode) or quota is hit.
+   * (use ghostStorageKey(trackId, carId)).
+   *
+   * PB protection: refuses to overwrite an equal-or-faster stored ghost, so
+   * a fresh session's slower first lap can never erase the all-time PB even
+   * if the caller never loadBest()ed it into the recording instance. Pass
+   * { force:true } to replace unconditionally. On quota errors it retries
+   * at half, quarter, ... sample resolution before giving up.
+   *
+   * @returns {boolean} false when there is no ghost, the lap is implausibly
+   *          short, a faster PB is already stored, the key is invalid, or
+   *          localStorage is unavailable (Node, privacy mode) / full.
    */
-  saveBest(key = DEFAULT_GHOST_KEY) {
+  saveBest(key = DEFAULT_GHOST_KEY, options) {
     try {
       const k = validKey(key);
-      if (!k || !this.hasGhost) return false;
-      const storage = globalThis.localStorage;
+      if (!k || !this.hasGhost || this._bestLapMs < GHOST_MIN_PERSISTED_LAP_MS) return false;
+      const storage = getStorage();
       if (!storage || typeof storage.setItem !== 'function') return false;
-      storage.setItem(k, JSON.stringify(this.serialize()));
+
+      const force = options === true || (options != null && options.force === true);
+      if (!force) {
+        const existingRaw = storage.getItem(k);
+        if (typeof existingRaw === 'string' && existingRaw.length > 0) {
+          const existing = Ghost.deserialize(existingRaw);
+          if (existing.hasGhost && existing.bestLapMs <= this._bestLapMs) return false;
+        }
+      }
+
+      let samples = this._best;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        try {
+          storage.setItem(k, JSON.stringify(this._serializeSamples(samples)));
+          return true;
+        } catch {
+          if (samples.length <= 2) return false;
+          samples = decimate(samples); // quota: retry coarser, same lap/time
+        }
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Load a previously saved best lap from localStorage. Adopts it only when
+   * there is no in-memory best or the stored lap is faster (a PB is never
+   * downgraded); pass { force:true } to replace unconditionally. On any
+   * failure the existing ghost is left untouched.
+   * @returns {boolean} true when a ghost was loaded.
+   */
+  loadBest(key = DEFAULT_GHOST_KEY, options) {
+    try {
+      const k = validKey(key);
+      if (!k) return false;
+      const storage = getStorage();
+      if (!storage) return false;
+      const raw = storage.getItem(k);
+      if (typeof raw !== 'string' || raw.length === 0) return false;
+      const loaded = Ghost.deserialize(raw);
+      if (!loaded.hasGhost) return false;
+      const force = options === true || (options != null && options.force === true);
+      if (!force && this.hasGhost && loaded.bestLapMs >= this._bestLapMs) return false;
+      this.cancelLap();
+      this._best = loaded._best;
+      this._bestLapMs = loaded._bestLapMs;
       return true;
     } catch {
       return false;
@@ -422,23 +722,21 @@ export class Ghost {
   }
 
   /**
-   * Load a previously saved best lap from localStorage, replacing the
-   * current best. On any failure the existing ghost is left untouched.
-   * @returns {boolean} true when a ghost was loaded.
+   * Delete the persisted PB under `key` (AC lets you delete ghost records
+   * per car/track). In-memory state is untouched; call reset() for that.
+   * @returns {boolean} true when the entry was removed.
    */
-  loadBest(key = DEFAULT_GHOST_KEY) {
+  clearBest(key = DEFAULT_GHOST_KEY) {
+    return Ghost.clearBest(key);
+  }
+
+  static clearBest(key = DEFAULT_GHOST_KEY) {
     try {
       const k = validKey(key);
       if (!k) return false;
-      const storage = globalThis.localStorage;
-      if (!storage || typeof storage.getItem !== 'function') return false;
-      const raw = storage.getItem(k);
-      if (typeof raw !== 'string' || raw.length === 0) return false;
-      const loaded = Ghost.deserialize(raw);
-      if (!loaded.hasGhost) return false;
-      this.cancelLap();
-      this._best = loaded._best;
-      this._bestLapMs = loaded._bestLapMs;
+      const storage = getStorage();
+      if (!storage || typeof storage.removeItem !== 'function') return false;
+      storage.removeItem(k);
       return true;
     } catch {
       return false;

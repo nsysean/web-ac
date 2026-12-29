@@ -152,7 +152,7 @@ export function computeSpline(trackDef, stepM = 4) {
   const corner = dilateCircular(cornerRaw, 4);
   // Gravel traps outside fast corners (radius ~45..330 m): outside is opposite
   // the turn direction, i.e. lateral sign = -sign(curvature).
-  const gravelRaw = Array.from(kWide, (k) => Math.abs(k) > 0.003 && Math.abs(k) < 0.022);
+  const gravelRaw = Array.from(kWide, (k) => Math.abs(k) > 0.003 && Math.abs(k) < 0.045);
   const gravel = dilateCircular(gravelRaw, 6);
   for (let i = 0; i < count; i++) {
     samples[i].isCorner = corner[i];
@@ -213,13 +213,16 @@ export function computeRacingLine(samples, spacing, halfWidth) {
   });
   const kLine = blurCircular(rawK, 2, 2);
 
-  const MU = 1.4, G = 9.81, V_MAX = 92, V_MIN = 11;
+  const MU = 1.3, G = 9.81, V_MAX = 90, V_MIN = 10;
   for (let i = 0; i < n; i++) {
     line[i].curvature = kLine[i];
     line[i].speed = clamp(Math.sqrt((MU * G) / Math.max(Math.abs(kLine[i]), 1e-5)), V_MIN, V_MAX);
   }
-  // Braking backward pass (two laps so the wrap settles), then accel forward.
-  const A_BRAKE = 15, A_ACCEL = 9;
+  // Smooth the raw grip speeds so curvature noise cannot spike the target,
+  // then braking backward pass (two laps so the wrap settles), accel forward.
+  const vSmooth = blurCircular(line.map((p) => p.speed), 2, 1);
+  for (let i = 0; i < n; i++) line[i].speed = clamp(vSmooth[i], V_MIN, V_MAX);
+  const A_BRAKE = 14, A_ACCEL = 9;
   for (let lap = 0; lap < 2; lap++) {
     for (let i = n - 1; i >= 0; i--) {
       const next = line[(i + 1) % n];
@@ -272,7 +275,16 @@ function speckle(ctx, w, h, rng, count, colours, maxR = 1.6) {
   }
 }
 
-function buildTextures(quality, trackName) {
+// Kerb/sausage paint per circuit (recon: Spa red-yellow, Monza red-white
+// with historic yellow sausages, Brands Hatch red-white/red).
+function trackPalette(trackDef) {
+  const id = String(trackDef?.id || '').toLowerCase();
+  if (id.includes('spa')) return { kerbA: '#c1272d', kerbB: '#f2c230', sausage: [0xc1272d, 0xf2c230] };
+  if (id.includes('monza')) return { kerbA: '#c1272d', kerbB: '#f4f4ef', sausage: [0xffc400, 0xd92323] };
+  return { kerbA: '#c1272d', kerbB: '#f2f0e9', sausage: [0xb01e24] };
+}
+
+function buildTextures(quality, trackName, palette) {
   const aniso = quality === 0 ? 2 : quality === 1 ? 4 : 8;
   const S = quality === 0 ? 128 : 256;
   const rng = seededRng(0x5eed);
@@ -297,12 +309,43 @@ function buildTextures(quality, trackName) {
     speckle(ctx, w, h, rng, S * 2, ['rgba(0,0,0,0.25)']);
   }, aniso);
 
+  // Kerb: alternating palette blocks (v repeats every 4 m => 2 m blocks),
+  // rubber streaks + chipped paint so stripes never read as perfect.
   tex.kerb = makeTexture([64, S], (ctx, w, h) => {
-    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 0, w, h / 2);
-    ctx.fillStyle = '#ececea'; ctx.fillRect(0, h / 2, w, h / 2);
-    speckle(ctx, w, h, rng, 500, ['rgba(0,0,0,0.18)', 'rgba(255,255,255,0.12)']);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = palette.kerbA; ctx.fillRect(0, 0, w, h / 2);
+    ctx.fillStyle = palette.kerbB; ctx.fillRect(0, h / 2, w, h / 2);
+    speckle(ctx, w, h, rng, 700, ['rgba(0,0,0,0.20)', 'rgba(255,255,255,0.12)', 'rgba(120,120,118,0.35)']);
+    ctx.fillStyle = 'rgba(15,15,15,0.28)'; // tyre-rubber streaks
+    for (let i = 0; i < 7; i++) ctx.fillRect(rng() * w, 0, 2 + rng() * 5, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fillRect(0, 0, w, 3); ctx.fillRect(0, h / 2, w, 3);
+  }, aniso);
+
+  // Green painted apron beyond the exit kerb (low-grip painted asphalt).
+  tex.apron = makeTexture([64, S], (ctx, w, h) => {
+    ctx.fillStyle = '#1e7a46'; ctx.fillRect(0, 0, w, h);
+    speckle(ctx, w, h, rng, 800, ['#17633a', '#2a8c52', '#3e8e5a', 'rgba(0,0,0,0.20)']);
+    ctx.fillStyle = 'rgba(15,15,15,0.22)';
+    for (let i = 0; i < 5; i++) ctx.fillRect(rng() * w, 0, 2 + rng() * 6, h);
+  }, aniso);
+
+  // Pit-lane concrete: pale panels, expansion joints, lane lines.
+  tex.concrete = makeTexture([S, S], (ctx, w, h) => {
+    ctx.fillStyle = '#a9a9a2'; ctx.fillRect(0, 0, w, h);
+    speckle(ctx, w, h, rng, S * 10, ['#9a9a94', '#b8b8b0', '#8f8f88']);
+    ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(0, 0, w, 3);
+    ctx.fillStyle = '#e8e8e6'; ctx.fillRect(0.04 * w, 0, 0.03 * w, h);
+    ctx.fillStyle = '#f2c230'; ctx.fillRect(0.55 * w, 0, 0.025 * w, h);
+  }, aniso);
+
+  // Tyre wall: three stacked rows (black / white / red) under a dark belt.
+  tex.tyre = makeTexture([128, 64], (ctx, w, h) => {
+    const rows = ['#b02a2a', '#e8e6df', '#1c1c1e']; // top..bottom in v
+    rows.forEach((c, r) => { ctx.fillStyle = c; ctx.fillRect(0, (r * h) / 3, w, h / 3); });
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 3, h); // tyre seams
+    ctx.fillRect(0, h / 3 - 2, w, 4); ctx.fillRect(0, (2 * h) / 3 - 2, w, 4);
+    speckle(ctx, w, h, rng, 300, ['rgba(0,0,0,0.22)']);
   }, aniso);
 
   tex.grass = makeTexture([S, S], (ctx, w, h) => {
@@ -313,8 +356,10 @@ function buildTextures(quality, trackName) {
   }, aniso);
 
   tex.gravel = makeTexture([S, S], (ctx, w, h) => {
-    ctx.fillStyle = '#b39a72'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b8a888'; ctx.fillRect(0, 0, w, h);
     speckle(ctx, w, h, rng, S * 26, ['#9c835c', '#c8b088', '#8a7350', '#d6c09a', '#77613f'], 2.4);
+    ctx.fillStyle = 'rgba(90,72,48,0.20)'; // raked furrows
+    for (let y = 0; y < h; y += 14) ctx.fillRect(0, y, w, 4);
   }, aniso);
 
   tex.checker = makeTexture([128, 64], (ctx, w, h) => {
@@ -327,9 +372,9 @@ function buildTextures(quality, trackName) {
 
   // Armco: u along the barrier (red/white top band), v = height.
   tex.armco = makeTexture([S, 64], (ctx, w, h) => {
-    ctx.fillStyle = '#9aa0a4'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 0, w / 2, h * 0.34);
-    ctx.fillStyle = '#ececea'; ctx.fillRect(w / 2, 0, w / 2, h * 0.34);
+    ctx.fillStyle = '#b8bcc0'; ctx.fillRect(0, 0, w, h); // galvanised rails
+    ctx.fillStyle = palette.kerbA; ctx.fillRect(0, 0, w / 2, h * 0.34);
+    ctx.fillStyle = palette.kerbB; ctx.fillRect(w / 2, 0, w / 2, h * 0.34);
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(0, h * 0.34, w, 3); ctx.fillRect(0, h * 0.62, w, 3); ctx.fillRect(0, h - 4, w, 4);
     ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fillRect(0, h * 0.42, w, h * 0.1);
@@ -356,17 +401,22 @@ function buildTextures(quality, trackName) {
   }, aniso);
   if (tex.banner) { tex.banner.wrapS = tex.banner.wrapT = THREE.ClampToEdgeWrapping; }
 
+  // Pit building: glass band above, garage doors below (one bay per 42 px).
   tex.pitBuilding = makeTexture([512, 128], (ctx, w, h) => {
     ctx.fillStyle = '#d8d5cf'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#2b3542';
-    for (let x = 10; x < w - 30; x += 42) { ctx.fillRect(x, 18, 30, 34); ctx.fillRect(x, 66, 30, 40); }
-    ctx.fillStyle = 'rgba(160,210,255,0.35)';
-    for (let x = 10; x < w - 30; x += 42) ctx.fillRect(x, 18, 30, 10);
-    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 56, w, 6);
+    ctx.fillStyle = '#2b3542'; ctx.fillRect(0, 12, w, 36); // glass band
+    ctx.fillStyle = 'rgba(160,210,255,0.35)'; ctx.fillRect(0, 12, w, 10);
+    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 52, w, 6);
+    for (let x = 8; x < w - 30; x += 42) { // garage doors + team panel
+      ctx.fillStyle = '#3a3f46'; ctx.fillRect(x, 66, 32, 58);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      for (let y = 74; y < 120; y += 9) ctx.fillRect(x, y, 32, 2);
+    }
   }, aniso);
+  if (tex.pitBuilding) tex.pitBuilding.repeat.set(3, 1);
 
   tex.board = {};
-  for (const label of ['50', '100', '150']) {
+  for (const label of ['50', '100', '150', '200', '60']) {
     tex.board[label] = makeTexture([128, 128], (ctx, w, h) => {
       ctx.fillStyle = '#f2f2f0'; ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = '#141414'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, w - 8, h - 8);
@@ -478,7 +528,8 @@ class QuadSoup {
 const PIT_DS_MIN = -150; // pit lane extent in signed metres from the start line
 const PIT_DS_MAX = 120;
 const KERB_W = 1.2;
-const GRAVEL_W = 16; // gravel reaches halfWidth + GRAVEL_W
+const APRON_W = 2.2; // green painted apron beyond corner kerbs
+const GRAVEL_W = 11.5; // gravel reaches halfWidth + GRAVEL_W (inside Armco at +13)
 
 function normaliseQuality(q) {
   if (q === 'low' || q === 0) return 0;
@@ -576,9 +627,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
     let surface;
     if (absLat <= halfWidth) surface = 'asphalt';
     else if (lateral >= pitLat0 && lateral <= pitLat1 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) surface = 'pit';
-    else if (absLat <= halfWidth + KERB_W && near.isCorner) surface = 'kerb';
+    else if (absLat <= halfWidth + KERB_W + APRON_W && near.isCorner) surface = 'kerb'; // kerb + green apron
     else if (near.gravelSide !== 0 && Math.sign(lateral) === near.gravelSide
-      && absLat <= halfWidth + GRAVEL_W) surface = 'gravel';
+      && absLat > halfWidth + KERB_W + APRON_W && absLat <= halfWidth + GRAVEL_W) surface = 'gravel';
     else surface = 'grass';
 
     return {
@@ -620,13 +671,16 @@ export function buildTrack(trackDef, scene, opts = {}) {
   if (opts.geometry !== false) buildGeometry();
 
   function buildGeometry() {
-    const tex = buildTextures(quality, trackDef.name);
+    const palette = trackPalette(trackDef);
+    const tex = buildTextures(quality, trackDef.name, palette);
     const std = (params) => new THREE.MeshStandardMaterial(params);
     const flat = (params) => new THREE.MeshStandardMaterial({
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...params,
     });
     const matAsphalt = flat({ map: tex.asphalt, color: tex.asphalt ? 0xffffff : 0x333336, roughness: 0.94 });
     const matKerb = flat({ map: tex.kerb, color: tex.kerb ? 0xffffff : 0xc0272d, roughness: 0.85 });
+    const matApron = flat({ map: tex.apron, color: tex.apron ? 0xffffff : 0x1e7a46, roughness: 0.92 });
+    const matPit = flat({ map: tex.concrete, color: tex.concrete ? 0xffffff : 0xa9a9a2, roughness: 0.95 });
     const matGrass = std({ map: tex.grass, color: tex.grass ? 0xffffff : 0x4a7a34, roughness: 1 });
     const matGravel = flat({ map: tex.gravel, color: tex.gravel ? 0xffffff : 0xb39a72, roughness: 1 });
     const matWhite = flat({ color: 0xececea, roughness: 0.8 });
@@ -670,6 +724,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
 
     // Kerbs + gravel traps: segmented quads only where the flags say so.
     const kerbSoup = new QuadSoup();
+    const apronSoup = new QuadSoup();
     const gravelSoup = new QuadSoup();
     for (let i = 0; i < n; i++) {
       const a = samples[i], b = samples[(i + 1) % n];
@@ -685,16 +740,30 @@ export function buildTrack(trackDef, scene, opts = {}) {
             [b.x + b.rx * l1, b.z + b.rz * l1], [a.x + a.rx * l1, a.z + a.rz * l1],
           ];
           const ku = [[0, v0], [0, v1], [1, v1], [1, v0]];
-          if (side < 0) { kc.reverse(); ku.reverse(); }
+          // Profiled kerb: 0.03 m at the white line rising to 0.09 m outside.
+          const ky = [0.03, 0.03, 0.09, 0.09];
+          if (side < 0) { kc.reverse(); ku.reverse(); ky.reverse(); }
           kerbSoup.quad(
-            kc[0][0], 0.035, kc[0][1], kc[1][0], 0.035, kc[1][1],
-            kc[2][0], 0.035, kc[2][1], kc[3][0], 0.035, kc[3][1], ku,
+            kc[0][0], ky[0], kc[0][1], kc[1][0], ky[1], kc[1][1],
+            kc[2][0], ky[2], kc[2][1], kc[3][0], ky[3], kc[3][1], ku,
+          );
+          // Green apron strip beyond the kerb.
+          const a0 = side * (halfWidth + KERB_W), a1 = side * (halfWidth + KERB_W + APRON_W);
+          const ac = [
+            [a.x + a.rx * a0, a.z + a.rz * a0], [b.x + b.rx * a0, b.z + b.rz * a0],
+            [b.x + b.rx * a1, b.z + b.rz * a1], [a.x + a.rx * a1, a.z + a.rz * a1],
+          ];
+          const au = [[0, v0], [0, v1], [1, v1], [1, v0]];
+          if (side < 0) { ac.reverse(); au.reverse(); }
+          apronSoup.quad(
+            ac[0][0], 0.028, ac[0][1], ac[1][0], 0.028, ac[1][1],
+            ac[2][0], 0.028, ac[2][1], ac[3][0], 0.028, ac[3][1], au,
           );
         }
       }
       if (a.gravelSide !== 0 && !(a.gravelSide > 0 && inPitZone)) {
         const side = a.gravelSide;
-        const l0 = side * (halfWidth + KERB_W), l1 = side * (halfWidth + GRAVEL_W);
+        const l0 = side * (halfWidth + KERB_W + APRON_W), l1 = side * (halfWidth + GRAVEL_W);
         const gv0 = (i * spacing) / 8, gv1 = ((i + 1) * spacing) / 8;
         const gc = [
           [a.x + a.rx * l0, a.z + a.rz * l0], [b.x + b.rx * l0, b.z + b.rz * l0],
@@ -709,6 +778,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
       }
     }
     if (!kerbSoup.empty) addMesh(kerbSoup.build(), matKerb);
+    if (!apronSoup.empty) addMesh(apronSoup.build(), matApron);
     if (!gravelSoup.empty) addMesh(gravelSoup.build(), matGravel);
 
     // Pit lane ribbon (tail + head of the sample ring, in travel order).
@@ -722,7 +792,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
     if (pitOrdered.length > 1) {
       addMesh(
         ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat0, pitLat1, (k * spacing) / 12)), 0.025),
-        matAsphalt,
+        matPit,
       );
       // White pit-entry line + pit wall with a cap.
       addMesh(
@@ -738,6 +808,43 @@ export function buildTrack(trackDef, scene, opts = {}) {
         ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat1 + 0.45, pitLat1 + 0.95, k)), 0.95),
         matConcrete,
       );
+      // Red/white nose caps on both wall ends + catch fence above the wall.
+      const noseMats = [std({ color: 0xc1272d, roughness: 0.8 }), matWhite];
+      [pitOrdered[0], pitOrdered[pitOrdered.length - 1]].forEach((i, e) => {
+        const s = samples[i], lat = pitLat1 + 0.7;
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.98, 1.6), noseMats[e]);
+        nose.position.set(s.x + s.rx * lat, 0.49, s.z + s.rz * lat);
+        nose.rotation.y = -s.heading;
+        group.add(nose);
+      });
+      if (quality > 0 && tex.fence) {
+        const fenceMat = new THREE.MeshStandardMaterial({
+          map: tex.fence, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide,
+          roughness: 0.6, metalness: 0.4, depthWrite: false,
+        });
+        const fencePts = pitOrdered.map((i, k) => {
+          const s = samples[i], lat = pitLat1 + 0.85;
+          return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, v: (k * spacing) / 3 };
+        });
+        addMesh(wallGeometry(fencePts, 0.95, 3.6), fenceMat, { receive: false });
+      }
+      // Pit-entry/exit blend lines: diagonal white strips rejoining the track.
+      const blendSoup = new QuadSoup();
+      for (const [ds0, ds1] of [[PIT_DS_MIN - 55, PIT_DS_MIN], [PIT_DS_MAX, PIT_DS_MAX + 55]]) {
+        const steps = 14;
+        for (let k = 0; k < steps; k++) {
+          const t0 = k / steps, t1 = (k + 1) / steps;
+          const p0 = pointAt((ds0 + (ds1 - ds0) * t0) / lengthM, lerp(halfWidth + 0.3, pitLat0, ds0 < 0 ? t0 : 1 - t0));
+          const p1 = pointAt((ds0 + (ds1 - ds0) * t1) / lengthM, lerp(halfWidth + 0.3, pitLat0, ds0 < 0 ? t1 : 1 - t1));
+          const rx0 = Math.cos(p0.heading), rz0 = Math.sin(p0.heading);
+          const rx1 = Math.cos(p1.heading), rz1 = Math.sin(p1.heading);
+          blendSoup.quad(
+            p0.x - rx0 * 0.15, 0.04, p0.z - rz0 * 0.15, p1.x - rx1 * 0.15, 0.04, p1.z - rz1 * 0.15,
+            p1.x + rx1 * 0.15, 0.04, p1.z + rz1 * 0.15, p0.x + rx0 * 0.15, 0.04, p0.z + rz0 * 0.15,
+          );
+        }
+      }
+      addMesh(blendSoup.build(), matWhite);
     }
 
     // Start/finish checker + grid slot markings + pit box marking.
@@ -760,7 +867,12 @@ export function buildTrack(trackDef, scene, opts = {}) {
       markSoup.flatRect(cx + rx * hw, cz + rz * hw, fx, fz, rx, rz, hl, t, 0.045);
       markSoup.flatRect(cx - rx * hw, cz - rz * hw, fx, fz, rx, rz, hl, t, 0.045);
     };
-    for (const slot of gridSlots(16)) outline(slot.x, slot.z, slot.heading, 2.6, 1.35);
+    for (const slot of gridSlots(20)) outline(slot.x, slot.z, slot.heading, 2.6, 1.35);
+    // Row of pit boxes along the working lane.
+    for (let ds = -90; ds <= 90; ds += 15) {
+      const pb = pointAt(ds / lengthM, (pitLat0 + pitLat1) / 2 + 1.6);
+      outline(pb.x, pb.z, pb.heading, 3.4, 1.7);
+    }
     outline(pitBox.x, pitBox.z, pitBox.heading, 3.4, 1.7);
     addMesh(markSoup.build(), matWhite);
 
@@ -806,7 +918,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
       group.add(posts);
     }
 
-    const tyreStep = quality === 0 ? 4 : 2;
+    const tyreStep = quality === 0 ? 2 : 1;
     const tyreMats = [];
     for (let i = 0; i < n; i += tyreStep) {
       const s = samples[i];
@@ -824,19 +936,45 @@ export function buildTrack(trackDef, scene, opts = {}) {
     if (tyreMats.length) {
       const seg = quality === 0 ? 8 : 12;
       const tyres = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.56, 0.62, 1.05, seg),
-        std({ color: 0xffffff, roughness: 0.95 }), tyreMats.length);
-      const palette = [new THREE.Color(0xc0272d), new THREE.Color(0xececea), new THREE.Color(0x24262a)];
+        new THREE.CylinderGeometry(0.6, 0.66, 1.05, seg),
+        std({ map: tex.tyre, color: tex.tyre ? 0xffffff : 0x24262a, roughness: 0.95 }), tyreMats.length);
       tyreMats.forEach(([x, z, h], i) => {
-        dummy.position.set(x, 0.52, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
+        // Elongated along the track so stacks read as a continuous tyre wall.
+        dummy.position.set(x, 0.52, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 3.1);
         dummy.updateMatrix(); tyres.setMatrixAt(i, dummy.matrix);
-        tyres.setColorAt(i, palette[i % palette.length]);
       });
       tyres.instanceMatrix.needsUpdate = true;
-      if (tyres.instanceColor) tyres.instanceColor.needsUpdate = true;
       tyres.castShadow = quality > 0;
       tyres.receiveShadow = true;
       group.add(tyres);
+    }
+
+    // Sausage kerbs: low domes inside tight apexes (R < ~85 m), on the kerb.
+    const sausageMats = [];
+    for (let i = 0; i < n; i += 2) {
+      const s = samples[i];
+      if (Math.abs(s.curvature) < 0.012) continue;
+      const side = Math.sign(s.curvature); // inside of the turn
+      const ds = signedDs(s.progress);
+      if (side > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
+      const lat = side * (halfWidth + 0.6);
+      sausageMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
+    }
+    if (sausageMats.length) {
+      const sausages = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.55, quality === 0 ? 8 : 12, 8),
+        std({ color: 0xffffff, roughness: 0.8 }), sausageMats.length);
+      const cols = palette.sausage.map((c) => new THREE.Color(c));
+      sausageMats.forEach(([x, z, h], i) => {
+        dummy.position.set(x, 0.02, z); dummy.rotation.set(0, -h, 0);
+        dummy.scale.set(1, 0.22, 2.6); // ~0.12 m high, ~2.9 m long dome
+        dummy.updateMatrix(); sausages.setMatrixAt(i, dummy.matrix);
+        sausages.setColorAt(i, cols[i % cols.length]);
+      });
+      sausages.instanceMatrix.needsUpdate = true;
+      if (sausages.instanceColor) sausages.instanceColor.needsUpdate = true;
+      sausages.receiveShadow = true;
+      group.add(sausages);
     }
 
     // Catch fencing near the start straight (posts + mesh), both sides.
@@ -896,6 +1034,17 @@ export function buildTrack(trackDef, scene, opts = {}) {
     beam.position.set(0, beamY, 0);
     beam.castShadow = quality > 0;
     gantry.add(beam);
+    // Truss diagonals + lower chord under the banner beam.
+    const chord = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 0.7, 0.22, 0.4), matSteel);
+    chord.position.set(0, beamY - 0.85, 0);
+    gantry.add(chord);
+    const diagLen = Math.hypot(2.4, 0.85);
+    for (let x = -span + 1.2; x < span - 0.6; x += 2.4) {
+      const diag = new THREE.Mesh(new THREE.BoxGeometry(0.14, diagLen, 0.14), matSteel);
+      diag.position.set(x, beamY - 0.42, 0);
+      diag.rotation.z = Math.atan2(2.4, 0.85) * ((Math.round(x * 10) % 2) ? 1 : -1);
+      gantry.add(diag);
+    }
     if (tex.banner) {
       const banner = new THREE.Mesh(
         new THREE.PlaneGeometry(Math.min(span * 2 - 1, 26), 1.15),
@@ -904,7 +1053,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
       gantry.add(banner);
     }
     // Light housing + lamps under the beam.
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.95, 0.35), matDark);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.5, 0.35), matDark);
     housing.position.set(0, beamY - 1.15, 0.1);
     gantry.add(housing);
     const lamps = [];
@@ -912,10 +1061,15 @@ export function buildTrack(trackDef, scene, opts = {}) {
       const lampMat = new THREE.MeshStandardMaterial({
         color: 0x2a0d0d, emissive: 0x000000, emissiveIntensity: 1, roughness: 0.35,
       });
-      const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), lampMat);
-      lamp.position.set((i - 2) * 1.25, beamY - 1.15, 0.29);
+      // Paired lamps (5 columns x 2 rows) sharing one material per column,
+      // so setStartLights drives both rows through the 5 registered lamps.
+      const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.3, 20), lampMat);
+      lamp.position.set((i - 2) * 1.25, beamY - 0.92, 0.29);
       lamp.userData.isStartLight = true;
       gantry.add(lamp);
+      const lamp2 = new THREE.Mesh(new THREE.CircleGeometry(0.3, 20), lampMat);
+      lamp2.position.set((i - 2) * 1.25, beamY - 1.62, 0.29);
+      gantry.add(lamp2);
       lamps.push(lamp);
     }
     group.add(gantry);
@@ -946,14 +1100,40 @@ export function buildTrack(trackDef, scene, opts = {}) {
     group.add(b);
   }
 
-  // Braking boards (150/100/50) before each significant corner entry.
+  // Braking boards before real braking zones (racing-line speed actually
+  // drops), 200/150/100/50 for heavy stops, else 150/100/50. Marshal hut
+  // behind the barrier at each such corner complex.
   function buildDistanceBoards(tex, matSteel) {
     let boards = 0;
-    for (let i = 0; i < n && boards < 60; i++) {
+    for (let i = 0; i < n && boards < 72; i++) {
       const prev = samples[(i - 1 + n) % n], cur = samples[i];
       if (cur.isCorner && !prev.isCorner && Math.abs(cur.curvature) > 0.006) {
+        // Peak curvature + slowest line speed over the next ~160 m vs approach.
+        let peakK = 0, vMin = Infinity;
+        for (let k = 0; k < Math.round(160 / spacing); k++) {
+          const j = (i + k) % n;
+          peakK = Math.max(peakK, Math.abs(samples[j].curvature));
+          vMin = Math.min(vMin, racingLine[j].speed);
+        }
+        const vApproach = racingLine[(i - Math.round(120 / spacing) + n) % n].speed;
+        if (vMin > 0.82 * vApproach && peakK < 0.014) continue; // flat kink: no boards
         const outside = -Math.sign(cur.curvature || 1);
-        for (const dist of [150, 100, 50]) {
+        const hutP = pointAt(cur.progress, outside * (barrierLateral + 3.4));
+        const hutDs = signedDs(hutP.progress);
+        if (!(outside > 0 && hutDs >= PIT_DS_MIN && hutDs <= PIT_DS_MAX)) {
+          const hut = new THREE.Group();
+          hut.position.set(hutP.x, 0, hutP.z);
+          hut.rotation.y = -hutP.heading;
+          const hutBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.3, 2),
+            new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.9 }));
+          hutBody.position.y = 1.15; hutBody.castShadow = quality > 0;
+          const hutRoof = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 2.4),
+            new THREE.MeshStandardMaterial({ color: 0xe86a17, roughness: 0.8 }));
+          hutRoof.position.y = 2.42;
+          hut.add(hutBody, hutRoof);
+          group.add(hut);
+        }
+        for (const dist of (peakK > 0.016 ? [200, 150, 100, 50] : [150, 100, 50])) {
           const p = pointAt(cur.progress - dist / lengthM, outside * (halfWidth + 3.2));
           const ds = signedDs(p.progress);
           if (outside > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;

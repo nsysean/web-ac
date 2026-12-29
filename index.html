@@ -20,6 +20,12 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="WEB-AC — Browser Racing Simulator">
 <meta name="twitter:description" content="Original cars, fictional circuits, real physics feel — a full racing simulator in one browser tab.">
+<meta property="og:locale" content="en_GB">
+<meta name="robots" content="index, follow">
+<!-- No og:url / canonical / og:image: the deploy origin is not fixed here
+     (GitHub Pages project subpath, e.g. /web-ac/), and scrapers ignore
+     relative values for those fields. Add absolute ones at deploy time
+     if a canonical origin + share image are chosen. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0d'/%3E%3Cpath d='M8 48 26 14h8L20 48z' fill='%23e10600'/%3E%3Cpath d='M28 48 46 14h7L39 48z' fill='%23f2f2f2'/%3E%3Cpath d='M8 54h12v4H8zm24 0h12v4H32z' fill='%23f2f2f2' opacity='.55'/%3E%3C/svg%3E">
 <!-- Critical CSS: first paint (canvas, UI layer, boot screen) must look right
      before src/ui/ui.css arrives. Palette/type mirror the ui.css tokens.
@@ -102,6 +108,12 @@
     text-shadow:0 6px 32px rgba(0,0,0,.65);
   }
   #boot .logo span{color:var(--boot-red)}
+  /* AC-style red slash rule under the wordmark. */
+  #boot .logo::after{
+    content:""; display:block; width:min(300px,70vw); height:5px; margin:14px auto 0;
+    background:linear-gradient(90deg,transparent,var(--boot-red) 18%,var(--boot-red2) 82%,transparent);
+    transform:skewX(-24deg);
+  }
   .boot-tagline{
     margin:12px 0 0; font-size:13px; letter-spacing:.14em;
     text-transform:uppercase; color:var(--boot-muted);
@@ -185,12 +197,21 @@
   }
 </style>
 <noscript><style>#boot{display:none !important}</style></noscript>
-<link rel="stylesheet" href="src/ui/ui.css">
-<link rel="modulepreload" href="src/main.js">
-<link rel="modulepreload" href="./vendor/three.module.js">
+<!-- GitHub Pages project site: served from a subpath (e.g. /web-ac/), so
+     EVERY reference below is relative ("./…"). No leading "/", no <base>,
+     no absolute origin — the same tree must work at /, /web-ac/ and
+     file://-style static hosting alike.
+     Order matters: the importmap must appear before any module load is
+     triggered (modulepreload counts), or browsers reject the map. -->
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js"}}
 </script>
+<link rel="stylesheet" href="./src/ui/ui.css">
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./vendor/three.module.js">
+<!-- three.module.js statically imports ./three.core.js; preload it too or
+     the largest file on the page only starts after three.module.js lands. -->
+<link rel="modulepreload" href="./vendor/three.core.js">
 </head>
 <body>
 <canvas id="game-canvas" role="img" aria-label="WEB-AC racing simulator viewport"></canvas>
@@ -200,7 +221,7 @@
     <p class="boot-kicker">Browser Racing Simulator</p>
     <h1 class="logo">WEB<span>-AC</span></h1>
     <p class="boot-tagline"><b>Original cars</b> · Fictional circuits · One browser tab</p>
-    <div class="bar" role="progressbar" aria-label="Loading"><i></i></div>
+    <div class="bar" role="progressbar" aria-label="Loading" aria-valuetext="Loading simulator"><i></i></div>
     <div class="boot-status">
       <p class="sub">Loading simulator…</p>
       <span class="boot-wait" aria-hidden="true">Please wait</span>
@@ -224,6 +245,17 @@
        Enable JavaScript for this site, then reload the page to race.</p>
   </div>
 </noscript>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="./src/main.js"></script>
+<script>
+  // Boot watchdog (classic script, runs even if the module graph 404s —
+  // e.g. a bad Pages deploy — where main.js's own fatal panel never loads).
+  // Hint only: a slow network may legitimately still be loading.
+  setTimeout(function () {
+    var sub = document.querySelector('#boot .sub');
+    if (sub && !window.__webac) {
+      sub.textContent = 'Still loading — check your connection, or reload if this persists.';
+    }
+  }, 25000);
+</script>
 </body>
 </html>

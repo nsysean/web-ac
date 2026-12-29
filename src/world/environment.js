@@ -1,68 +1,173 @@
 // environment.js — sky, lighting, weather for WEB-AC (original, procedural).
 //
-// API (CONTRACT / task B4-3):
-//   const env = new Environment(scene, { quality: 'high'|'medium'|'low',
-//                                        startPos?: {x,z}|Vector3,   // floodlights
-//                                        renderer?: THREE.WebGLRenderer });
-//   env.set('dawn'|'noon'|'dusk'|'night', 'clear'|'overcast'|'rain'|'fog');
-//   env.update(dt, focusPos, camera?);   // focusPos: Vector3 | {x,z} | vehicle state
-//   env.dispose();
-//   env.sun (DirectionalLight, shadows), env.hemi (HemisphereLight),
-//   env.fogDensity, env.gripFactor (rain .78 / fog .92 / else 1), env.isNight,
-//   env.timeOfDay, env.weather, env.ambient, env.group
+// Fidelity model (recon/physics/weather-time-grip.md):
+//   * AC vanilla: 7 static weather presets (heavyFog, lightFog, clear,
+//     midClear, lightClouds, midClouds, heavyClouds), clock 08:00–18:00,
+//     NO rain, NO night, and weather has ZERO grip effect — grip is the
+//     separate track-surface preset (dusty 86% … optimum 100%, see
+//     SURFACE_GRIP_PRESETS) that rubber-in raises +1% per lapGain laps.
+//   * Extension (CSP Sol/Pure + ACC bar): dawn/dusk/night/midnight clock,
+//     rain tiers with a wet-grip factor, headlights, floodlights, spray mist.
+//   Legacy coarse enums keep working: weather 'overcast'|'cloudy'|'fog',
+//   time 'dawn'|'noon'|'dusk'|'night' (plus 'morning'|'afternoon'|'sunset'|
+//   'midnight'). Exact AC selection wins when supplied via opts, e.g.
+//   env.set(cfg.timeOfDay, cfg.weather,
+//           { timeClock: cfg.timeClock, weatherPreset: cfg.weatherPreset,
+//             gripPreset: 'green', laps: 0, ambientC: 26 });
 //
-// set() updates gripFactor/fogDensity/isNight immediately (gameplay-facing),
-// while all visuals lerp to the new preset over ~2 s inside update().
-// Integration note: enable renderer.shadowMap (done for you if you pass
-// opts.renderer); car headlights are handled by the car mesh, not here.
+// API (CONTRACT / task B4-3, extended backwards-compatibly):
+//   const env = new Environment(scene, { quality, startPos?, renderer?,
+//                                        timeClock?, weatherPreset?,
+//                                        gripPreset?, ambientC?, windMs? });
+//   env.set(timeOrClock, weather, opts?); // clock: 8–18 (0–24 ext), '13:30'
+//   env.setGripPreset('dusty'|'old'|'slow'|'green'|'fast'|'optimum', {laps?});
+//   env.addLaps(n);              // total laps by all cars -> rubber-in
+//   env.update(dt, focusPos, camera?);
+//   env.dispose();
+//   env.sun, env.hemi, env.ambient, env.group,
+//   env.timeOfDay, env.clockHour, env.weather (coarse), env.weatherPreset,
+//   env.gripFactor = surfaceGrip * wetGripFactor, env.surfaceGrip,
+//   env.gripPercent, env.fogDensity, env.visibilityM, env.rainAmount,
+//   env.isNight, env.headlightsNeeded, env.headlightFactor (0..1),
+//   env.sunElevationDeg, env.ambientC, env.trackC, env.windMs, env.windDirDeg
+//
+// set() updates gameplay-facing values immediately; visuals lerp over ~2 s
+// in update(). Car headlight meshes stay with the car/integrator — read
+// headlightsNeeded/headlightFactor here for the on/off + strength decision.
 
 import * as THREE from 'three';
 
-const TIMES = ['dawn', 'noon', 'dusk', 'night'];
-const WEATHERS = ['clear', 'overcast', 'rain', 'fog'];
+export const TIMES = ['dawn', 'morning', 'noon', 'afternoon', 'sunset', 'dusk', 'night', 'midnight'];
+// AC vanilla preset ids (UI select.js spelling) + rain extension tiers.
+export const WEATHERS = ['heavyFog', 'lightFog', 'clear', 'midClear', 'lightClouds',
+  'midClouds', 'heavyClouds', 'lightRain', 'rain', 'heavyRain', 'storm'];
+const WEATHER_ALIASES = { // legacy coarse enum / AC content folder names
+  overcast: 'heavyClouds', cloudy: 'midClouds', fog: 'heavyFog',
+  '1_heavy_fog': 'heavyFog', '2_light_fog': 'lightFog', '3_clear': 'clear',
+  '4_mid_clear': 'midClear', '5_light_clouds': 'lightClouds',
+  '6_mid_clouds': 'midClouds', '7_heavy_clouds': 'heavyClouds',
+};
+// Coarse legacy enum published as env.weather (env.weatherPreset is exact).
+const COARSE_WEATHER = {
+  heavyFog: 'fog', lightFog: 'fog', clear: 'clear', midClear: 'clear',
+  lightClouds: 'overcast', midClouds: 'overcast', heavyClouds: 'overcast',
+  lightRain: 'rain', rain: 'rain', heavyRain: 'rain', storm: 'rain',
+};
 
-// Sun/moon direction from azimuth/elevation (degrees). Colours are sRGB hex.
+// Track-surface grip presets, recon §2.4 current table (start% / ±random% /
+// session-transfer% / total laps per +1%, cap 100%). Separate axis from
+// weather: in vanilla AC "heavy fog, optimum grip" is legal.
+export const SURFACE_GRIP_PRESETS = Object.freeze({
+  dusty:   Object.freeze({ start: 86,  randomness: 1, transfer: 50,  lapGain: 30 }),
+  old:     Object.freeze({ start: 89,  randomness: 3, transfer: 80,  lapGain: 50 }),
+  slow:    Object.freeze({ start: 96,  randomness: 1, transfer: 80,  lapGain: 300 }),
+  green:   Object.freeze({ start: 95,  randomness: 2, transfer: 90,  lapGain: 132 }),
+  fast:    Object.freeze({ start: 98,  randomness: 2, transfer: 80,  lapGain: 700 }),
+  optimum: Object.freeze({ start: 100, randomness: 0, transfer: 100, lapGain: 1 }),
+});
+
+// Sun/moon anchors. AC vanilla clock is 08:00–18:00 (30-min steps): 08:00
+// interpolates dawn->morning (el ~22°, warm, long shadows), 18:00 sits
+// sunset->dusk (el ~11°, still fully daylit). dawn/dusk/night/midnight are
+// the Sol/Pure-style extension outside that window. Colours are sRGB hex.
 const TIME_PRESETS = {
   dawn: {
-    az: 35, el: 9, sun: 0xffb36b, sunI: 2.3,
+    hour: 6.5, az: 35, el: 9, sun: 0xffb36b, sunI: 2.3,
     top: 0x3a5a8c, horizon: 0xf2a56b, bottom: 0x4a3b33,
     hemiSky: 0x8fb0d8, hemiGround: 0x5c4a3a, hemiI: 0.55,
     amb: 0xffd9b0, ambI: 0.12, fog: 0xd9a37e, fogBase: 0.0016,
-    stars: 0.12, flood: 0.25, disc: 0xffc98a, discScale: 150,
+    stars: 0.12, flood: 0.3, disc: 0xffc98a, discScale: 150, shadowF: 0.9,
   },
-  noon: {
-    az: 125, el: 62, sun: 0xfff2dd, sunI: 3.2,
+  morning: { // 10:00 — AC late morning, sun climbing, shadows shortening
+    hour: 10, az: 82, el: 40, sun: 0xffe9c8, sunI: 3.0,
+    top: 0x2f6cc4, horizon: 0xc4def2, bottom: 0x66755f,
+    hemiSky: 0xb4d4f5, hemiGround: 0x6a7a5c, hemiI: 0.8,
+    amb: 0xfff4e2, ambI: 0.14, fog: 0xc2d8ea, fogBase: 0.0008,
+    stars: 0, flood: 0, disc: 0xfff2d4, discScale: 128, shadowF: 1,
+  },
+  noon: { // 13:00 — pale blue dome, hard short shadows (AC clear noon)
+    hour: 13, az: 125, el: 62, sun: 0xfff2dd, sunI: 3.2,
     top: 0x2f6fd0, horizon: 0xbcd9ef, bottom: 0x6b7a66,
     hemiSky: 0xbcd8ff, hemiGround: 0x6f7f5e, hemiI: 0.85,
-    amb: 0xffffff, ambI: 0.15, fog: 0xbcd3e6, fogBase: 0.0007,
-    stars: 0, flood: 0, disc: 0xfff6e0, discScale: 120,
+    amb: 0xffffff, ambI: 0.15, fog: 0xbcd3e6, fogBase: 0.0006,
+    stars: 0, flood: 0, disc: 0xfff6e0, discScale: 120, shadowF: 1,
+  },
+  afternoon: { // 15:30 — warming, shadows lengthening across the track
+    hour: 15.5, az: 162, el: 42, sun: 0xffe3b8, sunI: 2.95,
+    top: 0x3168b8, horizon: 0xc9d9e8, bottom: 0x655f52,
+    hemiSky: 0xaecdf0, hemiGround: 0x6d6c55, hemiI: 0.78,
+    amb: 0xffedd6, ambI: 0.14, fog: 0xc6d2de, fogBase: 0.0008,
+    stars: 0, flood: 0, disc: 0xffedc8, discScale: 130, shadowF: 1,
+  },
+  sunset: { // 17:30 — golden hour inside/just past the AC window
+    hour: 17.5, az: 192, el: 13, sun: 0xffa04e, sunI: 2.4,
+    top: 0x35548f, horizon: 0xf6b06e, bottom: 0x4c3d34,
+    hemiSky: 0x93a8d4, hemiGround: 0x5d4c3c, hemiI: 0.58,
+    amb: 0xffd2a4, ambI: 0.12, fog: 0xdbab84, fogBase: 0.0014,
+    stars: 0.04, flood: 0.15, disc: 0xffb877, discScale: 158, shadowF: 0.92,
   },
   dusk: {
-    az: 208, el: 7, sun: 0xff7a3c, sunI: 2.0,
+    hour: 19.5, az: 208, el: 7, sun: 0xff7a3c, sunI: 2.0,
     top: 0x2c3a6e, horizon: 0xf07f4a, bottom: 0x3a2f33,
     hemiSky: 0x7d86c0, hemiGround: 0x4c3a34, hemiI: 0.5,
     amb: 0xffc4a0, ambI: 0.11, fog: 0xc47a5e, fogBase: 0.0018,
-    stars: 0.3, flood: 0.45, disc: 0xff9a55, discScale: 165,
+    stars: 0.3, flood: 0.5, disc: 0xff9a55, discScale: 165, shadowF: 0.85,
   },
   night: { // "sun" becomes dim blue moonlight from el 38°
-    az: 252, el: 38, sun: 0x8fb4ff, sunI: 0.38,
+    hour: 22, az: 252, el: 38, sun: 0x8fb4ff, sunI: 0.38,
     top: 0x050a1c, horizon: 0x16233f, bottom: 0x05070d,
     hemiSky: 0x2a3d66, hemiGround: 0x141a14, hemiI: 0.34,
     amb: 0x33415e, ambI: 0.2, fog: 0x0d1626, fogBase: 0.0022,
-    stars: 1, flood: 1, disc: 0xdfe9ff, discScale: 62,
+    stars: 1, flood: 1, disc: 0xdfe9ff, discScale: 62, shadowF: 0.45,
+  },
+  midnight: {
+    hour: 0, az: 278, el: 46, sun: 0x9db9f2, sunI: 0.32,
+    top: 0x03061a, horizon: 0x101c33, bottom: 0x04060c,
+    hemiSky: 0x24355a, hemiGround: 0x101410, hemiI: 0.3,
+    amb: 0x2c3852, ambI: 0.19, fog: 0x0a1322, fogBase: 0.0024,
+    stars: 1, flood: 1, disc: 0xe6efff, discScale: 56, shadowF: 0.4,
   },
 };
+// Clock interpolation anchors, extended past midnight so 00:00–06:30 wraps
+// night -> midnight -> dawn with azimuth still increasing.
+const CLOCK_ANCHORS = [
+  TIME_PRESETS.dawn, TIME_PRESETS.morning, TIME_PRESETS.noon,
+  TIME_PRESETS.afternoon, TIME_PRESETS.sunset, TIME_PRESETS.dusk,
+  TIME_PRESETS.night,
+  { ...TIME_PRESETS.midnight, hour: 24 },
+  { ...TIME_PRESETS.dawn, hour: 30.5, az: TIME_PRESETS.dawn.az + 360 },
+];
 
-// Weather modifiers multiplied/added onto the time-of-day preset.
+// Weather modifiers onto the time preset. Vanilla 7: sky/fog/light only,
+// wetGrip 1 (zero grip effect). Rain tiers are the extension: wetGrip is
+// the ACC-style scalar μ drop (greasy/damp ~.87, wet .75, flooded-ish .6);
+// shadowI fades the sun shadow as cloud/fog flatten the light (AC heavy
+// clouds / fog = soft, near-shadowless), floodAdd brings track lights up
+// in daytime murk. fogAdd is FogExp2 density: visibility ≈ 1.98/density,
+// so lightFog ≈ 500 m, heavyFog ≈ 175 m, clear noon ≈ 3 km.
 const WEATHER_PRESETS = {
-  clear:    { sunF: 1.0,  hemiF: 1.0,  fogAdd: 0,      cloud: 0.22, cloudOp: 0.55,
-              cloudDark: 0,    rain: 0, starF: 1, grey: 0,    grip: 1 },
-  overcast: { sunF: 0.35, hemiF: 0.78, fogAdd: 0.0012, cloud: 0.95, cloudOp: 0.92,
-              cloudDark: 0.35, rain: 0, starF: 0, grey: 0.55, grip: 1 },
-  rain:     { sunF: 0.22, hemiF: 0.55, fogAdd: 0.0035, cloud: 1.0,  cloudOp: 0.96,
-              cloudDark: 0.55, rain: 1, starF: 0, grey: 0.7,  grip: 0.78 },
-  fog:      { sunF: 0.3,  hemiF: 0.7,  fogAdd: 0.011,  cloud: 0.6,  cloudOp: 0.8,
-              cloudDark: 0.25, rain: 0, starF: 0, grey: 0.75, grip: 0.92 },
+  clear:       { sunF: 1.0,  hemiF: 1.0,  fogAdd: 0,      cloud: 0.1,  cloudOp: 0.5,
+                 cloudDark: 0,    rain: 0,    starF: 1, grey: 0,    wetGrip: 1,    shadowI: 1,    floodAdd: 0 },
+  midClear:    { sunF: 0.92, hemiF: 0.98, fogAdd: 0.0003, cloud: 0.32, cloudOp: 0.62,
+                 cloudDark: 0.06, rain: 0,    starF: 0.7, grey: 0.08, wetGrip: 1,  shadowI: 0.92, floodAdd: 0 },
+  lightClouds: { sunF: 0.8,  hemiF: 0.94, fogAdd: 0.0005, cloud: 0.55, cloudOp: 0.78,
+                 cloudDark: 0.14, rain: 0,    starF: 0.25, grey: 0.2, wetGrip: 1,  shadowI: 0.78, floodAdd: 0 },
+  midClouds:   { sunF: 0.56, hemiF: 0.88, fogAdd: 0.0009, cloud: 0.8,  cloudOp: 0.88,
+                 cloudDark: 0.26, rain: 0,    starF: 0, grey: 0.4,  wetGrip: 1,    shadowI: 0.52, floodAdd: 0.05 },
+  heavyClouds: { sunF: 0.33, hemiF: 0.82, fogAdd: 0.0014, cloud: 0.98, cloudOp: 0.95,
+                 cloudDark: 0.38, rain: 0,    starF: 0, grey: 0.58, wetGrip: 1,    shadowI: 0.24, floodAdd: 0.12 },
+  lightFog:    { sunF: 0.45, hemiF: 0.78, fogAdd: 0.0032, cloud: 0.55, cloudOp: 0.8,
+                 cloudDark: 0.22, rain: 0,    starF: 0, grey: 0.62, wetGrip: 1,    shadowI: 0.3,  floodAdd: 0.2 },
+  heavyFog:    { sunF: 0.2,  hemiF: 0.68, fogAdd: 0.0105, cloud: 0.7,  cloudOp: 0.85,
+                 cloudDark: 0.3,  rain: 0,    starF: 0, grey: 0.8,  wetGrip: 1,    shadowI: 0.1,  floodAdd: 0.35 },
+  lightRain:   { sunF: 0.42, hemiF: 0.72, fogAdd: 0.0018, cloud: 0.95, cloudOp: 0.94,
+                 cloudDark: 0.42, rain: 0.45, starF: 0, grey: 0.6,  wetGrip: 0.87, shadowI: 0.3,  floodAdd: 0.2 },
+  rain:        { sunF: 0.22, hemiF: 0.58, fogAdd: 0.0035, cloud: 1.0,  cloudOp: 0.96,
+                 cloudDark: 0.55, rain: 1,    starF: 0, grey: 0.72, wetGrip: 0.75, shadowI: 0.16, floodAdd: 0.35 },
+  heavyRain:   { sunF: 0.15, hemiF: 0.5,  fogAdd: 0.0055, cloud: 1.0,  cloudOp: 0.98,
+                 cloudDark: 0.65, rain: 1,    starF: 0, grey: 0.8,  wetGrip: 0.66, shadowI: 0.08, floodAdd: 0.5 },
+  storm:       { sunF: 0.1,  hemiF: 0.44, fogAdd: 0.0075, cloud: 1.0,  cloudOp: 1.0,
+                 cloudDark: 0.75, rain: 1,    starF: 0, grey: 0.86, wetGrip: 0.6,  shadowI: 0.04, floodAdd: 0.65 },
 };
 
 const QUALITY = {
@@ -72,10 +177,11 @@ const QUALITY = {
 };
 
 const NUM_KEYS = ['sunI', 'hemiI', 'ambI', 'fogDensity', 'stars', 'flood',
-  'cloud', 'cloudOp', 'rain', 'discScale', 'discOp', 'envI'];
+  'cloud', 'cloudOp', 'rain', 'discScale', 'discOp', 'envI', 'shadowI', 'mist'];
 const COL_KEYS = ['sun', 'top', 'horizon', 'bottom', 'hemiSky', 'hemiGround',
   'amb', 'fog', 'disc', 'cloudCol'];
 
+const WHITE = new THREE.Color(0xffffff);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -105,6 +211,64 @@ function parseQuality(q) {
   if (q === 1 || q === 'med') return 'medium';
   if (q === 0) return 'low';
   return QUALITY[q] ? q : 'high';
+}
+
+// Exact AC preset id from any accepted spelling, or null.
+function resolveWeather(w) {
+  if (typeof w !== 'string') return null;
+  if (WEATHER_PRESETS[w]) return w;
+  return WEATHER_ALIASES[w] || null;
+}
+
+// Clock hour 0–24 from a number (13.5) or 'HH:MM' string, or null.
+function parseClock(v) {
+  if (isNum(v)) return ((v % 24) + 24) % 24;
+  if (typeof v === 'string') {
+    const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(v.trim());
+    if (m) return (Number(m[1]) + Number(m[2] || 0) / 60) % 24;
+  }
+  return null;
+}
+
+function labelForClock(h) {
+  if (h < 5.5 || h >= 21) return h < 2.5 || h >= 23 ? 'midnight' : 'night';
+  if (h < 8.5) return 'dawn';
+  if (h < 11.5) return 'morning';
+  if (h < 14.5) return 'noon';
+  if (h < 16.75) return 'afternoon';
+  if (h < 18.5) return 'sunset';
+  return 'dusk';
+}
+
+const TIME_NUM_KEYS = ['az', 'el', 'sunI', 'hemiI', 'ambI', 'fogBase',
+  'stars', 'flood', 'discScale', 'shadowF'];
+const TIME_COL_KEYS = ['sun', 'top', 'horizon', 'bottom', 'hemiSky',
+  'hemiGround', 'amb', 'fog', 'disc'];
+
+// Interpolated time preset for a clock hour (AC 08–18 + night extension).
+function timePresetAtClock(hour) {
+  const h = hour < TIME_PRESETS.dawn.hour ? hour + 24 : hour;
+  let a = CLOCK_ANCHORS[0], b = CLOCK_ANCHORS[CLOCK_ANCHORS.length - 1];
+  for (let i = 0; i < CLOCK_ANCHORS.length - 1; i++) {
+    if (h >= CLOCK_ANCHORS[i].hour && h <= CLOCK_ANCHORS[i + 1].hour) {
+      a = CLOCK_ANCHORS[i]; b = CLOCK_ANCHORS[i + 1]; break;
+    }
+  }
+  const f = b.hour > a.hour ? clamp((h - a.hour) / (b.hour - a.hour), 0, 1) : 0;
+  const out = { hour };
+  for (const k of TIME_NUM_KEYS) out[k] = a[k] + (b[k] - a[k]) * f;
+  for (const k of TIME_COL_KEYS) {
+    out[k] = new THREE.Color(a[k]).lerp(new THREE.Color(b[k]), f).getHex();
+  }
+  return out;
+}
+
+// Grip % for a surface preset after `laps` total laps (all cars), with an
+// optional deterministic randomness roll in [-1, 1] × ±randomness%.
+function gripPercentFor(preset, laps, roll = 0) {
+  const g = SURFACE_GRIP_PRESETS[preset] || SURFACE_GRIP_PRESETS.optimum;
+  const start = g.start + clamp(roll, -1, 1) * g.randomness;
+  return clamp(start + Math.floor(Math.max(0, laps || 0) / g.lapGain), 50, 100);
 }
 
 // Soft radial disc texture without needing a DOM canvas (node-safe).
@@ -142,8 +306,20 @@ export class Environment {
     this._focus = new THREE.Vector3();
     this._camPos = new THREE.Vector3();
     this._hasCam = false;
-    this.timeOfDay = TIMES.includes(opts.timeOfDay) ? opts.timeOfDay : 'noon';
-    this.weather = WEATHERS.includes(opts.weather) ? opts.weather : 'clear';
+    this.timeOfDay = 'noon';
+    this.clockHour = TIME_PRESETS.noon.hour;
+    this._timePreset = TIME_PRESETS.noon;
+    this.weatherPreset = 'clear';
+    this.weather = 'clear';
+    // Grip axis (separate from weather, recon §2.4) + session conditions.
+    this.gripPreset = 'optimum';
+    this._gripLaps = 0;
+    this._gripRoll = 0;
+    this.ambientC = 26;          // AC FAQ/server default
+    this._roadOffsetC = null;    // null = derive from sun/cloud/wetness
+    this.windMs = 6;             // AC server slot default range 3–15
+    this.windDirDeg = 225;
+    this._select(opts.timeOfDay, opts.weather, opts);
 
     if (opts.renderer && opts.renderer.shadowMap) {
       opts.renderer.shadowMap.enabled = q.shadow > 0;
@@ -307,22 +483,41 @@ export class Environment {
     this._rainDrops = new Float32Array(this._rainMax * 4); // x,y,z,speed
     for (let i = 0; i < this._rainMax; i++) {
       this._rainDrops.set([(rng() * 2 - 1) * 32, rng() * 36,
-        (rng() * 2 - 1) * 32, 27 + rng() * 12], i * 4);
+        (rng() * 2 - 1) * 32, 33 + rng() * 13], i * 4); // fall speed m/s
     }
     this._rainPos = new Float32Array(this._rainMax * 2 * 3);
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(this._rainPos, 3));
     this._rainMat = new THREE.LineBasicMaterial({
-      color: 0xaec6dd, transparent: true, opacity: 0, depthWrite: false,
+      color: 0xc7daec, transparent: true, opacity: 0, depthWrite: false,
     });
     this._rain = new THREE.LineSegments(rainGeo, this._rainMat);
     this._rain.frustumCulled = false;
     this._rain.visible = false;
     this.group.add(this._rain);
 
+    // ---- ground mist / rain spray haze: big soft sprites hugging the
+    // surface, drifting with the wind (ACC spray murk, fog banks). ---------
+    this._mistMax = Math.round(q.rain / 7);
+    this._mistPos = new Float32Array(this._mistMax * 3);
+    for (let i = 0; i < this._mistMax; i++) {
+      this._mistPos.set([(rng() * 2 - 1) * 55, 0.8 + rng() * 3.6,
+        (rng() * 2 - 1) * 55], i * 3);
+    }
+    const mistGeo = new THREE.BufferGeometry();
+    mistGeo.setAttribute('position', new THREE.BufferAttribute(this._mistPos, 3));
+    this._mistMat = new THREE.PointsMaterial({
+      map: this._discMat.map, size: 30, sizeAttenuation: true,
+      color: 0xc9d6e2, transparent: true, opacity: 0, depthWrite: false,
+    });
+    this._mist = new THREE.Points(mistGeo, this._mistMat);
+    this._mist.frustumCulled = false;
+    this._mist.visible = false;
+    this.group.add(this._mist);
+
     // ---- preset state: snap to the initial preset, no transition ------------
-    this._cur = this._compute(this.timeOfDay, this.weather);
-    this._target = this._compute(this.timeOfDay, this.weather);
+    this._cur = this._compute();
+    this._target = this._compute();
     this._publishGameplay();
     this._apply();
     this._placeSkyAndSun();
@@ -331,8 +526,42 @@ export class Environment {
 
   // -- preset maths -----------------------------------------------------------
 
-  _compute(time, weather) {
-    const t = TIME_PRESETS[time], w = WEATHER_PRESETS[weather];
+  // Resolve time/weather/grip/conditions selection into fields. Exact AC
+  // opts (timeClock, weatherPreset) win over the coarse legacy arguments.
+  _select(timeArg, weatherArg, opts = {}) {
+    opts = opts || {};
+    const clock = parseClock(opts.timeClock ?? opts.clockHour ?? timeArg);
+    if (clock !== null) {
+      this.clockHour = clock;
+      this.timeOfDay = labelForClock(clock);
+      this._timePreset = timePresetAtClock(clock);
+    } else if (TIMES.includes(timeArg)) {
+      this.timeOfDay = timeArg;
+      this.clockHour = TIME_PRESETS[timeArg].hour;
+      this._timePreset = TIME_PRESETS[timeArg];
+    }
+    const wp = resolveWeather(opts.weatherPreset) || resolveWeather(weatherArg);
+    if (wp) {
+      this.weatherPreset = wp;
+      this.weather = COARSE_WEATHER[wp];
+    }
+    const gp = opts.gripPreset ?? opts.surfaceGripPreset ?? opts.trackGrip;
+    if (typeof gp === 'string' && SURFACE_GRIP_PRESETS[gp.toLowerCase()]) {
+      this.gripPreset = gp.toLowerCase();
+      this._gripLaps = 0;
+      this._gripRoll = 0;
+    }
+    if (isNum(opts.laps)) this._gripLaps = Math.max(0, opts.laps);
+    if (isNum(opts.gripRandomness)) this._gripRoll = clamp(opts.gripRandomness, -1, 1);
+    // AC launcher ambient 10–36 °C (extension allows 5–38 for night/rain).
+    if (isNum(opts.ambientC)) this.ambientC = clamp(opts.ambientC, 5, 38);
+    if (isNum(opts.roadOffsetC)) this._roadOffsetC = clamp(opts.roadOffsetC, -6, 18);
+    if (isNum(opts.windMs)) this.windMs = clamp(opts.windMs, 0, 20);
+    if (isNum(opts.windDirDeg)) this.windDirDeg = ((opts.windDirDeg % 360) + 360) % 360;
+  }
+
+  _compute() {
+    const t = this._timePreset, w = WEATHER_PRESETS[this.weatherPreset];
     const az = THREE.MathUtils.degToRad(t.az), el = THREE.MathUtils.degToRad(t.el);
     const sunDir = new THREE.Vector3(
       Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
@@ -344,9 +573,10 @@ export class Environment {
       const g = new THREE.Color(lum * 0.92, lum * 0.97, lum * 1.05);
       return c.lerp(g, f);
     };
+    const horizon = grey(t.horizon);
     const cloudCol = new THREE.Color(0xffffff)
       .lerp(new THREE.Color(0x59626e), w.cloudDark)
-      .lerp(new THREE.Color(t.horizon), time === 'night' ? 0.55 : 0.22);
+      .lerp(new THREE.Color(t.horizon), this.isNightLike(t) ? 0.55 : 0.22);
 
     return {
       sunDir,
@@ -355,26 +585,65 @@ export class Environment {
       ambI: t.ambI * (0.6 + 0.4 * w.hemiF),
       fogDensity: Math.min(t.fogBase + w.fogAdd, 0.016),
       stars: t.stars * w.starF,
-      flood: t.flood,
+      flood: clamp(t.flood + w.floodAdd, 0, 1),
       cloud: w.cloud, cloudOp: w.cloudOp,
       rain: w.rain,
       discScale: t.discScale,
-      discOp: (1 - w.grey) * (time === 'night' ? 0.95 : 1),
-      envI: clamp(w.hemiF * (time === 'night' ? 0.35 : 1), 0.1, 1),
-      sun: grey(t.sun, w.grey * 0.6), top: grey(t.top), horizon: grey(t.horizon),
+      // Sun/moon disc is occluded by cloud cover, not just greyed.
+      discOp: (1 - w.grey * 0.7) * (1 - w.cloud * 0.88)
+        * (this.isNightLike(t) ? 0.95 : 1),
+      envI: clamp(w.hemiF * (this.isNightLike(t) ? 0.35 : 1), 0.1, 1),
+      shadowI: clamp(t.shadowF * w.shadowI, 0, 1),
+      // Ground mist: rain spray haze, plus fog banks in fog presets.
+      mist: clamp(w.rain * 0.07 + Math.max(0, w.fogAdd - 0.002) * 6, 0, 0.11),
+      sun: grey(t.sun, w.grey * 0.6), top: grey(t.top), horizon,
       bottom: grey(t.bottom), hemiSky: grey(t.hemiSky, w.grey * 0.5),
       hemiGround: new THREE.Color(t.hemiGround),
-      amb: new THREE.Color(t.amb), fog: grey(t.fog),
+      amb: new THREE.Color(t.amb),
+      // Fog colour matches the sky horizon (recon §4) so the track edge
+      // dissolves into the sky instead of silhouetting against it.
+      fog: grey(t.fog).lerp(horizon, 0.65),
       disc: new THREE.Color(t.disc), cloudCol,
     };
   }
 
+  isNightLike(t = this._timePreset) {
+    return t.el < 20 && t.sunI < 0.6; // moonlight presets, not dawn/dusk
+  }
+
   _publishGameplay() {
     // Immediate, non-lerped values the game/physics read.
-    this.gripFactor = WEATHER_PRESETS[this.weather].grip;
+    const w = WEATHER_PRESETS[this.weatherPreset];
+    const t = this._timePreset;
+    this.gripPercent = gripPercentFor(this.gripPreset, this._gripLaps, this._gripRoll);
+    this.surfaceGrip = this.gripPercent / 100;
+    this.wetGripFactor = w.wetGrip;
+    this.gripFactor = this.surfaceGrip * this.wetGripFactor;
     this.fogDensity = this._target.fogDensity;
-    this.isNight = this.timeOfDay === 'night';
-    this.rainAmount = this._target.rain;
+    this.visibilityM = Math.round(1.98 / Math.max(this.fogDensity, 1e-5));
+    this.rainAmount = w.rain;
+    this.sunElevationDeg = Math.round(t.el * 10) / 10;
+    this.isNight = this.clockHour < 6 || this.clockHour >= 20.5;
+    // Headlights: required at night (ACC), wanted at low sun and in
+    // rain/fog murk; factor scales beam strength/glow for the integrator.
+    const lowSun = clamp((16 - t.el) / 16, 0, 1);
+    const murk = clamp(w.rain * 0.8 + Math.max(0, w.fogAdd - 0.0015) * 90, 0, 1);
+    this.headlightFactor = this.isNight ? 1
+      : clamp(Math.max(lowSun * 0.85, murk * 0.7), 0, 1);
+    this.headlightsNeeded = this.isNight || t.el < 14 || w.rain > 0
+      || this.fogDensity >= 0.0035;
+    // Road temp: explicit AC server offset if given, else sun-heated
+    // (noon clear ≈ +10 °C over ambient, night ≈ −2, wet/cloud kills it).
+    const offset = this._roadOffsetC !== null ? this._roadOffsetC
+      : this.isNight ? -2
+        : 11 * Math.max(0, Math.sin(THREE.MathUtils.degToRad(t.el)))
+          * (1 - w.cloud * 0.65) * (1 - w.rain * 0.75);
+    this.trackC = Math.round((this.ambientC + offset) * 10) / 10;
+    // Wind vector (dir = compass FROM, 0=N/-z, 90=E/+x), visual scale.
+    const wr = THREE.MathUtils.degToRad(this.windDirDeg);
+    const stormBoost = this.weatherPreset === 'storm' ? 1.8 : 1;
+    this._windX = -Math.sin(wr) * this.windMs * 0.45 * stormBoost;
+    this._windZ = Math.cos(wr) * this.windMs * 0.45 * stormBoost;
   }
 
   _apply() {
@@ -417,7 +686,27 @@ export class Environment {
     this._clouds.count = n;
     this._clouds.visible = n > 0 && c.cloudOp > 0.02;
 
-    this._rainMat.opacity = 0.38 * c.rain;
+    this._rainMat.opacity = 0.46 * c.rain;
+    this._mistMat.opacity = c.mist;
+    this._mistMat.color.copy(c.fog).lerp(WHITE, 0.25);
+    this._mist.visible = c.mist > 0.004;
+
+    // Shadows: fade + soften as cloud/fog flatten the light; widen the
+    // frustum at low sun so long dawn/dusk shadows aren't clipped, and
+    // raise normalBias there to avoid acne on grazing angles.
+    if (this.sun.castShadow) {
+      this.sun.shadow.intensity = c.shadowI;
+      this.sun.shadow.radius = 2 + (1 - c.shadowI) * 7;
+      const el = Math.max(this._timePreset.el, 4);
+      this.sun.shadow.normalBias = 0.03 + clamp((18 - el) / 18, 0, 1) * 0.09;
+      const want = (this._q.shadowExtent || 80) * (el < 16 ? 1.4 : 1);
+      if (Math.abs(want - (this._shadowExtentCur || 0)) > 2) {
+        this._shadowExtentCur = want;
+        const cam = this.sun.shadow.camera;
+        cam.left = -want; cam.right = want; cam.top = want; cam.bottom = -want;
+        cam.updateProjectionMatrix();
+      }
+    }
     this._rain.visible = c.rain > 0.01;
     if (this._rain.visible) {
       const drops = Math.round(this._rainMax * clamp(c.rain, 0, 1));
@@ -438,7 +727,7 @@ export class Environment {
 
     // Sun + shadow frustum follow the focus, snapped to shadow-texel steps
     // so shadow edges don't shimmer as the car moves.
-    const e = this._q.shadowExtent || 80;
+    const e = this._shadowExtentCur || this._q.shadowExtent || 80;
     const snap = this._q.shadow ? (e * 2) / this._q.shadow : 1;
     const fx = Math.round(this._focus.x / snap) * snap;
     const fz = Math.round(this._focus.z / snap) * snap;
@@ -449,7 +738,7 @@ export class Environment {
 
   _updateClouds(dt) {
     if (!this._clouds.visible) return;
-    this._cloudDrift += dt * 1.6; // slow wind, +x with a slight +z slant
+    this._cloudDrift += dt * (0.8 + this.windMs * 0.35); // wind-driven drift
     const m = new THREE.Matrix4(), p = new THREE.Vector3(),
       s = new THREE.Vector3(), quat = new THREE.Quaternion(),
       axis = new THREE.Vector3(0, 1, 0);
@@ -478,7 +767,8 @@ export class Environment {
     for (let i = 0; i < count; i++) {
       const j = i * 4;
       drops[j + 1] -= drops[j + 3] * dt;
-      drops[j] += dt * 3.2; // wind slant
+      drops[j] += dt * this._windX; // wind slant (visual scale)
+      drops[j + 2] += dt * this._windZ;
       // Wrap each drop inside a 64 x 36 x 64 m box around the camera.
       for (const [k, c, half] of [[0, centre.x, 32], [2, centre.z, 32]]) {
         let d = drops[j + k] - c;
@@ -488,28 +778,64 @@ export class Environment {
       const baseY = centre.y;
       if (drops[j + 1] < baseY - 2) drops[j + 1] = baseY + 30 + (i % 7);
       if (drops[j + 1] > baseY + 36) drops[j + 1] = baseY + 34;
-      const o = i * 6, len = 0.55 + drops[j + 3] * 0.02;
+      const o = i * 6, len = 0.7 + drops[j + 3] * 0.022;
+      const inv = len / drops[j + 3]; // tail opposite the velocity vector
       pos[o] = drops[j]; pos[o + 1] = drops[j + 1]; pos[o + 2] = drops[j + 2];
-      pos[o + 3] = drops[j] - 0.1 * len;
+      pos[o + 3] = drops[j] - this._windX * inv;
       pos[o + 4] = drops[j + 1] - len;
-      pos[o + 5] = drops[j + 2] - 0.03 * len;
+      pos[o + 5] = drops[j + 2] - this._windZ * inv;
     }
     this._rain.geometry.attributes.position.needsUpdate = true;
+  }
+
+  _updateMist(dt) {
+    if (!this._mist.visible) return;
+    const centre = this._hasCam ? this._camPos : this._focus;
+    const pos = this._mistPos;
+    for (let i = 0; i < this._mistMax; i++) {
+      const j = i * 3;
+      pos[j] += this._windX * dt * 0.7;
+      pos[j + 2] += this._windZ * dt * 0.7;
+      for (const [k, c] of [[0, centre.x], [2, centre.z]]) {
+        let d = pos[j + k] - c;
+        d = ((d + 55) % 110 + 110) % 110 - 55;
+        pos[j + k] = c + d;
+      }
+      pos[j + 1] = centre.y + 0.8 + ((i * 37) % 36) / 10;
+    }
+    this._mist.geometry.attributes.position.needsUpdate = true;
   }
 
   // -- public API ---------------------------------------------------------------
 
   set(timeOfDay, weather, opts = {}) {
     if (this._disposed) return this;
-    if (TIMES.includes(timeOfDay)) this.timeOfDay = timeOfDay;
-    if (WEATHERS.includes(weather)) this.weather = weather;
-    this._target = this._compute(this.timeOfDay, this.weather);
+    this._select(timeOfDay, weather, opts);
+    this._target = this._compute();
     this._publishGameplay();
     if (opts && opts.instant) {
-      this._cur = this._compute(this.timeOfDay, this.weather);
+      this._cur = this._compute();
       this._apply();
       this._placeSkyAndSun();
     }
+    return this;
+  }
+
+  // Track-surface grip preset (recon §2.4): dusty 86% … optimum 100%.
+  // opts.laps = total laps already run by all cars; opts.gripRandomness
+  // is a deterministic roll in [-1, 1] of the preset's ±randomness%.
+  setGripPreset(preset, opts = {}) {
+    if (this._disposed) return this;
+    this._select(null, null, { ...opts, gripPreset: preset });
+    this._publishGameplay();
+    return this;
+  }
+
+  // Rubber-in: +1% grip per lapGain total laps, capped at 100% (AC rule).
+  addLaps(n = 1) {
+    if (this._disposed || !isNum(n)) return this;
+    this._gripLaps = Math.max(0, this._gripLaps + n);
+    this._publishGameplay();
     return this;
   }
 
@@ -536,6 +862,7 @@ export class Environment {
     this._placeSkyAndSun();
     this._updateClouds(dt);
     this._updateRain(dt);
+    this._updateMist(dt);
   }
 
   dispose() {

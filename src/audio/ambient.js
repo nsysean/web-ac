@@ -12,7 +12,7 @@
 // Everything is defensive: no AudioContext (Node, autoplay policy, teardown
 // races) means every method is a harmless no-op rather than a throw.
 
-import { getAudioContext, masterGain, makeNoiseBuffer } from './audioContext.js';
+import { getAudioContext, masterGain, ambientGain, makeNoiseBuffer, unlockAudio } from './audioContext.js';
 
 const clamp01 = (v) => {
   const n = Number(v);
@@ -32,7 +32,7 @@ const rand = (lo, hi) => lo + Math.random() * (hi - lo);
  * -> { rain: 0..1, clear: bool, daytime: bool, wind: 0..1 }
  */
 function normalizeWeather(weather) {
-  const out = { rain: 0, clear: true, daytime: true, wind: 0.25 };
+  const out = { rain: 0, clear: true, daytime: true, wind: 0.25, storm: false };
   if (!weather) return out;
 
   let type = '';
@@ -67,7 +67,7 @@ function normalizeWeather(weather) {
   }
 
   if (type) {
-    if (/storm|heavy|downpour/.test(type)) { out.rain = Math.max(out.rain, 1); out.clear = false; }
+    if (/storm|heavy|downpour/.test(type)) { out.rain = Math.max(out.rain, 1); out.clear = false; out.storm = /storm/.test(type); }
     else if (/rain|shower/.test(type)) { out.rain = Math.max(out.rain, 0.7); out.clear = false; }
     else if (/drizzle/.test(type)) { out.rain = Math.max(out.rain, 0.35); out.clear = false; }
     else if (/overcast|cloud|fog|mist|grey|gray/.test(type)) out.clear = false;
@@ -92,7 +92,27 @@ export class AmbientAudio {
     this._acc = 1;             // throttle accumulator (start > interval: apply at once)
     this._birdTimer = rand(4, 12);
     this._paTimer = rand(40, 80);
+    this._thunderTimer = rand(14, 35);
+    this._dripTimer = rand(0.4, 1.6);
+    this._cheerBoost = 0;      // decaying crowd swell (grandstand pass / cheer())
+    this._cheerCooldown = 0;
+    this._gust = 0.5;          // slow random-walk wind gust amount
     this._last = { rain: 0, clear: true, daytime: true, wind: 0.25, proximity: 0 };
+  }
+
+  get ctx() { return this._ctx; }
+  get context() { return this._ctx; }
+  get running() { return this._running; }
+
+  resume() {
+    try { if (this._ctx && this._ctx.state !== 'running') this._ctx.resume?.()?.catch?.(() => {}); } catch { /* ignore */ }
+    try { unlockAudio().catch(() => {}); } catch { /* ignore */ }
+  }
+
+  /** Crowd swell on demand (finish, overtake, podium). 0..1. */
+  cheer(intensity = 0.7) {
+    this._cheerBoost = Math.max(this._cheerBoost, clamp01(intensity));
+    if (this._running) this._applyLevels(0.5);
   }
 
   /** Idempotent. Safe to call before a user gesture; retries on later calls. */
@@ -111,8 +131,8 @@ export class AmbientAudio {
       this._nodes.push(this._out);
 
       // --- crowd murmur: two decorrelated band-passed noise beds ----------
-      const crowd = this._noiseLayer({ type: 'bandpass', freq: 520, q: 0.55, rate: 0.92 });
-      const crowdHi = this._noiseLayer({ type: 'bandpass', freq: 1150, q: 0.8, rate: 1.07 });
+      const crowd = this._noiseLayer({ type: 'bandpass', freq: 520, q: 0.55, rate: 0.92, colour: 'pink' });
+      const crowdHi = this._noiseLayer({ type: 'bandpass', freq: 1150, q: 0.8, rate: 1.07, colour: 'pink' });
       // Slow swells, unsynchronised so the crowd breathes rather than pulses.
       this._lfo(crowd.gain.gain, 0.07, 0.35);   // depth as fraction, scaled below
       this._lfo(crowdHi.gain.gain, 0.11, 0.3);
@@ -124,11 +144,12 @@ export class AmbientAudio {
       rainBody.gain.gain.value = 0; // driven at a fraction of `rain` in _applyLevels
 
       // --- wind in trees: dark wash, wandering cutoff ----------------------
-      const wind = this._noiseLayer({ type: 'lowpass', freq: 480, q: 0.4, rate: 0.7 });
+      const rainLow = this._noiseLayer({ type: 'lowpass', freq: 520, q: 0.4, rate: 0.83, colour: 'pink' });
+      const wind = this._noiseLayer({ type: 'lowpass', freq: 480, q: 0.4, rate: 0.7, colour: 'brown' });
       this._lfo(wind.filter.frequency, 0.06, 220);
       this._lfo(wind.gain.gain, 0.05, 0.4);
 
-      this._layers = { crowd, crowdHi, rain, rainBody, wind };
+      this._layers = { crowd, crowdHi, rain, rainBody, rainLow, wind };
       this._running = true;
       this._acc = 1;
       this._applyLevels(0.6); // gentle fade-in
@@ -146,7 +167,10 @@ export class AmbientAudio {
    */
   update(state, weather, dt) {
     if (!this._running || !this._ctx) return;
-    const step = Number.isFinite(Number(dt)) ? Math.min(0.25, Math.max(0, Number(dt))) : 0;
+    // The game calls update(state, weather) with no dt: assume one frame,
+    // otherwise levels/timers would freeze after the first apply.
+    const rawDt = Number(dt);
+    const step = Number.isFinite(rawDt) && rawDt > 0 ? Math.min(0.25, rawDt) : 1 / 60;
 
     const w = normalizeWeather(weather);
     const progress = state && Number.isFinite(Number(state.progress))
@@ -179,6 +203,27 @@ export class AmbientAudio {
       if (proximity > 0.45 && this._crowdLevel > 0.15 && speedKmh < 70) this._paChime();
       this._paTimer = rand(55, 110);
     }
+    // Passing the grandstand at speed lifts the crowd for a few seconds.
+    this._cheerCooldown = Math.max(0, this._cheerCooldown - step);
+    if (proximity > 0.88 && speedKmh > 60 && this._cheerCooldown <= 0 && this._crowdLevel > 0.1) {
+      this._cheerBoost = Math.max(this._cheerBoost, 0.55);
+      this._cheerCooldown = 25;
+    }
+    if (this._cheerBoost > 0) this._cheerBoost = Math.max(0, this._cheerBoost - step / 6);
+    // Wind gusts wander slowly instead of sitting at one level.
+    this._gust = clamp01(this._gust + (Math.random() - 0.5) * step * 0.25
+      + (0.5 - this._gust) * step * 0.03);
+    // Distant thunder in storms; rain drips/plinks when slow or stopped.
+    this._thunderTimer -= step;
+    if (this._thunderTimer <= 0) {
+      if (w.storm) this._thunder();
+      this._thunderTimer = rand(18, 48);
+    }
+    this._dripTimer -= step;
+    if (this._dripTimer <= 0) {
+      if (w.rain > 0.25 && speedKmh < 45) this._drip();
+      this._dripTimer = rand(0.35, 1.8) / Math.max(0.3, w.rain);
+    }
   }
 
   /** Fade out and release every node. Safe to call repeatedly / when stopped. */
@@ -203,15 +248,15 @@ export class AmbientAudio {
 
   _resolveMaster(ctx) {
     try {
-      const m = masterGain(ctx) ?? masterGain();
+      const m = ambientGain() ?? masterGain(); // ambient bus -> limiter
       if (m && typeof m.connect === 'function') return m;
     } catch { /* fall through */ }
     return ctx.destination;
   }
 
-  _noiseBuffer(ctx) {
+  _noiseBuffer(ctx, colour) {
     try {
-      const buf = makeNoiseBuffer(ctx);
+      const buf = makeNoiseBuffer(ctx, 2, colour);
       if (buf && buf.length) return buf;
     } catch { /* fall through to local buffer */ }
     const len = Math.floor(ctx.sampleRate * 2);
@@ -227,10 +272,10 @@ export class AmbientAudio {
   }
 
   /** Looping noise -> filter -> gain(0) -> out. Returns the chain's nodes. */
-  _noiseLayer({ type, freq, q, rate }) {
+  _noiseLayer({ type, freq, q, rate, colour }) {
     const ctx = this._ctx;
     const src = ctx.createBufferSource();
-    src.buffer = this._noiseBuffer(ctx);
+    src.buffer = this._noiseBuffer(ctx, colour);
     src.loop = true;
     src.playbackRate.value = rate;
     const filter = ctx.createBiquadFilter();
@@ -282,14 +327,16 @@ export class AmbientAudio {
     const duck = 1 / (1 + speedKmh / 110);
 
     const crowdBase = (0.012 + 0.055 * proximity) * this._crowdLevel
-      * (1 - 0.35 * rain) * (0.35 + 0.65 * duck);
+      * (1 - 0.35 * rain) * (0.35 + 0.65 * duck) * (1 + 1.6 * this._cheerBoost);
     const targets = new Map([
       [this._layers.crowd.gain.gain, crowdBase],
       [this._layers.crowdHi.gain.gain, crowdBase * 0.45],
       // Rain patter stays audible at speed (it hits the car), slight lift.
       [this._layers.rain.gain.gain, Math.pow(rain, 1.25) * 0.055 * (0.8 + 0.2 * Math.min(1, speedKmh / 160))],
       [this._layers.rainBody.gain.gain, Math.pow(rain, 1.25) * 0.03],
-      [this._layers.wind.gain.gain, (0.006 + 0.02 * wind + 0.012 * rain) * (0.3 + 0.7 * duck)],
+      [this._layers.rainLow.gain.gain, rain * rain * 0.045],
+      [this._layers.wind.gain.gain, (0.006 + 0.02 * wind + 0.012 * rain)
+        * (0.3 + 0.7 * duck) * (0.55 + 0.9 * this._gust)],
     ]);
     for (const [param, value] of targets) glide(param, value);
 
@@ -377,6 +424,55 @@ export class AmbientAudio {
         this._trackOneShot(osc);
         this._trackOneShot(env);
       });
+    } catch { /* ignore */ }
+  }
+
+  /** Distant thunder: slow brown-noise swell through a dark lowpass. */
+  _thunder() {
+    const ctx = this._ctx;
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.05;
+      const dur = rand(2.2, 3.6);
+      const src = ctx.createBufferSource();
+      src.buffer = this._noiseBuffer(ctx, 'brown');
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass'; filter.frequency.value = 110; filter.Q.value = 0.4;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(rand(0.1, 0.17), t0 + dur * 0.3);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(filter).connect(gain).connect(this._out);
+      src.start(t0, Math.random()); src.stop(t0 + dur + 0.1);
+      this._trackOneShot(src); this._trackOneShot(filter); this._trackOneShot(gain);
+    } catch { /* ignore */ }
+  }
+
+  /** Single rain drip/plink off bodywork or a barrier. */
+  _drip() {
+    const ctx = this._ctx;
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.02;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      const f = rand(1400, 2600);
+      osc.frequency.setValueAtTime(f, t0);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.55, t0 + 0.07);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(rand(0.006, 0.014), t0 + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+      let tail = gain;
+      if (typeof ctx.createStereoPanner === 'function') {
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = rand(-0.7, 0.7);
+        gain.connect(pan); tail = pan; this._trackOneShot(pan);
+      }
+      osc.connect(gain); tail.connect(this._out);
+      osc.start(t0); osc.stop(t0 + 0.12);
+      this._trackOneShot(osc); this._trackOneShot(gain);
     } catch { /* ignore */ }
   }
 

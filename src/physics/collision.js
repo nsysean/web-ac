@@ -27,11 +27,27 @@
  *   // separating overlap) — audio/HUD should threshold on it.
  *
  * Anti-tunnelling: resolveCollisions substeps internally so no vehicle
- * moves more than ~0.45 m per substep. At 300 km/h (83.3 m/s) with
+ * moves more than ~0.4 m per substep. At 300 km/h (83.3 m/s) with
  * dt = 1/60 that is 4 substeps: the step is rewound by v*dt and replayed
  * in slices, resolving at each slice, so neither a barrier nor another
- * car (diameter ~4.2 m) can be jumped through. With no collision the
- * replay lands exactly where the vehicle already was.
+ * car can be jumped through. With no collision the replay lands exactly
+ * where the vehicle already was.
+ *
+ * Vehicle sync (critical): Vehicle integrates from private internals
+ * (_x/_z/_heading/_u/_s/_yawRate) and overwrites state every step, so
+ * mutating state alone is undone next step — the car stays pinned to the
+ * barrier, re-triggering impact+damage every tick. resolveCollisions
+ * therefore writes the resolved pose/velocity back into those internals
+ * (feature-detected) after resolution.
+ *
+ * Geometry: cars are oriented capsules (segment along heading, radius =
+ * half width) for car-car, and an oriented box extent against barriers,
+ * so side-by-side cars can run door-to-door and noses don't sink into
+ * the car ahead / the armco. Pit lane: on the right within the pit-wall
+ * span (ds -150..+120 m from start, tapering over the 6 m armco gap at
+ * each end) the effective barrier is the pit wall at halfWidth+9.2
+ * instead of barrierLateral (halfWidth+13), so the wall is solid but
+ * pit entry/exit through the gap stays open.
  *
  * Everything is NaN-safe: non-finite state fields are zeroed, a throwing /
  * non-finite sampleSurface simply yields no barrier event, and bad masses,
@@ -42,12 +58,12 @@
 export const BARRIER_RESTITUTION = 0.25;
 /** Car-car restitution (elastic-ish; lower for very hard hits, see below). */
 export const CAR_RESTITUTION = 0.35;
-/** Default car collider radius in metres (length-aware, see radiusOf). */
+/** Legacy default collider radius export; geometry now uses dimsOf(). */
 export const DEFAULT_CAR_RADIUS = 2.1;
 
 const DEFAULT_MASS_KG = 1200;
-const MAX_SUBSTEPS = 20;
-const SUBSTEP_TRAVEL_M = 0.45; // max metres travelled per internal substep
+const MAX_SUBSTEPS = 48;
+const SUBSTEP_TRAVEL_M = 0.4; // max metres travelled per internal substep
 const PUSH_EPSILON_M = 0.02;   // extra inward push so we don't re-trigger
 
 // ---------------------------------------------------------------- helpers
@@ -73,8 +89,42 @@ function sanitizeState(state) {
 
 /** Keep a present speedKmh field consistent after a velocity change. */
 function syncSpeed(state) {
-  if ('speedKmh' in state) {
-    state.speedKmh = Math.hypot(state.vx, state.vz) * 3.6;
+  const ground = Math.hypot(state.vx, state.vz);
+  if ('speedKmh' in state) state.speedKmh = ground * 3.6;
+  if ('velocityMs' in state) state.velocityMs = ground;
+  if ('speedMs' in state || 'lateralMs' in state) {
+    const h = finite(state.heading);
+    if ('speedMs' in state) {
+      state.speedMs = state.vx * Math.sin(h) - state.vz * Math.cos(h);
+    }
+    if ('lateralMs' in state) {
+      state.lateralMs = state.vx * Math.cos(h) + state.vz * Math.sin(h);
+    }
+  }
+}
+
+/**
+ * Write a resolved state back into a Vehicle's private integrators.
+ * Without this the next vehicle.step() overwrites state from the
+ * pre-collision internals and the collision never happened.
+ */
+function syncVehicle(vehicle, state) {
+  if (!vehicle || vehicle === state || vehicle.state !== state) return;
+  if (!('_x' in vehicle) || !('_u' in vehicle)) return;
+  const h = finite(state.heading);
+  vehicle._x = state.x;
+  vehicle._z = state.z;
+  if ('_heading' in vehicle) {
+    vehicle._heading = Math.atan2(Math.sin(h), Math.cos(h));
+  }
+  // Decompose world velocity into body axes (u forward, s right),
+  // clamped to the same ranges Vehicle itself enforces.
+  vehicle._u = clamp(state.vx * Math.sin(h) - state.vz * Math.cos(h), -20, 115);
+  if ('_s' in vehicle) {
+    vehicle._s = clamp(state.vx * Math.cos(h) + state.vz * Math.sin(h), -45, 45);
+  }
+  if ('_yawRate' in vehicle && Number.isFinite(state.yawRate)) {
+    vehicle._yawRate = clamp(state.yawRate, -3.5, 3.5);
   }
 }
 
@@ -110,28 +160,33 @@ function massOf(vehicle, state) {
 }
 
 /**
- * Collider radius: explicit radius wins, else ~half the car length
- * (a 4.6 m GT car -> 2.12 m), else a per-class guess, else 2.1 m.
+ * Oriented car dimensions: half length / half width from the car def
+ * (lengthM/widthM as shipped in data/cars.js), the state, or per-class
+ * defaults. Capsule segment half-length = halfLen - halfWid.
  */
-function radiusOf(vehicle, state) {
+const CLASS_DIMS = {
+  formula: [5.0, 1.8], gt3: [4.6, 2.0], classic: [4.4, 1.8],
+  drift: [4.5, 1.9], road: [4.5, 1.85],
+};
+function dimsOf(vehicle, state) {
   const def = (vehicle && (vehicle.carDef || vehicle.def)) ||
     (state && state.carDef) || null;
-  const explicit = finite(
-    vehicle && vehicle.radius,
-    finite(state && state.radius, finite(def && def.radius, NaN)),
-  );
-  if (Number.isFinite(explicit) && explicit > 0) return clamp(explicit, 1.2, 3);
+  const cls = CLASS_DIMS[def && def.class] || CLASS_DIMS.road;
   const length = finite(
     def && (def.lengthM ?? def.length ?? (def.dimensions && def.dimensions.length)),
-    finite(state && (state.lengthM ?? state.length), NaN),
-  );
-  if (Number.isFinite(length) && length > 0) return clamp(length * 0.46, 1.7, 2.6);
-  switch (def && def.class) {
-    case 'formula': return 2.5;
-    case 'gt3': return 2.15;
-    case 'classic': return 2.0;
-    default: return DEFAULT_CAR_RADIUS;
+    finite(state && (state.lengthM ?? state.length), cls[0]));
+  let width = finite(
+    def && (def.widthM ?? def.width ?? (def.dimensions && def.dimensions.width)),
+    finite(state && (state.widthM ?? state.width), NaN));
+  if (!(width > 0)) {
+    const explicit = finite(vehicle && vehicle.radius,
+      finite(state && state.radius, finite(def && def.radius, NaN)));
+    width = Number.isFinite(explicit) && explicit > 0
+      ? clamp(explicit, 0.7, 1.2) * 2 : cls[1];
   }
+  const halfLen = clamp(length / 2, 1.8, 2.75);
+  const halfWid = clamp(width / 2, 0.7, 1.15);
+  return { halfLen, halfWid, halfSeg: Math.max(0, halfLen - halfWid) };
 }
 
 // ---------------------------------------------------------------- barriers
@@ -150,6 +205,34 @@ export function barrierLimit(track) {
   const runoff = track && Number.isFinite(track.runoff) && track.runoff >= 0
     ? track.runoff : 6;
   return width / 2 + runoff;
+}
+
+/**
+ * Effective centreline-lateral barrier for a sample, before subtracting
+ * the car's own extent. In the pit zone (right side, ds -150..+120 m
+ * from the start line — matching track.js geometry, where the armco
+ * has a gap and the pit wall sits at halfWidth+9.2) the pit wall is
+ * the barrier; it tapers back to barrierLateral over the 6 m gap
+ * extensions so entry/exit don't hit a step change. Needs track.lengthM
+ * + sample.progress (both supplied by the real track); fake tracks
+ * without them simply get the plain barrier.
+ */
+export function effectiveBarrierLimit(track, sample0) {
+  const base = barrierLimit(track);
+  if (!track || !sample0 || !(sample0.lateral > 0)) return base;
+  const lengthM = track.lengthM;
+  if (!Number.isFinite(lengthM) || lengthM < 500 ||
+      !Number.isFinite(sample0.progress)) return base;
+  const halfWidth = Number.isFinite(track.width) && track.width > 0
+    ? track.width / 2 : base - 13;
+  const pitWall = halfWidth + 9.2;
+  if (!(pitWall > 0) || pitWall >= base) return base;
+  const prog = ((sample0.progress % 1) + 1) % 1;
+  const ds = ((prog + 0.5) % 1 - 0.5) * lengthM; // signed m from start
+  if (ds >= -150 && ds <= 120) return pitWall;
+  if (ds > -156 && ds < -150) return base + (pitWall - base) * ((ds + 156) / 6);
+  if (ds > 120 && ds < 126) return pitWall + (base - pitWall) * ((ds - 120) / 6);
+  return base;
 }
 
 /** sampleSurface that never throws and rejects non-finite laterals. */
@@ -175,6 +258,19 @@ function sample(track, x, z) {
  */
 function lateralGradient(track, state, sample0) {
   const { x, z } = state;
+  // Real track samples carry the centreline heading; lateral increases
+  // along its right vector (cos h, sin h). Probe-validated, exact and
+  // one sample instead of five.
+  if (Number.isFinite(sample0.heading)) {
+    const nx = Math.cos(sample0.heading);
+    const nz = Math.sin(sample0.heading);
+    const sign = Math.sign(sample0.lateral) || 1;
+    const probe = sample(track, x + sign * nx, z + sign * nz);
+    if (!probe || Math.sign(probe.lateral) !== sign ||
+        Math.abs(probe.lateral) >= Math.abs(sample0.lateral) - 0.5) {
+      return { x: nx, z: nz };
+    }
+  }
   const eps = 0.75;
   const sxp = sample(track, x + eps, z);
   const sxm = sample(track, x - eps, z);
@@ -237,61 +333,83 @@ function lateralGradient(track, state, sample0) {
 
 /**
  * Core barrier resolution for one state. Mutates position/velocity/heading.
+ * dt scales the grinding scrape so contact friction is frame-rate
+ * independent (a fixed per-call tangential retain at 120 Hz physics
+ * decays speed ~0.92^120/s and the car sticks to the wall).
  * @returns {object|null} event, or null if inside the barriers
  */
-function barrierCore(state, track, index, applyDamage) {
+function barrierCore(state, track, index, applyDamage, dt = 1 / 60, dims = null) {
   if (!sanitizeState(state)) return null;
-  const limit = barrierLimit(track);
+  const d = dims || dimsOf(null, state);
+  const stepDt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 1 / 60;
   let s = sample(track, state.x, state.z);
-  if (!s || Math.abs(s.lateral) <= limit) return null;
+  if (!s) return null;
+  // Cheap reject: even nose-on the body can't reach the barrier.
+  if (Math.abs(s.lateral) <= effectiveBarrierLimit(track, s) - d.halfLen) {
+    return null;
+  }
 
   const firstLateral = s.lateral;
   const firstSign = Math.sign(firstLateral) || 1;
   let outward = null; // unit vector pointing out of the track on our side
 
   // Push back inside; re-sample and repeat (curved barriers mean one push
-  // along the gradient may not fully clear the penetration).
+  // along the gradient may not fully clear the penetration). The limit
+  // is on the car BODY: centre limit = barrier - oriented extent along
+  // the outward normal (half width parallel, half length nose-on).
   for (let iter = 0; iter < 3; iter++) {
-    const sign = Math.sign(s.lateral) || 1;
-    const pen = Math.abs(s.lateral) - limit;
-    if (pen <= 0) break;
     const grad = lateralGradient(track, state, s);
     if (!grad) return null;
+    const sign = Math.sign(s.lateral) || 1;
     const ox = sign * grad.x;
     const oz = sign * grad.z;
+    const h = finite(state.heading);
+    const extent = Math.abs(Math.sin(h) * ox - Math.cos(h) * oz) * d.halfLen +
+      Math.abs(Math.cos(h) * ox + Math.sin(h) * oz) * d.halfWid;
+    const pen = Math.abs(s.lateral) -
+      (effectiveBarrierLimit(track, s) - extent);
+    if (pen <= 0) break;
     if (!outward) outward = { x: ox, z: oz };
     state.x -= ox * (pen + PUSH_EPSILON_M);
     state.z -= oz * (pen + PUSH_EPSILON_M);
     const next = sample(track, state.x, state.z);
     if (!next) break;
     s = next;
-    if (Math.abs(s.lateral) <= limit) break;
   }
   if (!outward) return null;
 
-  // Velocity: reflect the outward normal component with restitution,
-  // scrub the tangential component (grinding along a barrier is slow).
+  // Velocity: reflect the outward normal component with restitution.
   const vOut = state.vx * outward.x + state.vz * outward.z;
   const impactSpeed = Math.max(0, vOut);
   if (vOut > 0) {
     state.vx -= (1 + BARRIER_RESTITUTION) * vOut * outward.x;
     state.vz -= (1 + BARRIER_RESTITUTION) * vOut * outward.z;
   }
+  // Tangential friction: Coulomb-style loss proportional to the normal
+  // impulse (mu ~0.16) plus a small dt-scaled scrape while in contact.
+  // A light grind therefore keeps most of its speed and never sticks;
+  // a hard hit still scrubs meaningfully, once.
   const vNormal = state.vx * outward.x + state.vz * outward.z;
   const tangX = state.vx - vNormal * outward.x;
   const tangZ = state.vz - vNormal * outward.z;
-  const retain = vOut > 0
-    ? clamp(1 - 0.035 * impactSpeed, 0.55, 0.92)
-    : 0.97;
-  state.vx = vNormal * outward.x + tangX * retain;
-  state.vz = vNormal * outward.z + tangZ * retain;
+  const vt = Math.hypot(tangX, tangZ);
+  if (vt > 1e-6) {
+    const dv = Math.min(vt,
+      0.16 * (1 + BARRIER_RESTITUTION) * impactSpeed + 0.8 * stepDt);
+    const scale = (vt - dv) / vt;
+    state.vx = vNormal * outward.x + tangX * scale;
+    state.vz = vNormal * outward.z + tangZ * scale;
+  }
 
-  // Small yaw disturbance on a real hit: clipping the right barrier with
-  // the front of the car yaws the nose left (heading decreases), and v.v.
-  if (impactSpeed > 1.5) {
-    const delta = -firstSign * Math.min(0.05, 0.004 * impactSpeed);
+  // Small yaw disturbance on a real hit only: clipping the right barrier
+  // yaws the nose left (heading decreases), and vice versa. Light
+  // grinding (impact <= 2.5 m/s) must not spin the car.
+  if (impactSpeed > 2.5) {
+    const delta = -firstSign * Math.min(0.04, 0.0025 * impactSpeed);
     state.heading = finite(state.heading) + delta;
-    if (Number.isFinite(state.yawRate)) state.yawRate += delta * 4;
+    if (Number.isFinite(state.yawRate)) {
+      state.yawRate = clamp(state.yawRate + delta * 2.5, -3.5, 3.5);
+    }
   }
 
   const damage = damageForImpact(impactSpeed, 2);
@@ -309,37 +427,104 @@ function barrierCore(state, track, index, applyDamage) {
 
 /**
  * Resolve one state against the track barriers.
- * @param {object} state vehicle state (mutated in place)
+ * @param {object} state vehicle state (mutated in place); a Vehicle
+ *   object is also accepted and synced back into its integrators.
  * @param {object} track buildTrack() result
+ * @param {number} [dt] step seconds for scrape friction (default 1/60)
  * @returns {object|null} {type:'barrier', index:0, impactSpeed, damage,
  *   side, lateral} or null when inside the barriers / unsamplable.
- *   Damage is accumulated into state.damage (see header for scale).
+ *   Damage is accumulated into state.damage (see header for scale),
+ *   or delivered via vehicle.addDamage when a Vehicle is passed.
  */
-export function barrierCollision(state, track) {
-  return barrierCore(state, track, 0, true);
+export function barrierCollision(state, track, dt) {
+  const vehicle = state && state.state && typeof state.state === 'object'
+    ? state : null;
+  const st = vehicle ? vehicle.state : state;
+  const hasAdd = vehicle && typeof vehicle.addDamage === 'function';
+  const ev = barrierCore(st, track, 0, !hasAdd, dt, dimsOf(vehicle, st));
+  if (ev && hasAdd && ev.damage > 0) {
+    try { vehicle.addDamage(ev.damage); } catch { /* keep physics alive */ }
+  }
+  if (vehicle) syncVehicle(vehicle, st);
+  return ev;
 }
 
 // ---------------------------------------------------------------- car-car
 
+/** Closest points between segments p1-q1 and p2-q2 (2D). */
+function segmentClosest(p1, q1, p2, q2) {
+  const d1x = q1.x - p1.x, d1z = q1.z - p1.z;
+  const d2x = q2.x - p2.x, d2z = q2.z - p2.z;
+  const rx = p1.x - p2.x, rz = p1.z - p2.z;
+  const a = d1x * d1x + d1z * d1z;
+  const e = d2x * d2x + d2z * d2z;
+  const f = d2x * rx + d2z * rz;
+  let s, t;
+  if (a <= 1e-12 && e <= 1e-12) { s = 0; t = 0; }
+  else if (a <= 1e-12) { s = 0; t = clamp(f / e, 0, 1); }
+  else {
+    const c = d1x * rx + d1z * rz;
+    if (e <= 1e-12) { t = 0; s = clamp(-c / a, 0, 1); }
+    else {
+      const b = d1x * d2x + d1z * d2z;
+      const denom = a * e - b * b;
+      s = denom > 1e-12 ? clamp((b * f - c * e) / denom, 0, 1) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); }
+      else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    }
+  }
+  return {
+    pa: { x: p1.x + d1x * s, z: p1.z + d1z * s },
+    pb: { x: p2.x + d2x * t, z: p2.z + d2z * t },
+  };
+}
+
+function capsuleEnds(state, dims) {
+  const h = finite(state.heading);
+  const fx = Math.sin(h), fz = -Math.cos(h);
+  return [
+    { x: state.x - fx * dims.halfSeg, z: state.z - fz * dims.halfSeg },
+    { x: state.x + fx * dims.halfSeg, z: state.z + fz * dims.halfSeg },
+  ];
+}
+
 /**
- * Core pair resolution: positional separation (inverse-mass weighted) plus
- * a normal impulse with restitution and a little tangential friction.
- * Momentum is conserved by both impulses. Mutates both states.
- * @returns {object|null} event, or null if the circles don't overlap
+ * Core pair resolution for oriented capsules: positional separation
+ * (inverse-mass weighted) plus a normal impulse with restitution and
+ * a little tangential friction. Momentum is conserved by both
+ * impulses. Mutates both states. A circle collider (r ~2.1 m) both
+ * forbade door-to-door racing (centres forced 4.2 m apart) and let
+ * noses sink ~0.4 m into the car ahead; the capsule fixes both.
+ * @returns {object|null} event, or null if the capsules don't overlap
  */
-function pairCore(a, b, massA, massB, radiusA, radiusB, i, j, applyA, applyB) {
+function pairCore(a, b, massA, massB, dimsA, dimsB, i, j, applyA, applyB) {
   if (!sanitizeState(a) || !sanitizeState(b)) return null;
-  let dx = b.x - a.x;
-  let dz = b.z - a.z;
+  // Broad phase: centres further than both half lengths can't touch.
+  const cdx = b.x - a.x, cdz = b.z - a.z;
+  const reach = dimsA.halfLen + dimsB.halfLen;
+  if (cdx * cdx + cdz * cdz > reach * reach) return null;
+
+  const [a1, a2] = capsuleEnds(a, dimsA);
+  const [b1, b2] = capsuleEnds(b, dimsB);
+  const { pa, pb } = segmentClosest(a1, a2, b1, b2);
+  let dx = pb.x - pa.x;
+  let dz = pb.z - pa.z;
   let dist = Math.hypot(dx, dz);
-  const minDist = radiusA + radiusB;
+  const minDist = dimsA.halfWid + dimsB.halfWid;
   if (dist >= minDist) return null;
   if (dist < 1e-6) {
-    // Coincident centres: separate along a deterministic golden-angle dir.
-    const ang = i * 2.399963 + 0.7;
-    dx = Math.cos(ang);
-    dz = Math.sin(ang);
-    dist = 0;
+    // Segments intersect / centres coincide: push along a's right
+    // vector toward b's centre (deterministic if centres coincide).
+    const h = finite(a.heading);
+    let nx = Math.cos(h), nz = Math.sin(h);
+    const side = cdx * nx + cdz * nz;
+    if (side < 0) { nx = -nx; nz = -nz; }
+    if (Math.abs(side) < 1e-6 && Math.hypot(cdx, cdz) < 1e-6) {
+      const ang = i * 2.399963 + 0.7;
+      nx = Math.cos(ang); nz = Math.sin(ang);
+    }
+    dx = nx; dz = nz; dist = 0;
   } else {
     dx /= dist;
     dz /= dist;
@@ -383,20 +568,31 @@ function pairCore(a, b, massA, massB, radiusA, radiusB, i, j, applyA, applyB) {
     b.vx += friction * invB * tx;
     b.vz += friction * invB * tz;
 
-    // Small opposing yaw disturbance on hard hits (side-swipe spin).
+    // Yaw from the contact offset: a hit on a front corner turns the
+    // nose away, on a rear corner it swings the tail (spin risk), a
+    // centred hit does neither. Capped so it never pirouettes a car.
     if (impactSpeed > 3) {
-      const kick = clamp(relTang * 0.004, -0.05, 0.05);
-      a.heading = finite(a.heading) + kick;
-      b.heading = finite(b.heading) - kick;
-      if (Number.isFinite(a.yawRate)) a.yawRate += kick * 4;
-      if (Number.isFinite(b.yawRate)) b.yawRate -= kick * 4;
+      const scale = Math.min(impactSpeed, 20) * 0.0012;
+      const kickA = clamp(
+        ((pa.x - a.x) * -nz - (pa.z - a.z) * -nx) * scale, -0.045, 0.045);
+      const kickB = clamp(
+        ((pb.x - b.x) * nz - (pb.z - b.z) * nx) * scale, -0.045, 0.045);
+      a.heading = finite(a.heading) + kickA;
+      b.heading = finite(b.heading) + kickB;
+      if (Number.isFinite(a.yawRate)) {
+        a.yawRate = clamp(a.yawRate + kickA * 2.5, -3.5, 3.5);
+      }
+      if (Number.isFinite(b.yawRate)) {
+        b.yawRate = clamp(b.yawRate + kickB * 2.5, -3.5, 3.5);
+      }
     }
   }
 
-  // Damage on hard hits; the lighter car takes the larger share.
+  // Damage on hard hits; the lighter car takes the larger share,
+  // capped per car so a light-vs-heavy hit can't exceed a barrier hit.
   const total = damageForImpact(impactSpeed, 3);
-  const damageSelf = total * 2 * (massB / (massA + massB));
-  const damageOther = total * 2 * (massA / (massA + massB));
+  const damageSelf = Math.min(0.45, total * 2 * (massB / (massA + massB)));
+  const damageOther = Math.min(0.45, total * 2 * (massA / (massA + massB)));
   if (applyA) applyDamageToState(a, damageSelf);
   if (applyB) applyDamageToState(b, damageOther);
   syncSpeed(a);
@@ -413,9 +609,9 @@ function pairCore(a, b, massA, massB, radiusA, radiusB, i, j, applyA, applyB) {
 }
 
 /**
- * Resolve all car-car overlaps among plain states. Pure-ish: no track, no
- * external state; the given states are mutated (separation + impulse) and
- * damage is accumulated into state.damage. Ideal for unit tests.
+ * Resolve all car-car overlaps among plain states (Vehicle objects are
+ * also accepted and synced back). The given states are mutated
+ * (separation + impulse) and damage is accumulated into state.damage.
  * @param {object[]} states vehicle states
  * @param {number[]} [masses] kg per state (falls back to state.carDef /
  *   state.massKg / 1200)
@@ -424,21 +620,29 @@ function pairCore(a, b, massA, massB, radiusA, radiusB, i, j, applyA, applyB) {
 export function carCarCollisions(states, masses) {
   const events = [];
   if (!Array.isArray(states)) return events;
+  const unwrap = (v) => (v && v.state && typeof v.state === 'object'
+    ? { vehicle: v, state: v.state } : { vehicle: null, state: v });
   for (let i = 0; i < states.length; i++) {
     for (let j = i + 1; j < states.length; j++) {
-      const a = states[i];
-      const b = states[j];
+      const ea = unwrap(states[i]);
+      const eb = unwrap(states[j]);
+      const a = ea.state;
+      const b = eb.state;
       if (!a || !b) continue;
       const massA = clamp(
-        finite(masses && masses[i], NaN) > 0 ? masses[i] : massOf(null, a),
+        finite(masses && masses[i], NaN) > 0 ? masses[i] : massOf(ea.vehicle, a),
         250, 6000);
       const massB = clamp(
-        finite(masses && masses[j], NaN) > 0 ? masses[j] : massOf(null, b),
+        finite(masses && masses[j], NaN) > 0 ? masses[j] : massOf(eb.vehicle, b),
         250, 6000);
       const ev = pairCore(a, b, massA, massB,
-        radiusOf(null, a), radiusOf(null, b), i, j, true, true);
+        dimsOf(ea.vehicle, a), dimsOf(eb.vehicle, b), i, j, true, true);
       if (ev) events.push(ev);
     }
+  }
+  for (const v of states) {
+    const { vehicle, state } = unwrap(v);
+    if (vehicle && state) syncVehicle(vehicle, state);
   }
   return events;
 }
@@ -473,7 +677,7 @@ export function resolveCollisions(vehicles, track, dt) {
       state,
       index: i,
       mass: massOf(vehicle, state),
-      radius: radiusOf(vehicle, state),
+      dims: dimsOf(vehicle, state),
       hasAddDamage: typeof vehicle.addDamage === 'function',
     });
   }
@@ -525,7 +729,8 @@ export function resolveCollisions(vehicles, track, dt) {
     }
     if (track) {
       for (const e of entries) {
-        record(barrierCore(e.state, track, e.index, !e.hasAddDamage));
+        record(barrierCore(e.state, track, e.index, !e.hasAddDamage,
+          steps > 1 ? h : stepDt, e.dims));
       }
     }
     for (let a = 0; a < entries.length; a++) {
@@ -533,11 +738,15 @@ export function resolveCollisions(vehicles, track, dt) {
         const ea = entries[a];
         const eb = entries[b];
         record(pairCore(
-          ea.state, eb.state, ea.mass, eb.mass, ea.radius, eb.radius,
+          ea.state, eb.state, ea.mass, eb.mass, ea.dims, eb.dims,
           ea.index, eb.index, !ea.hasAddDamage, !eb.hasAddDamage));
       }
     }
   }
+
+  // Write resolved poses/velocities back into Vehicle integrators;
+  // otherwise the next step overwrites state and undoes the collision.
+  for (const e of entries) syncVehicle(e.vehicle, e.state);
 
   // Deliver aggregated damage through addDamage where the vehicle offers it
   // (states without it were already accumulated during resolution).

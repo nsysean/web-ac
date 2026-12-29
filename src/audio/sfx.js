@@ -12,7 +12,7 @@
 // browser) every method is a silent no-op. One-shots are rate-limited and
 // all continuous parameters are smoothed to avoid zipper noise / clicks.
 
-import { getAudioContext, masterGain } from './audioContext.js';
+import { getAudioContext, masterGain, sfxGain, unlockAudio } from './audioContext.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const clamp01 = (v) => clamp(Number.isFinite(v) ? v : 0, 0, 1);
@@ -42,12 +42,17 @@ export class Sfx {
     this._slip = 0;
     this._offTrackBoost = 0; // seconds of extra rumble after offTrack()
     this._nodes = null;
+    this._userStopped = false; // update() auto-starts unless stop() was explicit
+    this._lastAutoStart = 0;
+    this._prevGear = null;
+    this._prevSurface = null;
   }
 
   // ---------------------------------------------------------------- lifecycle
 
   /** Create/resume the context and start the continuous loops. Idempotent. */
   start() {
+    this._userStopped = false;
     if (this.running) {
       this._resume();
       return true;
@@ -67,6 +72,9 @@ export class Sfx {
 
   /** Fade the loops out and release every node. Safe to start() again. */
   stop() {
+    this._userStopped = true;
+    this._prevGear = null;
+    this._prevSurface = null;
     if (!this.running && !this._nodes) return;
     this.running = false;
     const ctx = this.ctx;
@@ -102,8 +110,23 @@ export class Sfx {
    * @param {object|string} surface  surface sample {surface, grip, ...} or a name
    * @param {number} dt  frame delta, seconds
    */
+  /** Resume after a gesture / tab switch (game calls this generically). */
+  resume() {
+    this._resume();
+    try { unlockAudio().catch(() => {}); } catch { /* ignore */ }
+  }
+
   update(state, surface, dt) {
-    if (!this.running || !this.ctx || !this._nodes) return;
+    if (!this.running || !this.ctx || !this._nodes) {
+      // The game drives update() in-race but never start()s SFX: bring the
+      // loops up here (throttled, and never after an explicit stop()).
+      const nowMs = Date.now();
+      if (!this._userStopped && nowMs - this._lastAutoStart > 600) {
+        this._lastAutoStart = nowMs;
+        this.start();
+      }
+      if (!this.running || !this.ctx || !this._nodes) return;
+    }
     const ctx = this.ctx;
     const step = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 0.001, 0.1);
     const s = state || {};
@@ -150,10 +173,40 @@ export class Sfx {
     smooth(n.tyreFilter.Q, 2.2 + slipAmt * 5, ctx, 0.1);
     smooth(n.tyreHarmonic.frequency, tyreFreq * 2.02, ctx, 0.06);
     smooth(n.tyreHarmonicGain.gain, tyreGain * 0.35, ctx, 0.05);
+    // Scrub sits toward the loaded side; signed slip / lateral g drive pan.
+    const signedSlip = (Number.isFinite(s.slipAngleR) ? s.slipAngleR : 0)
+      - (Number.isFinite(s.slipAngleF) ? s.slipAngleF : 0);
+    const gLat = Number.isFinite(s.gLat) ? s.gLat : 0;
+    if (n.tyrePan) smooth(n.tyrePan.pan, clamp(signedSlip * 1.6 - gLat * 0.05, -0.55, 0.55), ctx, 0.09);
+
+    // --- rolling road noise + wet spray (always there once moving) ---
+    const wet = surfaceName === 'wet' || surfaceName === 'rain'
+      || (surface && typeof surface === 'object' && Number(surface.grip) > 0 && Number(surface.grip) < 0.8
+        && surfaceName === 'asphalt');
+    const roadBase = surfaceName === 'gravel' ? 0.16 : surfaceName === 'grass' ? 0.07
+      : surfaceName === 'kerb' ? 0.13 : wet ? 0.1 : 0.055;
+    smooth(n.roadGain.gain, roadBase * Math.pow(speedNorm, 0.7) * rolling, ctx, 0.12);
+    smooth(n.roadFilter.frequency, 150 + speedNorm * 520, ctx, 0.15);
+    smooth(n.sprayGain.gain, wet ? 0.11 * speedNorm * speedNorm * rolling : 0, ctx, wet ? 0.1 : 0.25);
+
+    // --- gear-change clunk + surface-entry thumps (edges, rate-limited) ---
+    const gear = Number.isFinite(s.gear) ? s.gear : null;
+    if (gear !== null && this._prevGear !== null && gear !== this._prevGear && kmh > 6) this.shift();
+    if (gear !== null) this._prevGear = gear;
+    if (surfaceName !== this._prevSurface) {
+      if (surfaceName === 'kerb' && kmh > 12) this.kerbRumble(clamp01(kmh / 160));
+      else if ((surfaceName === 'grass' || surfaceName === 'gravel') && kmh > 18) this.offTrack();
+      this._prevSurface = surfaceName;
+    }
 
     // --- wind: gain ~ speed^2, brighter as speed rises ---
     smooth(n.windGain.gain, 0.3 * speedNorm * speedNorm, ctx, 0.15);
     smooth(n.windFilter.frequency, 280 + speedNorm * 1050, ctx, 0.2);
+    // Aero whistle only wakes up at real speed; buffeting depth grows with it.
+    const whistleAmt = clamp01((kmh - 150) / 130);
+    smooth(n.whistleGain.gain, 0.035 * whistleAmt * whistleAmt, ctx, 0.25);
+    smooth(n.whistleFilter.frequency, 950 + speedNorm * 1500, ctx, 0.3);
+    if (n.windLfoDepth) smooth(n.windLfoDepth.gain, 0.3 * speedNorm * speedNorm * 0.55, ctx, 0.4);
 
     // --- kerb rumble: AM noise, thump rate from speed over kerb blocks ---
     const onKerb = surfaceName === 'kerb' && kmh > 4;
@@ -204,6 +257,7 @@ export class Sfx {
     const dur = final ? 0.55 : 0.22;
     this._tone({ type: 'sine', from: freq, to: freq, dur, gain: final ? 0.26 : 0.2, attack: 0.008 });
     this._tone({ type: 'sine', from: freq * 2, to: freq * 2, dur: dur * 0.7, gain: 0.05, attack: 0.008 });
+    if (final) this._tone({ type: 'sine', from: 110, to: 110, dur: 0.5, gain: 0.09, attack: 0.01 });
   }
 
   /** Gear-shift clunk: low thump + mechanical noise tick. */
@@ -239,6 +293,21 @@ export class Sfx {
         dur: 0.22, type: 'bandpass', freq: 1500, freqEnd: 500, q: 2,
         gain: 0.16 * g, delay: 0.16,
       });
+    }
+    // Bent-metal partials (inharmonic, fast decay) + settling debris ticks.
+    for (const [f, d] of [[317, 0], [523, 0.012], [891, 0.03]]) {
+      this._tone({
+        type: 'triangle', from: f * (0.9 + 0.3 * i), to: f * 0.82,
+        dur: 0.16 + 0.2 * i, gain: 0.05 * g, delay: d,
+      });
+    }
+    if (i > 0.3) {
+      for (let k = 0; k < 3; k++) {
+        this._noiseBurst({
+          dur: 0.035, type: 'highpass', freq: 4200, gain: 0.05 * g,
+          delay: 0.22 + k * 0.13 + Math.random() * 0.06,
+        });
+      }
     }
   }
 
@@ -287,6 +356,75 @@ export class Sfx {
     });
   }
 
+  /**
+   * Name dispatcher — the game's generic route: play('collision'),
+   * play('countdown'), play('go'), play('lap'), play('finish'),
+   * play('reset'), play('click')... Unknown names are silent no-ops.
+   * @param {string} name @param {number} [arg] intensity where relevant
+   */
+  play(name, arg) {
+    const i = Number.isFinite(arg) ? arg : undefined;
+    switch (String(name || '').toLowerCase()) {
+      case 'click': case 'select': case 'confirm': this.click(); break;
+      case 'hover': this.hover(); break;
+      case 'back': case 'cancel': this.back(); break;
+      case 'error': case 'denied': this.error(); break;
+      case 'countdown': case 'beep': this.countdownBeep(false); break;
+      case 'go': case 'green': this.countdownBeep(true); break;
+      case 'collision': case 'crash': case 'hit': this.crash(i ?? 0.65); break;
+      case 'scrape': this.scrape(i ?? 0.5); break;
+      case 'kerb': case 'curb': this.kerbRumble(i ?? 0.5); break;
+      case 'offtrack': case 'off-track': this.offTrack(); break;
+      case 'shift': case 'gear': this.shift(); break;
+      case 'lap': this.lap(); break;
+      case 'finish': case 'win': this.finish(); break;
+      case 'reset': case 'respawn': this.reset(); break;
+      default: break;
+    }
+  }
+
+  /** Aliases matching the names the game actually emits. */
+  collision(intensity = 0.65) { this.crash(intensity); }
+  countdown() { this.countdownBeep(false); }
+  go() { this.countdownBeep(true); }
+
+  /** UI back/cancel: falling counterpart to click(). */
+  back() {
+    if (!this._shot('back', 0.05)) return;
+    this._tone({ type: 'triangle', from: 720, to: 460, dur: 0.07, gain: 0.11 });
+  }
+
+  /** UI denied: short low double-buzz, unmistakably not a confirm. */
+  error() {
+    if (!this._shot('error', 0.15)) return;
+    this._tone({ type: 'square', from: 196, to: 185, dur: 0.09, gain: 0.05 });
+    this._tone({ type: 'square', from: 165, to: 156, dur: 0.12, gain: 0.05, delay: 0.1 });
+  }
+
+  /** Lap crossed: bright two-note chime (original pitches). */
+  lap() {
+    if (!this._shot('lap', 0.4)) return;
+    this._tone({ type: 'sine', from: 784, to: 784, dur: 0.16, gain: 0.13, attack: 0.006 });
+    this._tone({ type: 'sine', from: 1175, to: 1175, dur: 0.28, gain: 0.13, attack: 0.006, delay: 0.11 });
+  }
+
+  /** Finish: small rising arpeggio over a soft sub, no sample fanfare. */
+  finish() {
+    if (!this._shot('finish', 0.8)) return;
+    [523, 659, 784, 1047].forEach((f, k) => {
+      this._tone({ type: 'triangle', from: f, to: f, dur: 0.42, gain: 0.14, attack: 0.008, delay: k * 0.13 });
+      this._tone({ type: 'sine', from: f * 2, to: f * 2, dur: 0.3, gain: 0.035, delay: k * 0.13 });
+    });
+    this._tone({ type: 'sine', from: 131, to: 131, dur: 0.8, gain: 0.1, attack: 0.02 });
+  }
+
+  /** Reset/respawn: downward whoosh + soft re-entry blip. */
+  reset() {
+    if (!this._shot('reset', 0.3)) return;
+    this._noiseBurst({ dur: 0.32, type: 'bandpass', freq: 2400, freqEnd: 420, q: 1.4, gain: 0.13 });
+    this._tone({ type: 'sine', from: 440, to: 660, dur: 0.14, gain: 0.08, delay: 0.22 });
+  }
+
   // ---------------------------------------------------------------- internals
 
   _context() {
@@ -317,8 +455,8 @@ export class Sfx {
 
   _destination(ctx) {
     try {
-      const master = masterGain();
-      if (master && typeof master.connect === 'function') return master;
+      const bus = sfxGain() || masterGain(); // proper SFX bus -> limiter
+      if (bus && typeof bus.connect === 'function') return bus;
     } catch { /* fall through to the context destination */ }
     return ctx.destination;
   }
@@ -402,7 +540,26 @@ export class Sfx {
     harmonicSrc.start(0, Math.random() * 1.8);
     this._loops.push(harmonicSrc);
 
+    // Pan the scrub pair together (inserted between gains and out).
+    let tyrePan = null;
+    if (typeof ctx.createStereoPanner === 'function') {
+      tyrePan = ctx.createStereoPanner();
+      tyre.gain.disconnect(); tyreHarmonicGain.disconnect();
+      tyre.gain.connect(tyrePan); tyreHarmonicGain.connect(tyrePan);
+      tyrePan.connect(this.out);
+      this._loops.push(tyrePan);
+    }
+    const road = this._loop(ctx, { type: 'bandpass', freq: 220, q: 0.6, playbackRate: 0.61 });
+    const spray = this._loop(ctx, { type: 'highpass', freq: 2600, q: 0.4, playbackRate: 1.17 });
     const wind = this._loop(ctx, { type: 'lowpass', freq: 400, playbackRate: 0.83 });
+    const whistle = this._loop(ctx, { type: 'bandpass', freq: 1400, q: 9, playbackRate: 1.43 });
+    // Slow buffeting: LFO wobbles wind gain (depth driven in update()).
+    const windLfo = ctx.createOscillator();
+    windLfo.type = 'sine'; windLfo.frequency.value = 0.37;
+    const windLfoDepth = ctx.createGain(); windLfoDepth.gain.value = 0.05;
+    windLfo.connect(windLfoDepth).connect(wind.gain.gain);
+    windLfo.start();
+    this._loops.push(windLfo);
     const kerb = this._amLoop(
       ctx, { type: 'bandpass', freq: 210, q: 0.8, playbackRate: 0.67 }, 12, 'square',
     );
@@ -415,8 +572,15 @@ export class Sfx {
       tyreGain: tyre.gain,
       tyreHarmonic: tyreHarmonicFilter,
       tyreHarmonicGain,
+      tyrePan,
+      roadFilter: road.filter,
+      roadGain: road.gain,
+      sprayGain: spray.gain,
       windFilter: wind.filter,
       windGain: wind.gain,
+      windLfoDepth,
+      whistleFilter: whistle.filter,
+      whistleGain: whistle.gain,
       kerbGain: kerb.gain,
       kerbLfo: kerb.lfo,
       rumbleFilter: rumble.filter,

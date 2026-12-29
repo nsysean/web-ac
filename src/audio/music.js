@@ -9,10 +9,10 @@
 //   music.setVolume(0.5);     // 0..1 (internally capped modest)
 //   music.stop();             // smooth fade out + full cleanup
 //
-// Team API (audioContext.js, owned by a teammate): getAudioContext(),
-// masterGain(), musicGain() if present else master. It is imported lazily and
-// defensively — if that module or any export is missing, music falls back to
-// its own AudioContext -> destination so it never breaks the game.
+// Routes through the shared music bus -> master -> limiter (audioContext.js),
+// so bus volumes and the safety limiter always apply; never a private
+// context straight to the destination. start('menu'|'select'|'results'|
+// 'race') selects an intensity preset; setIntensity(0..1) overrides live.
 //
 // Design: ~112 BPM, 4/4, a four-bar Am9 - Fmaj7 - Cmaj7 - Gadd9 progression
 // (original voicings), soft detuned pad, pulsing bass, plucked arpeggio with a
@@ -21,6 +21,10 @@
 // scheduler (100 ms timer, notes scheduled ~0.25 s ahead) keeps timing tight
 // without busy-waiting. Start/stop are idempotent; stop fades out, then
 // disconnects the whole graph and stops every tracked voice.
+
+import { getAudioContext, musicGain, masterGain, unlockAudio } from './audioContext.js';
+
+const MODE_INTENSITY = { menu: 0.15, select: 0.24, results: 0.38, race: 0.85 };
 
 const clamp01 = (v) => {
   const n = Number(v);
@@ -51,36 +55,12 @@ const CHORDS = [
 // Arp walk (indices into chord.arp), one entry per 16th; rotated/reversed per bar.
 const ARP_WALK = [0, 2, 4, 5, 4, 3, 4, 2, 0, 2, 4, 5, 4, 2, 1, 2];
 
-let teamModule = null;      // cached successful import of ./audioContext.js
-let fallbackCtx = null;     // own context, only if the team module is unavailable
-
-async function resolveAudio() {
-  if (!teamModule) {
-    try { teamModule = await import('./audioContext.js'); }
-    catch { teamModule = null; } // not built yet / broken: fall back, retry next start
-  }
-  const api = teamModule?.default && typeof teamModule.default === 'object'
-    ? { ...teamModule.default, ...teamModule } : teamModule;
+function resolveAudio() {
   try {
-    const ctx = typeof api?.getAudioContext === 'function' ? api.getAudioContext() : null;
-    if (ctx && typeof ctx.createGain === 'function') {
-      let dest = null;
-      for (const fn of ['musicGain', 'masterGain']) {
-        try {
-          const node = typeof api[fn] === 'function' ? api[fn]() : null;
-          if (node && typeof node.connect === 'function') { dest = node; break; }
-        } catch { /* try the next one */ }
-      }
-      return { ctx, dest: dest || ctx.destination };
-    }
-  } catch { /* fall through to own context */ }
-  try {
-    if (!fallbackCtx) {
-      const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-      if (!AC) return null;
-      fallbackCtx = new AC();
-    }
-    return { ctx: fallbackCtx, dest: fallbackCtx.destination };
+    const ctx = getAudioContext();
+    if (!ctx || typeof ctx.createGain !== 'function') return null;
+    const dest = musicGain() || masterGain() || ctx.destination;
+    return { ctx, dest };
   } catch { return null; }
 }
 
@@ -89,6 +69,8 @@ export class Music {
     this._bpm = Math.min(160, Math.max(60, Number(options?.bpm) || 112));
     this._volume = options?.volume === undefined ? 0.55 : clamp01(options.volume);
     this._intensity = options?.intensity === undefined ? 0.15 : clamp01(options.intensity);
+    this._intensityCurrent = this._intensity; // smoothed, drives note density
+    this._mode = 'menu';
 
     this._playing = false;
     this._starting = null;   // in-flight start() promise (idempotency)
@@ -104,13 +86,18 @@ export class Music {
   }
 
   get playing() { return this._playing; }
+  get ctx() { return this._ctx; }
+  get context() { return this._ctx; }
+  get mode() { return this._mode; }
   get volume() { return this._volume; }
   get intensity() { return this._intensity; }
   get bpm() { return this._bpm; }
 
   // Idempotent. Safe to call before any user gesture resolves: failures are
   // swallowed and a later start() can retry.
-  start() {
+  /** start('menu'|'select'|'results'|'race') or start(intensity 0..1). */
+  start(mode) {
+    if (mode !== undefined) this.setMode(mode);
     if (this._playing) { this._resume(); return Promise.resolve(true); }
     if (this._starting) return this._starting;
     this._starting = this._start().finally(() => { this._starting = null; });
@@ -118,7 +105,7 @@ export class Music {
   }
 
   async _start() {
-    const audio = await resolveAudio();
+    const audio = resolveAudio();
     if (!audio) return false;
     const { ctx, dest } = audio;
     this._ctx = ctx;
@@ -169,6 +156,7 @@ export class Music {
       this._applyIntensity(now, true);
       this._noiseBuf = this._noise(ctx);
 
+      this._intensityCurrent = this._intensity;
       this._step = 0;
       this._nextStepTime = now + 0.08;
       this._playing = true;
@@ -216,6 +204,21 @@ export class Music {
     }
   }
 
+  /** Named intensity preset (menu/select/results/race) or a raw 0..1. */
+  setMode(mode) {
+    if (typeof mode === 'number') { this.setIntensity(mode); return; }
+    const key = String(mode || '').toLowerCase();
+    if (key in MODE_INTENSITY) {
+      this._mode = key;
+      this.setIntensity(MODE_INTENSITY[key]);
+    }
+  }
+
+  resume() {
+    this._resume();
+    try { unlockAudio().catch(() => {}); } catch { /* ignore */ }
+  }
+
   // 0 = menu calm (pad, sparse arp, no drums, dark filter),
   // 1 = race driving (four-on-floor, pulsing octave bass, 16th arp, bright).
   setIntensity(v) {
@@ -247,7 +250,7 @@ export class Music {
   }
 
   _resume() {
-    try { if (this._ctx?.state === 'suspended') this._ctx.resume()?.catch?.(() => {}); }
+    try { if (this._ctx && this._ctx.state !== 'running' && this._ctx.state !== 'closed') this._ctx.resume()?.catch?.(() => {}); }
     catch { /* ignore */ }
   }
 
@@ -298,6 +301,9 @@ export class Music {
   // Lookahead scheduler: every 100 ms, schedule all 16ths up to 0.25 s ahead.
   _schedule() {
     if (!this._playing || !this._ctx || !this._nodes) return;
+    // Glide density toward the target so drums/arp fade in over ~2 s of
+    // musical time instead of switching on mid-bar.
+    this._intensityCurrent += (this._intensity - this._intensityCurrent) * 0.06;
     const stepDur = 60 / this._bpm / 4;
     // If the tab slept, don't burst-schedule the backlog: jump to now.
     if (this._nextStepTime < this._ctx.currentTime - 0.1) {
@@ -316,7 +322,7 @@ export class Music {
     const s = step % 16;                       // 16th within the bar
     const chord = CHORDS[bar % CHORDS.length];
     const cycle = Math.floor(bar / CHORDS.length) % 2; // 2nd pass: variation
-    const x = this._intensity;
+    const x = this._intensityCurrent;
 
     if (s === 0) this._pad(chord, t, stepDur * 16);
     this._bass(chord, s, t, stepDur, x);
@@ -423,6 +429,12 @@ export class Music {
     else if (x > 0.6 && s % 2 === 0) this._noiseHit(t, 'highpass', 8000, 0.7, 0.035, 0.03);
     else if (x > 0.82 && s % 2 === 1 && hash01(step * 13) > 0.45) {
       this._noiseHit(t, 'highpass', 8500, 0.7, 0.022, 0.025);
+    }
+    // Shaker 16ths glue the groove at mid+ intensity; a soft noise crash
+    // marks each 4-bar cycle once fully driving.
+    if (x > 0.45 && s % 2 === 1) this._noiseHit(t, 'bandpass', 6200, 0.8, 0.016, 0.04);
+    if (x > 0.75 && s === 0 && Math.floor(step / 16) % 4 === 0) {
+      this._noiseHit(t, 'highpass', 6800, 0.5, 0.05, 0.85);
     }
   }
 

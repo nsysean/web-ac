@@ -1,4 +1,6 @@
-// carMeshParts.js — procedural car body / wheel / livery builders (original designs).
+// carMeshParts.js — procedural car body / wheel / livery builders.
+// Exact-clone silhouettes for the shipped roster (MODEL_CUES, keyed by
+// carDef.id with class fallbacks), all geometry/textures original procedural.
 //
 // Conventions (CONTRACT.md + task spec):
 //   * Car nose points -Z, tail +Z, origin at ground centre (y = 0 is the road).
@@ -57,9 +59,10 @@ export function wheelWidthFor(carDef, front) {
     classic: [0.18, 0.20],
     drift:   [0.28, 0.32],
   };
-  const w = table[cls][front ? 0 : 1];
+  const cue = modelOf(carDef).wheel;
+  const w = cue && cue.w ? cue.w[front ? 0 : 1] : table[cls][front ? 0 : 1];
   const widthM = num(carDef && carDef.widthM, 1.9);
-  return clamp(w, 0.14, widthM * 0.30);
+  return clamp(w, 0.14, widthM * 0.34);
 }
 
 function parseColor(colorHex, carDef) {
@@ -77,6 +80,12 @@ function accentColor(carDef, paint) {
   if (raw !== undefined && raw !== null) {
     try { return new THREE.Color(raw); } catch { /* fall through */ }
   }
+  const cueAccent = modelOf(carDef).accent;
+  if (cueAccent !== undefined) {
+    const c = new THREE.Color(cueAccent);
+    // Keep the stripe legible if the user picked a matching paint colour.
+    if (Math.abs(c.r - paint.r) + Math.abs(c.g - paint.g) + Math.abs(c.b - paint.b) > 0.35) return c;
+  }
   const lum = 0.2126 * paint.r + 0.7152 * paint.g + 0.0722 * paint.b;
   return new THREE.Color(lum < 0.45 ? 0xf2f2ee : 0x14161a);
 }
@@ -88,6 +97,103 @@ function racingNumber(carDef, explicit) {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return 2 + (h % 97); // deterministic 2..98
+}
+
+/* ------------------------------------------------------- per-model cues */
+// Exact-clone silhouettes for the shipped roster (src/data/cars.js), built
+// from original procedural geometry only — no manufacturer/Kunos assets.
+// Heights are authored metres before hScale (see carDimensions); cabinZ
+// shifts the greenhouse fore/aft so layout reads at a glance: mid-engine
+// cars sit forward over a long rear deck, front-engine GTs sit back behind
+// a long bonnet. Unknown ids fall back to their class archetype.
+const MODEL_CUES = {
+  'abarth-500-assetto-corse': {
+    arch: 'hatch', beltY: 0.86, roofY: 1.58, deckY: 0.98, hoodY: 0.78,
+    cabinZ: 0.02, cabinW: 0.80, noseY: 0.62, tailW: 0.88,
+    lights: 'round2', tail: 'round1', grille: 'abarth', exhaust: 'dualCentre',
+    spoiler: 'roof', roundels: true, stripes: 'side', accent: 0xc8102e,
+    wheel: { w: [0.23, 0.23], spokes: 10, rim: 0xf0eee8, slick: false, ring: 0xc8102e },
+  },
+  'bmw-m3-e92': {
+    arch: 'coupe', beltY: 0.82, roofY: 1.38, deckY: 0.94, hoodY: 0.76,
+    cabinZ: 0.03, cabinW: 0.78, noseY: 0.60, tailW: 0.92, carbonRoof: true,
+    lights: 'angel', tail: 'bar', grille: 'kidney', exhaust: 'quad2x2',
+    spoiler: 'lip', roundels: false, stripes: 'mSide', accent: 0x2e7fc2,
+    wheel: { w: [0.25, 0.27], spokes: 10, rim: 0xb9bec6, slick: false },
+  },
+  'ferrari-458-italia': {
+    arch: 'mid', beltY: 0.74, roofY: 1.20, deckY: 0.90, hoodY: 0.70,
+    cabinZ: -0.055, cabinW: 0.76, noseY: 0.50, tailW: 0.96, engineGlass: true,
+    lights: 'vertical', tail: 'round1', grille: 'wideMouth', exhaust: 'tripleCentre',
+    spoiler: 'ducktail', roundels: false, stripes: 'none', accent: 0xf4f4f0, sideIntake: 'scoop',
+    wheel: { w: [0.24, 0.29], spokes: 5, rim: 0x3a3d42, slick: false },
+  },
+  'nissan-gt-r-nismo': {
+    arch: 'muscle', beltY: 0.84, roofY: 1.34, deckY: 0.98, hoodY: 0.77,
+    cabinZ: 0.015, cabinW: 0.78, noseY: 0.62, tailW: 0.97, carbonRoof: true,
+    lights: 'swept', tail: 'round2', grille: 'gtr', exhaust: 'quad',
+    spoiler: 'gtWing', roundels: false, stripes: 'pinstripe', accent: 0xc8102e, sideIntake: 'fenderVent',
+    wheel: { w: [0.26, 0.29], spokes: 6, rim: 0x232528, slick: false, ring: 0xc8102e },
+  },
+  'bmw-z4-gt3': {
+    arch: 'gtFront', beltY: 0.72, roofY: 1.24, deckY: 0.88, hoodY: 0.70,
+    cabinZ: 0.055, cabinW: 0.72, noseY: 0.54, tailW: 0.95,
+    lights: 'angular', tail: 'slim', grille: 'kidney', exhaust: 'side',
+    spoiler: 'gt3Wing', roundels: true, stripes: 'mSide', accent: 0x2e7fc2, sideIntake: 'louvres',
+    wheel: { w: [0.32, 0.35], spokes: 10, rim: 0x2b2e33, slick: true, ring: 0xf5b301 },
+  },
+  'mclaren-mp4-12c-gt3': {
+    arch: 'gtMid', beltY: 0.70, roofY: 1.18, deckY: 0.86, hoodY: 0.64,
+    cabinZ: -0.045, cabinW: 0.72, noseY: 0.50, tailW: 0.96, engineGlass: true,
+    lights: 'swoosh', tail: 'slim', grille: 'wideMouth', exhaust: 'dualHigh',
+    spoiler: 'gt3Wing', roundels: true, stripes: 'slash', accent: 0x14161a, sideIntake: 'scoop',
+    wheel: { w: [0.32, 0.35], spokes: 10, rim: 0x17191c, slick: true, ring: 0xff8000 },
+  },
+  'mercedes-benz-sls-amg-gt3': {
+    arch: 'gtFront', beltY: 0.74, roofY: 1.26, deckY: 0.90, hoodY: 0.72,
+    cabinZ: 0.07, cabinW: 0.72, noseY: 0.56, tailW: 0.95, gullwing: true,
+    lights: 'vertical', tail: 'slim', grille: 'singleBar', exhaust: 'side',
+    spoiler: 'gt3Wing', roundels: true, stripes: 'slash', accent: 0x00a19a, sideIntake: 'fenderVent',
+    wheel: { w: [0.32, 0.35], spokes: 10, rim: 0x4a4238, slick: true, ring: 0xf4f4f0 },
+  },
+  'ferrari-sf15-t': {
+    arch: 'formula', halo: false, accent: 0xf4f4f0, stripes: 'formulaWhite',
+    wheel: { w: [0.36, 0.40], spokes: 10, rim: 0x2b2e33, slick: true, ring: 0xf4f4f0 },
+  },
+  'ferrari-312t': {
+    arch: 'classicFormula', accent: 0xf4f4f0, stripes: 'heritage', roundels: true,
+    wheel: { w: [0.26, 0.40], spokes: 5, rim: 0xc9a86a, slick: true, ring: null },
+  },
+  'bmw-m3-e30-drift': {
+    arch: 'boxy', beltY: 0.80, roofY: 1.42, deckY: 0.96, hoodY: 0.73,
+    cabinZ: 0.01, cabinW: 0.78, noseY: 0.62, tailW: 0.94, boxFlares: true,
+    lights: 'quadRound', tail: 'e30bar', grille: 'kidney', exhaust: 'dualLeft',
+    spoiler: 'driftWing', roundels: true, stripes: 'mSide', accent: 0xe10600,
+    wheel: { w: [0.26, 0.30], spokes: 5, rim: 0xe8e6e0, slick: false, deepDish: true },
+  },
+  'lotus-elise-sc': {
+    arch: 'tinyMid', beltY: 0.72, roofY: 1.26, deckY: 0.86, hoodY: 0.69,
+    cabinZ: -0.03, cabinW: 0.74, noseY: 0.52, tailW: 0.94, targa: true,
+    lights: 'round2', tail: 'round2', grille: 'oval', exhaust: 'dualCentre',
+    spoiler: 'lip', roundels: false, stripes: 'centre', accent: 0x355e3b, sideIntake: 'scoop',
+    wheel: { w: [0.20, 0.23], spokes: 7, rim: 0x8a8d93, slick: false },
+  },
+  'ktm-x-bow-r': {
+    arch: 'openTub', accent: 0x14161a, stripes: 'slash', roundels: true,
+    wheel: { w: [0.24, 0.28], spokes: 5, rim: 0x17191c, slick: false, ring: 0xff6a00 },
+  },
+};
+const CLASS_CUES = {
+  road: { arch: 'coupe', beltY: 0.70, roofY: 1.27, deckY: 0.86, hoodY: 0.70, cabinZ: 0, cabinW: 0.79, noseY: 0.55, tailW: 0.90, lights: 'swept', tail: 'bar', grille: 'wideMouth', exhaust: 'dual', spoiler: 'lip', roundels: false, stripes: 'centre' },
+  gt3: { arch: 'gtFront', beltY: 0.66, roofY: 1.21, deckY: 0.83, hoodY: 0.65, cabinZ: 0, cabinW: 0.75, noseY: 0.50, tailW: 0.94, lights: 'angular', tail: 'slim', grille: 'wideMouth', exhaust: 'dualCentre', spoiler: 'gt3Wing', roundels: true, stripes: 'slash', sideIntake: 'scoop' },
+  formula: { arch: 'formula', halo: true, stripes: 'slash' },
+  classic: { arch: 'classicRoad', beltY: 0.82, roofY: 1.41, deckY: 0.79, hoodY: 0.84, cabinZ: 0, cabinW: 0.76, noseY: 0.68, tailW: 0.78, lights: 'round2', tail: 'round1', grille: 'oval', exhaust: 'dual', spoiler: 'none', roundels: true, stripes: 'centre' },
+  drift: { arch: 'boxy', beltY: 0.70, roofY: 1.25, deckY: 0.84, hoodY: 0.67, cabinZ: 0, cabinW: 0.79, noseY: 0.53, tailW: 0.92, lights: 'swept', tail: 'bar', grille: 'wideMouth', exhaust: 'dualLeft', spoiler: 'driftWing', roundels: true, stripes: 'slash' },
+};
+function modelOf(carDef) {
+  const cls = carClassOf(carDef);
+  const cue = MODEL_CUES[String((carDef && carDef.id) || '')] || {};
+  return { ...CLASS_CUES[cls], ...cue, cls, id: String((carDef && carDef.id) || '') };
 }
 
 /* ------------------------------------------------- cached shared resources */
@@ -348,8 +454,11 @@ export function makeLiveryTexture(carDef, colorHex, number) {
     const accent = accentColor(carDef, paint);
     const numText = String(racingNumber(carDef, number));
     const brand = String((carDef && carDef.brand) || 'WEB-AC').toUpperCase().slice(0, 22);
+    const modelName = String((carDef && carDef.name) || '').toUpperCase().slice(0, 22);
+    const plateText = modelName && !brand.includes(modelName) ? `${brand} ${modelName}` : brand;
     const cls = carClassOf(carDef).toUpperCase();
-    const key = [brand, cls, numText, paint.getHexString(), accent.getHexString()].join('|');
+    const pattern = modelOf(carDef).stripes || 'slash';
+    const key = [plateText, cls, pattern, numText, paint.getHexString(), accent.getHexString()].join('|');
     if (liveryCache.has(key)) return liveryCache.get(key);
 
     const S = 512;
@@ -360,16 +469,35 @@ export function makeLiveryTexture(carDef, colorHex, number) {
     const accentCss = '#' + accent.getHexString();
     const paintCss = '#' + paint.getHexString();
 
-    // Diagonal speed stripes sweeping behind the roundel.
+    // Stripe motif behind the roundel, per model (original geometry).
     g.save();
     g.translate(S / 2, S / 2);
-    g.rotate(-0.42);
-    g.fillStyle = accentCss;
-    g.globalAlpha = 0.92;
-    g.fillRect(-S, -196, S * 2, 34);
-    g.fillRect(-S, 150, S * 2, 52);
-    g.globalAlpha = 0.55;
-    g.fillRect(-S, 214, S * 2, 18);
+    if (pattern === 'mSide') { // three parallel slashes, light→dark→red
+      g.rotate(-0.42);
+      ['#5aa7d6', '#1c3f77', '#d22630'].forEach((c, i) => {
+        g.fillStyle = c; g.globalAlpha = 0.95;
+        g.fillRect(-S, 138 + i * 40, S * 2, 30);
+      });
+    } else if (pattern === 'heritage' || pattern === 'formulaWhite') {
+      g.fillStyle = '#f4f4f0'; g.globalAlpha = 0.96; // broad white band
+      g.fillRect(-S / 2, 132, S, 74);
+      g.fillStyle = accentCss === '#f4f4f0' ? '#14161a' : accentCss;
+      g.fillRect(-S / 2, 206, S, 14);
+    } else if (pattern === 'side' || pattern === 'pinstripe') {
+      g.fillStyle = accentCss; g.globalAlpha = 0.95; // low side band + pinstripe
+      g.fillRect(-S / 2, 150, S, pattern === 'side' ? 56 : 20);
+      g.globalAlpha = 0.6; g.fillRect(-S / 2, 222, S, 12);
+    } else if (pattern === 'centre') {
+      g.fillStyle = accentCss; g.globalAlpha = 0.9; // twin centre stripes
+      g.fillRect(-52, -S / 2, 40, S); g.fillRect(12, -S / 2, 40, S);
+    } else if (pattern !== 'none') { // slash (GT3 / drift / X-Bow)
+      g.rotate(-0.42);
+      g.fillStyle = accentCss; g.globalAlpha = 0.92;
+      g.fillRect(-S, -196, S * 2, 34);
+      g.fillRect(-S, 150, S * 2, 52);
+      g.globalAlpha = 0.55;
+      g.fillRect(-S, 214, S * 2, 18);
+    }
     g.restore();
     g.globalAlpha = 1;
 
@@ -398,20 +526,20 @@ export function makeLiveryTexture(carDef, colorHex, number) {
     } while (g.measureText(numText).width > r * 1.55 && fontPx > 60);
     g.fillText(numText, cx, cy + 8);
 
-    // Brand under the roundel, on a dark plate for legibility on any paint.
-    let brandPx = 46;
+    // Brand + model under the roundel, dark plate for legibility on any paint.
+    let brandPx = 44;
     do {
       g.font = `800 ${brandPx}px Arial, Helvetica, sans-serif`;
       brandPx -= 3;
-    } while (g.measureText(brand).width > 400 && brandPx > 18);
-    const bw = Math.min(g.measureText(brand).width + 44, 460);
+    } while (g.measureText(plateText).width > 400 && brandPx > 16);
+    const bw = Math.min(g.measureText(plateText).width + 44, 460);
     g.fillStyle = 'rgba(16,18,22,0.88)';
     g.beginPath();
     if (g.roundRect) g.roundRect(cx - bw / 2, cy + r + 26, bw, 62, 12);
     else g.rect(cx - bw / 2, cy + r + 26, bw, 62);
     g.fill();
     g.fillStyle = '#f4f4f0';
-    g.fillText(brand, cx, cy + r + 58);
+    g.fillText(plateText, cx, cy + r + 58);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.anisotropy = 4;
@@ -439,6 +567,42 @@ function roundel(parent, carDef, colorHex, size, pos, rotY, name) {
   m.renderOrder = 2;
   parent.add(finish(m, name || 'roundel', false));
   return m;
+}
+
+/** Small dark brand+model plate (rear deck / wing endplate / nose). */
+function brandPlate(parent, carDef, w, pos, rot, name) {
+  try {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const text = `${String((carDef && carDef.brand) || 'WEB-AC')} ${String((carDef && carDef.name) || '')}`
+      .trim().toUpperCase().slice(0, 30);
+    const key = 'plate:' + text;
+    let tex = liveryCache.get(key);
+    if (!tex) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 96;
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.fillStyle = 'rgba(14,16,20,0.92)'; g.fillRect(0, 0, 512, 96);
+      g.fillStyle = '#f4f4f0'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      let px = 52;
+      do { g.font = `800 ${px}px Arial, Helvetica, sans-serif`; px -= 3; }
+      while (g.measureText(text).width > 470 && px > 16);
+      g.fillText(text, 256, 50);
+      tex = new THREE.CanvasTexture(c);
+      if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      liveryCache.set(key, tex);
+    }
+    const mat = cachedMat('plateMat:' + tex.uuid, () => std({
+      map: tex, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2,
+    }));
+    const m = new THREE.Mesh(unitPlane(), mat);
+    m.scale.set(w, w * 96 / 512, 1);
+    m.position.set(pos[0], pos[1], pos[2]);
+    if (rot) m.rotation.set(rot[0] || 0, rot[1] || 0, rot[2] || 0);
+    m.renderOrder = 2;
+    parent.add(finish(m, name || 'brandPlate', false));
+    return m;
+  } catch { return null; }
 }
 
 /* ------------------------------------------------------------------- wheel */
@@ -480,16 +644,21 @@ const discMat = () => cachedMat('brakeDisc', () => std({
 const caliperMat = () => cachedMat('caliper', () => std({
   color: 0xd8a012, roughness: 0.45, metalness: 0.3,
 }));
-function rimMaterial(cls) {
+function rimMaterial(cls, carDef) {
   const colors = {
     road: 0xc8ccd2, gt3: 0x4a4238, formula: 0x232528,
     classic: 0xe2e8ec, drift: 0xe8e6e0,
   };
-  return cachedMat('rim:' + cls, () => std({
-    color: colors[cls], roughness: cls === 'classic' ? 0.18 : 0.35,
-    metalness: cls === 'drift' ? 0.25 : 0.9,
+  const cue = carDef ? modelOf(carDef).wheel : null;
+  const color = cue && cue.rim !== undefined ? cue.rim : colors[cls];
+  return cachedMat('rim:' + color, () => std({
+    color, roughness: cls === 'classic' ? 0.3 : 0.35,
+    metalness: cls === 'drift' || color === 0xf0eee8 ? 0.25 : 0.9,
   }));
 }
+const slickMat = () => cachedMat('tyreSlick', () => std({
+  color: 0x17181a, roughness: 0.88, metalness: 0.0,
+}));
 
 /**
  * One wheel, origin at the hub centre, axle along X, rolling direction -Z
@@ -504,12 +673,18 @@ export function buildWheel(carDef, front) {
   const group = new THREE.Group();
   group.name = front ? 'wheelFront' : 'wheelRear';
 
-  const rimR = R * (cls === 'formula' ? 0.46 : cls === 'classic' ? 0.54 : 0.58);
+  const model = modelOf(carDef);
+  const wcue = model.wheel || {};
+  const slick = wcue.slick !== undefined ? wcue.slick
+    : (cls === 'gt3' || cls === 'formula' || cls === 'classic');
+  const rimR = R * (cls === 'formula' || cls === 'classic' ? 0.48
+    : model.arch === 'hatch' || model.arch === 'tinyMid' ? 0.62 : 0.58);
 
-  // Tyre: tread band (textured) + sidewalls, shoulder rings to soften the edge.
+  // Tyre: slicks are plain matte; road tyres get the chevron tread band.
   const tyreGeo = cachedGeo(`tyre:${R.toFixed(3)}:${width.toFixed(3)}`,
     () => new THREE.CylinderGeometry(R, R, width, 28, 1, false));
-  const tyre = new THREE.Mesh(tyreGeo, [tyreTreadMat(), tyreSideMat(), tyreSideMat()]);
+  const tyre = new THREE.Mesh(tyreGeo,
+    [slick ? slickMat() : tyreTreadMat(), tyreSideMat(), tyreSideMat()]);
   tyre.rotation.z = Math.PI / 2; // cylinder Y axis -> axle X
   group.add(finish(tyre, 'tyre'));
 
@@ -518,15 +693,20 @@ export function buildWheel(carDef, front) {
     shoulder.rotation.y = Math.PI / 2;
     shoulder.position.x = s * width * 0.40;
     group.add(finish(shoulder, 'tyreShoulder'));
-    // Raised sidewall ring; formula tyres get a coloured accent ring instead.
-    const ringMat = cls === 'formula'
-      ? cachedMat('tyreRing', () => std({ color: 0xd8232a, roughness: 0.7 }))
-      : cachedMat('sidewallRing', () => std({ color: 0x2c2e30, roughness: 0.9 }));
-    const ring = new THREE.Mesh(torusGeo(R * 0.76, 0.008), ringMat);
-    ring.rotation.y = Math.PI / 2;
-    ring.position.x = s * (width / 2 + 0.002);
-    group.add(finish(ring, 'sidewallRing', false));
-    if (cls === 'classic') { // whitewall
+    // Sidewall ring: per-model accent (SF15-T white, GT3 lettering tint,
+    // Nismo/X-Bow pinstripe); 312T period slicks stay plain.
+    const ringColor = wcue.ring !== undefined ? wcue.ring
+      : cls === 'formula' ? 0xd8232a : 0x2c2e30;
+    if (ringColor !== null) {
+      const ringMat = cachedMat('tyreRing:' + ringColor,
+        () => std({ color: ringColor, roughness: 0.7 }));
+      const ring = new THREE.Mesh(
+        torusGeo(R * 0.80, slick ? 0.014 : 0.008), ringMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.x = s * (width / 2 + 0.002);
+      group.add(finish(ring, 'sidewallRing', false));
+    }
+    if (cls === 'classic' && !slick) { // whitewall (generic classic only)
       const ww = new THREE.Mesh(
         torusGeo(R * 0.80, R * 0.075),
         cachedMat('whitewall', () => std({ color: 0xe9e6da, roughness: 0.85 })));
@@ -543,37 +723,40 @@ export function buildWheel(carDef, front) {
   box(group, caliperMat(), [width * 0.5, R * 0.30, R * 0.20],
     [0, R * 0.10, R * 0.34], null, 'brakeCaliper');
 
-  // Five spokes per face + outer lip, merged into one mesh.
+  // Spokes per face + outer lip, merged. Count/width per model; drift
+  // deep-dish sits the spoke face inboard of a polished lip.
   const spokeParts = [];
   const spokeLen = rimR * 0.98;
+  const nSpokes = wcue.spokes || 5;
+  const faceX = wcue.deepDish ? width * 0.26 : width * 0.44;
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.3;
+    for (let i = 0; i < nSpokes; i++) {
+      const a = (i / nSpokes) * Math.PI * 2 + 0.3;
       spokeParts.push({
         geo: unitBox(),
-        pos: [s * width * 0.44, Math.cos(a) * spokeLen * 0.48, Math.sin(a) * spokeLen * 0.48],
+        pos: [s * faceX, Math.cos(a) * spokeLen * 0.48, Math.sin(a) * spokeLen * 0.48],
         rot: [a, 0, 0], // local +Y (spoke length) -> radial direction (cos a, sin a) in YZ
-        scale: [0.035, spokeLen, R * (cls === 'classic' ? 0.07 : 0.15)],
+        scale: [0.035, spokeLen, R * (nSpokes >= 10 ? 0.075 : nSpokes >= 7 ? 0.10 : 0.15)],
       });
     }
     spokeParts.push({
-      geo: torusGeo(rimR, 0.018),
+      geo: torusGeo(rimR, wcue.deepDish ? 0.030 : 0.018),
       pos: [s * width * 0.46, 0, 0],
       rot: [0, Math.PI / 2, 0],
       scale: [1, 1, 1],
     });
   }
-  group.add(mergedMesh(spokeParts, rimMaterial(cls), 'rimSpokes'));
+  group.add(mergedMesh(spokeParts, rimMaterial(cls, carDef), 'rimSpokes'));
 
   // Hub + centre nut / classic chrome hubcap.
-  cyl(group, rimMaterial(cls), R * 0.16, width * 0.98, [0, 0, 0], 'x', 'hub');
-  if (cls === 'classic') {
+  cyl(group, rimMaterial(cls, carDef), R * 0.16, width * 0.98, [0, 0, 0], 'x', 'hub');
+  if (cls === 'classic' && !slick) {
     for (const s of [-1, 1]) {
       blob(group, chromeMat(), [0.07, R * 0.52, R * 0.52],
         [s * width * 0.50, 0, 0], null, 'hubcap');
     }
   } else {
-    cyl(group, cls === 'gt3' || cls === 'formula' ? redTrimMat() : darkMetalMat(),
+    cyl(group, slick ? redTrimMat() : darkMetalMat(),
       R * 0.075, width * 1.04, [0, 0, 0], 'x', 'centreNut', true);
   }
 
@@ -758,10 +941,11 @@ function interior(ctx, beltY, roofY, cage) {
 
 /* ------------------------------------------- closed-body classes (non-formula) */
 
-function closedBodyStations(ctx) {
+function baseClosedStations(ctx) {
   const S = stationMaker(ctx.dims);
   const cls = ctx.dims.cls;
-  const hatch = /hatch/i.test(String(ctx.carDef.bodyStyle || ctx.carDef.style || ctx.carDef.name || ''));
+  const hatch = ctx.model.arch === 'hatch'
+    || /hatch/i.test(String(ctx.carDef.bodyStyle || ctx.carDef.style || ctx.carDef.name || ''));
   if (cls === 'gt3') {
     return {
       beltY: 0.66, roofY: 1.205, deckY: 0.83, hoodY: 0.645,
@@ -826,6 +1010,35 @@ function closedBodyStations(ctx) {
   };
 }
 
+/** Reshape the class template into the model's silhouette (see MODEL_CUES). */
+function closedBodyStations(ctx) {
+  const st = baseClosedStations(ctx);
+  const m = ctx.model;
+  if (!m.beltY) return st;
+  const { lengthM: L, halfW, hScale: hs } = ctx.dims;
+  const kBody = m.beltY / st.beltY;
+  st.body = st.body.map((s, i, arr) => ({
+    ...s,
+    y1: i === 0 ? m.noseY * hs : s.y0 + (s.y1 - s.y0) * kBody,
+    w: i === arr.length - 1 ? m.tailW * halfW
+      : Math.min(s.w * (m.arch === 'mid' || m.arch === 'gtMid' || m.arch === 'muscle' ? 1.02 : 1), halfW * 1.03),
+  }));
+  const cabinLenK = { hatch: 1.18, tinyMid: 0.88, gtFront: 0.92, mid: 0.95, gtMid: 0.95, boxy: 1.05 }[m.arch] || 1;
+  const zc = st.cabin.reduce((a, s) => a + s.z, 0) / st.cabin.length;
+  const maxCabinW = Math.max(...st.cabin.map((s) => s.w));
+  const reshape = (list) => list.map((s) => ({
+    z: zc + (s.z - zc) * cabinLenK + (m.cabinZ || 0) * L,
+    w: s.w * (m.cabinW * halfW) / maxCabinW,
+    y0: m.beltY * hs + (s.y0 - st.beltY * hs)
+      * ((m.roofY - m.beltY) / Math.max(st.roofY - st.beltY, 0.01)),
+    y1: m.beltY * hs + (s.y1 - st.beltY * hs)
+      * ((m.roofY - m.beltY) / Math.max(st.roofY - st.beltY, 0.01)),
+  }));
+  st.cabin = reshape(st.cabin);
+  st.roof = reshape(st.roof);
+  return { ...st, beltY: m.beltY, roofY: m.roofY, deckY: m.deckY, hoodY: m.hoodY };
+}
+
 function buildClosedBody(ctx) {
   const { group, dims, paint, glass, carbon, carDef, colorHex } = ctx;
   const { lengthM: L, widthM: W, halfL, halfW, hScale: hs, cls } = dims;
@@ -843,7 +1056,26 @@ function buildClosedBody(ctx) {
   interior(ctx, Y(st.beltY), Y(st.roofY), cls === 'gt3' || cls === 'drift');
   const glassMesh = loft(group, glass, st.cabin, PROFILE_CABIN, 'greenhouse', false);
   glassMesh.receiveShadow = false;
-  loft(group, paint, st.roof, PROFILE_CABIN, 'roofPanel');
+  const m = ctx.model;
+  loft(group, m.carbonRoof || m.targa ? carbon : paint, st.roof, PROFILE_CABIN, 'roofPanel');
+  if (m.engineGlass) { // mid-engine glass deck + vent slats behind the cabin
+    box(group, glass, [W * 0.52, 0.03, L * 0.20], [0, Y(st.deckY) + 0.005, L * 0.30],
+      [-0.10, 0, 0], 'engineCoverGlass');
+    const slats = [];
+    for (let i = 0; i < 5; i++) {
+      slats.push({
+        geo: unitBox(), pos: [0, Y(st.deckY) + 0.03 - i * 0.008, L * (0.24 + i * 0.035)],
+        rot: [-0.10, 0, 0], scale: [W * 0.40, 0.014, 0.04],
+      });
+    }
+    group.add(mergedMesh(slats, intakeMat(), 'engineCoverVents'));
+  }
+  if (m.gullwing) { // door shut-lines sweeping over the roof rails
+    for (const s of [-1, 1]) {
+      box(group, trimMat(), [0.018, 0.02, L * 0.30],
+        [s * W * 0.30, Y(st.roofY) - 0.06, L * 0.10], [0, 0, s * 0.5], 'gullwingShutLine');
+    }
+  }
 
   // Wheel arches + side skirts / running boards.
   if (cls === 'classic') {
@@ -861,8 +1093,24 @@ function buildClosedBody(ctx) {
         [s * (halfW * 0.90 + 0.01), Y(0.62), L * 0.02], null, 'chromeSideTrim');
     }
   } else {
-    const flare = cls === 'gt3' ? 0.065 : cls === 'drift' ? 0.075 : 0.032;
-    wheelArches(ctx, flare, cls === 'gt3' ? carbon : paint, cls === 'drift');
+    const flare = m.arch === 'hatch' ? 0.055 : m.boxFlares ? 0.045
+      : cls === 'gt3' ? 0.065 : cls === 'drift' ? 0.075
+      : m.arch === 'tinyMid' || m.arch === 'mid' ? 0.02 : 0.032;
+    wheelArches(ctx, flare, cls === 'gt3' || m.arch === 'hatch' ? carbon : paint, cls === 'drift');
+    if (m.boxFlares) { // E30 M3 box arches: flat-topped blisters, not round flares
+      for (const axleZ of [dims.frontAxleZ, dims.rearAxleZ]) {
+        for (const s of [-1, 1]) {
+          box(group, paint, [0.10, 0.16, dims.wheelRadius * 2.55],
+            [s * (halfW - 0.02), dims.wheelRadius + Y(0.30), axleZ], null, 'boxFlare');
+          box(group, paint, [0.10, dims.wheelRadius * 1.5, 0.14],
+            [s * (halfW - 0.02), dims.wheelRadius + Y(0.05), axleZ - dims.wheelRadius * 1.22],
+            [0.5, 0, 0], 'boxFlareFront');
+          box(group, paint, [0.10, dims.wheelRadius * 1.5, 0.14],
+            [s * (halfW - 0.02), dims.wheelRadius + Y(0.05), axleZ + dims.wheelRadius * 1.22],
+            [-0.5, 0, 0], 'boxFlareRear');
+        }
+      }
+    }
     const skirtH = cls === 'road' ? 0.16 : 0.24;
     for (const s of [-1, 1]) {
       box(group, carbon, [0.07, skirtH, dims.wheelbaseM - dims.wheelRadius * 2.25],
@@ -883,8 +1131,23 @@ function buildClosedBody(ctx) {
     canards(ctx, Y(0.34), 0.18);
     diffuser(ctx, 0.80, 7, 0.20, 0.10);
   } else if (cls === 'road') {
-    box(group, carbon, [W * 0.92, 0.045, 0.34], [0, 0.13, -halfL + 0.12], null, 'frontLip');
-    diffuser(ctx, 0.66, 5, 0.22, 0.12);
+    const raceRoad = m.arch === 'hatch' || m.spoiler === 'gtWing' || m.arch === 'tinyMid';
+    box(group, carbon, [W * (raceRoad ? 0.98 : 0.92), 0.045, raceRoad ? 0.46 : 0.34],
+      [0, 0.12, -halfL + 0.10], null, raceRoad ? 'frontSplitter' : 'frontLip');
+    if (m.stripes === 'pinstripe') { // Nismo red splitter / skirt pinstripe
+      box(group, redTrimMat(), [W * 0.98, 0.025, 0.03], [0, 0.13, -halfL - 0.12], null, 'splitterPinstripe');
+      for (const s of [-1, 1]) {
+        box(group, redTrimMat(), [0.03, 0.025, dims.wheelbaseM - dims.wheelRadius * 2.2],
+          [s * (halfW - 0.01), 0.10, 0], null, 'skirtPinstripe');
+      }
+    }
+    if (m.arch === 'mid') { // 458-style deformable front winglets in the mouth
+      for (const s of [-1, 1]) {
+        box(group, carbon, [0.30, 0.02, 0.12], [s * W * 0.24, Y(0.34), -halfL + 0.02],
+          [0.15, s * -0.2, s * 0.18], 'frontWinglet');
+      }
+    }
+    diffuser(ctx, m.arch === 'hatch' ? 0.78 : 0.66, m.arch === 'hatch' ? 6 : 5, 0.20, 0.10);
   }
 
   // Grille / intakes.
@@ -899,27 +1162,85 @@ function buildClosedBody(ctx) {
       });
     }
     group.add(mergedMesh(slats, chromeMat(), 'grilleSlats'));
-  } else if (cls === 'gt3') {
-    box(group, intakeMat(), [W * 0.60, Y(0.26), 0.07], [0, Y(0.36), -halfL + 0.02], [0.10, 0, 0], 'mainIntake');
-    for (const s of [-1, 1]) {
-      box(group, intakeMat(), [W * 0.22, Y(0.20), 0.07],
-        [s * W * 0.37, Y(0.34), -halfL + 0.07], [0.10, s * -0.35, 0], 'sideIntake');
-      box(group, redTrimMat(), [0.05, 0.14, 0.02], [s * W * 0.20, Y(0.24), -halfL - 0.01],
-        [0.3, 0, 0], 'towStrap');
-    }
-  } else if (cls === 'drift') {
-    box(group, intakeMat(), [W * 0.66, Y(0.32), 0.07], [0, Y(0.37), -halfL + 0.02], [0.08, 0, 0], 'bumperIntake');
-    box(group, steelMat(), [W * 0.52, Y(0.22), 0.04], [0, Y(0.37), -halfL - 0.01], [0.08, 0, 0], 'intercooler');
-    for (const s of [-1, 1]) {
-      box(group, intakeMat(), [W * 0.18, Y(0.16), 0.06],
-        [s * W * 0.40, Y(0.34), -halfL + 0.08], [0.08, s * -0.4, 0], 'sideIntake');
-    }
   } else {
-    box(group, intakeMat(), [W * 0.48, Y(0.15), 0.06], [0, Y(0.47), -halfL + 0.02], [0.12, 0, 0], 'grille');
-    box(group, chromeMat(), [W * 0.48, 0.025, 0.02], [0, Y(0.47), -halfL - 0.015], [0.12, 0, 0], 'grilleBar');
+    const gy = Y(m.hoodY - 0.16); // grille centre just under the bonnet line
+    if (m.grille === 'kidney') { // BMW twin kidneys + lower mouth
+      for (const s of [-1, 1]) {
+        blob(group, chromeMat(), [W * 0.17, Y(0.20), 0.06], [s * W * 0.105, gy, -halfL + 0.015],
+          [0.10, 0, 0], 'kidneyFrame');
+        blob(group, intakeMat(), [W * 0.135, Y(0.165), 0.06], [s * W * 0.105, gy, -halfL - 0.005],
+          [0.10, 0, 0], 'kidneyGrille');
+      }
+      box(group, intakeMat(), [W * 0.62, Y(0.17), 0.07], [0, Y(0.34), -halfL + 0.02], [0.10, 0, 0], 'mainIntake');
+      if (cls === 'drift') {
+        box(group, steelMat(), [W * 0.48, Y(0.12), 0.04], [0, Y(0.34), -halfL - 0.01], [0.08, 0, 0], 'intercooler');
+      }
+    } else if (m.grille === 'singleBar') { // SLS: wide mouth, one chrome bar
+      box(group, intakeMat(), [W * 0.58, Y(0.24), 0.07], [0, gy, -halfL + 0.02], [0.10, 0, 0], 'mainIntake');
+      box(group, chromeMat(), [W * 0.56, 0.045, 0.03], [0, gy, -halfL - 0.02], [0.10, 0, 0], 'grilleBar');
+      blob(group, chromeMat(), [0.11, 0.11, 0.04], [0, gy, -halfL - 0.04], null, 'grilleBadge');
+    } else if (m.grille === 'gtr') { // GT-R: trapezoidal mouth + DRL blades
+      box(group, intakeMat(), [W * 0.56, Y(0.30), 0.07], [0, Y(0.46), -halfL + 0.02], [0.08, 0, 0], 'mainIntake');
+      box(group, carbon, [W * 0.56, 0.04, 0.03], [0, Y(0.60), -halfL - 0.01], [0.08, 0, 0], 'grilleBar');
+      for (const s of [-1, 1]) {
+        const drl = box(group, ctx.headMat, [0.22, 0.03, 0.04],
+          [s * W * 0.36, Y(0.42), -halfL + 0.03], [0.08, s * -0.35, 0], 'drl');
+        drl.castShadow = false; ctx.headlights.push(drl);
+      }
+    } else if (m.grille === 'abarth' || m.grille === 'oval') {
+      blob(group, intakeMat(), [W * 0.52, Y(0.20), 0.07], [0, Y(0.42), -halfL + 0.02],
+        [0.10, 0, 0], 'mainIntake');
+      box(group, chromeMat(), [W * 0.40, 0.025, 0.02], [0, Y(0.42), -halfL - 0.02], [0.10, 0, 0], 'grilleBar');
+    } else { // wideMouth: 458 / MP4-12C / generic GT3
+      box(group, intakeMat(), [W * (cls === 'gt3' ? 0.62 : 0.68), Y(0.24), 0.07],
+        [0, Y(0.38), -halfL + 0.02], [0.10, 0, 0], 'mainIntake');
+    }
+    for (const s of [-1, 1]) { // corner brake ducts + tow strap on racers
+      box(group, intakeMat(), [W * 0.20, Y(0.17), 0.07],
+        [s * W * 0.38, Y(0.34), -halfL + 0.07], [0.10, s * -0.35, 0], 'brakeDuct');
+      if (cls === 'gt3' || m.roundels) {
+        box(group, redTrimMat(), [0.05, 0.14, 0.02], [s * W * 0.20, Y(0.24), -halfL - 0.01],
+          [0.3, 0, 0], 'towStrap');
+      }
+    }
+    // Side intakes / vents — the mid-engine tell.
     for (const s of [-1, 1]) {
-      box(group, intakeMat(), [W * 0.20, Y(0.13), 0.06],
-        [s * W * 0.34, Y(0.34), -halfL + 0.06], [0.10, s * -0.3, 0], 'bumperIntake');
+      if (m.sideIntake === 'scoop') {
+        blob(group, intakeMat(), [0.07, Y(0.30), L * 0.16],
+          [s * (halfW - 0.01), Y(st.beltY - 0.10), dims.rearAxleZ - L * 0.13],
+          [0, 0, s * 0.15], 'sideIntakeScoop');
+        box(group, paint, [0.05, 0.05, L * 0.17],
+          [s * (halfW + 0.005), Y(st.beltY + 0.06), dims.rearAxleZ - L * 0.13],
+          [0.12, 0, 0], 'sideIntakeLip');
+      } else if (m.sideIntake === 'fenderVent') {
+        box(group, intakeMat(), [0.04, Y(0.16), 0.30],
+          [s * (halfW - 0.005), Y(st.beltY - 0.12), dims.frontAxleZ + L * 0.14],
+          [0, 0, s * 0.2], 'fenderVent');
+        box(group, chromeMat(), [0.02, 0.03, 0.26],
+          [s * (halfW + 0.01), Y(st.beltY - 0.06), dims.frontAxleZ + L * 0.14], null, 'fenderVentBar');
+      } else if (m.sideIntake === 'louvres') { // Z4 GT3 fender-top louvres
+        const parts = [];
+        for (let i = 0; i < 4; i++) {
+          parts.push({
+            geo: unitBox(),
+            pos: [s * (halfW - 0.14), Y(st.hoodY) + 0.015, dims.frontAxleZ - 0.18 + i * 0.11],
+            rot: [-0.2, 0, 0], scale: [0.22, 0.016, 0.06],
+          });
+        }
+        group.add(mergedMesh(parts, intakeMat(), 'fenderLouvres'));
+      }
+    }
+    if (m.id === 'bmw-m3-e92') { // M side gills behind the front wheels
+      for (const s of [-1, 1]) {
+        box(group, chromeMat(), [0.025, 0.05, 0.24],
+          [s * (halfW + 0.002), Y(st.beltY - 0.08), dims.frontAxleZ + L * 0.13], null, 'sideGill');
+      }
+    }
+    if (m.id === 'ferrari-458-italia') { // rear mesh panels flanking the tail
+      for (const s of [-1, 1]) {
+        box(group, intakeMat(), [W * 0.30, Y(0.18), 0.05],
+          [s * W * 0.30, Y(st.deckY - 0.16), halfL - 0.01], null, 'rearMesh');
+      }
     }
   }
 
@@ -937,79 +1258,141 @@ function buildClosedBody(ctx) {
     }
     group.add(mergedMesh(parts, intakeMat(), 'hoodVents'));
   }
+  if (m.id === 'bmw-m3-e92') { // bonnet power dome
+    blob(group, paint, [0.52, 0.09, L * 0.24], [0, Y(st.hoodY) + 0.01, -L * 0.30], null, 'powerDome');
+  }
+  if (m.arch === 'hatch') { // Abarth bonnet vents
+    for (const s of [-1, 1]) {
+      box(group, intakeMat(), [0.20, 0.02, 0.26], [s * W * 0.20, Y(st.hoodY) + 0.01, -L * 0.33],
+        [-0.08, 0, 0], 'hoodVent');
+    }
+  }
 
-  // Headlights + indicators.
+  // Headlights + indicators, styled per model.
+  const hy = m.hoodY - 0.07;
   for (const s of [-1, 1]) {
+    const pushHead = (lens) => { lens.castShadow = false; ctx.headlights.push(lens); return lens; };
     if (cls === 'classic') {
       cyl(group, chromeMat(), 0.105, 0.10,
         [s * (halfW - 0.16), Y(0.80), -halfL + 0.34], 'z', 'headlightBucket');
-      const lens = blob(group, ctx.headMat, [0.175, 0.175, 0.08],
-        [s * (halfW - 0.16), Y(0.80), -halfL + 0.28], null, 'headlight');
-      lens.castShadow = false;
-      ctx.headlights.push(lens);
+      pushHead(blob(group, ctx.headMat, [0.175, 0.175, 0.08],
+        [s * (halfW - 0.16), Y(0.80), -halfL + 0.28], null, 'headlight'));
       blob(group, amberMat(), [0.07, 0.07, 0.05],
         [s * (halfW - 0.16), Y(0.64), -halfL + 0.30], null, 'indicator');
-    } else {
-      const hy = cls === 'gt3' ? 0.565 : cls === 'drift' ? 0.585 : 0.605;
-      box(group, trimMat(), [0.34, 0.105, 0.08],
-        [s * W * 0.29, Y(hy), -halfL + 0.07], [0.10, s * -0.38, s * 0.07], 'headlightHousing');
-      const lens = box(group, ctx.headMat, [0.30, 0.075, 0.05],
-        [s * W * 0.29, Y(hy), -halfL + 0.045], [0.10, s * -0.38, s * 0.07], 'headlight');
-      lens.castShadow = false;
-      ctx.headlights.push(lens);
+    } else if (m.lights === 'round2' || m.lights === 'quadRound') {
+      // Abarth/Elise twin round lamps; E30 quad round lamps.
+      const lamps = m.lights === 'quadRound'
+        ? [[0.24, 0.085], [0.37, 0.085]] : [[0.30, 0.105], [0.40, 0.065]];
+      box(group, trimMat(), [W * 0.30, Y(0.20), 0.06],
+        [s * W * 0.31, Y(hy), -halfL + 0.05], [0.10, s * -0.18, 0], 'headlightHousing');
+      for (const [fx, r] of lamps) {
+        cyl(group, chromeMat(), r + 0.018, 0.05, [s * W * fx, Y(hy), -halfL + 0.03], 'z', 'headlightBucket');
+        pushHead(blob(group, ctx.headMat, [r * 2, r * 2, 0.06],
+          [s * W * fx, Y(hy), -halfL + 0.005], null, 'headlight'));
+      }
+      blob(group, amberMat(), [0.06, 0.06, 0.04],
+        [s * W * 0.43, Y(hy - 0.14), -halfL + 0.06], null, 'indicator');
+    } else if (m.lights === 'angel') { // E92 twin corona rings in a swept housing
+      box(group, trimMat(), [0.38, 0.12, 0.08],
+        [s * W * 0.29, Y(hy), -halfL + 0.07], [0.10, s * -0.35, s * 0.06], 'headlightHousing');
+      for (const dx of [-0.085, 0.085]) {
+        const ring = new THREE.Mesh(torusGeo(0.052, 0.014), ctx.headMat);
+        ring.position.set(s * W * 0.29 + dx, Y(hy), -halfL + 0.015);
+        ring.rotation.y = s * -0.35;
+        group.add(finish(ring, 'angelEye', false));
+        ctx.headlights.push(ring);
+      }
+    } else if (m.lights === 'vertical') { // 458 / SLS upright swept lamps
+      box(group, trimMat(), [0.16, Y(0.34), 0.30],
+        [s * W * 0.34, Y(hy + 0.02), -halfL + 0.16], [0.45, s * -0.25, s * 0.12], 'headlightHousing');
+      pushHead(box(group, ctx.headMat, [0.11, Y(0.28), 0.24],
+        [s * W * 0.34, Y(hy + 0.03), -halfL + 0.13], [0.45, s * -0.25, s * 0.12], 'headlight'));
+      const drl = box(group, ctx.headMat, [0.035, Y(0.30), 0.05],
+        [s * W * 0.27, Y(hy + 0.02), -halfL + 0.05], [0.3, 0, s * 0.15], 'drlBlade');
+      drl.castShadow = false; ctx.headlights.push(drl);
+    } else { // swept / angular / swoosh
+      const tall = m.lights === 'swoosh' ? 0.16 : 0.105;
+      box(group, trimMat(), [0.36, tall, 0.10],
+        [s * W * 0.30, Y(hy), -halfL + 0.09], [0.12, s * -0.42, s * 0.10], 'headlightHousing');
+      pushHead(box(group, ctx.headMat, [0.32, tall * 0.72, 0.06],
+        [s * W * 0.30, Y(hy), -halfL + 0.06], [0.12, s * -0.42, s * 0.10], 'headlight'));
       box(group, amberMat(), [0.16, 0.035, 0.04],
-        [s * W * 0.36, Y(hy - 0.10), -halfL + 0.06], [0.10, s * -0.38, 0], 'indicator');
+        [s * W * 0.37, Y(hy - 0.10), -halfL + 0.07], [0.10, s * -0.38, 0], 'indicator');
     }
   }
 
-  // Taillights (the brake-light meshes the caller flashes).
+  // Taillights (the brake-light meshes the caller flashes), per model.
+  const ty = m.deckY - 0.14;
   for (const s of [-1, 1]) {
-    if (cls === 'classic') {
-      cyl(group, chromeMat(), 0.058, 0.05, [s * W * 0.32, Y(0.66), halfL - 0.03], 'z', 'tailBucket');
-      const lens = blob(group, ctx.brakeMat, [0.09, 0.09, 0.06],
-        [s * W * 0.32, Y(0.66), halfL + 0.005], null, 'brakeLight');
-      lens.castShadow = false;
-      ctx.brakeLights.push(lens);
-    } else {
-      const ty = cls === 'gt3' ? 0.70 : 0.74;
-      box(group, trimMat(), [0.40, 0.10, 0.06], [s * W * 0.29, Y(ty), halfL - 0.015], null, 'tailHousing');
-      const lens = box(group, ctx.brakeMat, [0.36, 0.07, 0.045],
-        [s * W * 0.29, Y(ty), halfL + 0.005], null, 'brakeLight');
-      lens.castShadow = false;
-      ctx.brakeLights.push(lens);
+    const pushTail = (lens) => { lens.castShadow = false; ctx.brakeLights.push(lens); return lens; };
+    if (m.tail === 'round1' || m.tail === 'round2') {
+      // 458/Abarth single round lamp; GT-R/Elise signature quad rounds.
+      const lamps = m.tail === 'round2' ? [[0.24, 0.075], [0.36, 0.09]] : [[0.36, 0.095]];
+      for (const [fx, r] of lamps) {
+        cyl(group, trimMat(), r + 0.02, 0.05, [s * W * fx, Y(ty), halfL - 0.01], 'z', 'tailBucket');
+        pushTail(blob(group, ctx.brakeMat, [r * 2, r * 2, 0.06],
+          [s * W * fx, Y(ty), halfL + 0.015], null, 'brakeLight'));
+      }
+    } else if (m.tail === 'e30bar') {
+      box(group, trimMat(), [0.42, 0.13, 0.05], [s * W * 0.28, Y(ty), halfL - 0.01], null, 'tailHousing');
+      pushTail(box(group, ctx.brakeMat, [0.38, 0.09, 0.04],
+        [s * W * 0.28, Y(ty), halfL + 0.01], null, 'brakeLight'));
+      box(group, amberMat(), [0.12, 0.09, 0.04], [s * W * 0.42, Y(ty), halfL + 0.01], null, 'indicator');
+    } else { // bar / slim
+      box(group, trimMat(), [0.42, m.tail === 'slim' ? 0.08 : 0.11, 0.06],
+        [s * W * 0.29, Y(ty), halfL - 0.015], null, 'tailHousing');
+      pushTail(box(group, ctx.brakeMat, [0.38, m.tail === 'slim' ? 0.05 : 0.075, 0.045],
+        [s * W * 0.29, Y(ty), halfL + 0.005], null, 'brakeLight'));
     }
   }
-  if (cls === 'road') { // full-width light bar between the clusters
-    const bar = box(group, ctx.brakeMat, [W * 0.30, 0.035, 0.04], [0, Y(0.74), halfL + 0.005],
-      null, 'brakeLightBar');
-    bar.castShadow = false;
-    ctx.brakeLights.push(bar);
-  }
-  if (cls === 'gt3') { // centre rain light
+  if (cls === 'gt3' || m.roundels) { // centre rain light on racers
     const rain = box(group, ctx.brakeMat, [0.09, 0.16, 0.04], [0, Y(0.52), halfL + 0.01],
       null, 'rainLight');
     rain.castShadow = false;
     ctx.brakeLights.push(rain);
   }
 
-  // Exhausts + rear plate.
-  if (cls === 'gt3') {
-    exhaustTip(ctx, -0.10, Y(0.36), halfL - 0.04, 0.045, darkMetalMat());
-    exhaustTip(ctx, 0.10, Y(0.36), halfL - 0.04, 0.045, darkMetalMat());
-  } else if (cls === 'drift') {
+  // Exhausts per model + rear brand plate / number plate.
+  const exY = Y(0.30);
+  if (m.exhaust === 'tripleCentre') { // 458 signature triple pipes
+    for (const dx of [-0.11, 0, 0.11]) exhaustTip(ctx, dx, exY, halfL - 0.03, 0.042, darkMetalMat());
+  } else if (m.exhaust === 'dualCentre') {
+    exhaustTip(ctx, -0.09, exY, halfL - 0.03, 0.045, steelMat());
+    exhaustTip(ctx, 0.09, exY, halfL - 0.03, 0.045, steelMat());
+  } else if (m.exhaust === 'dualHigh') { // MP4-12C GT3 high centre pair
+    exhaustTip(ctx, -0.10, Y(0.52), halfL - 0.03, 0.045, darkMetalMat());
+    exhaustTip(ctx, 0.10, Y(0.52), halfL - 0.03, 0.045, darkMetalMat());
+  } else if (m.exhaust === 'quad') { // GT-R quad tips
+    for (const s of [-1, 1]) for (const dx of [-0.07, 0.07]) {
+      exhaustTip(ctx, s * W * 0.32 + dx, exY, halfL - 0.03, 0.048, darkMetalMat());
+    }
+  } else if (m.exhaust === 'quad2x2') { // M3 paired quads
+    for (const s of [-1, 1]) for (const dx of [-0.055, 0.055]) {
+      exhaustTip(ctx, s * W * 0.30 + dx, exY, halfL - 0.03, 0.040, chromeMat());
+    }
+  } else if (m.exhaust === 'side') { // Z4 / SLS GT3 side-exit exhausts
+    for (const s of [-1, 1]) {
+      const pipe = cyl(group, steelMat(), 0.045, 0.20,
+        [s * (halfW - 0.02), Y(0.26), L * 0.30], 'x', 'sideExhaust');
+      pipe.rotation.y = s * 0.25;
+      cyl(group, intakeMat(), 0.034, 0.02, [s * (halfW + 0.07), Y(0.26), L * 0.30 + 0.025],
+        'x', 'exhaustBore', true);
+    }
+  } else if (m.exhaust === 'dualLeft') { // drift angled cannon
     exhaustTip(ctx, -W * 0.27, Y(0.31), halfL - 0.02, 0.062, steelMat(), [0.14, -0.20]);
   } else if (cls === 'classic') {
     exhaustTip(ctx, W * 0.26, Y(0.28), halfL - 0.02, 0.040, chromeMat());
   } else {
-    exhaustTip(ctx, -W * 0.30, Y(0.27), halfL - 0.04, 0.042);
-    exhaustTip(ctx, W * 0.30, Y(0.27), halfL - 0.04, 0.042);
+    exhaustTip(ctx, -W * 0.30, exY, halfL - 0.04, 0.042);
+    exhaustTip(ctx, W * 0.30, exY, halfL - 0.04, 0.042);
   }
   if (cls !== 'gt3') {
     box(group, cachedMat('plate', () => std({ color: 0xeceee8, roughness: 0.6 })),
-      [0.46, 0.12, 0.02], [0, Y(0.55), halfL + 0.008], null, 'numberPlate');
+      [0.46, 0.12, 0.02], [0, Y(0.52), halfL + 0.008], null, 'numberPlate');
   }
+  brandPlate(group, carDef, 0.62, [0, Y(st.deckY - 0.05), halfL + 0.012], [0, 0, 0], 'rearBrandPlate');
 
-  // Chrome bumpers (classic).
+  // Chrome bumpers (generic classic only; 312T has its own builder).
   if (cls === 'classic') {
     for (const e of [-1, 1]) {
       cyl(group, chromeMat(), 0.045, W * 0.94, [0, Y(0.40), e * (halfL + 0.09)], 'x', 'chromeBumper');
@@ -1022,57 +1405,110 @@ function buildClosedBody(ctx) {
     }
   }
 
-  // Rear aero: lip spoiler (road), big wings (GT3 / drift).
-  if (cls === 'road' && !st.hatch) {
+  // Rear aero per model.
+  if (m.spoiler === 'lip') {
     box(group, carbon, [W * 0.74, 0.035, 0.18], [0, Y(st.deckY) + 0.015, halfL - 0.09],
       [-0.22, 0, 0], 'lipSpoiler');
-  } else if (cls === 'road' && st.hatch) {
-    box(group, paint, [W * 0.66, 0.03, 0.22], [0, Y(1.20), L * 0.40], [-0.35, 0, 0], 'roofSpoiler');
-  } else if (cls === 'gt3') {
+  } else if (m.spoiler === 'ducktail') { // 458 integrated tail lip, no wing
+    box(group, paint, [W * 0.80, 0.05, 0.16], [0, Y(st.deckY) + 0.01, halfL - 0.07],
+      [-0.30, 0, 0], 'ducktail');
+  } else if (m.spoiler === 'roof') { // Abarth cup roof spoiler
+    box(group, carbon, [W * 0.72, 0.035, 0.30], [0, Y(st.roofY) - 0.04, L * 0.42],
+      [-0.38, 0, 0], 'roofSpoiler');
+    for (const s of [-1, 1]) {
+      box(group, carbon, [0.03, 0.12, 0.24], [s * W * 0.34, Y(st.roofY) - 0.08, L * 0.42],
+        null, 'roofSpoilerEndplate');
+    }
+  } else if (m.spoiler === 'gtWing') { // GT-R Nismo swan-neck wing
+    rearWing(ctx, {
+      spanFrac: 0.88, chord: 0.30, y: Y(st.deckY + 0.34), z: halfL - 0.14, angle: 0.18,
+      endplateH: 0.26, deckY: Y(st.deckY), pylonSpread: 0.24, paintWing: false, pylonLean: -0.3,
+    });
+  } else if (m.spoiler === 'gt3Wing') {
     rearWing(ctx, {
       spanFrac: 0.92, chord: 0.36, y: Y(1.06), z: halfL - 0.16, angle: 0.20,
-      endplateH: 0.34, deckY: Y(st.deckY), pylonSpread: 0.22, paintWing: false,
+      endplateH: 0.34, deckY: Y(st.deckY), pylonSpread: m.arch === 'gtMid' ? 0.14 : 0.22,
+      paintWing: false, pylonLean: m.arch === 'gtMid' ? -0.3 : 0.22,
     });
-    blob(group, carbon, [0.32, 0.10, 0.46], [0, Y(st.roofY) + 0.035, L * 0.10], null, 'roofScoop');
-    box(group, intakeMat(), [0.22, 0.07, 0.04], [0, Y(st.roofY) + 0.04, L * 0.10 - 0.22],
-      null, 'roofScoopIntake');
-  } else if (cls === 'drift') {
+    for (const s of [-1, 1]) { // brand plate on each wing endplate
+      brandPlate(group, carDef, 0.44,
+        [s * (W * 0.46 + 0.016), Y(1.08), halfL - 0.12], [0, s * Math.PI / 2, 0], 'wingBrandPlate');
+    }
+    if (m.arch === 'gtMid') { // MP4 roof intake snorkel
+      blob(group, carbon, [0.30, 0.10, 0.44], [0, Y(st.roofY) + 0.03, L * 0.08], null, 'roofScoop');
+      box(group, intakeMat(), [0.20, 0.07, 0.04], [0, Y(st.roofY) + 0.035, L * 0.08 - 0.21],
+        null, 'roofScoopIntake');
+    }
+  } else if (m.spoiler === 'driftWing') {
+    box(group, paint, [W * 0.78, 0.06, 0.18], [0, Y(st.deckY) + 0.02, halfL - 0.10],
+      [-0.35, 0, 0], 'ducktail');
     rearWing(ctx, {
-      spanFrac: 0.96, chord: 0.42, y: Y(1.20), z: halfL - 0.14, angle: 0.26,
+      spanFrac: 0.96, chord: 0.42, y: Y(1.28), z: halfL - 0.14, angle: 0.26,
       endplateH: 0.40, deckY: Y(st.deckY), pylonSpread: 0.30, paintWing: true,
-      pylonLean: -0.35, // swan-neck lean
+      pylonLean: -0.35,
     });
+    for (const s of [-1, 1]) {
+      brandPlate(group, carDef, 0.46,
+        [s * (W * 0.48 + 0.016), Y(1.30), halfL - 0.10], [0, s * Math.PI / 2, 0], 'wingBrandPlate');
+    }
   }
 
   // Mirrors, door furniture, antenna, fuel cap.
-  mirrors(ctx, Y(st.beltY) + 0.07, -L * 0.135,
-    cls === 'classic' ? chromeMat() : paint, cls === 'classic');
+  const cabinShift = (m.cabinZ || 0) * L;
+  mirrors(ctx, Y(st.beltY) + 0.07, -L * 0.135 + cabinShift,
+    cls === 'classic' ? chromeMat() : m.arch === 'hatch' ? ctx.accentMat : paint,
+    cls === 'classic');
   for (const s of [-1, 1]) {
     const sideX = s * (halfW * (cls === 'classic' ? 0.90 : 0.985) + 0.004);
-    box(group, trimMat(), [0.012, Y(0.34), 0.018], [sideX, Y(0.54), L * 0.155], null, 'doorShutLine');
+    box(group, trimMat(), [0.012, Y(0.34), 0.018],
+      [sideX, Y(st.beltY - 0.22), L * 0.155 + cabinShift], null, 'doorShutLine');
     box(group, cls === 'classic' ? chromeMat() : trimMat(), [0.02, 0.028, 0.14],
-      [sideX, Y(st.beltY) - 0.03, L * 0.10], null, 'doorHandle');
+      [sideX, Y(st.beltY) - 0.03, L * 0.10 + cabinShift], null, 'doorHandle');
     box(group, amberMat(), [0.015, 0.04, 0.10],
-      [s * (halfW + 0.002), Y(0.60), -L * 0.20], null, 'sideIndicator');
+      [s * (halfW + 0.002), Y(st.beltY - 0.18), -L * 0.20], null, 'sideIndicator');
   }
-  if (cls !== 'classic') {
-    box(group, carbon, [0.025, 0.10, 0.22], [0, Y(st.roofY) - 0.02, L * 0.155], [-0.35, 0, 0], 'sharkFinAntenna');
+  if (cls !== 'classic' && m.arch !== 'hatch') {
+    box(group, carbon, [0.025, 0.10, 0.22],
+      [0, Y(st.roofY) - 0.02, L * 0.155 + cabinShift], [-0.35, 0, 0], 'sharkFinAntenna');
   }
   cyl(group, cls === 'classic' ? chromeMat() : darkMetalMat(), 0.055, 0.02,
     [halfW * 0.86, Y(st.deckY) - 0.06, L * 0.36], 'x', 'fuelCap', true);
 
-  // Livery: top stripes + door roundels (+ hood roundel on race classes).
-  topStripes(ctx, Y(st.hoodY) + 0.012, Y(st.roofY) - 0.004,
-    cls === 'classic' ? null : Y(st.deckY) + 0.010, cls === 'classic');
-  const roundelSize = cls === 'gt3' ? 0.62 : cls === 'drift' ? 0.60 : cls === 'classic' ? 0.54 : 0.50;
-  for (const s of [-1, 1]) {
-    roundel(group, carDef, colorHex, roundelSize,
-      [s * (halfW + 0.014), Y(0.56), L * 0.015], s * Math.PI / 2, 'doorRoundel');
+  // Livery: stripes per model; number roundels on racers/cup/drift only
+  // (road cars carry the rear brand plate instead, per recon).
+  if (m.stripes === 'centre') {
+    topStripes(ctx, Y(st.hoodY) + 0.012, Y(st.roofY) - 0.004,
+      Y(st.deckY) + 0.010, false);
+  } else if (m.stripes === 'side' || m.stripes === 'mSide' || m.stripes === 'slash') {
+    for (const s of [-1, 1]) {
+      if (m.stripes === 'mSide') {
+        ['#5aa7d6', '#1c3f77', '#d22630'].forEach((c, i) => {
+          const mat = cachedMat('mStripe:' + c, () => std({ color: c, roughness: 0.45 }));
+          box(group, mat, [0.016, 0.055, L * 0.52],
+            [s * (halfW + 0.006), Y(0.42) + i * 0.065, L * 0.02], [0.10, 0, 0], 'sideStripe');
+        });
+      } else {
+        box(group, ctx.accentMat, [0.016, m.stripes === 'side' ? 0.13 : 0.09, L * 0.56],
+          [s * (halfW + 0.006), Y(0.44), L * 0.02], [m.stripes === 'slash' ? 0.16 : 0.04, 0, 0],
+          'sideStripe');
+        box(group, ctx.accentMat, [0.016, 0.035, L * 0.56],
+          [s * (halfW + 0.006), Y(0.32), L * 0.02], [m.stripes === 'slash' ? 0.16 : 0.04, 0, 0],
+          'sidePinstripe');
+      }
+    }
   }
-  if (cls === 'gt3' || cls === 'classic') {
-    const hood = roundel(group, carDef, colorHex, 0.56,
-      [0, Y(st.hoodY) + 0.02, -L * 0.30], 0, 'hoodRoundel');
-    if (hood) hood.rotation.set(-Math.PI / 2 + 0.10, 0, 0);
+  if (m.roundels) {
+    const roundelSize = cls === 'gt3' ? 0.62 : cls === 'drift' ? 0.60 : 0.54;
+    for (const s of [-1, 1]) {
+      roundel(group, carDef, colorHex, roundelSize,
+        [s * (halfW + 0.016), Y(st.beltY - 0.14), L * 0.015 + cabinShift],
+        s * Math.PI / 2, 'doorRoundel');
+    }
+    if (cls === 'gt3' || m.arch === 'hatch') {
+      const hood = roundel(group, carDef, colorHex, 0.54,
+        [0, Y(st.hoodY) + 0.02, -L * 0.30], 0, 'hoodRoundel');
+      if (hood) hood.rotation.set(-Math.PI / 2 + 0.10, 0, 0);
+    }
   }
 }
 
@@ -1125,27 +1561,40 @@ function buildFormulaBody(ctx) {
   helmet.castShadow = true;
   blob(group, intakeMat(), [0.27, 0.11, 0.10], [0, Y(0.81), L * 0.055 - 0.145], null, 'visor');
   box(group, paint, [0.09, 0.03, 0.30], [0, Y(0.955), L * 0.055], [0.12, 0, 0], 'helmetStripe');
-  const halo = new THREE.Mesh(torusGeo(0.36, 0.034), carbon);
-  halo.position.set(0, Y(0.855), L * 0.035);
-  halo.rotation.x = Math.PI / 2;      // ring into the XZ plane…
-  halo.scale.set(0.95, 1.45, 1);      // …stretched fore-aft (local Y -> world Z)
-  group.add(finish(halo, 'halo'));
-  mergedBeams(group, carbon, [
-    [[0, Y(0.83), -L * 0.085], [0, Y(0.60), -L * 0.19], 0.030],
-    [[-0.26, Y(0.85), L * 0.14], [-0.20, Y(0.72), L * 0.20], 0.028],
-    [[0.26, Y(0.85), L * 0.14], [0.20, Y(0.72), L * 0.20], 0.028],
-  ], 'haloMounts');
+  if (ctx.model.halo) { // SF15-T is pre-halo (2015); generic formula keeps it
+    const halo = new THREE.Mesh(torusGeo(0.36, 0.034), carbon);
+    halo.position.set(0, Y(0.855), L * 0.035);
+    halo.rotation.x = Math.PI / 2;
+    halo.scale.set(0.95, 1.45, 1);
+    group.add(finish(halo, 'halo'));
+    mergedBeams(group, carbon, [
+      [[0, Y(0.83), -L * 0.085], [0, Y(0.60), -L * 0.19], 0.030],
+      [[-0.26, Y(0.85), L * 0.14], [-0.20, Y(0.72), L * 0.20], 0.028],
+      [[0.26, Y(0.85), L * 0.14], [0.20, Y(0.72), L * 0.20], 0.028],
+    ], 'haloMounts');
+  } else { // cockpit side headrest pads + nose camera pods (2015 spec)
+    for (const s of [-1, 1]) {
+      box(group, paint, [0.09, 0.16, L * 0.16], [s * 0.27, Y(0.72), L * 0.05],
+        [0, 0, s * 0.15], 'headrestPad');
+      blob(group, carbon, [0.07, 0.07, 0.16], [s * 0.24, Y(0.56), -L * 0.20], null, 'cameraPod');
+      // White slash panel sweeping the engine cover / sidepod shoulder.
+      box(group, accentMat, [0.02, 0.30, L * 0.26], [s * W * 0.335, Y(0.58), L * 0.24],
+        [0.35, 0, s * 0.10], 'engineCoverSlash');
+      box(group, carbon, [0.02, 0.10, L * 0.34], [s * W * 0.375, Y(0.20), L * 0.16],
+        null, 'sidepodSkirt');
+    }
+  }
 
   // Airbox, engine-cover fin, T-cam, antenna.
   loft(group, paint, [
     S(0.10, 0.20, 0.76, 1.04), S(0.18, 0.22, 0.78, 1.09), S(0.27, 0.17, 0.76, 1.02),
   ], PROFILE_ROUND, 'airbox');
   blob(group, intakeMat(), [0.25, 0.21, 0.07], [0, Y(0.95), L * 0.095], null, 'airboxIntake');
-  loft(group, accentMat, [
+  loft(group, ctx.model.halo ? accentMat : paint, [
     S(0.16, 0.035, 0.70, 1.01), S(0.30, 0.035, 0.72, 1.00),
     S(0.43, 0.035, 0.76, 0.98), S(0.50, 0.035, 0.80, 0.96),
   ], PROFILE_ROUND, 'engineFin');
-  box(group, accentMat, [0.30, 0.045, 0.09], [0, Y(1.115), L * 0.17], null, 'tCam');
+  box(group, carbon, [0.30, 0.045, 0.09], [0, Y(1.115), L * 0.17], null, 'tCam');
   cyl(group, carbon, 0.006, 0.22, [0.10, Y(0.98), L * 0.13], 'y', 'antenna', true);
   beam(group, steelMat(), [0, Y(0.52), -L * 0.30], [0, Y(0.66), -L * 0.30], 0.008, 'pitotTube');
 
@@ -1171,6 +1620,10 @@ function buildFormulaBody(ctx) {
     spanFrac: 0.62, chord: 0.34, y: Y(1.02), z: halfL - 0.20, angle: 0.34,
     endplateH: 0.44, deckY: Y(0.82), pylonSpread: 0.10, paintWing: true, pylonLean: 0.1,
   });
+  for (const s of [-1, 1]) {
+    brandPlate(group, carDef, 0.40, [s * (W * 0.31 + 0.016), Y(1.04), halfL - 0.16],
+      [0, s * Math.PI / 2, 0], 'wingBrandPlate');
+  }
   box(group, carbon, [W * 0.55, 0.03, 0.22], [0, Y(0.78), halfL - 0.12], [-0.30, 0, 0], 'beamWing');
   diffuser(ctx, 0.58, 6, 0.17, 0.10);
 
@@ -1221,6 +1674,208 @@ function buildFormulaBody(ctx) {
   if (nose) nose.rotation.set(-Math.PI / 2 + 0.22, 0, 0);
 }
 
+/* ------------------------------------------- 312T classic formula (1975) */
+
+function buildClassicFormulaBody(ctx) {
+  const { group, dims, paint, glass, carbon, accentMat, carDef, colorHex } = ctx;
+  const { lengthM: L, widthM: W, halfL, halfW, wheelRadius: R, hScale: hs } = dims;
+  const Y = (v) => v * hs;
+  const S = stationMaker(dims);
+
+  box(group, carbon, [W * 0.62, 0.04, L * 0.78], [0, 0.08, L * 0.02], null, 'floor');
+  // Wide flat nose widening into the cockpit tub (312T, not a cigar car).
+  loft(group, paint, [
+    S(-0.50, 0.34, 0.28, 0.44), S(-0.42, 0.40, 0.24, 0.48), S(-0.30, 0.42, 0.22, 0.54),
+    S(-0.16, 0.44, 0.20, 0.62), S(-0.02, 0.46, 0.20, 0.68), S(0.12, 0.45, 0.22, 0.72),
+    S(0.26, 0.42, 0.26, 0.76), S(0.40, 0.34, 0.34, 0.80), S(0.49, 0.22, 0.46, 0.84),
+  ], PROFILE_ROUND, 'monocoque');
+  // Boxy side radiators with the white heritage band.
+  loft(group, paint, [
+    S(-0.06, 0.62, 0.18, 0.46), S(0.08, 0.72, 0.16, 0.54),
+    S(0.24, 0.72, 0.16, 0.56), S(0.38, 0.58, 0.22, 0.56),
+  ], PROFILE_BODY, 'sidepods');
+  for (const s of [-1, 1]) {
+    box(group, intakeMat(), [W * 0.26, Y(0.24), 0.06], [s * W * 0.24, Y(0.38), -L * 0.062],
+      null, 'radiatorInlet');
+    box(group, accentMat, [0.02, 0.14, L * 0.40], [s * W * 0.365, Y(0.47), L * 0.16],
+      null, 'heritageBand');
+    roundel(group, carDef, colorHex, 0.42, [s * (halfW * 0.73 + 0.014), Y(0.38), L * 0.15],
+      s * Math.PI / 2, 'sidepodRoundel');
+  }
+  // White nose stripe + nose-top roundel.
+  box(group, accentMat, [0.20, 0.014, L * 0.34], [0, Y(0.53), -L * 0.30], [-0.10, 0, 0], 'noseStripe');
+  const nose = roundel(group, carDef, colorHex, 0.34, [0, Y(0.60), -L * 0.18], 0, 'noseRoundel');
+  if (nose) nose.rotation.set(-Math.PI / 2 + 0.18, 0, 0);
+
+  // Open cockpit, helmet, small deflector, tall airbox scoop.
+  blob(group, interiorMat(), [0.52, 0.18, L * 0.20], [0, Y(0.66), L * 0.03], null, 'cockpitOpening');
+  box(group, seatMat(), [0.42, 0.24, 0.14], [0, Y(0.74), L * 0.125], [0.25, 0, 0], 'headrest');
+  blob(group, accentMat, [0.34, 0.36, 0.37], [0, Y(0.82), L * 0.04], null, 'helmet');
+  blob(group, intakeMat(), [0.28, 0.11, 0.10], [0, Y(0.84), L * 0.04 - 0.15], null, 'visor');
+  box(group, paint, [0.10, 0.03, 0.30], [0, Y(0.99), L * 0.04], [0.12, 0, 0], 'helmetStripe');
+  const screen = box(group, glass, [0.52, 0.16, 0.02], [0, Y(0.72), -L * 0.085],
+    [-0.5, 0, 0], 'windDeflector');
+  screen.castShadow = false;
+  loft(group, paint, [
+    S(0.10, 0.17, 0.78, 1.10), S(0.18, 0.19, 0.80, 1.16), S(0.28, 0.15, 0.78, 1.06),
+  ], PROFILE_ROUND, 'airbox');
+  blob(group, intakeMat(), [0.22, 0.24, 0.07], [0, Y(1.02), L * 0.095], null, 'airboxIntake');
+  box(group, accentMat, [0.06, 0.02, L * 0.16], [0, Y(1.15), L * 0.19], [-0.12, 0, 0], 'airboxStripe');
+  // Exposed flat-12 cam covers + upswept exhausts.
+  for (const s of [-1, 1]) {
+    box(group, steelMat(), [0.16, 0.12, L * 0.20], [s * 0.24, Y(0.72), L * 0.32],
+      [0, 0, s * 0.2], 'camCover');
+    exhaustTip(ctx, s * 0.20, Y(0.58), halfL - 0.06, 0.038, steelMat(), [-0.35, s * 0.15]);
+    exhaustTip(ctx, s * 0.30, Y(0.52), halfL - 0.06, 0.038, steelMat(), [-0.35, s * 0.15]);
+    beam(group, carbon, [s * 0.30, Y(0.68), -L * 0.06], [s * 0.44, Y(0.76), -L * 0.065],
+      0.013, 'mirrorStalk');
+    blob(group, paint, [0.06, 0.09, 0.15], [s * 0.47, Y(0.77), -L * 0.065], null, 'mirror');
+  }
+
+  // Full-width front wing, tall rear wing on struts, diffuser.
+  box(group, paint, [W * 0.94, 0.03, 0.34], [0, 0.12, -halfL + 0.18], [0.06, 0, 0], 'frontWing');
+  box(group, accentMat, [W * 0.94, 0.02, 0.08], [0, 0.145, -halfL + 0.06], [0.06, 0, 0], 'frontWingStripe');
+  for (const s of [-1, 1]) {
+    box(group, paint, [0.025, 0.20, 0.42], [s * W * 0.46, 0.18, -halfL + 0.20], null, 'frontWingEndplate');
+    const marker = blob(group, ctx.headMat, [0.05, 0.05, 0.05],
+      [s * W * 0.46, 0.26, -halfL + 0.02], null, 'markerLight');
+    marker.castShadow = false; ctx.headlights.push(marker);
+  }
+  rearWing(ctx, {
+    spanFrac: 0.72, chord: 0.38, y: Y(1.08), z: halfL - 0.18, angle: 0.30,
+    endplateH: 0.42, deckY: Y(0.84), pylonSpread: 0.16, paintWing: true, pylonLean: 0.15,
+  });
+  for (const s of [-1, 1]) {
+    brandPlate(group, carDef, 0.42, [s * (W * 0.36 + 0.016), Y(1.10), halfL - 0.14],
+      [0, s * Math.PI / 2, 0], 'wingBrandPlate');
+  }
+  diffuser(ctx, 0.50, 5, 0.16, 0.10);
+  const rain = box(group, ctx.brakeMat, [0.08, 0.16, 0.035], [0, Y(0.54), halfL + 0.01],
+    null, 'rainLight');
+  rain.castShadow = false; ctx.brakeLights.push(rain);
+
+  // Exposed suspension arms to the wide rear slicks.
+  const arms = [];
+  for (const front of [true, false]) {
+    const axleZ = front ? dims.frontAxleZ : dims.rearAxleZ;
+    const hubX = halfW - wheelWidthFor(carDef, front) * 0.72;
+    for (const s of [-1, 1]) {
+      arms.push(
+        [[s * 0.30, Y(0.52), axleZ - 0.26], [s * hubX, R + 0.12, axleZ], 0.018],
+        [[s * 0.30, Y(0.52), axleZ + 0.26], [s * hubX, R + 0.12, axleZ], 0.018],
+        [[s * 0.32, Y(0.26), axleZ - 0.28], [s * hubX, R - 0.12, axleZ], 0.020],
+        [[s * 0.32, Y(0.26), axleZ + 0.28], [s * hubX, R - 0.12, axleZ], 0.020],
+      );
+    }
+  }
+  mergedBeams(group, darkMetalMat(), arms, 'suspensionArms');
+}
+
+/* ------------------------------------------------- X-Bow R open carbon tub */
+
+function buildOpenTubBody(ctx) {
+  const { group, dims, paint, glass, carbon, carDef, colorHex } = ctx;
+  const { lengthM: L, widthM: W, halfL, halfW, wheelRadius: R, hScale: hs } = dims;
+  const Y = (v) => v * hs;
+  const S = stationMaker(dims);
+
+  box(group, carbon, [W * 0.80, 0.05, L * 0.86], [0, 0.09, 0], null, 'floor');
+  // Exposed carbon tub: low nose, wide cockpit sides, haunched rear deck.
+  loft(group, carbon, [
+    S(-0.50, 0.42, 0.30, 0.46), S(-0.42, 0.62, 0.22, 0.52), S(-0.30, 0.78, 0.18, 0.58),
+    S(-0.14, 0.88, 0.16, 0.64), S(0.02, 0.92, 0.16, 0.68), S(0.18, 0.96, 0.16, 0.72),
+    S(0.32, 1.00, 0.18, 0.78), S(0.44, 0.97, 0.24, 0.82), S(0.50, 0.88, 0.34, 0.84),
+  ], PROFILE_BODY, 'carbonTub');
+  // Painted nose / sidepod panels over the tub.
+  loft(group, paint, [
+    S(-0.50, 0.36, 0.40, 0.50), S(-0.38, 0.54, 0.42, 0.58), S(-0.24, 0.66, 0.44, 0.64),
+    S(-0.12, 0.70, 0.46, 0.68),
+  ], PROFILE_BODY, 'nosePanel');
+  for (const s of [-1, 1]) {
+    box(group, paint, [0.06, 0.30, L * 0.42], [s * (halfW - 0.06), Y(0.52), L * 0.16],
+      [0.06, 0, s * 0.08], 'sidepodPanel');
+    box(group, intakeMat(), [0.05, 0.20, L * 0.18], [s * (halfW - 0.03), Y(0.52), L * 0.24],
+      null, 'sideIntake');
+    roundel(group, carDef, colorHex, 0.46, [s * (halfW + 0.014), Y(0.52), L * 0.02],
+      s * Math.PI / 2, 'doorRoundel');
+    // Cycle fenders over the exposed wheels.
+    blob(group, carbon, [0.32, 0.13, R * 2.5], [s * (halfW - 0.15), R + Y(0.34), dims.frontAxleZ],
+      null, 'frontCycleFender');
+    blob(group, paint, [0.34, 0.15, R * 2.6], [s * (halfW - 0.14), R + Y(0.36), dims.rearAxleZ],
+      null, 'rearHaunch');
+    beam(group, carbon, [s * (halfW - 0.28), Y(0.55), -L * 0.16],
+      [s * (halfW + 0.02), Y(0.66), -L * 0.17], 0.014, 'mirrorStalk');
+    blob(group, paint, [0.06, 0.10, 0.16], [s * (halfW + 0.05), Y(0.68), -L * 0.17], null, 'mirror');
+  }
+  wheelArches(ctx, 0, paint, false);
+
+  // Open cockpit: seats, deflector, twin roll hoops — no windscreen/roof.
+  interior(ctx, Y(0.62), Y(1.02), false);
+  const screen = box(group, glass, [W * 0.52, 0.18, 0.02], [0, Y(0.74), -L * 0.14],
+    [-0.55, 0, 0], 'windDeflector');
+  screen.castShadow = false;
+  for (const s of [-1, 1]) {
+    const hoop = new THREE.Mesh(torusGeo(0.21, 0.028, Math.PI), carbon);
+    hoop.position.set(s * W * 0.19, Y(0.78), L * 0.20);
+    group.add(finish(hoop, 'rollHoop'));
+  }
+  box(group, carbon, [W * 0.44, 0.10, L * 0.18], [0, Y(0.82), L * 0.32], [-0.08, 0, 0], 'engineCover');
+  const vents = [];
+  for (let i = 0; i < 4; i++) {
+    vents.push({
+      geo: unitBox(), pos: [0, Y(0.88) - i * 0.006, L * (0.27 + i * 0.04)],
+      rot: [-0.08, 0, 0], scale: [W * 0.34, 0.014, 0.045],
+    });
+  }
+  group.add(mergedMesh(vents, intakeMat(), 'engineCoverVents'));
+
+  // Nose intake, twin round headlight pods, splitter + canards.
+  blob(group, intakeMat(), [W * 0.44, Y(0.18), 0.07], [0, Y(0.40), -halfL + 0.02],
+    [0.10, 0, 0], 'mainIntake');
+  for (const s of [-1, 1]) {
+    for (const [fx, r] of [[0.28, 0.075], [0.39, 0.055]]) {
+      cyl(group, carbon, r + 0.02, 0.07, [s * W * fx, Y(0.54), -halfL + 0.10], 'z', 'headlightPod');
+      const lens = blob(group, ctx.headMat, [r * 2, r * 2, 0.05],
+        [s * W * fx, Y(0.54), -halfL + 0.06], null, 'headlight');
+      lens.castShadow = false; ctx.headlights.push(lens);
+    }
+    box(group, redTrimMat(), [0.05, 0.13, 0.02], [s * W * 0.18, Y(0.24), -halfL - 0.01],
+      [0.3, 0, 0], 'towStrap');
+  }
+  box(group, carbon, [W * 0.96, 0.04, 0.48], [0, 0.10, -halfL + 0.10], null, 'frontSplitter');
+  canards(ctx, Y(0.30), 0.16);
+  diffuser(ctx, 0.80, 7, 0.20, 0.10);
+
+  // Exposed front suspension.
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const hubX = halfW - wheelWidthFor(carDef, true) * 0.72;
+    arms.push(
+      [[s * 0.34, Y(0.52), dims.frontAxleZ - 0.24], [s * hubX, R + 0.11, dims.frontAxleZ], 0.017],
+      [[s * 0.34, Y(0.52), dims.frontAxleZ + 0.24], [s * hubX, R + 0.11, dims.frontAxleZ], 0.017],
+      [[s * 0.36, Y(0.28), dims.frontAxleZ - 0.26], [s * hubX, R - 0.11, dims.frontAxleZ], 0.019],
+      [[s * 0.36, Y(0.28), dims.frontAxleZ + 0.26], [s * hubX, R - 0.11, dims.frontAxleZ], 0.019],
+    );
+  }
+  mergedBeams(group, carbon, arms, 'suspensionArms');
+
+  // Rear wing, slim tail bar, dual centre exhaust, brand plate.
+  rearWing(ctx, {
+    spanFrac: 0.86, chord: 0.32, y: Y(1.04), z: halfL - 0.16, angle: 0.22,
+    endplateH: 0.32, deckY: Y(0.84), pylonSpread: 0.20, paintWing: false, pylonLean: -0.25,
+  });
+  for (const s of [-1, 1]) {
+    brandPlate(group, carDef, 0.42, [s * (W * 0.43 + 0.016), Y(1.06), halfL - 0.12],
+      [0, s * Math.PI / 2, 0], 'wingBrandPlate');
+    const lens = box(group, ctx.brakeMat, [0.34, 0.06, 0.045],
+      [s * W * 0.28, Y(0.72), halfL + 0.005], null, 'brakeLight');
+    lens.castShadow = false; ctx.brakeLights.push(lens);
+  }
+  exhaustTip(ctx, -0.09, Y(0.42), halfL - 0.03, 0.048, steelMat());
+  exhaustTip(ctx, 0.09, Y(0.42), halfL - 0.03, 0.048, steelMat());
+  brandPlate(group, carDef, 0.60, [0, Y(0.60), halfL + 0.012], [0, 0, 0], 'rearBrandPlate');
+}
+
 /* ------------------------------------------------------------------ public */
 
 /**
@@ -1255,12 +1910,14 @@ export function buildBody(carDef, colorHex) {
   const group = new THREE.Group();
   group.name = 'carBody:' + dims.cls;
   const ctx = {
-    group, dims, carDef: def, colorHex,
+    group, dims, carDef: def, colorHex, model: modelOf(def),
     paint, glass, carbon, accentMat, brakeMat, headMat,
     brakeLights: [], headlights: [],
   };
 
   if (dims.cls === 'formula') buildFormulaBody(ctx);
+  else if (ctx.model.arch === 'classicFormula') buildClassicFormulaBody(ctx);
+  else if (ctx.model.arch === 'openTub') buildOpenTubBody(ctx);
   else buildClosedBody(ctx);
 
   group.userData = {

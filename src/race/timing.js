@@ -24,7 +24,9 @@
 // `lastLapMs` when the line is crossed (a race must be able to finish), but it
 // earns no credit: it can never become `bestLapMs`, its sectors never update
 // `bestSectorsMs`, and its progress/time samples never become the delta
-// reference. The next lap starts clean.
+// reference. The next lap starts clean. Sector bests set earlier in a lap
+// that is later invalidated are rolled back, so an invalid lap earns no
+// sector credit either (they are shown live until the invalidation lands).
 //
 // Wrong way: if progress falls more than WRONG_WAY_DROP (1% of a lap) below
 // the furthest point reached this lap, the lap is invalidated once and
@@ -44,7 +46,12 @@
 // progress. When a valid lap becomes the best lap its samples become the
 // reference; `deltaMs(nowMs)` interpolates the best lap's elapsed time at the
 // car's current progress and returns current-elapsed minus that (negative =
-// ahead of best). Null when there is no best lap yet or no lap is being timed.
+// ahead of best). Null when there is no best lap yet or no lap is being timed
+// (never a fake +0.000). Two companion signals, per AC Sidekick/DeltaBar:
+// `predictedLapMs(nowMs)` = best + delta, and `pacingMsPerSec(nowMs)` =
+// d(delta)/dt over a ~1 s window (negative = gaining right now), which can
+// disagree in sign with the cumulative delta. `theoreticalBestMs` is the
+// optimal lap: the sum of the best valid sectors, once every sector is set.
 //
 // Everything is NaN-safe: non-finite progress/clock updates are ignored, and
 // the formatters return placeholder strings for null/NaN input.
@@ -102,32 +109,44 @@ export function sectorSplits(checkpoints = DEFAULT_CHECKPOINTS) {
   return splits;
 }
 
-/** 83456 -> "1:23.456"; 23456 -> "0:23.456"; null/NaN -> "--:--.---". */
+/**
+ * 83456 -> "1:23.456"; 23456 -> "0:23.456"; minutes unbounded (3723250 ->
+ * "62:03.250", same shape as core/utils formatTime so the HUD never changes
+ * format mid-race); null/NaN/non-number -> "--:--.---". Rounds to the
+ * nearest ms before splitting, so 59999.6 -> "1:00.000", never "0:60.000".
+ */
 export function formatTime(ms) {
-  if (ms == null || !Number.isFinite(Number(ms))) return '--:--.---';
-  const value = Number(ms);
-  const sign = value < 0 ? '-' : '';
-  const totalMs = Math.round(Math.abs(value));
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '--:--.---';
+  const sign = ms < 0 ? '-' : '';
+  const totalMs = Math.round(Math.abs(ms));
+  const minutes = Math.floor(totalMs / 60000);
+  const seconds = Math.floor((totalMs % 60000) / 1000);
   const millis = totalMs % 1000;
-  const totalSeconds = Math.floor(totalMs / 1000);
-  const seconds = totalSeconds % 60;
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  const minutes = totalMinutes % 60;
-  const hours = Math.floor(totalMinutes / 60);
-  const ss = String(seconds).padStart(2, '0');
-  const mmm = String(millis).padStart(3, '0');
-  if (hours > 0) return `${sign}${hours}:${String(minutes).padStart(2, '0')}:${ss}.${mmm}`;
-  return `${sign}${totalMinutes}:${ss}.${mmm}`;
+  return `${sign}${minutes}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
 }
 
-/** 1234 -> "+1.234"; -500 -> "-0.500"; 0 -> "+0.000"; null/NaN -> "--.---". */
+/**
+ * Signed delta, always with sign, ms precision: 1234 -> "+1.234",
+ * -500 -> "-0.500", 0 (and anything rounding to zero) -> "+0.000", never
+ * "-0.000". Seconds unbounded: 62345 -> "+62.345". null/NaN -> "--.---"
+ * (no reference yet; never a fake +0.000).
+ */
 export function formatDelta(ms) {
-  if (ms == null || !Number.isFinite(Number(ms))) return '--.---';
-  const value = Number(ms);
-  const sign = value < 0 ? '-' : '+';
-  const abs = Math.abs(value);
-  if (abs >= 60000) return sign + formatTime(abs);
-  return `${sign}${(abs / 1000).toFixed(3)}`;
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '--.---';
+  const totalMs = Math.round(Math.abs(ms));
+  const sign = ms < 0 && totalMs > 0 ? '-' : '+';
+  const seconds = Math.floor(totalMs / 1000);
+  const millis = totalMs % 1000;
+  return `${sign}${seconds}.${String(millis).padStart(3, '0')}`;
+}
+
+/** Sector time: 34280 -> "34.280"; >= 60 s falls back to formatTime. */
+export function formatSectorTime(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '--.---';
+  if (Math.abs(ms) >= 60000) return formatTime(ms);
+  const sign = ms < 0 ? '-' : '';
+  const totalMs = Math.round(Math.abs(ms));
+  return `${sign}${Math.floor(totalMs / 1000)}.${String(totalMs % 1000).padStart(3, '0')}`;
 }
 
 /** Wrap any finite progress into [0, 1). 1 -> 0 (the start line). */
@@ -166,8 +185,10 @@ export class LapTimer {
     this._lap = 1; // lap in progress (1-based); 1 during the out lap
     this._lapsCompleted = 0;
     this._lastLapMs = null;
+    this._lastLapValid = null; // null until a lap completes; false = invalid
     this._bestLapMs = null;
     this._bestLapNumber = null;
+    this._bestLapSectorsMs = new Array(this._checkpoints.length + 1).fill(null);
     this._bestSectorsMs = new Array(this._checkpoints.length + 1).fill(null);
     this._lastLapSectorsMs = new Array(this._checkpoints.length + 1).fill(null);
     this._currentSectorsMs = new Array(this._checkpoints.length + 1).fill(null);
@@ -187,8 +208,10 @@ export class LapTimer {
     this._sectorTimingValid = true; // false after a teleport resync
     this._peakUnwrapped = null; // furthest unwrapped point this lap
 
+    this._bestSectorsAtLapStart = [...this._bestSectorsMs]; // invalidation rollback
     this._samples = []; // current lap: [{progress, timeMs}] for delta
     this._bestSamples = null; // best lap's samples
+    this._deltaHistory = []; // [{nowMs, deltaMs}] ~1 s window for pacing
     this._deltaSuppressed = false; // lap began mid-track (teleport): no delta
     return this;
   }
@@ -225,6 +248,13 @@ export class LapTimer {
     return this._lastLapMs;
   }
 
+  /** True/false once a lap has completed (was it valid?), else null. Lets the
+   *  HUD grey/red an invalid last lap after the flag has reset for the
+   *  next lap. */
+  get lastLapValid() {
+    return this._lastLapValid;
+  }
+
   /** Fastest valid lap time in ms, or null if no valid lap yet. */
   get bestLapMs() {
     return this._bestLapMs;
@@ -238,6 +268,27 @@ export class LapTimer {
   /** Best valid time per sector in ms (copy); entries null until set. */
   get bestSectorsMs() {
     return [...this._bestSectorsMs];
+  }
+
+  /** Sector times of the best lap itself (copy); distinct from the best
+   *  sector in each slot, which may come from different laps. */
+  get bestLapSectorsMs() {
+    return [...this._bestLapSectorsMs];
+  }
+
+  /**
+   * Theoretical / optimal lap in ms: sum of the best valid sector in every
+   * slot. Null until every sector has a valid best (invalid laps never
+   * contribute). Always <= bestLapMs once both exist.
+   */
+  get theoreticalBestMs() {
+    if (this._bestSectorsMs.some((v) => v == null)) return null;
+    return this._bestSectorsMs.reduce((sum, v) => sum + v, 0);
+  }
+
+  /** Alias for theoreticalBestMs (DeltaBar's "optimal"). */
+  get optimalLapMs() {
+    return this.theoreticalBestMs;
   }
 
   /** Sector times of the last completed lap (copy); entries may be null. */
@@ -274,6 +325,16 @@ export class LapTimer {
   /** True if the current lap has been invalidated (no best/sector credit). */
   get invalidCurrentLap() {
     return this._invalid;
+  }
+
+  /** Alias for invalidCurrentLap. */
+  get invalid() {
+    return this._invalid;
+  }
+
+  /** True while the current lap can still earn best/sector credit. */
+  get currentLapValid() {
+    return !this._invalid;
   }
 
   /** Why the current lap was invalidated ('wrong-way' | 'teleport' | …). */
@@ -315,6 +376,33 @@ export class LapTimer {
     return elapsed - bestAtProgress;
   }
 
+  /** Predicted lap if current pace held to the line: best + delta (ms). */
+  predictedLapMs(nowMs) {
+    const delta = this.deltaMs(nowMs);
+    if (delta == null || this._bestLapMs == null) return null;
+    return this._bestLapMs + delta;
+  }
+
+  /**
+   * Pacing: rate of change of delta over the last ~1 s, in ms per second.
+   * Negative = gaining on the best lap right now, positive = losing ground,
+   * regardless of the cumulative delta's sign (Sidekick's pacing bar).
+   * Null with no reference or < ~0.25 s of delta history this lap.
+   */
+  pacingMsPerSec(nowMs) {
+    const delta = this.deltaMs(nowMs);
+    if (delta == null || nowMs == null || !Number.isFinite(Number(nowMs))) return null;
+    const now = Number(nowMs);
+    let anchor = null;
+    for (const sample of this._deltaHistory) {
+      const age = now - sample.nowMs;
+      if (age < 250 || age > 1250) continue;
+      if (!anchor || Math.abs(age - 1000) < Math.abs(now - anchor.nowMs - 1000)) anchor = sample;
+    }
+    if (!anchor) return null;
+    return (delta - anchor.deltaMs) / ((now - anchor.nowMs) / 1000);
+  }
+
   /**
    * Invalidate the current lap (e.g. track limits). It will still count as a
    * completed lap at the line but earns no best-lap/sector/delta credit.
@@ -324,6 +412,12 @@ export class LapTimer {
   invalidate(reason = 'manual') {
     if (this._invalid) return false;
     this._invalid = true;
+    // No credit for an invalid lap: undo any best-sector updates this lap
+    // already made before the offence. (Out lap: nothing to undo, and the
+    // snapshot predates legitimately-set bests, so leave them alone.)
+    if (!this._awaitingStart && this._bestSectorsAtLapStart) {
+      this._bestSectorsMs = [...this._bestSectorsAtLapStart];
+    }
     this._invalidReason = typeof reason === 'string' && reason ? reason : 'manual';
     return true;
   }
@@ -333,8 +427,10 @@ export class LapTimer {
   /**
    * Feed the car's lap progress (0..1, start line at 0) and clock (ms).
    * Returns an array of events, in the order they occurred:
-   *   { type: 'sector',  sectorIndex, sectorTimeMs, lap }  sector just finished
-   *   { type: 'lap',     lap, lapTimeMs, isBest }          lap just finished
+   *   { type: 'sector',  sectorIndex, sectorTimeMs, lap, valid,
+   *                      isBestSector, deltaToBestSectorMs } sector just finished
+   *   { type: 'lap',     lap, lapTimeMs, isBest, valid, invalid,
+   *                      deltaToBestMs, sectorsMs }          lap just finished
    *   { type: 'invalid', reason }                          lap invalidated
    * Non-finite progress/clock input is ignored and returns [].
    */
@@ -394,6 +490,7 @@ export class LapTimer {
     }
 
     this._recordSample(p, now);
+    this._recordDelta(now);
     return events;
   }
 
@@ -417,6 +514,8 @@ export class LapTimer {
     this._wrongWay = false;
     this._peakUnwrapped = lineUnwrapped;
     this._currentSectorsMs = new Array(this._checkpoints.length + 1).fill(null);
+    this._bestSectorsAtLapStart = [...this._bestSectorsMs];
+    this._deltaHistory = []; // delta jumps at the line; trend restarts
     this._deltaSuppressed = false;
     this._samples = [{ progress: 0, timeMs: 0 }];
     if (currentProgress > EPS && currentProgress < 0.5) {
@@ -442,15 +541,18 @@ export class LapTimer {
     if (!(sectorTimeMs >= 0) || !Number.isFinite(sectorTimeMs)) return;
     this._currentSectorsMs[sectorIndex] = sectorTimeMs;
     this._lastSectorMs = sectorTimeMs;
-    if (!this._invalid) {
-      const best = this._bestSectorsMs[sectorIndex];
-      if (best == null || sectorTimeMs < best) this._bestSectorsMs[sectorIndex] = sectorTimeMs;
-    }
+    const prevBest = this._bestSectorsMs[sectorIndex];
+    const isBestSector = !this._invalid && (prevBest == null || sectorTimeMs < prevBest);
+    if (isBestSector) this._bestSectorsMs[sectorIndex] = sectorTimeMs;
     events.push({
       type: 'sector',
       sectorIndex,
       sectorTimeMs,
       lap: this._lap,
+      valid: !this._invalid,
+      isBestSector, // provisional: rolled back if the lap is later invalidated
+      // Vs the previous best sector (negative = faster); null if none yet.
+      deltaToBestSectorMs: prevBest == null ? null : sectorTimeMs - prevBest,
     });
   }
 
@@ -460,21 +562,30 @@ export class LapTimer {
     const lapTimeMs = crossingMs - this._lapStartMs;
     const valid = !this._invalid && Number.isFinite(lapTimeMs) && lapTimeMs > 0;
     const isBest = valid && (this._bestLapMs == null || lapTimeMs < this._bestLapMs);
+    // Vs the best before this lap (negative = beat it); null if none yet.
+    const deltaToBestMs =
+      this._bestLapMs == null || !Number.isFinite(lapTimeMs) ? null : lapTimeMs - this._bestLapMs;
 
     if (Number.isFinite(lapTimeMs) && lapTimeMs >= 0) this._lastLapMs = lapTimeMs;
+    this._lastLapValid = valid;
     this._lastLapSectorsMs = [...this._currentSectorsMs];
     this._lapsCompleted += 1;
 
     if (isBest) {
       this._bestLapMs = lapTimeMs;
       this._bestLapNumber = finishedLap;
+      this._bestLapSectorsMs = [...this._currentSectorsMs];
       // Delta reference: this lap's samples, capped with the finish line.
       const samples = this._samples.filter((s) => s.progress < 1);
       samples.push({ progress: 1, timeMs: lapTimeMs });
       this._bestSamples = samples;
     }
 
-    events.push({ type: 'lap', lap: finishedLap, lapTimeMs, isBest });
+    events.push({
+      type: 'lap', lap: finishedLap, lapTimeMs, isBest,
+      valid, invalid: !valid, deltaToBestMs,
+      sectorsMs: [...this._currentSectorsMs],
+    });
     this._lap = finishedLap + 1;
     this._startLap(this._lapStartUnwrapped + 1, crossingMs, currentProgress, nowMs);
   }
@@ -623,6 +734,21 @@ export class LapTimer {
       }
     } else if (drop <= EPS) {
       this._wrongWay = false; // back at/above the furthest point: on course
+    }
+  }
+
+  /** Keep a ~1.25 s trail of cumulative delta for pacingMsPerSec(). */
+  _recordDelta(now) {
+    const delta = this.deltaMs(now);
+    if (delta == null) {
+      this._deltaHistory.length = 0; // no reference / behind line: no trend
+      return;
+    }
+    const last = this._deltaHistory[this._deltaHistory.length - 1];
+    if (last && now - last.nowMs < 20) return; // ~50 Hz is plenty
+    this._deltaHistory.push({ nowMs: now, deltaMs: delta });
+    while (this._deltaHistory.length > 2 && now - this._deltaHistory[1].nowMs > 1250) {
+      this._deltaHistory.shift();
     }
   }
 

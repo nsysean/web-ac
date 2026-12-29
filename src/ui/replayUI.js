@@ -4,27 +4,40 @@
 //   export function mount(rootEl, game) -> { update(data), unmount() }
 //   export function unmount()
 //
-// game surface used (all optional / defensive):
-//   game.replayPlayer { playing, time, duration, speed,
-//                       play(), pause(), seek(t), setSpeed(s) }
+// game surface used (all optional / defensive). The game's own replay
+// state is authoritative when present — game.replay { t, duration, playing,
+// speed } driven via playReplay()/pauseReplay()/seekReplay(t)/
+// setReplaySpeed(s) — because the frame loop advances that clock, not the
+// ReplayPlayer's. game.replayPlayer { playing, time, duration, speed,
+// play(), pause(), seek(t), setSpeed(s) } is kept in sync and is the
+// fallback transport when the game-level surface is absent.
 //   game.exitReplay()          — leave replay (falls back to game.toMenu(),
 //                                else the bar simply unmounts itself)
-//   game.cameraRig.cycleMode() — cycle camera; may return the new mode name
-//   game.focusCar(index)       — focus a car; may return index or name
+//   game.cycleCamera()         — cycle camera (falls back to
+//                                cameraRig.cycleMode()/setMode cycling)
+//   game.focusCar(index)       — focus a car; may return index or name.
+//                                Without it, focus cycles game.entries and
+//                                points game.playerIndex (which the replay
+//                                camera follows) at the chosen car; the
+//                                original index is restored on unmount.
 //
 // update(data) accepts any subset of:
-//   { time, duration, playing, speed, cameraMode, focusName }
+//   { t|time, duration, playing, speed, cameraMode, focusName, focusIndex }
 // Missing fields are read back from game.replayPlayer / game.cameraRig when
 // available, so update() with no argument also works. update() is cheap
 // enough to call every frame: DOM writes happen only when a displayed
 // value actually changes (time text is quantised to 0.1 s, the scrubber
 // to 0.1 % steps).
 //
-// Keyboard (while mounted, ignored while typing in a form field):
-//   Space        play / pause
-//   Left / Right seek -/+ 5 s   (Shift: -/+ 30 s)
+// Keyboard (while mounted, ignored while typing in a form field; handled
+// keys are stopped in the capture phase so the game's global C/Esc/L
+// bindings don't also fire and double-cycle the camera or exit):
+//   Space / K    play / pause
+//   Left / Right seek -/+ 5 s   (Shift: -/+ 30 s)    J / L  -/+ 10 s
+//   , / .        frame step -/+ 1/30 s (pauses)
+//   Home / End   start / end
 //   Up / Down    playback speed up / down
-//   C            cycle camera
+//   C            cycle camera        [ / ]  focus prev / next car
 //   Esc          exit replay
 //
 // All styling is injected by this module under .wac-replay-* classes;
@@ -61,6 +74,7 @@ const CSS = `
   border-color:rgba(225,6,0,.65)}
 .wac-replay-play:hover:not(:disabled){background:#e10600;border-color:#e10600}
 .wac-replay-play svg{width:16px;height:16px;fill:currentColor;display:block}
+.wac-replay-skip{padding:7px 8px;font-variant-numeric:tabular-nums}
 .wac-replay-group{display:inline-flex;align-items:center;gap:0}
 .wac-replay-group .wac-replay-btn{border-left-width:0;padding:7px 9px;
   font-variant-numeric:tabular-nums}
@@ -161,8 +175,14 @@ export function mount(rootEl, game) {
   bar.setAttribute('aria-label', 'Replay controls');
   bar.innerHTML = `
     <div class="wac-replay-tag"><span>Replay</span></div>
+    <button type="button" class="wac-replay-btn wac-replay-skip"
+      data-act="restart" aria-label="Restart replay" title="Restart (Home)">|&#9664;</button>
+    <button type="button" class="wac-replay-btn wac-replay-skip"
+      data-act="back10" aria-label="Back 10 seconds" title="Back 10s (J)">-10s</button>
     <button type="button" class="wac-replay-btn wac-replay-play"
-      data-act="play" aria-label="Play">${ICON_PLAY}</button>
+      data-act="play" aria-label="Play" title="Play / pause (Space)">${ICON_PLAY}</button>
+    <button type="button" class="wac-replay-btn wac-replay-skip"
+      data-act="fwd10" aria-label="Forward 10 seconds" title="Forward 10s (L)">+10s</button>
     <div class="wac-replay-timeline">
       <span class="wac-replay-time"><span data-el="cur">0:00.0</span>
         <span class="wac-replay-total">/ <span data-el="total">0:00.0</span></span></span>
@@ -179,20 +199,20 @@ export function mount(rootEl, game) {
     <div class="wac-replay-group">
       <span class="wac-replay-label">Camera</span>
       <button type="button" class="wac-replay-btn" data-act="camera"
-        aria-label="Cycle camera">Cam</button>
+        aria-label="Cycle camera" title="Cycle camera (C)">Cam</button>
       <span class="wac-replay-mode" data-el="mode">—</span>
     </div>
     <div class="wac-replay-group" data-el="focusGroup" hidden>
       <span class="wac-replay-label">Focus</span>
       <button type="button" class="wac-replay-btn" data-act="focusPrev"
-        aria-label="Previous car">&#8249;</button>
+        aria-label="Previous car" title="Previous car ([)">&#8249;</button>
       <span class="wac-replay-focusname" data-el="focusName"></span>
       <button type="button" class="wac-replay-btn" data-act="focusNext"
-        aria-label="Next car">&#8250;</button>
+        aria-label="Next car" title="Next car (])">&#8250;</button>
     </div>
     <span class="wac-replay-empty" data-el="empty" hidden>No replay loaded</span>
     <button type="button" class="wac-replay-btn wac-replay-exit"
-      data-act="exit">Exit</button>`;
+      data-act="exit" title="Exit replay (Esc)">Exit</button>`;
   rootEl.appendChild(bar);
 
   const $ = (sel) => bar.querySelector(sel);
@@ -209,6 +229,8 @@ export function mount(rootEl, game) {
   const focusPrevBtn = $('[data-act="focusPrev"]');
   const focusNextBtn = $('[data-act="focusNext"]');
   const exitBtn = $('[data-act="exit"]');
+  const skipBtns = [$('[data-act="restart"]'), $('[data-act="back10"]'),
+    $('[data-act="fwd10"]')];
 
   // --- state ---------------------------------------------------------------
   const state = {
@@ -221,7 +243,13 @@ export function mount(rootEl, game) {
     focusIndex: 0,
     hasPlayer: false,
     scrubbing: false,
+    resumeAfterScrub: false,
   };
+  // Focus fallback (no game.focusCar): remember whose car the camera was
+  // following so unmount can hand it back untouched.
+  const origPlayerIndex =
+    Number.isInteger(game.playerIndex) ? game.playerIndex : null;
+  if (origPlayerIndex != null) state.focusIndex = origPlayerIndex;
   // Last-rendered values, so per-frame update() touches the DOM only on change.
   const shown = {
     cur: null, total: null, permille: -1, playing: null, speed: null,
@@ -230,6 +258,12 @@ export function mount(rootEl, game) {
   let alive = true;
 
   const player = () => game.replayPlayer || null;
+  const replayState = () =>
+    game.replay && typeof game.replay === 'object' ? game.replay : null;
+  const hasTransport = () => !!player() || !!replayState();
+  const entries = () => (Array.isArray(game.entries) ? game.entries : []);
+  const entryName = (e, i) =>
+    (e && (e.name || (e.carDef && e.carDef.name))) || `Car ${i + 1}`;
 
   function call(fn, thisArg, arg) {
     if (typeof fn !== 'function') return undefined;
@@ -248,6 +282,7 @@ export function mount(rootEl, game) {
       shown.hasPlayer = state.hasPlayer;
       const off = !state.hasPlayer;
       playBtn.disabled = off;
+      for (const b of skipBtns) b.disabled = off;
       range.disabled = off || !(state.duration > 0);
       for (const b of speedBtns) b.disabled = off;
       emptyEl.hidden = !off;
@@ -256,10 +291,14 @@ export function mount(rootEl, game) {
     const rangeOff = !state.hasPlayer || !(state.duration > 0);
     if (range.disabled !== rangeOff) range.disabled = rangeOff;
 
-    if (shown.playing !== state.playing) {
-      shown.playing = state.playing;
+    const ended = !state.playing && state.duration > 0 &&
+      state.time >= state.duration - 0.05;
+    const playKey = state.playing ? 'pause' : ended ? 'again' : 'play';
+    if (shown.playing !== playKey) {
+      shown.playing = playKey;
       playBtn.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
-      playBtn.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+      playBtn.setAttribute('aria-label',
+        state.playing ? 'Pause' : ended ? 'Watch again' : 'Play');
       playBtn.classList.toggle('wac-replay-active', state.playing);
     }
 
@@ -304,14 +343,21 @@ export function mount(rootEl, game) {
       shown.mode = mode;
       modeEl.textContent = mode;
     }
-    cameraBtn.disabled = !game.cameraRig || typeof game.cameraRig.cycleMode !== 'function';
+    cameraBtn.disabled = !(
+      typeof game.cycleCamera === 'function' ||
+      (game.cameraRig && (typeof game.cameraRig.cycleMode === 'function' ||
+        typeof game.cameraRig.setMode === 'function')));
 
-    const focusVisible = typeof game.focusCar === 'function';
+    const focusVisible = typeof game.focusCar === 'function' || entries().length > 1;
     if (shown.focusVisible !== focusVisible) {
       shown.focusVisible = focusVisible;
       focusGroup.hidden = !focusVisible;
     }
-    const focusName = state.focusName == null ? '' : String(state.focusName);
+    let focusName = state.focusName == null ? '' : String(state.focusName);
+    if (!focusName && entries().length) {
+      const i = Math.min(entries().length - 1, Math.max(0, state.focusIndex));
+      focusName = entryName(entries()[i], i);
+    }
     if (shown.focusName !== focusName) {
       shown.focusName = focusName;
       focusNameEl.textContent = focusName;
@@ -320,38 +366,58 @@ export function mount(rootEl, game) {
   }
 
   // --- actions -------------------------------------------------------------
-  function togglePlay() {
+  function setPlaying(v) {
     const p = player();
-    if (!p) return;
-    if (state.playing || p.playing) {
-      call(p.pause, p);
-      state.playing = false;
+    if (v) {
+      if (typeof game.playReplay === 'function') call(game.playReplay, game);
+      else if (replayState()) replayState().playing = true;
+      if (p) call(p.play, p);
+    } else {
+      if (typeof game.pauseReplay === 'function') call(game.pauseReplay, game);
+      else if (replayState()) replayState().playing = false;
+      if (p) call(p.pause, p);
+    }
+    state.playing = v;
+  }
+
+  function togglePlay() {
+    if (!hasTransport()) return;
+    const rs = replayState();
+    const playing = rs ? !!rs.playing : state.playing;
+    if (playing) {
+      setPlaying(false);
     } else {
       // Pressing play at the very end restarts from the beginning.
-      if (state.duration > 0 && state.time >= state.duration - 0.05) {
-        call(p.seek, p, 0);
-        state.time = 0;
-      }
-      call(p.play, p);
-      state.playing = true;
+      if (state.duration > 0 && state.time >= state.duration - 0.05) seekTo(0);
+      setPlaying(true);
     }
     render();
   }
 
   function seekTo(t) {
-    const p = player();
-    if (!p || !Number.isFinite(t)) return;
+    if (!hasTransport() || !Number.isFinite(t)) return;
     const clamped =
       state.duration > 0 ? Math.min(state.duration, Math.max(0, t)) : Math.max(0, t);
-    call(p.seek, p, clamped);
+    if (typeof game.seekReplay === 'function') call(game.seekReplay, game, clamped);
+    else if (replayState()) replayState().t = clamped;
+    const p = player();
+    if (p) call(p.seek, p, clamped);
     state.time = clamped;
     render();
   }
 
+  function frameStep(dir) {
+    if (!hasTransport()) return;
+    setPlaying(false);
+    seekTo(state.time + dir / 30);
+  }
+
   function setSpeed(s) {
+    if (!hasTransport() || !SPEEDS.includes(s)) return;
+    if (typeof game.setReplaySpeed === 'function') call(game.setReplaySpeed, game, s);
+    else if (replayState()) replayState().speed = s;
     const p = player();
-    if (!p || !SPEEDS.includes(s)) return;
-    call(p.setSpeed, p, s);
+    if (p) call(p.setSpeed, p, s);
     state.speed = s;
     render();
   }
@@ -362,24 +428,42 @@ export function mount(rootEl, game) {
     if (next !== state.speed) setSpeed(next);
   }
 
+  const CAM_MODES = ['chase', 'cockpit', 'hood', 'bumper', 'chaseFar', 'tv'];
   function cycleCamera() {
     const rig = game.cameraRig;
-    if (!rig || typeof rig.cycleMode !== 'function') return;
-    const result = call(rig.cycleMode, rig);
+    let result;
+    if (typeof game.cycleCamera === 'function') {
+      result = call(game.cycleCamera, game);
+    } else if (rig && typeof rig.cycleMode === 'function') {
+      result = call(rig.cycleMode, rig);
+    } else if (rig && typeof rig.setMode === 'function') {
+      const i = CAM_MODES.indexOf(rig.mode);
+      result = call(rig.setMode, rig, CAM_MODES[(i + 1) % CAM_MODES.length]);
+    } else return;
     if (typeof result === 'string' && result) state.cameraMode = result;
-    else if (rig.mode != null) state.cameraMode = rig.mode;
-    else if (rig.currentMode != null) state.cameraMode = rig.currentMode;
+    else if (game.cameraMode != null) state.cameraMode = game.cameraMode;
+    else if (rig && rig.mode != null) state.cameraMode = rig.mode;
+    else if (rig && rig.currentMode != null) state.cameraMode = rig.currentMode;
     render();
   }
 
   function stepFocus(dir) {
-    if (typeof game.focusCar !== 'function') return;
-    state.focusIndex += dir;
-    const result = call(game.focusCar, game, state.focusIndex);
-    if (typeof result === 'number' && Number.isFinite(result)) {
-      state.focusIndex = result; // game wrapped/clamped the index
-    } else if (typeof result === 'string' && result) {
-      state.focusName = result;
+    if (typeof game.focusCar === 'function') {
+      state.focusIndex += dir;
+      const result = call(game.focusCar, game, state.focusIndex);
+      if (typeof result === 'number' && Number.isFinite(result)) {
+        state.focusIndex = result; // game wrapped/clamped the index
+      } else if (typeof result === 'string' && result) {
+        state.focusName = result;
+      }
+    } else {
+      const list = entries();
+      if (list.length < 2) return;
+      state.focusIndex = ((state.focusIndex + dir) % list.length + list.length) % list.length;
+      state.focusName = entryName(list[state.focusIndex], state.focusIndex);
+      // The replay camera/audio follow entries[playerIndex]; point it at
+      // the focused car (restored on unmount).
+      try { game.playerIndex = state.focusIndex; } catch (err) { /* read-only */ }
     }
     render();
   }
@@ -392,6 +476,9 @@ export function mount(rootEl, game) {
 
   // --- events --------------------------------------------------------------
   playBtn.addEventListener('click', togglePlay);
+  skipBtns[0].addEventListener('click', () => seekTo(0));
+  skipBtns[1].addEventListener('click', () => seekTo(state.time - 10));
+  skipBtns[2].addEventListener('click', () => seekTo(state.time + 10));
   cameraBtn.addEventListener('click', cycleCamera);
   focusPrevBtn.addEventListener('click', () => stepFocus(-1));
   focusNextBtn.addEventListener('click', () => stepFocus(1));
@@ -401,7 +488,14 @@ export function mount(rootEl, game) {
   }
 
   // Scrubbing: seek live while dragging; update() must not fight the thumb.
-  range.addEventListener('pointerdown', () => { state.scrubbing = true; });
+  range.addEventListener('pointerdown', () => {
+    if (state.scrubbing) return;
+    state.scrubbing = true;
+    // Freeze playback while dragging so the thumb and the scene agree;
+    // resume on release only if it was playing before the grab.
+    state.resumeAfterScrub = state.playing;
+    if (state.playing) { setPlaying(false); render(); }
+  });
   range.addEventListener('input', () => {
     state.scrubbing = true;
     const permille = Number(range.value);
@@ -412,6 +506,12 @@ export function mount(rootEl, game) {
     if (!state.scrubbing) return;
     state.scrubbing = false;
     shown.permille = -1; // force the thumb to re-sync on next render
+    if (state.resumeAfterScrub) {
+      state.resumeAfterScrub = false;
+      if (!(state.duration > 0 && state.time >= state.duration - 0.05)) {
+        setPlaying(true);
+      }
+    }
     render();
   };
   range.addEventListener('change', endScrub);
@@ -430,41 +530,86 @@ export function mount(rootEl, game) {
     ) {
       return; // never steal keys from a form field
     }
+    // Capture-phase + stopPropagation for handled keys: the game binds
+    // C/Esc/L globally, and letting those through would cycle the camera
+    // twice, exit twice, or toggle headlights on a +10 s seek.
+    const handled = () => { e.preventDefault(); e.stopPropagation(); };
     switch (e.key) {
       case ' ':
       case 'Spacebar':
         if (tag === 'BUTTON') return; // let the focused button handle it
-        e.preventDefault();
-        togglePlay();
+        handled();
+        if (!e.repeat) togglePlay();
+        break;
+      case 'k':
+      case 'K':
+        handled();
+        if (!e.repeat) togglePlay();
         break;
       case 'ArrowLeft':
-        e.preventDefault();
+        handled();
         seekTo(state.time - (e.shiftKey ? 30 : 5));
         break;
       case 'ArrowRight':
-        e.preventDefault();
+        handled();
         seekTo(state.time + (e.shiftKey ? 30 : 5));
         break;
+      case 'j':
+      case 'J':
+        handled();
+        seekTo(state.time - 10);
+        break;
+      case 'l':
+      case 'L':
+        handled();
+        seekTo(state.time + 10);
+        break;
+      case ',':
+        handled();
+        frameStep(-1);
+        break;
+      case '.':
+        handled();
+        frameStep(1);
+        break;
+      case 'Home':
+        handled();
+        seekTo(0);
+        break;
+      case 'End':
+        handled();
+        if (state.duration > 0) seekTo(state.duration);
+        break;
       case 'ArrowUp':
-        e.preventDefault();
+        handled();
         stepSpeed(1);
         break;
       case 'ArrowDown':
-        e.preventDefault();
+        handled();
         stepSpeed(-1);
         break;
       case 'c':
       case 'C':
-        cycleCamera();
+        handled();
+        if (!e.repeat) cycleCamera();
+        break;
+      case '[':
+        handled();
+        if (!e.repeat) stepFocus(-1);
+        break;
+      case ']':
+        handled();
+        if (!e.repeat) stepFocus(1);
         break;
       case 'Escape':
-        exit();
+        handled();
+        if (!e.repeat) exit();
         break;
       default:
         break;
     }
   }
-  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keydown', onKeyDown, true);
 
   // --- public API ------------------------------------------------------------
   const api = {
@@ -472,35 +617,45 @@ export function mount(rootEl, game) {
       if (!alive) return;
       data = data || {};
       const p = player();
-      state.hasPlayer = !!p;
+      const rs = replayState();
+      state.hasPlayer = !!p || !!rs;
 
       const pick = (key, fallback) =>
         data[key] !== undefined ? data[key] : fallback;
 
-      const time = pick('time', p ? p.time : undefined);
-      if (Number.isFinite(time)) state.time = Math.max(0, time);
-      const duration = pick('duration', p ? p.duration : undefined);
+      // The game loop sends { t, duration, playing, speed }; standalone
+      // callers may send { time, ... }. Prefer the game's replay clock.
+      const time = data.t !== undefined ? data.t
+        : pick('time', rs ? rs.t : p ? p.time : undefined);
+      if (Number.isFinite(time) && !state.scrubbing) state.time = Math.max(0, time);
+      const duration = pick('duration', rs ? rs.duration : p ? p.duration : undefined);
       if (Number.isFinite(duration)) state.duration = Math.max(0, duration);
-      const playing = pick('playing', p ? p.playing : undefined);
-      if (playing !== undefined) state.playing = !!playing;
-      const speed = pick('speed', p ? p.speed : undefined);
+      const playing = pick('playing', rs ? rs.playing : p ? p.playing : undefined);
+      if (playing !== undefined && !state.scrubbing) state.playing = !!playing;
+      const speed = pick('speed', rs ? rs.speed : p ? p.speed : undefined);
       if (Number.isFinite(speed) && speed > 0) state.speed = speed;
 
       const rig = game.cameraRig;
       const cameraMode = pick(
         'cameraMode',
-        rig ? (rig.mode != null ? rig.mode : rig.currentMode) : undefined,
+        game.cameraMode != null ? game.cameraMode
+          : rig ? (rig.mode != null ? rig.mode : rig.currentMode) : undefined,
       );
       if (cameraMode !== undefined) state.cameraMode = cameraMode;
 
       if (data.focusName !== undefined) state.focusName = data.focusName;
+      if (Number.isInteger(data.focusIndex)) state.focusIndex = data.focusIndex;
 
       render();
     },
     unmount() {
       if (!alive) return;
       alive = false;
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (origPlayerIndex != null && typeof game.focusCar !== 'function' &&
+          game.playerIndex !== origPlayerIndex) {
+        try { game.playerIndex = origPlayerIndex; } catch (err) { /* read-only */ }
+      }
       bar.remove();
       if (styleEl && styleEl.parentNode) styleEl.remove();
       if (current === api) current = null;

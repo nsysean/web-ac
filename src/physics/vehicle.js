@@ -50,16 +50,25 @@ const LAT_IN = LAT.sign > 0 ? -1 : 1; // input sign that yields F opposing alpha
 const LON = probe(longitudinalGrip, 0.08, 3400);
 const LON_IN = LON.sign > 0 ? 1 : -1;
 
-function lateralForce(alpha, loadN, mu) {
+function lateralForce(alpha, loadN, mu, stiff = 1) {
   if (!(loadN > 0) || !(mu > 0)) return 0;
   const cap = 1.35 * mu * loadN;
+  // The helper is a per-tyre model (Fz0 ~3200 N, peak slip ~7.3 deg per
+  // recon tyre-model.md), so evaluate it at half the axle load and double:
+  // passing the whole axle load double-counts load sensitivity and costs
+  // ~18% of peak force. A mild extra load factor keeps cornering
+  // stiffness sub-linear in axle load, so braking load transfer cannot
+  // inflate front stiffness far past the rear (a*Cf >> b*Cr is what made
+  // the car yaw-unstable above ~140 km/h under brakes: spin on steer).
+  const loadFactor = clamp(Math.pow(6500 / Math.max(loadN, 1), 0.12), 0.82, 1.12);
+  const k = stiff * loadFactor;
   if (LAT.ok) {
     try {
-      const f = tyreGripForce(LAT_IN * alpha, loadN, mu) * LAT.scale;
+      const f = 2 * tyreGripForce(LAT_IN * alpha, loadN / 2, mu) * LAT.scale * k;
       if (Number.isFinite(f)) return clamp(f, -cap, cap);
     } catch (_) { /* inline fallback below */ }
   }
-  return clamp(-mu * loadN * Math.tanh((16 * alpha) / Math.max(mu, 0.2)), -cap, cap);
+  return clamp(-mu * loadN * Math.tanh((16 * alpha) / Math.max(mu, 0.2)) * k, -cap, cap);
 }
 
 function longitudinalForce(slipRatio, loadN, mu) {
@@ -67,7 +76,7 @@ function longitudinalForce(slipRatio, loadN, mu) {
   const cap = 1.35 * mu * loadN;
   if (LON.ok) {
     try {
-      const f = longitudinalGrip(LON_IN * slipRatio, loadN, mu) * LON.scale;
+      const f = 2 * longitudinalGrip(LON_IN * slipRatio, loadN / 2, mu) * LON.scale;
       if (Number.isFinite(f)) return clamp(f, -cap, cap);
     } catch (_) { /* inline fallback below */ }
   }
@@ -115,11 +124,11 @@ function surfaceInfo(surface) {
 // by magnitude so a coefficient, a percent, or Newtons all behave sanely.
 // ---------------------------------------------------------------------------
 const CLASS_GEO = {
-  road:    { wheelbase: 2.70, cgH: 0.50, track: 1.58, wheelR: 0.33, lock: 0.58, steerRate: 4.2, frontFrac: 0.50, brakeBias: 0.63, tyreGrip: 1.02, downforce: 0.08 },
-  gt3:     { wheelbase: 2.72, cgH: 0.36, track: 1.62, wheelR: 0.34, lock: 0.48, steerRate: 3.8, frontFrac: 0.47, brakeBias: 0.60, tyreGrip: 1.35, downforce: 1.15 },
-  formula: { wheelbase: 3.55, cgH: 0.30, track: 1.80, wheelR: 0.36, lock: 0.38, steerRate: 3.0, frontFrac: 0.45, brakeBias: 0.57, tyreGrip: 1.55, downforce: 2.4 },
-  classic: { wheelbase: 2.45, cgH: 0.55, track: 1.45, wheelR: 0.34, lock: 0.55, steerRate: 3.4, frontFrac: 0.48, brakeBias: 0.62, tyreGrip: 0.95, downforce: 0.02 },
-  drift:   { wheelbase: 2.62, cgH: 0.45, track: 1.56, wheelR: 0.33, lock: 0.68, steerRate: 5.5, frontFrac: 0.52, brakeBias: 0.60, tyreGrip: 1.12, downforce: 0.15 },
+  road:    { wheelbase: 2.70, cgH: 0.50, track: 1.58, wheelR: 0.33, lock: 0.58, steerRate: 4.2, frontFrac: 0.50, brakeBias: 0.63, tyreGrip: 1.02, downforce: 0.08, latF: 0.89, latR: 1.09 },
+  gt3:     { wheelbase: 2.72, cgH: 0.36, track: 1.62, wheelR: 0.34, lock: 0.48, steerRate: 3.8, frontFrac: 0.47, brakeBias: 0.60, tyreGrip: 1.35, downforce: 1.15, latF: 0.85, latR: 1.14 },
+  formula: { wheelbase: 3.55, cgH: 0.30, track: 1.80, wheelR: 0.36, lock: 0.38, steerRate: 3.0, frontFrac: 0.45, brakeBias: 0.57, tyreGrip: 1.55, downforce: 2.4, latF: 0.87, latR: 1.11 },
+  classic: { wheelbase: 2.45, cgH: 0.55, track: 1.45, wheelR: 0.34, lock: 0.55, steerRate: 3.4, frontFrac: 0.48, brakeBias: 0.62, tyreGrip: 0.95, downforce: 0.02, latF: 0.93, latR: 1.05 },
+  drift:   { wheelbase: 2.62, cgH: 0.45, track: 1.56, wheelR: 0.33, lock: 0.68, steerRate: 5.5, frontFrac: 0.52, brakeBias: 0.60, tyreGrip: 1.12, downforce: 0.15, latF: 0.96, latR: 0.98 },
 };
 
 function normaliseCarDef(def) {
@@ -197,6 +206,8 @@ export class Vehicle {
     this.aeroFrontFrac = d.class === 'formula' || d.class === 'gt3' ? 0.45 : frontFrac;
     this.maxLockLow = geo.lock;
     this.steerRate = geo.steerRate;
+    this.latStiffF = geo.latF ?? 1;
+    this.latStiffR = geo.latR ?? 1;
 
     // Brake capacity as a target deceleration (tyre ellipse caps the rest).
     const bp = d.brakePower;
@@ -441,8 +452,8 @@ export class Vehicle {
     const steerSign = u / Math.sqrt(u * u + 4);
     const alphaF = Math.atan2(s + this.a * yaw, denom) - delta * steerSign;
     const alphaR = Math.atan2(s - this.b * yaw, denom);
-    let fyF = lateralForce(alphaF, fzF, muF); // in steered-wheel axes
-    let fyR = lateralForce(alphaR, fzR, muR);
+    let fyF = lateralForce(alphaF, fzF, muF, this.latStiffF); // steered-wheel axes
+    let fyR = lateralForce(alphaR, fzR, muR, this.latStiffR);
     if (inp.handbrake) fyR *= 0.22; // locked rear axle barely grips sideways
 
     // --- Longitudinal demands per axle: drive, brakes, handbrake. ---
@@ -490,29 +501,55 @@ export class Vehicle {
     let fxF = fxDriveF + fxBrakeF + fxEngineF;
     let fxR = fxDriveR + fxBrakeR + fxHandR + fxEngineR;
 
-    // --- Friction ellipse per axle. ABS/TC preserve lateral force (the car
-    // keeps steering); unassisted lockup/wheelspin scales both down, which
-    // is what produces power oversteer (RWD), power understeer (FWD) and
-    // straight-line brake lockup slide. ---
-    const limitAxle = (fx, fy, capLong, mu, fz, preserveLat) => {
-      const capLat = clamp(Math.abs(lateralForce(0.20, fz, mu)), 0.6 * mu * fz, 1.25 * mu * fz);
-      const e = Math.hypot(fx / capLong, fy / capLat);
-      if (e <= 1) return [fx, fy, false];
-      if (preserveLat) {
-        const fyC = clamp(fy, -capLat, capLat);
-        const fxCap = capLong * Math.sqrt(Math.max(0, 1 - (fyC / capLat) ** 2));
-        return [clamp(fx, -fxCap, fxCap), fyC, true];
+    // --- Friction ellipse per axle, with combined-slip weighting.
+    // ABS (assists.md: slip-ratio limit ~0.11-0.20, per-axle torque cap)
+    // holds longitudinal force just under the peak (~0.96 of cap) and the
+    // lateral force that remains is what the ellipse + combined-slip
+    // weighting leave: steering is retained but reduced, never the full
+    // pure-lateral force. The old model preserved fy in full and cut fx
+    // to fit, so full braking + slight steer kept full front cornering
+    // stiffness while the rear was load-transfer-unloaded -> spin.
+    // Unassisted lockup/wheelspin instead collapses lateral force well
+    // below ellipse scaling (a locked tyre barely steers; a spinning
+    // driven axle loses lateral grip => power over/understeer).
+    const capLatF = clamp(Math.abs(lateralForce(0.20, fzF, muF, this.latStiffF)), 0.6 * muF * fzF, 1.25 * muF * fzF);
+    const capLatR = clamp(Math.abs(lateralForce(0.20, fzR, muR, this.latStiffR)), 0.6 * muR * fzR, 1.25 * muR * fzR);
+    const limitAxle = (fx, fy, capLong, capLat, mode, isFront) => {
+      const utilX = Math.abs(fx) / capLong;
+      const e = Math.hypot(utilX, fy / capLat);
+      if (mode === 'abs' || mode === 'tc') {
+        // EBD-style ABS: the rear axle is held further from its longitudinal
+        // peak (0.82 vs 0.97 front) so rear lateral force -- the yaw
+        // stabiliser -- survives trail braking. Equal caps leave the car
+        // near its oversteer critical speed and slight steer amplifies
+        // into a slide even though it is linearly stable.
+        const fxCap = (mode === 'abs' ? (isFront ? 0.97 : 0.82) : 1.0) * capLong;
+        const fxC = clamp(fx, -fxCap, fxCap);
+        const utilC = Math.abs(fxC) / capLong;
+        const w = Math.sqrt(Math.max(0.12, 1 - (0.78 * utilC) ** 2));
+        const fyCap = capLat * Math.sqrt(Math.max(0, 1 - utilC ** 2));
+        const fyC = clamp(fy * w, -fyCap, fyCap);
+        return [fxC, fyC, e > 1 || Math.abs(fxC) < Math.abs(fx)];
       }
-      const k = (1 / e) * 0.93; // kinetic friction once sliding/spinning
-      return [fx * k, fy * k, true];
+      if (e <= 1) return [fx, fy, false];
+      const k = 0.93 / e; // kinetic friction once sliding/spinning
+      let fyC = fy * k;
+      if (utilX > 0.85) {
+        // Locked front plows straight (stable); keep relatively more rear
+        // lateral so lockup does not become a spin.
+        fyC *= clamp((1.25 - 0.65 * utilX) * (isFront ? 0.72 : 1.18), 0.20, 0.80);
+      }
+      return [fx * k, fyC, true];
     };
-    const preserveF = (assists.abs && inp.brake > 0.05) || (assists.tc && Math.abs(fxDriveF) > Math.abs(fxBrakeF));
-    const preserveR = !inp.handbrake
-      && ((assists.abs && inp.brake > 0.05) || (assists.tc && Math.abs(fxDriveR) > Math.abs(fxBrakeR)));
+    const modeF = (assists.abs && inp.brake > 0.05) ? 'abs'
+      : (assists.tc && Math.abs(fxDriveF) > Math.abs(fxBrakeF)) ? 'tc' : 'none';
+    const modeR = inp.handbrake ? 'none'
+      : (assists.abs && inp.brake > 0.05) ? 'abs'
+      : (assists.tc && Math.abs(fxDriveR) > Math.abs(fxBrakeR)) ? 'tc' : 'none';
     let limitedF;
     let limitedR;
-    [fxF, fyF, limitedF] = limitAxle(fxF, fyF, capLongF, muF, fzF, preserveF);
-    [fxR, fyR, limitedR] = limitAxle(fxR, fyR, capLongR, muR, fzR, preserveR);
+    [fxF, fyF, limitedF] = limitAxle(fxF, fyF, capLongF, capLatF, modeF, true);
+    [fxR, fyR, limitedR] = limitAxle(fxR, fyR, capLongR, capLatR, modeR, false);
     const absActive = assists.abs && inp.brake > 0.05 && (limitedF || limitedR) && speedAbs > 2;
     const lockedF = !assists.abs && inp.brake > 0.3 && limitedF && speedAbs > 3;
     const lockedR = (!assists.abs && inp.brake > 0.3 && limitedR && speedAbs > 3) || inp.handbrake;

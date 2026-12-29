@@ -1,6 +1,14 @@
 // world/scenery.js — procedural trackside scenery for WEB-AC.
 // Trees, grandstands + crowd, pit building/garages, marshal posts, tyre
 // stacks, billboards, floodlights, hills/mountains, houses, rocks, bushes.
+// Per-circuit dressing profiles (by trackDef.id, falling back to
+// trackDef.scenery theme): Monza = flat royal-park avenues/oaks, big
+// bleachers at the chicanes/Ascari/Parabolica, footbridges and a weathered
+// banked-oval wall over the Serraglio; Spa = dense Ardennes conifer walls,
+// forested ridges, mist + stream at Eau Rouge, stands only near the start;
+// Brands Hatch Indy = compact parkland club circuit, grass spectator banks
+// at Paddock/Druids/Clearways, low hills, small pit complex. All original
+// procedural geometry; every board/banner brand is fictional.
 // Everything repeated is an InstancedMesh; materials/geometries are shared.
 // Placement is seeded (stable per track) and never on the racing surface:
 // random scatter is validated with trackObj.sampleSurface() when available
@@ -96,6 +104,65 @@ const THEMES = {
     bush: 0x4d8442, tuft: 0x63a04e, accent: 0xd63a2f, sand: 0xd9c69a, pineShare: 0.2, treeMul: 0.7,
   },
 };
+
+/* Per-circuit dressing profiles. Corner-anchored items match
+   trackDef.corners[].name by substring; labels stay fictional. */
+const PROFILES = {
+  monza: {
+    treeMul: 1.3, pineShare: 0.16, treeH: 1.28, treeLat: [7, 82],
+    hillH: 0.26, mountains: 0, snow: false, houses: 0.15, pond: true,
+    flood: 0.35, billboards: 1.05, adBoards: 1, marshalM: 480, ground: 0.9,
+    pitLen: 152, mainStand: 94, crowdAccent: 0.45, avenues: true, banking: true,
+    stands: [
+      { match: 'rettifilo', width: 64, rows: 9, label: 'WEB-AC  •  FIRST CHICANE' },
+      { match: 'roggia', width: 52, rows: 8, label: 'WEB-AC  •  CANAL CHICANE' },
+      { match: 'ascari', width: 60, rows: 9, label: 'WEB-AC  •  ESSE COMPLEX' },
+      { match: 'parabolica', width: 66, rows: 9, label: 'WEB-AC  •  PARABOLIC CURVE' },
+    ],
+    banks: [{ match: 'lesmo 1', width: 46 }, { match: 'curva grande', width: 52 }],
+    bridges: [{ match: 'roggia', backM: 70, label: 'WEB-AC' }, { atStart: 0.028, label: 'GRAND PRIX' }],
+  },
+  spa: {
+    treeMul: 1.55, pineShare: 0.74, treeH: 1.38, treeLat: [8, 60],
+    hillH: 1.2, mountains: 0, snow: false, houses: 0.22, pond: false,
+    flood: 0.3, billboards: 0.55, adBoards: 0.6, marshalM: 520, ground: 0.8,
+    pitLen: 134, mainStand: 72, crowdAccent: 0.18, forestWall: true, mist: true, stream: true,
+    stands: [
+      { match: 'la source', width: 54, rows: 9, label: 'WEB-AC  •  HAIRPIN' },
+      { match: 'bus stop', width: 48, rows: 8, label: 'WEB-AC  •  FINAL CHICANE' },
+    ],
+    banks: [
+      { match: 'eau rouge', width: 56 }, { match: 'les combes', width: 48 },
+      { match: 'pouhon', width: 52 }, { match: 'blanchimont', width: 46 },
+    ],
+    bridges: [{ match: 'kemmel', backM: -160, label: 'WEB-AC' }],
+  },
+  brands: {
+    treeMul: 0.85, pineShare: 0.12, treeH: 0.92, treeLat: [7, 54],
+    hillH: 0.45, mountains: 0, snow: false, houses: 0.3, pond: false,
+    flood: 0.5, billboards: 0.8, adBoards: 0.85, marshalM: 380, ground: 1.15,
+    pitLen: 86, mainStand: 58, crowdAccent: 0.12,
+    stands: [{ match: 'paddock', width: 44, rows: 7, label: 'WEB-AC  •  CLUB CIRCUIT' }],
+    banks: [
+      { match: 'druids', width: 42 }, { match: 'graham hill', width: 40 },
+      { match: 'clearways', width: 46 }, { match: 'surtees', width: 38 },
+    ],
+    bridges: [{ match: 'paddock', backM: 55, label: 'WEB-AC' }],
+  },
+};
+function profileFor(trackDef, themeName) {
+  const id = String(trackDef.id ?? '').toLowerCase();
+  if (id.includes('monza')) return { key: 'monza', ...PROFILES.monza };
+  if (id.includes('spa')) return { key: 'spa', ...PROFILES.spa };
+  if (id.includes('brands')) return { key: 'brands', ...PROFILES.brands };
+  // Unknown circuit: dress by scenery theme alone.
+  return {
+    key: themeName, treeMul: 1, treeH: 1, treeLat: [6, 95], hillH: 1,
+    mountains: themeName === 'alpine' ? 10 : 7, snow: true, houses: 1, pond: true,
+    flood: 1, billboards: 1, adBoards: 1, marshalM: 500, ground: 1,
+    pitLen: 118, mainStand: 78, crowdAccent: 0, stands: null, banks: [], bridges: [],
+  };
+}
 
 // Fictional sponsors only — no real logos anywhere.
 const BRANDS = [
@@ -245,6 +312,10 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
     (typeof sceneryDef === 'string' ? sceneryDef : (sceneryDef.theme ?? sceneryDef.type ?? trackDef.theme ?? 'parkland'))
   ).toLowerCase();
   const base = THEMES[themeName] || THEMES.parkland;
+  const profile = profileFor(trackDef, themeName);
+  const namedCorners = Array.isArray(trackDef.corners)
+    ? trackDef.corners.filter((c) => c && typeof c.progress === 'number')
+    : [];
   const overrides = (typeof sceneryDef === 'object' && (sceneryDef.colors || sceneryDef.colours || sceneryDef.palette)) || {};
   const theme = { ...base };
   const pickCol = (...keys) => { for (const k of keys) if (overrides[k] != null) return overrides[k]; return null; };
@@ -410,7 +481,7 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
   };
   const matCache = new Map();
   function mat(color, o = {}) {
-    const key = `${color}|${o.rough ?? 0.92}|${o.metal ?? 0}|${o.flat ? 1 : 0}|${o.emissive ?? ''}|${o.ei ?? 0}|${o.side ?? ''}|${o.map ? o.map.uuid : ''}`;
+    const key = `${color}|${o.rough ?? 0.92}|${o.metal ?? 0}|${o.flat ? 1 : 0}|${o.emissive ?? ''}|${o.ei ?? 0}|${o.side ?? ''}|${o.map ? o.map.uuid : ''}|${o.opacity ?? 1}`;
     if (!matCache.has(key)) {
       matCache.set(key, track(new THREE.MeshStandardMaterial({
         color: toColor(color, 0xffffff), roughness: o.rough ?? 0.92, metalness: o.metal ?? 0,
@@ -418,6 +489,8 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
         emissive: o.emissive != null ? toColor(o.emissive, 0x000000) : 0x000000,
         emissiveIntensity: o.ei ?? 1, emissiveMap: o.emissiveMap || null,
         side: o.side ?? THREE.FrontSide,
+        transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1,
+        depthWrite: (o.opacity ?? 1) >= 1,
       })));
     }
     return matCache.get(key);
@@ -468,7 +541,7 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
   }
 
   return {
-    rng, qScale, shadows, theme, themeName, width, barrier, startProgress,
+    rng, qScale, shadows, theme, themeName, profile, namedCorners, width, barrier, startProgress,
     length, centroid: { x: cx, z: cz }, bboxRadius, centre,
     frameAt, place, isClear, centreDist, findCorners, obstacles,
     GEO, mat, mesh, box, instanced, tint, disposables, track,
@@ -523,12 +596,14 @@ export function scatterTrees(trackDef, trackObj, optsOrParent = {}, maybeOpts = 
 
 function buildTrees(ctx, group, countOverride) {
   const { rng, theme, GEO, mat, instanced, tint, place, isClear } = ctx;
-  const wanted = countOverride ?? ctx.count(Math.round(680 * theme.treeMul));
+  const prof = ctx.profile;
+  const wanted = countOverride ?? ctx.count(Math.round(680 * theme.treeMul * (prof.treeMul ?? 1)));
   if (wanted <= 0) return 0;
 
   // 55% scattered along the lap, 45% in woodland clusters for natural clumps.
-  const spots = scatterPoints(ctx, Math.round(wanted * 0.55), 6, 95, { bias: 1.6 });
-  const clusters = scatterPoints(ctx, Math.max(4, Math.round(wanted / 55)), 16, 85, { bias: 1.2 });
+  const [latLo, latHi] = prof.treeLat ?? [6, 95];
+  const spots = scatterPoints(ctx, Math.round(wanted * 0.55), latLo, latHi, { bias: 1.6 });
+  const clusters = scatterPoints(ctx, Math.max(4, Math.round(wanted / 55)), Math.max(14, latLo + 8), latHi, { bias: 1.2 });
   let guard = wanted * 4;
   while (spots.length < wanted && clusters.length && guard-- > 0) {
     const c = rng.pick(clusters);
@@ -538,23 +613,24 @@ function buildTrees(ctx, group, countOverride) {
   }
   // Top up with plain scatter if clusters kept landing on the circuit.
   if (spots.length < wanted * 0.8) {
-    spots.push(...scatterPoints(ctx, wanted - spots.length, 6, 110, { bias: 1.3 }));
+    spots.push(...scatterPoints(ctx, wanted - spots.length, latLo, latHi + 18, { bias: 1.3 }));
   }
 
   const trunks = [], pineLow = [], pineMid = [], pineTop = [], blobA = [], blobB = [], round = [];
   for (const s of spots) {
-    const scale = rng.range(0.75, 1.5);
+    const scale = rng.range(0.75, 1.5) * (prof.treeH ?? 1);
     const ry = rng() * Math.PI * 2;
     const trunkH = rng.range(1.6, 2.6) * scale;
     trunks.push({ x: s.x, y: s.y + trunkH / 2, z: s.z, ry, sx: 0.42 * scale, sy: trunkH, sz: 0.42 * scale, color: tint(theme.trunk, 0.18) });
     const roll = rng();
-    if (roll < theme.pineShare) {                       // pine: 3 stacked cones
+    const pineShare = prof.pineShare ?? theme.pineShare;
+    if (roll < pineShare) {                       // pine: 3 stacked cones
       const base = trunkH * 0.55, h = rng.range(5.5, 8.5) * scale, r = rng.range(2.6, 3.6) * scale;
       const col = tint(theme.pine, 0.16);
       pineLow.push({ x: s.x, y: s.y + base + h * 0.22, z: s.z, ry, sx: r * 2, sy: h * 0.52, sz: r * 2, color: col });
       pineMid.push({ x: s.x, y: s.y + base + h * 0.52, z: s.z, ry: ry + 0.6, sx: r * 1.45, sy: h * 0.46, sz: r * 1.45, color: tint(theme.pine, 0.16) });
       pineTop.push({ x: s.x, y: s.y + base + h * 0.82, z: s.z, ry: ry + 1.2, sx: r * 0.85, sy: h * 0.42, sz: r * 0.85, color: tint(theme.pine, 0.12) });
-    } else if (roll < theme.pineShare + 0.55) {          // broadleaf: twin blobs
+    } else if (roll < pineShare + 0.55) {          // broadleaf: twin blobs
       const r = rng.range(2.2, 3.4) * scale, cy = s.y + trunkH + r * 0.72;
       const col = tint(rng.pick(theme.canopy), 0.15);
       blobA.push({ x: s.x, y: cy, z: s.z, ry, sx: r * 2, sy: r * 1.7, sz: r * 2, color: col });
@@ -585,7 +661,8 @@ function buildGroundCover(ctx, group) {
   const { rng, theme, GEO, mat, instanced, tint } = ctx;
   const stats = {};
 
-  const bushes = scatterPoints(ctx, ctx.count(340), 5, 42, { bias: 1.8 }).map((p) => {
+  const gMul = ctx.profile.ground ?? 1;
+  const bushes = scatterPoints(ctx, ctx.count(340 * gMul), 5, 42, { bias: 1.8 }).map((p) => {
     const r = rng.range(0.7, 1.7);
     return { x: p.x, y: p.y + r * 0.42, z: p.z, ry: rng() * 6.28, sx: r * 2, sy: r * 1.05, sz: r * 2, color: tint(theme.bush, 0.2) };
   });
@@ -607,7 +684,7 @@ function buildGroundCover(ctx, group) {
   instanced(group, GEO.blob, mat(0xffffff, { flat: true }), hedges);
   stats.hedges = hedges.length;
 
-  const tufts = scatterPoints(ctx, ctx.count(520), 4.5, 30, { bias: 2 }).map((p) => {
+  const tufts = scatterPoints(ctx, ctx.count(520 * gMul), 4.5, 30, { bias: 2 }).map((p) => {
     const s = rng.range(0.5, 1.15);
     return { x: p.x, y: p.y + s * 0.32, z: p.z, ry: rng() * 6.28, sx: s, sy: s * 0.75, sz: s, color: tint(theme.tuft, 0.22) };
   });
@@ -652,7 +729,7 @@ function buildHouses(ctx, group) {
 
   // Village clusters well away from the circuit + a few lone farmhouses.
   const clusters = scatterPoints(ctx, ctx.themeName === 'urban' ? 5 : 4, 55, 165, { bias: 1 });
-  const wanted = ctx.count(ctx.themeName === 'urban' ? 46 : 38);
+  const wanted = ctx.count((ctx.themeName === 'urban' ? 46 : 38) * (ctx.profile.houses ?? 1));
   let guard = wanted * 6;
   while (bodies.length + blocks.length < wanted && clusters.length && guard-- > 0) {
     const c = rng.pick(clusters);
@@ -695,13 +772,13 @@ function buildHorizon(ctx, group) {
     const a = (i / hillCount) * Math.PI * 2 + rng.gauss() * 0.14;
     const dist = R + rng.range(190, 420);
     const x = centroid.x + Math.cos(a) * dist, z = centroid.z + Math.sin(a) * dist;
-    const r = rng.range(150, 300), h = rng.range(38, 105) * (ctx.themeName === 'desert' ? 0.7 : 1);
+    const r = rng.range(150, 300), h = rng.range(38, 105) * (ctx.themeName === 'desert' ? 0.7 : 1) * (ctx.profile.hillH ?? 1);
     mesh(group, GEO.cone, mat(rng.pick(theme.hill), { flat: true, rough: 1 }),
       x, h / 2 - 6, z, r * 2, h, r * rng.range(1.3, 2), { ry: rng() * 6.28 });
     hills++;
   }
   // Far mountains with snow caps (taller in alpine themes).
-  const mtnCount = ctx.themeName === 'alpine' ? 10 : 7;
+  const mtnCount = ctx.profile.mountains ?? (ctx.themeName === 'alpine' ? 10 : 7);
   for (let i = 0; i < mtnCount; i++) {
     const a = (i / mtnCount) * Math.PI * 2 + rng.range(0.1, 0.5);
     const dist = R + rng.range(520, 820);
@@ -710,19 +787,21 @@ function buildHorizon(ctx, group) {
     const h = rng.range(150, 280) * (ctx.themeName === 'alpine' ? 1.35 : 1);
     mesh(group, GEO.cone, mat(tint(theme.mountain, 0.1), { flat: true, rough: 1 }),
       x, h / 2 - 8, z, r * 2, h, r * 1.7, { ry: rng() * 6.28 });
-    const capH = h * 0.34;
-    mesh(group, GEO.cone, mat(0xf4f8fc, { flat: true, rough: 0.85 }),
-      x, h - capH / 2 - 8, z, r * 2 * 0.34, capH, r * 1.7 * 0.34, { ry: 0 });
+    if (ctx.profile.snow) {
+      const capH = h * 0.34;
+      mesh(group, GEO.cone, mat(0xf4f8fc, { flat: true, rough: 0.85 }),
+        x, h - capH / 2 - 8, z, r * 2 * 0.34, capH, r * 1.7 * 0.34, { ry: 0 });
+    }
     mountains++;
   }
   // Distant tree-line silhouettes between circuit and hills.
   const line = [];
-  const lineCount = ctx.count(260);
+  const lineCount = ctx.count(260 * (ctx.profile.treeMul ?? 1));
   for (let i = 0; i < lineCount; i++) {
     const a = rng() * Math.PI * 2, dist = R + rng.range(80, 190);
     const x = centroid.x + Math.cos(a) * dist, z = centroid.z + Math.sin(a) * dist;
     if (ctx.centreDist(x, z) < ctx.barrier + 34) continue;
-    const h = rng.range(9, 17);
+    const h = rng.range(9, 17) * (ctx.profile.treeH ?? 1);
     line.push({ x, y: h / 2 - 1, z, ry: rng() * 6.28, sx: h * 0.62, sy: h, sz: h * 0.62, color: tint(theme.pine, 0.18) });
   }
   instanced(group, GEO.cone, mat(0xffffff, { flat: true }), line);
@@ -731,7 +810,7 @@ function buildHorizon(ctx, group) {
 
 // A pond with a sandy rim, if a clear spot exists away from the circuit.
 function buildPond(ctx, group) {
-  if (ctx.themeName === 'desert') return 0;
+  if (ctx.themeName === 'desert' || ctx.profile.pond === false) return 0;
   const { rng, theme, GEO, mat, mesh } = ctx;
   const spots = scatterPoints(ctx, 6, 42, 95, { bias: 1 });
   for (const p of spots) {
@@ -794,7 +873,8 @@ function buildGrandstand(ctx, { width = 72, rows = 10, label = 'WEB-AC  •  GRA
       if (Math.abs(((x + width / 2) % 9.6) - 4.8) < 0.55) continue;   // aisle
       if (rng() > occupancy) continue;
       const jx = x + rng.gauss() * 0.09;
-      bodies.push({ x: jx, y: y + 0.34, z, ry: rng.gauss() * 0.25, sx: 0.44, sy: 0.68, sz: 0.32, color: tint(rng.pick(CROWD_COLORS), 0.12) });
+      const shirt = rng() < (ctx.profile.crowdAccent ?? 0) ? theme.accent : rng.pick(CROWD_COLORS);
+      bodies.push({ x: jx, y: y + 0.34, z, ry: rng.gauss() * 0.25, sx: 0.44, sy: 0.68, sz: 0.32, color: tint(shirt, 0.12) });
       heads.push({ x: jx, y: y + 0.86, z, sx: 0.34, sy: 0.38, sz: 0.34, color: tint(rng.pick(SKIN_TONES), 0.08) });
     }
   }
@@ -977,7 +1057,7 @@ function buildTrackside(ctx, group, corners) {
   // Big billboards, biased to corner exits where cameras look.
   const boardSpots = [];
   corners.forEach((c, i) => boardSpots.push({ p: c.progress + 34 / ctx.length, side: c.outside, i }));
-  const extra = ctx.count(12);
+  const extra = ctx.count(12 * (ctx.profile.billboards ?? 1));
   for (let i = 0; i < extra; i++) boardSpots.push({ p: (i + rng.range(0.15, 0.85)) / extra, side: rng.sign(), i: i + 3 });
   for (const spot of boardSpots) {
     if (progDist(spot.p, ctx.startProgress) < 85 / ctx.length) continue;   // keep start complex clear
@@ -993,7 +1073,7 @@ function buildTrackside(ctx, group, corners) {
   }
 
   // Low sponsor boards along the barrier.
-  const boardCount = ctx.count(30);
+  const boardCount = Math.max(6, ctx.count(30 * (ctx.profile.adBoards ?? 1) * clamp(ctx.length / 5000, 0.45, 1.4)));
   for (let i = 0; i < boardCount; i++) {
     const p = (i + 0.5) / boardCount + rng.gauss() * 0.004;
     if (progDist(p, ctx.startProgress) < 95 / ctx.length) continue;
@@ -1012,8 +1092,8 @@ function buildTrackside(ctx, group, corners) {
     stats.adBoards++;
   }
 
-  // Marshal posts roughly every twelfth of the lap, alternating sides.
-  const marshalCount = 12;
+  // Marshal posts at a real-circuit spacing, alternating sides.
+  const marshalCount = clamp(Math.round(ctx.length / (ctx.profile.marshalM ?? 500)), 5, 18);
   for (let i = 0; i < marshalCount; i++) {
     const p = (i + 0.37) / marshalCount;
     if (progDist(p, ctx.startProgress) < 60 / ctx.length) continue;
@@ -1029,7 +1109,7 @@ function buildTrackside(ctx, group, corners) {
   }
 
   // Floodlights, alternating, kept away from corner apex stacks.
-  const lightCount = ctx.count(14) + 4;
+  const lightCount = ctx.count(14 * (ctx.profile.flood ?? 1)) + 2;
   for (let i = 0; i < lightCount; i++) {
     const p = (i + 0.12) / lightCount;
     if (nearCorner(p, 18 / ctx.length)) continue;
@@ -1060,6 +1140,230 @@ function buildBlimp(ctx, group) {
   g.rotation.y = pos.heading - Math.PI / 2;                                // nose along track
   group.add(g);
   return 1;
+}
+
+
+/* ------------------------------------------- per-circuit identity dressing */
+
+// Progress of a named corner (substring match), or null.
+function cornerProgress(ctx, match) {
+  const m = String(match).toLowerCase();
+  const c = ctx.namedCorners.find((k) => String(k.name ?? '').toLowerCase().includes(m));
+  return c ? wrap01(c.progress) : null;
+}
+// Which side is the outside of the corner at this progress?
+function outsideSide(ctx, progress) {
+  const f = ctx.frameAt(progress);
+  const a = ctx.frameAt(progress - 55 / ctx.length), b = ctx.frameAt(progress + 55 / ctx.length);
+  const ox = f.x - (a.x + b.x) / 2, oz = f.z - (a.z + b.z) / 2;
+  return (ox * f.nx + oz * f.nz) >= 0 ? 1 : -1;
+}
+// Side pointing away from the circuit centroid (outer edge of the venue).
+function outerSide(ctx, progress) {
+  const f = ctx.frameAt(progress);
+  return ((f.x - ctx.centroid.x) * f.nx + (f.z - ctx.centroid.z) * f.nz) >= 0 ? 1 : -1;
+}
+
+// Grass spectator bank: stepped mound, crowd, flags. Local space as
+// grandstand (+X along track, +Z away, front faces -Z).
+function buildSpectatorBank(ctx, { width = 46 } = {}) {
+  const { rng, theme, GEO, mat, mesh, box, instanced, tint } = ctx;
+  const g = new THREE.Group();
+  const steps = 5, stepD = 2.6, depth = steps * stepD + 3;
+  for (let i = 0; i < steps; i++) {
+    box(g, mat(tint(theme.hill[i % theme.hill.length], 0.05), { flat: true, rough: 1 }),
+      width, 1.1 + i * 0.95, stepD + 0.4, 0, (1.1 + i * 0.95) / 2, i * stepD, { receive: true });
+  }
+  const bodies = [], heads = [];
+  const occupancy = 0.35 + ctx.qScale * 0.4;
+  for (let i = 1; i < steps; i++) {
+    const y = 1.1 + i * 0.95, z = i * stepD - 0.5;
+    for (let x = -width / 2 + 1.2; x < width / 2 - 1; x += 0.85) {
+      if (rng() > occupancy) continue;
+      const jx = x + rng.gauss() * 0.14;
+      const shirt = rng() < (ctx.profile.crowdAccent ?? 0) ? theme.accent : rng.pick(CROWD_COLORS);
+      bodies.push({ x: jx, y: y + 0.42, z, ry: rng.gauss() * 0.3, sx: 0.44, sy: 0.8, sz: 0.32, color: tint(shirt, 0.12) });
+      heads.push({ x: jx, y: y + 1.02, z, sx: 0.34, sy: 0.38, sz: 0.34, color: tint(rng.pick(SKIN_TONES), 0.08) });
+    }
+  }
+  instanced(g, GEO.box, mat(0xffffff), bodies);
+  instanced(g, GEO.sphere, mat(0xffffff), heads);
+  for (let i = 0; i < 5; i++) { // flags on the crest
+    const x = -width / 2 + 5 + i * (width - 10) / 4;
+    mesh(g, GEO.cyl, mat(0x8a9099, { metal: 0.5, rough: 0.4 }), x, 6.6, depth - 3.4, 0.08, 4.4, 0.08);
+    mesh(g, GEO.plane, mat(rng.pick([theme.accent, 0xf7c81a, 0x2a6bd6, 0xf2f2f0]), { side: THREE.DoubleSide }),
+      x + 0.8, 8.2, depth - 3.4, 1.6, 0.9, 1, { ry: rng.gauss() * 0.5 });
+  }
+  g.userData = { width, depth, crowd: bodies.length };
+  return g;
+}
+
+// Footbridge over the circuit: deck well above the cars, supports and
+// stair feet validated off-track. Fictional banner both faces.
+function buildFootbridge(ctx, group, progress, label, o = {}) {
+  const { GEO, mat, mesh, box } = ctx;
+  const f = ctx.frameAt(progress);
+  const span = ctx.barrier * 2 + 22, deckY = o.height ?? 6.4, deckW = o.width ?? 4.2;
+  for (const sz of [-1, 1]) {
+    const sup = ctx.place(progress, sz, ctx.barrier + 5);
+    const foot = ctx.place(progress, sz, ctx.barrier + 14);
+    if (ctx.centreDist(sup.x, sup.z) < ctx.barrier + 2.5) return false;
+    if (ctx.centreDist(foot.x, foot.z) < ctx.barrier + 2.5) return false;
+  }
+  const g = new THREE.Group();
+  const steel = mat(o.concrete ? 0x9a9d96 : 0x4a525c, { metal: o.concrete ? 0 : 0.45, rough: o.concrete ? 1 : 0.5 });
+  box(g, steel, deckW, o.concrete ? 1.1 : 0.5, span, 0, deckY, 0, { cast: true });
+  for (const sx of [-1, 1]) box(g, steel, 0.18, 1.1, span, sx * (deckW / 2), deckY + 0.8, 0); // parapets
+  for (const sz of [-1, 1]) {
+    box(g, steel, deckW * 0.8, deckY, 1.1, 0, deckY / 2, sz * (ctx.barrier + 5), { cast: true });
+    box(g, steel, deckW * 0.85, 0.4, 11, 0, deckY / 2, sz * (ctx.barrier + 11.5), { rx: sz * 0.52 }); // stair ramp
+    ctx.obstacles.push({ x: f.x + f.nx * sz * (ctx.barrier + 8), z: f.z + f.nz * sz * (ctx.barrier + 8), r: 6 });
+  }
+  if (label) {
+    const tex = ctx.track(bannerTexture(label, '#14181f', '#ffffff', '#e63a2e'));
+    if (tex) for (const sx of [-1, 1]) {
+      mesh(g, GEO.plane, mat(0xffffff, { map: tex }), sx * (deckW / 2 + 0.12), deckY - 0.1, 0,
+        span * 0.62, 1.7, 1, { ry: sx > 0 ? Math.PI / 2 : -Math.PI / 2 });
+    }
+  }
+  g.position.set(f.x, f.y, f.z);
+  g.rotation.y = f.yawAlong;
+  group.add(g);
+  return true;
+}
+
+// Monza signature: weathered concrete banked-oval wall looming through the
+// trees beside the Serraglio, crossed by a concrete bridge. Not drivable,
+// set well back from the barrier, weeds on the crest.
+function buildOldBanking(ctx, group) {
+  const { rng, GEO, mat, mesh, box, instanced, tint } = ctx;
+  const from = cornerProgress(ctx, 'lesmo 2');
+  const to = cornerProgress(ctx, 'ascari');
+  const p0 = from != null ? from + 60 / ctx.length : 0.46;
+  const p1 = to != null ? to - 90 / ctx.length : 0.54;
+  const mid = (p0 + p1) / 2, side = outerSide(ctx, mid);
+  const weeds = [];
+  let segs = 0;
+  const stepM = 13;
+  for (let d = 0; d <= (p1 - p0) * ctx.length; d += stepM) {
+    const pos = ctx.place(p0 + d / ctx.length, side, ctx.barrier + 31);
+    if (ctx.centreDist(pos.x, pos.z) < ctx.barrier + 16) continue; // folded-back section
+    const seg = new THREE.Group();
+    const concrete = mat(tint(0x8f928c, 0.07), { flat: true, rough: 1 });
+    box(seg, concrete, stepM + 0.6, 1.3, 17, 0, 6.8, 0, { rx: -0.62, cast: true }); // banked slab, outer edge up
+    box(seg, concrete, 1.4, 11.5, 1.4, 0, 5.7, 6.4, { cast: true });               // tall outer piers
+    box(seg, concrete, 1.2, 4.2, 1.2, 0, 2.1, -4.6);
+    box(seg, mat(0x6e7268, { rough: 1 }), stepM + 0.6, 0.5, 0.4, 0, 11.9, 7.6);     // crest lip
+    seg.position.set(pos.x, pos.y, pos.z);
+    seg.rotation.y = side > 0 ? pos.yawAlong : pos.yawAlong + Math.PI;
+    group.add(seg);
+    seg.updateMatrix();
+    for (let i = 0; i < 3; i++) {
+      const v = new THREE.Vector3(rng.range(-6, 6), rng.range(8.5, 11.6), rng.range(2, 7.4)).applyMatrix4(seg.matrix);
+      weeds.push({ x: v.x, y: v.y, z: v.z, sx: rng.range(1.2, 2.4), sy: 0.9, sz: rng.range(1.2, 2.4), color: tint(ctx.theme.bush, 0.2) });
+    }
+    ctx.obstacles.push({ x: pos.x, z: pos.z, r: 12 });
+    segs++;
+  }
+  instanced(group, GEO.blob, mat(0xffffff, { flat: true }), weeds);
+  const bridged = buildFootbridge(ctx, group, mid, '', { concrete: true, width: 7.5, height: 8.2 });
+  return { bankingSegments: segs, bankingBridge: bridged ? 1 : 0 };
+}
+
+// Monza park avenues: poplar rows flanking the pit straight + Serraglio.
+function buildAvenues(ctx, group) {
+  const { rng, GEO, mat, instanced, tint } = ctx;
+  const crowns = [], trunks = [];
+  const ranges = [[ctx.startProgress * ctx.length - 240, ctx.startProgress * ctx.length + 520]];
+  const l2 = cornerProgress(ctx, 'lesmo 2'), asc = cornerProgress(ctx, 'ascari');
+  if (l2 != null && asc != null) ranges.push([l2 * ctx.length, asc * ctx.length]);
+  for (const [aM, bM] of ranges) {
+    for (let d = aM; d <= bM; d += 26) {
+      for (const side of [-1, 1]) {
+        const pos = ctx.place(d / ctx.length, side, ctx.barrier + 25);
+        if (!ctx.isClear(pos.x, pos.z, 4)) continue; // pit/stands keep their gaps
+        const h = rng.range(13, 17);
+        trunks.push({ x: pos.x, y: pos.y + 2, z: pos.z, sx: 0.4, sy: 4, sz: 0.4, color: tint(ctx.theme.trunk, 0.15) });
+        crowns.push({ x: pos.x, y: pos.y + 3.4 + h / 2, z: pos.z, ry: rng() * 6.28, sx: 3.4, sy: h, sz: 3.4, color: tint(rng.pick(ctx.theme.canopy), 0.13) });
+      }
+    }
+  }
+  instanced(group, GEO.cyl6, mat(0xffffff, { flat: true }), trunks);
+  instanced(group, GEO.cone, mat(0xffffff, { flat: true }), crowns);
+  return crowns.length;
+}
+
+// Spa signature: unbroken conifer walls both sides (set back past runoff),
+// low mist in the Eau Rouge/Pouhon hollows, reddish stream by Eau Rouge.
+function buildForestWall(ctx, group) {
+  const { rng, theme, GEO, mat, mesh, box, instanced, tint } = ctx;
+  const low = [], high = [];
+  const stepM = 17 / Math.max(0.35, ctx.qScale);
+  for (let d = 0; d < ctx.length; d += stepM) {
+    const p = d / ctx.length;
+    if (progDist(p, ctx.startProgress) < 150 / ctx.length) continue; // start complex clearing
+    for (const side of [-1, 1]) {
+      const pos = ctx.place(p + rng.gauss() * 6 / ctx.length, side, ctx.barrier + rng.range(16, 48));
+      if (!ctx.isClear(pos.x, pos.z, 4)) continue;
+      const h = rng.range(13, 20), r = rng.range(3.4, 5);
+      low.push({ x: pos.x, y: pos.y + h * 0.34, z: pos.z, ry: rng() * 6.28, sx: r * 2, sy: h * 0.68, sz: r * 2, color: tint(theme.pine, 0.17) });
+      high.push({ x: pos.x, y: pos.y + h * 0.72, z: pos.z, ry: rng() * 6.28, sx: r * 1.25, sy: h * 0.58, sz: r * 1.25, color: tint(theme.pine, 0.14) });
+    }
+  }
+  instanced(group, GEO.cone, mat(0xffffff, { flat: true }), low);
+  instanced(group, GEO.cone, mat(0xffffff, { flat: true }), high);
+
+  let mist = 0, stream = 0;
+  if (ctx.profile.mist) {
+    for (const match of ['eau rouge', 'pouhon', 'blanchimont']) {
+      const p = cornerProgress(ctx, match);
+      if (p == null) continue;
+      const side = outsideSide(ctx, p);
+      const pos = ctx.place(p, side, ctx.barrier + 20);
+      if (ctx.centreDist(pos.x, pos.z) < ctx.barrier + 8) continue;
+      mesh(group, GEO.plane, mat(0xe8eef2, { opacity: 0.15, side: THREE.DoubleSide, rough: 1 }),
+        pos.x, pos.y + 3.4, pos.z, 70, 7.5, 1,
+        { ry: Math.atan2(-pos.nx * side, -pos.nz * side) });
+      mist++;
+    }
+  }
+  if (ctx.profile.stream) {
+    const p = cornerProgress(ctx, 'eau rouge');
+    if (p != null) {
+      const side = outsideSide(ctx, p);
+      const pos = ctx.place(p - 30 / ctx.length, side, ctx.barrier + 13);
+      if (ctx.isClear(pos.x, pos.z, 6)) {
+        box(group, mat(0x8a5a3c, { rough: 1 }), 52, 0.18, 8.5, pos.x, pos.y + 0.05, pos.z, { ry: pos.yawAlong }); // iron-red banks
+        box(group, mat(0x3a6b8c, { rough: 0.15, metal: 0.2 }), 52, 0.22, 5.6, pos.x, pos.y + 0.1, pos.z, { ry: pos.yawAlong });
+        ctx.obstacles.push({ x: pos.x, z: pos.z, r: 14 });
+        stream = 1;
+      }
+    }
+  }
+  return { forestWallTrees: low.length, mistBands: mist, stream };
+}
+
+// Banks + bridges + signature features for the active profile. Runs before
+// scatter so trees/houses respect the obstacle registry.
+function buildIdentity(ctx, group) {
+  const stats = { spectatorBanks: 0, footbridges: 0 };
+  for (const bank of ctx.profile.banks ?? []) {
+    const p = cornerProgress(ctx, bank.match);
+    if (p == null) continue;
+    const obj = buildSpectatorBank(ctx, { width: bank.width });
+    const placed = placeStructure(ctx, group, obj, p, outsideSide(ctx, p),
+      ctx.barrier + 10, bank.width / 2 + 3, obj.userData.depth + 4);
+    if (placed) { stats.spectatorBanks++; stats.bankCrowd = (stats.bankCrowd || 0) + obj.userData.crowd; }
+  }
+  for (const br of ctx.profile.bridges ?? []) {
+    const p = br.atStart != null ? ctx.startProgress + br.atStart
+      : (() => { const c = cornerProgress(ctx, br.match); return c == null ? null : c - (br.backM ?? 0) / ctx.length; })();
+    if (p != null && buildFootbridge(ctx, group, p, br.label)) stats.footbridges++;
+  }
+  if (ctx.profile.banking) Object.assign(stats, buildOldBanking(ctx, group));
+  if (ctx.profile.avenues) stats.avenuePoplars = buildAvenues(ctx, group);
+  if (ctx.profile.forestWall) Object.assign(stats, buildForestWall(ctx, group));
+  return stats;
 }
 
 /* ------------------------------------------------------------- main entry */
@@ -1119,40 +1423,57 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
   const ctx = makeContext(trackDef, trackObj, opts);
   const group = new THREE.Group();
   group.name = 'scenery';
-  const stats = { theme: ctx.themeName, qualityScale: ctx.qScale };
+  const stats = { theme: ctx.themeName, profile: ctx.profile.key, qualityScale: ctx.qScale };
   const corners = ctx.findCorners(8);
   stats.corners = corners.length;
 
   /* Start complex: pit building one side, main grandstand the other. */
-  const pit = buildPitBuilding(ctx, { length: 118 });
+  const pit = buildPitBuilding(ctx, { length: ctx.profile.pitLen ?? 118 });
   const pitProgress = ctx.startProgress + 26 / ctx.length;
   const pitSide = placeStructure(ctx, group, pit, pitProgress, -1, ctx.barrier + 9, 64, 46);
   stats.pitBuilding = pitSide !== 0;
 
-  const mainStand = buildGrandstand(ctx, { width: 78, rows: 11, label: 'WEB-AC  •  GRAND PRIX' });
+  const mainStand = buildGrandstand(ctx, { width: ctx.profile.mainStand ?? 78, rows: 11, label: 'WEB-AC  •  GRAND PRIX' });
   const standSide = placeStructure(ctx, group, mainStand, ctx.startProgress,
-    pitSide ? -pitSide : 1, ctx.barrier + 10, 44, 30);
+    pitSide ? -pitSide : 1, ctx.barrier + 10, (ctx.profile.mainStand ?? 78) / 2 + 5, 30);
   stats.mainGrandstand = standSide !== 0;
   stats.crowd = mainStand.userData.crowd || 0;
 
-  /* Grandstand(s) on the outside of the best corners, away from the start. */
+  /* Corner grandstands: anchored to named corners per profile (Monza
+     chicanes/Ascari/Parabolica, Spa La Source/Bus Stop, Brands Paddock),
+     else the strongest corners. Quality trims the tail of the list. */
   stats.cornerGrandstands = 0;
-  const standCorners = corners.filter((c) => progDist(c.progress, ctx.startProgress) > 130 / ctx.length);
-  const wantedStands = ctx.qScale >= 0.9 ? 2 : 1;
-  for (let i = 0; i < Math.min(wantedStands, standCorners.length); i++) {
-    const c = standCorners[i];
-    const stand = buildGrandstand(ctx, {
-      width: i === 0 ? 60 : 44, rows: i === 0 ? 9 : 7,
-      label: i === 0 ? 'WEB-AC  •  APEXA CORNER' : 'WEB-AC  •  VELOCE TURN',
-    });
-    const placed = placeStructure(ctx, group, stand, c.progress, c.outside,
-      ctx.barrier + 11, (i === 0 ? 60 : 44) / 2 + 5, 27);
-    if (placed) { stats.cornerGrandstands++; stats.crowd += stand.userData.crowd || 0; }
+  const profileStands = (ctx.profile.stands ?? [])
+    .map((st) => ({ ...st, progress: cornerProgress(ctx, st.match) }))
+    .filter((st) => st.progress != null);
+  if (profileStands.length) {
+    const keep = ctx.qScale >= 0.9 ? profileStands.length : ctx.qScale >= 0.55 ? Math.min(3, profileStands.length) : Math.min(2, profileStands.length);
+    for (const st of profileStands.slice(0, keep)) {
+      const stand = buildGrandstand(ctx, { width: st.width, rows: st.rows, label: st.label });
+      const placed = placeStructure(ctx, group, stand, st.progress, outsideSide(ctx, st.progress),
+        ctx.barrier + 11, st.width / 2 + 5, 27);
+      if (placed) { stats.cornerGrandstands++; stats.crowd += stand.userData.crowd || 0; }
+    }
+  } else {
+    const standCorners = corners.filter((c) => progDist(c.progress, ctx.startProgress) > 130 / ctx.length);
+    const wantedStands = ctx.qScale >= 0.9 ? 2 : 1;
+    for (let i = 0; i < Math.min(wantedStands, standCorners.length); i++) {
+      const c = standCorners[i];
+      const stand = buildGrandstand(ctx, {
+        width: i === 0 ? 60 : 44, rows: i === 0 ? 9 : 7,
+        label: i === 0 ? 'WEB-AC  •  APEXA CORNER' : 'WEB-AC  •  VELOCE TURN',
+      });
+      const placed = placeStructure(ctx, group, stand, c.progress, c.outside,
+        ctx.barrier + 11, (i === 0 ? 60 : 44) / 2 + 5, 27);
+      if (placed) { stats.cornerGrandstands++; stats.crowd += stand.userData.crowd || 0; }
+    }
   }
 
   /* Trackside furniture (registers its own obstacles for the scatter). */
   Object.assign(stats, buildTrackside(ctx, group, corners));
   stats.tyreStackTyres = buildTyreStacks(ctx, group, corners.slice(0, 6));
+  Object.assign(stats, buildIdentity(ctx, group));
+  if (stats.bankCrowd) stats.crowd += stats.bankCrowd;
 
   /* Settlements, water, vegetation, horizon — scatter respects obstacles. */
   stats.houses = buildHouses(ctx, group);

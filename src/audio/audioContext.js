@@ -7,9 +7,10 @@
 // Bus graph
 // ---------
 //
-//   musicGain()  ──┐
-//   sfxGain()    ──┼──> masterGain() ──> limiter ──> ctx.destination
-//   engineGain() ──┘        (gain)     (Dynamics-
+//   musicGain()   ──┐
+//   sfxGain()     ──┤
+//   engineGain()  ──┼──> masterGain() ──> limiter ──> ctx.destination
+//   ambientGain() ──┘        (gain)     (Dynamics-
 //                                        Compressor)
 //
 // - Sub-buses (music / sfx / engine) let settings and game state mix the
@@ -43,6 +44,7 @@ export const DEFAULT_VOLUMES = Object.freeze({
   music: 0.7,
   sfx: 0.9,
   engine: 0.9,
+  ambient: 0.85,
 });
 
 // Requested volumes, remembered even before/without a context so settings
@@ -56,6 +58,8 @@ let limiterNode = null;
 let musicNode = null;
 let sfxNode = null;
 let engineNode = null;
+let ambientNode = null;
+let lastResumeAt = 0; // throttle resume() spam from per-frame getters
 
 // Set when context construction threw, so plain getters don't retry (and
 // spam the console) on every frame. unlockAudio() clears it and retries,
@@ -114,11 +118,11 @@ function buildGraph(context) {
   try {
     limiterNode = context.createDynamicsCompressor();
     // Brick-wall-ish: only catches peaks near full scale.
-    limiterNode.threshold.value = -6;   // dB
-    limiterNode.knee.value = 0;         // hard knee
-    limiterNode.ratio.value = 20;       // max ratio
-    limiterNode.attack.value = 0.002;   // 2 ms — catch transients
-    limiterNode.release.value = 0.18;   // 180 ms — no pumping on engine tone
+    limiterNode.threshold.value = -3.5; // dB — peaks only, no programme squash
+    limiterNode.knee.value = 1;         // near-hard knee
+    limiterNode.ratio.value = 16;
+    limiterNode.attack.value = 0.0015;  // catch crash/kick transients
+    limiterNode.release.value = 0.14;   // fast enough to avoid audible pumping
     masterNode.connect(limiterNode);
     limiterNode.connect(context.destination);
   } catch {
@@ -135,6 +139,7 @@ function buildGraph(context) {
   musicNode = makeBus(volumes.music);
   sfxNode = makeBus(volumes.sfx);
   engineNode = makeBus(volumes.engine);
+  ambientNode = makeBus(volumes.ambient);
 }
 
 /** Drop all graph references (context closed or creation failed). */
@@ -145,12 +150,16 @@ function resetGraph() {
   musicNode = null;
   sfxNode = null;
   engineNode = null;
+  ambientNode = null;
 }
 
 /** Fire-and-forget resume() attempt; never throws, never rejects unhandled. */
-function tryResume(context) {
+function tryResume(context, force = false) {
   try {
+    const now = Date.now();
+    if (!force && now - lastResumeAt < 300) return;
     if (context.state === 'suspended' || context.state === 'interrupted') {
+      lastResumeAt = now;
       const p = context.resume();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
@@ -188,6 +197,11 @@ export function getAudioContext() {
     }
     ctx = context;
     buildGraph(context);
+    try {
+      context.addEventListener?.('statechange', () => {
+        if (context.state === 'interrupted') tryResume(context, true);
+      });
+    } catch { /* optional */ }
     tryResume(context);
     return ctx;
   } catch {
@@ -219,6 +233,16 @@ export function sfxGain() {
 /** Engine sub-bus (player + opponent engine synths) -> master. */
 export function engineGain() {
   return getAudioContext() ? engineNode : null;
+}
+
+/** Ambient sub-bus (crowd / rain / wind beds) -> master. */
+export function ambientGain() {
+  return getAudioContext() ? ambientNode : null;
+}
+
+/** The safety limiter node (metering only; do not connect sources here). */
+export function limiter() {
+  return getAudioContext() ? limiterNode : null;
 }
 
 /**
@@ -253,7 +277,25 @@ export function setEngineVolume(v) {
   return volumes.engine;
 }
 
-/** Snapshot of the currently stored bus volumes ({master,music,sfx,engine}). */
+/** Set ambient-bus volume (0..1, clamped). Returns the stored value. */
+export function setAmbientVolume(v) {
+  volumes.ambient = clampVolume(v, volumes.ambient);
+  applyVolume(ambientNode, volumes.ambient);
+  return volumes.ambient;
+}
+
+const BUS_SETTERS = {
+  master: setMasterVolume, music: setMusicVolume, sfx: setSfxVolume,
+  engine: setEngineVolume, ambient: setAmbientVolume,
+};
+
+/** Generic bus setter: setBusVolume('sfx', 0.5). Unknown bus -> null. */
+export function setBusVolume(bus, v) {
+  const fn = BUS_SETTERS[String(bus || '').toLowerCase()];
+  return fn ? fn(v) : null;
+}
+
+/** Snapshot of the currently stored bus volumes ({master,music,sfx,engine,ambient}). */
 export function getVolumes() {
   return { ...volumes };
 }
@@ -280,6 +322,7 @@ export async function unlockAudio() {
     } catch { /* silent-buffer trick unsupported; resume may still work */ }
 
     if (context.state !== 'running') {
+      lastResumeAt = Date.now();
       try { await context.resume(); } catch { /* still locked */ }
     }
     return context.state === 'running';
@@ -288,8 +331,36 @@ export async function unlockAudio() {
   }
 }
 
+let gestureUnlockInstalled = false;
+
 /**
- * Cached mono white-noise AudioBuffer (for tyre scrub, wind, kerb rumble —
+ * Install one-shot pointer/key/touch listeners that unlockAudio() on the
+ * first real user gesture, then remove themselves once running. Installed
+ * automatically on import in a browser; call manually only for a custom
+ * target. Returns an uninstall function. No-op (returns () => {}) in Node.
+ */
+export function installAudioUnlock(target) {
+  const t = target || (typeof document !== 'undefined' ? document : null);
+  if (!t || typeof t.addEventListener !== 'function') return () => {};
+  if (!target && gestureUnlockInstalled) return () => {};
+  if (!target) gestureUnlockInstalled = true;
+  const events = ['pointerdown', 'keydown', 'touchend'];
+  const opts = { capture: true, passive: true };
+  const off = () => {
+    for (const e of events) { try { t.removeEventListener(e, onGesture, opts); } catch { /* ignore */ } }
+    if (!target) gestureUnlockInstalled = false;
+  };
+  const onGesture = () => { unlockAudio().then((ok) => { if (ok) off(); }).catch(() => {}); };
+  for (const e of events) { try { t.addEventListener(e, onGesture, opts); } catch { /* ignore */ } }
+  return off;
+}
+
+// Autoplay policy: the first click/key/tap anywhere unlocks the shared
+// context, so menu music / UI blips work without every screen wiring it up.
+installAudioUnlock();
+
+/**
+ * Cached mono noise AudioBuffer (for tyre scrub, wind, kerb rumble —
  * loop it through a filter/gain). `ctx` may be omitted/null to use the
  * shared context. `seconds` defaults to 2 and is clamped to 0.1..10.
  * Returns null when no context is available. The same (ctx, seconds) pair
@@ -297,7 +368,7 @@ export async function unlockAudio() {
  * Looping white noise needs no crossfade: the wrap point is just another
  * random step, inaudible under the noise itself.
  */
-export function makeNoiseBuffer(context, seconds = 2) {
+export function makeNoiseBuffer(context, seconds = 2, colour = 'white') {
   try {
     const c = context || getAudioContext();
     if (!c || typeof c.createBuffer !== 'function' || !c.sampleRate) return null;
@@ -305,7 +376,8 @@ export function makeNoiseBuffer(context, seconds = 2) {
     let secs = Number(seconds);
     if (!Number.isFinite(secs) || secs <= 0) secs = 2;
     secs = Math.min(10, Math.max(0.1, secs));
-    const key = secs.toFixed(3);
+    const kind = colour === 'pink' || colour === 'brown' ? colour : 'white';
+    const key = `${kind}:${secs.toFixed(3)}`;
 
     let perContext = noiseCache.get(c);
     if (!perContext) {
@@ -318,8 +390,20 @@ export function makeNoiseBuffer(context, seconds = 2) {
     const length = Math.max(1, Math.round(c.sampleRate * secs));
     const buffer = c.createBuffer(1, length, c.sampleRate);
     const data = buffer.getChannelData(0);
+    // Original generated noise: white, or one-pole pink-ish / brown beds for
+    // crowd, rain and wind layers that should not hiss. Peak-normalised so
+    // every colour sits at a comparable level under the same gain.
+    let low = 0; let peak = 0.0001;
     for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const white = Math.random() * 2 - 1;
+      if (kind === 'pink') low = low * 0.86 + white * 0.14;
+      else if (kind === 'brown') low = (low + 0.02 * white) / 1.02;
+      data[i] = kind === 'white' ? white : low;
+      peak = Math.max(peak, Math.abs(data[i]));
+    }
+    if (kind !== 'white') {
+      const norm = 0.85 / peak;
+      for (let i = 0; i < length; i++) data[i] *= norm;
     }
     perContext.set(key, buffer);
     return buffer;

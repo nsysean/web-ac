@@ -1,0 +1,148 @@
+{
+  "topic": "Assetto Corsa career tiers/series/events enumerated (WEB-AC R6) - reference only, recon/ only",
+  "generated": "2026-12-30",
+  "images": [
+    {
+      "file": "recon/images/modes/career-deep-02-menu-novice-page.jpg",
+      "url": "https://i.ytimg.com/vi/nP07oVCUmEw/maxresdefault.jpg",
+      "source": "YouTube thumbnail via existing recon events-career-menu.jpg, re-encoded JPEG q80",
+      "licence": "Copyright Kunos Simulazioni/505 Games and video creator - reference only, do not ship",
+      "topic": "Console career home Novice page UI measurements",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "bytes": 107236
+    },
+    {
+      "file": "recon/images/modes/career-deep-03-championship-standings.jpg",
+      "url": "https://vitacorsa.github.io/_astro/cup-standings.L_BfM_GJ_Z9a466.webp",
+      "source": "Vita Corsa fan mod for AC EVO, re-encoded JPEG q80",
+      "licence": "Fan-mod screenshot - reference only, do not ship",
+      "topic": "Championship standings table presentation",
+      "dimensions": [
+        1280,
+        719
+      ],
+      "bytes": 102489
+    },
+    {
+      "file": "recon/images/modes/career-deep-04-career-home-modern.jpg",
+      "url": "https://simdeckos.com/shots/rc-career.webp",
+      "source": "SimDeckOS licence-school screenshot, re-encoded JPEG q80",
+      "licence": "SimDeckOS screenshot - reference only, do not ship",
+      "topic": "Modern career-home UI comparison (not Kunos content)",
+      "dimensions": [
+        1280,
+        800
+      ],
+      "bytes": 127417
+    },
+    {
+      "file": null,
+      "url": "https://overtake-data.community.forum/attachments/373/373335-7f65a717fa172a2e4b64415792a866c7.jpg?hash=f2WnF_oXKi",
+      "source_page": "https://www.overtake.gg/downloads/assetto-corsa-career-mode-tree.33021/",
+      "licence": "n/a",
+      "topic": "FAIL: career unlock-tree diagram downloaded at 69x100 px thumbnail, unreadable, deleted; no career-deep-01 image kept",
+      "status": "failed"
+    }
+  ],
+  "text_sources": [
+    {
+      "url": "https://www.speedrun.com/assetto_corsa/guides/2b925",
+      "topic": "Medal minimums, points goals, series order/counts"
+    },
+    {
+      "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/8",
+      "topic": "Novice/Intermediate events and quotas"
+    },
+    {
+      "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/9",
+      "topic": "Trofeo/Trofeo Advanced rounds, win points, early-exit quirk"
+    },
+    {
+      "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/10",
+      "topic": "Hypercars/GT1/Formula composition"
+    },
+    {
+      "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough",
+      "topic": "Walkthrough index"
+    },
+    {
+      "url": "https://www.trueachievements.com/a220258/pro-driver-achievement",
+      "topic": "Pro Driver = gold all 57 single events"
+    },
+    {
+      "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/pro-driver",
+      "topic": "Pro Driver corroboration"
+    },
+    {
+      "url": "https://trophieshunter.com/games/assetto-corsa-kp-ps4/achievements/novice-driver",
+      "topic": "Novice quotas"
+    },
+    {
+      "url": "https://www.trueachievements.com/a220257/gt-extreme-achievement",
+      "topic": "GT Extreme five series"
+    },
+    {
+      "url": "https://trophieshunter.com/games/assetto-corsa-kp-ps4/achievements/gt-extreme",
+      "topic": "GT Extreme (contains erroneous six-series list, corrected in doc)"
+    },
+    {
+      "url": "https://trophieshunter.com/games/assetto-corsa-ps4-25479/achievements/formula",
+      "topic": "Formula quota/type composition"
+    },
+    {
+      "url": "https://psnprofiles.com/guide/21698-assetto-corsa-ultimate-edition-trophy-guide",
+      "topic": "Career structure, early-exit claim"
+    },
+    {
+      "url": "https://www.overtake.gg/downloads/assetto-corsa-career-mode-tree.33021/",
+      "topic": "Career unlock tree (image download failed, see images)"
+    },
+    {
+      "url": "https://github-wiki-see.page/m/ZArk749/Carriera-Plus/wiki/2-%E2%80%90-Career-Files-Documentation",
+      "topic": "Career file REQUIRES/REQUIRESANY format"
+    },
+    {
+      "url": "https://github-wiki-see.page/m/ZArk749/Carriera-Plus/wiki/1-%E2%80%90-Career-Modding-Quick-Guide",
+      "topic": "Career modding quick guide"
+    },
+    {
+      "url": "https://simdeckos.com/docs/rc/career",
+      "topic": "SimDeckOS AC Classic career description"
+    },
+    {
+      "url": "https://www.letsplayindex.com/channels/102899-jun-choi/videos/assetto-corsa-2014",
+      "topic": "Jun Choi numbered event car/track video titles"
+    },
+    {
+      "url": "https://www.letsplayindex.com/channels/102899-jun-choi/longest-videos/assetto-corsa-2014/top-200",
+      "topic": "Jun Choi titles, round counts/durations"
+    },
+    {
+      "url": "https://www.letsplayindex.com/channels/102899-jun-choi/most-controversial/assetto-corsa-2014/top-200",
+      "topic": "Jun Choi titles"
+    },
+    {
+      "url": "https://www.letsplayindex.com/channels/102899-jun-choi/most-comments/assetto-corsa-2014/top-200",
+      "topic": "Jun Choi titles"
+    },
+    {
+      "url": "https://www.letsplayindex.com/channels/102899-jun-choi/most-views/assetto-corsa-2014",
+      "topic": "Jun Choi titles"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=_g8ElQpU8Qw",
+      "topic": "N4 itinerary (event 2 type conflict)"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=RYnHu9vQbbo",
+      "topic": "N3 itinerary"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=QwOcOlgJXQA",
+      "topic": "T1 itinerary/calendar"
+    }
+  ]
+}

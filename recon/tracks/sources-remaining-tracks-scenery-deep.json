@@ -1,0 +1,173 @@
+[
+ {
+  "file": "images/tracks/remaining-deep-01-silverstone-action.jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/2024_British_Grand_Prix%2C_Hamilton_%285%29.jpg/1280px-2024_British_Grand_Prix%2C_Hamilton_%285%29.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:2024 British Grand Prix, Hamilton (5).jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Silverstone track action, grass/fencing",
+  "bytes": 145911
+ },
+ {
+  "file": "images/tracks/remaining-deep-02-imola-tamburello.jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Autodromo_aerea_poster.jpg/1280px-Autodromo_aerea_poster.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:Autodromo aerea poster.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Imola aerial, town/gravel/banks",
+  "bytes": 219065
+ },
+ {
+  "file": "images/tracks/remaining-deep-03-mugello-arrabbiata.jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Mugello_Circuit_-_ingresso.jpg/1280px-Mugello_Circuit_-_ingresso.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:Mugello Circuit - ingresso.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Mugello entrance",
+  "bytes": 294891
+ },
+ {
+  "file": "images/tracks/remaining-deep-04-brands-paddock-hill.jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/BTCC_Brands06_PaddockHill.jpg/1280px-BTCC_Brands06_PaddockHill.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:BTCC Brands06 PaddockHill.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Brands Hatch Paddock Hill",
+  "bytes": 212995
+ },
+ {
+  "file": "images/tracks/remaining-deep-05-barcelona-main-straight.jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/F1_Circuit_de_Catalunya_-_Tribuna.jpg/1280px-F1_Circuit_de_Catalunya_-_Tribuna.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:F1 Circuit de Catalunya - Tribuna.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Barcelona main tribune",
+  "bytes": 166552
+ },
+ {
+  "file": "images/tracks/remaining-deep-06-red-bull-ring.jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Luftaufnahme_%28c%29Red_Bull_Ring.jpg/1280px-Luftaufnahme_%28c%29Red_Bull_Ring.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:Luftaufnahme (c)Red Bull Ring.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Red Bull Ring aerial",
+  "bytes": 190486
+ },
+ {
+  "file": "images/tracks/remaining-deep-07-laguna-corkscrew.jpg",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Horag_Corkscrew.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:Horag Corkscrew.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Laguna Corkscrew blue/white kerbs",
+  "bytes": 128530
+ },
+ {
+  "file": "images/tracks/remaining-deep-08-zandvoort-tarzan.jpg",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Circuit_Park_Zandvoort_from_air_2016-08-24.jpg/1280px-Circuit_Park_Zandvoort_from_air_2016-08-24.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:Circuit Park Zandvoort from air 2016-08-24.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Zandvoort dunes aerial 2016 pre-banking",
+  "bytes": 136213
+ },
+ {
+  "file": "images/tracks/remaining-deep-09-vallelunga.jpg",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/1/12/Vallelunga.race.circuit.in.italy.arp.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:Vallelunga.race.circuit.in.italy.arp.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Vallelunga",
+  "bytes": 265053
+ },
+ {
+  "file": "images/tracks/remaining-deep-12-mugello-straight.jpg",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/6/60/Partenza_del_Gran_Premio_d%27Italia_TIM_2011.jpg",
+  "source": "Wikimedia Commons via Wikipedia API: File:Partenza del Gran Premio d'Italia TIM 2011.jpg",
+  "license-note": "See Commons file page for licence; reference only, do not ship",
+  "topic": "Mugello main straight start",
+  "bytes": 167679
+ },
+ {
+  "file": "images/tracks/remaining-deep-10-nurburgring-gp.jpg",
+  "url": null,
+  "source": "FAIL: Commons cirrussearch-too-busy; no GP article images",
+  "license-note": "no image shipped",
+  "topic": "Nurburgring GP photo failure recorded"
+ },
+ {
+  "file": "images/tracks/remaining-deep-11-magione.jpg",
+  "url": null,
+  "source": "FAIL: only Commons hit Ducati close-up, deleted",
+  "license-note": "no image shipped",
+  "topic": "Magione photo failure recorded"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://www.formula1.com/en/latest/article/explained-how-every-silverstone-corner-got-its-name.idMlxFC2gfN2ApcPmifxN",
+  "source": "Silverstone corners",
+  "license-note": "Data reference",
+  "topic": "Silverstone corners"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://www.architectsjournal.co.uk/archive/populous-silverstone-wing-unwrapped",
+  "source": "Silverstone Wing",
+  "license-note": "Data reference",
+  "topic": "Silverstone Wing"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://pistapass.com/en/blog/imola-circuit-track-day-guide/",
+  "source": "Imola guide",
+  "license-note": "Data reference",
+  "topic": "Imola guide"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://mugellocircuit.it/en/35-pista",
+  "source": "Mugello official",
+  "license-note": "Data reference",
+  "topic": "Mugello official"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://formulae.msv.com/plan-your-visit/spectator-guide",
+  "source": "Brands Hatch spectator",
+  "license-note": "Data reference",
+  "topic": "Brands Hatch spectator"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://www.circuitcat.com/en/news/formula-1/f1-premieres-renovated-facilities-at-the-circuit/",
+  "source": "Barcelona facilities",
+  "license-note": "Data reference",
+  "topic": "Barcelona facilities"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://gridpedia.org/circuits/red-bull-ring/",
+  "source": "Red Bull Ring",
+  "license-note": "Data reference",
+  "topic": "Red Bull Ring"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://montereybayevents.com/laguna-seca-map/",
+  "source": "Laguna Seca map",
+  "license-note": "Data reference",
+  "topic": "Laguna Seca map"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://www.mercedesamgf1.com/news/explained-how-the-zandvoort-corners-got-their-names",
+  "source": "Zandvoort corners",
+  "license-note": "Data reference",
+  "topic": "Zandvoort corners"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://cuoresportivo.com/en/place/autodromo-vallelunga-piero-taruffi/",
+  "source": "Vallelunga",
+  "license-note": "Data reference",
+  "topic": "Vallelunga"
+ },
+ {
+  "file": "tracks/remaining-tracks-scenery-deep.md",
+  "url": "https://overcut.gg/tracks/nurburgring",
+  "source": "Nurburgring GP",
+  "license-note": "Data reference",
+  "topic": "Nurburgring GP"
+ }
+]

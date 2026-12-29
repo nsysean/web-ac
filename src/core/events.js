@@ -112,7 +112,7 @@ export class EventBus {
       list = [];
       this.#listeners.set(name, list);
     }
-    const entry = { fn, once };
+    const entry = { fn, once, consumed: false };
     list.push(entry);
     let active = true;
     return () => {
@@ -155,15 +155,23 @@ export class EventBus {
     const list = this.#listeners.get(name);
     if (!list || list.length === 0) return 0;
     const snapshot = list.slice(); // copy: safe against (un)subscribe mid-emit
+    let invoked = 0;
     for (const entry of snapshot) {
-      if (entry.once) this.#removeEntry(name, entry); // before running: no self-recursion
+      if (entry.once) {
+        // A re-entrant emit from an earlier listener may already have
+        // consumed this entry via its own snapshot; once means once.
+        if (entry.consumed) continue;
+        entry.consumed = true;
+        this.#removeEntry(name, entry); // before running: no self-recursion
+      }
+      invoked++;
       try {
         entry.fn(payload);
       } catch (err) {
         console.error(`[events] listener for "${name}" threw:`, err);
       }
     }
-    return snapshot.length;
+    return invoked;
   }
 
   /**

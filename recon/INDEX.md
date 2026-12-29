@@ -65,3 +65,15 @@ Every topic file ends with a concrete `Replicate in WEB-AC:` build spec. Sources
 18. **Damage/fuel/FFB**: fuel `L/s = rpm×gas×CONSUMPTION/1000`, GT3 ~2.5–3.5 L/lap (911 Cup Monza 2.90), 0.74kg/L, refuel 10L/s; damage zones body/suspension/gearbox/engine-life with Δv curve spec; gamepad dual-rumble mapping table. (physics/ffb-damage-fuel)
 19. **Weather/grip**: AC static presets + grip scalar (Dusty 86% → Optimum 100%, rubbering laps-per-+1%); ACC dynamic rain/drying line/marbles/aquaplaning. Spec: per-sector rubber/wetness field 128×3, μ formula w/ aquaplaning collapse, Three.js rain/spray/wet-line visuals. (physics/weather)
 20. **Modes/AI**: career = medal-quota series ladder, no money (fix AC flaw: cap medal by AI level); drift points angle×speed, combo on direction change, chain banks only clean, gold 25k; time-attack checkpoint survival (add pace floor vs slow-start exploit); race weekend P→Q→Race, jump-start START_RULE, penalty escalation W→DT→SG→DQ; AI strength 80%≈+5–8% lap, 100%=reference, aggression = wheel-to-wheel thresholds not pace, variation spreads field; replay timeline+lap markers, photo mode = FOV/DOF/exposure (vanilla has no aperture — borrow CSP). (modes/*)
+
+## Wave 2 — deep / exact-clone (30 more agents, 60 total)
+Measurement-grade `*-deep.md` per team (5 each): ui main-menu/car-select/track-select/loading-pause-results/settings;
+hud default-layout/stock-apps(28)/delta-lap/tyres-damage-fuel/flags-penalties-pit-ers;
+cars base-road(51 rows)/base-race(38)/dlc-packs(91 versions)/preview-liveries/cockpit-dash;
+tracks base-layouts(35)/monza-corners/spa-corners/nordschleife-sections(32)/remaining-scenery;
+physics setup-screens/tyre-compounds/assists-levels/damage-fuel-ers/ai-grip-presets;
+modes career-enumerated(27 series/175 events)/special-events-medals(82)/drift-scoring/timeattack-drag-hotlap/multiplayer-content-manager.
+Totals after wave 2: **60 topic md, 444 images, 43.76 MB** (ui 81, hud 78, cars 70, tracks 88, physics 56, modes 71).
+Note: some wave-2 images are re-encodes/crops/diagrams derived from wave-1 captures (provenance in sources JSON), not all new screenshots.
+Images are committed/pushed per Cosmic override (Pages live ensy.zip/web-ac). Key corrections: PC launcher fixed 816px stage x30.3–72.8%;
+AC FOV vertical default 56°; fuel K correction ~0.0042–0.0061 not 0.0016; career 27 series/175 events; special-event medal targets mostly unpublished.

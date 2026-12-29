@@ -154,7 +154,8 @@ function lapValidity(timer) {
   return null;
 }
 
-function deltaSeconds(timer) {
+function deltaSeconds(timer, clock) {
+  if (typeof timer.deltaMs === 'function' && clock) { const v = timer.deltaMs(clock.t); if (isNum(v)) return v / 1000; }
   let v = null;
   for (const k of ['delta', 'deltaMs', 'deltaToBest', 'deltaTime', 'currentDelta', 'liveDelta']) {
     if (isNum(timer[k])) { v = timer[k]; break; }
@@ -206,12 +207,12 @@ function collectSectorEvents(ret, sink) {
 
 test('formatTime renders sub-minute, minute and hour bands', () => {
   assert.match(formatTime(0), /0\.000/);
-  assert.match(formatTime(9.125), /9\.125/); // 9.125 or 0:09.125
-  assert.match(formatTime(59.5), /59\.500?/);
-  assert.doesNotMatch(formatTime(59.5), /^1:/);
-  assert.match(formatTime(83.25), /^1:23\.250?$/);
-  assert.match(formatTime(600.5), /^10:00\.500?$/);
-  const hour = formatTime(3723.25); // 1:02:03.250 or 62:03.250
+  assert.match(formatTime(9125), /9\.125/); // ms input per CONTRACT
+  assert.match(formatTime(59500), /59\.500?/);
+  assert.doesNotMatch(formatTime(59500), /^1:/);
+  assert.match(formatTime(83250), /^1:23\.250?$/);
+  assert.match(formatTime(600500), /^10:00\.500?$/);
+  const hour = formatTime(3723250); // 1:02:03.250 or 62:03.250
   assert.match(hour, /03\.250?$/);
   assert.match(hour, /^(1:02|62):/);
 });
@@ -226,10 +227,10 @@ test('formatTime renders a placeholder for null / invalid input', () => {
 });
 
 test('formatDelta keeps the sign and placeholders null', () => {
-  const neg = formatDelta(-1.25);
+  const neg = formatDelta(-1250);
   assert.match(neg, /^-/);
   assert.match(neg, /1\.25/);
-  const pos = formatDelta(1.25);
+  const pos = formatDelta(1250);
   assert.doesNotMatch(pos, /^-/);
   assert.match(pos, /1\.25/);
   assert.match(formatDelta(0), /0/);
@@ -329,7 +330,7 @@ test('LapTimer: best lap updates and delta is negative when faster', () => {
   let minDelta = null;
   driveFullLap(timer, clock, 500, (i, progress) => {
     if (progress < 0.35 || progress > 0.95) return;
-    const d = deltaSeconds(timer);
+    const d = deltaSeconds(timer, clock);
     if (d !== null && (minDelta === null || d < minDelta)) minDelta = d;
   });
   assert.notEqual(minDelta, null, 'a live delta should be readable during the lap');
@@ -554,64 +555,81 @@ function aiInput(ai, state) {
   return input;
 }
 
-// The contract does not pin the heading convention, so detect which one the
-// AI uses: at (200, 0) the tangent direction of travel is +Z. Try the
-// plausible conventions and keep the one that drives straight on the line.
-const HEADING_CONVENTIONS = [
-  ['math atan2(dz,dx)', (dx, dz) => Math.atan2(dz, dx)],
-  ['yaw atan2(dx,dz)', (dx, dz) => Math.atan2(dx, dz)],
-  ['three -Z forward atan2(-dx,-dz)', (dx, dz) => Math.atan2(-dx, -dz)],
-  ['math reversed atan2(-dz,-dx)', (dx, dz) => Math.atan2(-dz, -dx)],
-];
-
-let detectedConvention = null;
+// Heading convention is pinned by CONTRACT.md / vehicle.js / ai.js:
+// heading 0 faces -Z, forward = (sin h, -cos h), steer + = right. So a
+// travel direction (dx, dz) has heading atan2(dx, -dz); at (200, 0) on
+// this line (points generated with angle a increasing) travel is +Z and
+// heading is PI. Do NOT auto-detect the convention from a single update:
+// the AI rate-limits steer output, so on the first step every wrong
+// convention saturates at the same |steer| cap and ties with the right
+// one (that tie is what made the inside-offset steer come out +0.056 and
+// the slow-zone brake read 0 — test bugs, not AI bugs).
 function headingFor(dx, dz) {
-  if (!detectedConvention) {
-    let best = null;
-    for (const [name, fn] of HEADING_CONVENTIONS) {
-      const ai = new AIController(0.85, makeCircleLine());
-      const input = aiInput(ai, aiState(200, 0, fn(0, 1), 10, 0, 1));
-      const score = (input.throttle > 0 ? 0 : 10) + Math.abs(input.steer);
-      if (!best || score < best.score) best = { name, fn, score };
-    }
-    detectedConvention = best;
-  }
-  return detectedConvention.fn(dx, dz);
+  return Math.atan2(dx, -dz);
+}
+
+// Feed the same state for several steps so output smoothing/rate limits
+// settle and the returned input is the AI's actual target, not the
+// first-step ramp (steer is capped near 0.056 on step one). The state is
+// frozen, which is fine for sign/magnitude assertions: the controller
+// targets depend on position/heading/speed, not on elapsed travel.
+function aiSettled(ai, state, steps = 30) {
+  let input = null;
+  for (let i = 0; i < steps; i++) input = aiInput(ai, state);
+  return input;
 }
 
 test('AI: on the racing line heading tangent -> small steer, throttle on', () => {
-  const ai = new AIController(0.85, makeCircleLine(() => 40));
-  const input = aiInput(ai, aiState(200, 0, headingFor(0, 1), 10, 0, 1));
+  // Regression guard for the pinned convention: +Z travel is heading PI.
+  assert.ok(Math.abs(Math.abs(headingFor(0, 1)) - Math.PI) < 1e-9,
+    `headingFor(0, 1) should be PI, got ${headingFor(0, 1)}`);
+  const ai = new AIController(0.85, makeCircleLine(() => 40), { startDelay: 0, seed: 7 });
+  const input = aiSettled(ai, aiState(200, 0, headingFor(0, 1), 10, 0, 1));
   assert.ok(Math.abs(input.steer) < 0.45,
-    `steer ${input.steer} should be small on the line (convention: ${detectedConvention.name})`);
+    `steer ${input.steer} should be small on the line`);
   assert.ok(input.throttle > 0, `throttle ${input.throttle} should be > 0 below target speed`);
+  assert.ok(input.brake < 0.05,
+    `brake ${input.brake} should be off below target speed on a fast line`);
 });
 
 test('AI: offset from the line steers back toward it (correct sign)', () => {
-  // Travelling +Z at (x, 0); right hand points toward -X (the circle centre).
-  // Outside the line (x=212) the line is to the right -> steer > 0 (+ = right).
-  // Inside the line (x=188) the line is to the left -> steer < 0.
+  // Travelling +Z at (x, 0) with heading PI; right hand points toward -X
+  // (the circle centre). Outside the line (x=212) the line is to the
+  // right -> steer > 0 (+ = right). Inside the line (x=188) the line is
+  // to the left -> steer < 0. Settled inputs, so magnitudes are the
+  // controller target (~0.6), not the first-step rate cap (~0.056).
   const heading = headingFor(0, 1);
-  const outside = aiInput(
-    new AIController(0.85, makeCircleLine(() => 40)),
+  const onLine = aiSettled(
+    new AIController(0.85, makeCircleLine(() => 40), { startDelay: 0, seed: 7 }),
+    aiState(200, 0, heading, 12, 0, 1),
+  );
+  const outside = aiSettled(
+    new AIController(0.85, makeCircleLine(() => 40), { startDelay: 0, seed: 7 }),
     aiState(212, 0, heading, 12, 0, 1),
   );
-  assert.ok(outside.steer > 0.03,
+  assert.ok(outside.steer > 0.1,
     `outside the line, steer ${outside.steer} should be positive (toward the line)`);
-  const inside = aiInput(
-    new AIController(0.85, makeCircleLine(() => 40)),
+  const inside = aiSettled(
+    new AIController(0.85, makeCircleLine(() => 40), { startDelay: 0, seed: 7 }),
     aiState(188, 0, heading, 12, 0, 1),
   );
-  assert.ok(inside.steer < -0.03,
+  assert.ok(inside.steer < -0.1,
     `inside the line, steer ${inside.steer} should be negative (toward the line)`);
+  assert.ok(inside.steer < onLine.steer && onLine.steer < outside.steer,
+    `steer should order inside < on-line < outside, got ` +
+    `${inside.steer} / ${onLine.steer} / ${outside.steer}`);
 });
 
 test('AI: slow target speed ahead -> brake', () => {
   // Target speed drops to 6 m/s from ~10 m ahead for the next ~200 m;
-  // approaching at 35 m/s the AI must be braking already.
+  // approaching at 35 m/s the AI must be braking already. A few settled
+  // steps (0.1 s, ~3.5 m of travel) let the brake ramp reach its target
+  // while still short of the slow zone.
   const line = makeCircleLine((i) => (i >= 1 && i <= 20 ? 6 : 40));
-  const ai = new AIController(0.9, line);
-  const input = aiInput(ai, aiState(200, 0, headingFor(0, 1), 35, 0, 1));
-  assert.ok(input.brake > 0.05,
-    `brake ${input.brake} should be > 0 approaching a 6 m/s zone at 35 m/s`);
+  const ai = new AIController(0.9, line, { startDelay: 0, seed: 7 });
+  const input = aiSettled(ai, aiState(200, 0, headingFor(0, 1), 35, 0, 1), 6);
+  assert.ok(input.brake > 0.2,
+    `brake ${input.brake} should be well > 0 approaching a 6 m/s zone at 35 m/s`);
+  assert.ok(input.throttle < 0.05,
+    `throttle ${input.throttle} should be off while braking for the slow zone`);
 });

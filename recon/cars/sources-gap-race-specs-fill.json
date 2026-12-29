@@ -1,0 +1,211 @@
+{
+  "task": "WAVE3 R3 cars-gap WEB-AC",
+  "output": "recon/cars/gap-race-specs-fill.md",
+  "fills": "base-cars-race-deep.md + dlc-packs-deep.md n/v cells; gear ratios/downforce labelled EST",
+  "sources": [
+    {
+      "id": 1,
+      "url": "https://supercarnostalgia.com/blog/ford-gt40-mk1-65"
+    },
+    {
+      "id": 2,
+      "url": "https://www.christies.com/en/lot/lot-3959983"
+    },
+    {
+      "id": 3,
+      "url": "https://monotuerca.com/vehicle-submodels/1965-ford-gt40-coupe/"
+    },
+    {
+      "id": 4,
+      "url": "https://www.supercars.net/blog/1968-ford-gt40-mark-gulf-oil/"
+    },
+    {
+      "id": 5,
+      "url": "https://www.ferrari.com/en-US/auto/488-gt"
+    },
+    {
+      "id": 6,
+      "url": "https://automobile.fandom.com/wiki/Ferrari_FXX-K"
+    },
+    {
+      "id": 7,
+      "url": "https://en.wikipedia.org/wiki/Porsche_911_(991"
+    },
+    {
+      "id": 8,
+      "url": "https://www.stuttcars.com/porsche-911-carrera-rsr-3-0-1974-1975-specifications-performance/"
+    },
+    {
+      "id": 9,
+      "url": "https://skiddmark.com/porsche-917/"
+    },
+    {
+      "id": 10,
+      "url": "https://www.pistonheads.com/gassing/topic.asp?h=0&f=23&t=1362645"
+    },
+    {
+      "id": 11,
+      "url": "https://sportscardigest.com/porsche-917-30-can-am-spyder-car-profile/2/"
+    },
+    {
+      "id": 12,
+      "url": "https://FastestLaps.com/comparisons/ukiuk34tc171"
+    },
+    {
+      "id": 13,
+      "url": "https://www.supercars.net/blog/1960-porsche-718-rs60-spyder/"
+    },
+    {
+      "id": 14,
+      "url": "https://en.wikipedia.org/wiki/Porsche_Boxster_and_Cayman_(981"
+    },
+    {
+      "id": 15,
+      "url": "http://newsroom.porsche.com/en/products/porsche-911-gt3-cup-2016-new-edition-racing-car-motorsports-13026.html"
+    },
+    {
+      "id": 16,
+      "url": "https://www.stuttcars.com/porsche-911-gt3-r-991-1-2016-2018-specifications-performance/"
+    },
+    {
+      "id": 17,
+      "url": "https://en.wikipedia.org/wiki/Porsche_908"
+    },
+    {
+      "id": 18,
+      "url": "https://en.m.wikipedia.org/wiki/Porsche_917#1970"
+    },
+    {
+      "id": 19,
+      "url": "https://theautoatlas.com/en/sports-cars/supercars/porsche-917/"
+    },
+    {
+      "id": 20,
+      "url": "https://www.supercars.net/blog/2016-audi-r8-lms/"
+    },
+    {
+      "id": 21,
+      "url": "https://www.adac-motorsport.de/en/adac-gt-masters/news/2015/audi-reveals-new-r8-lms-for-2016-the-second-generation-of-the-successful-gt3-sports-car-is-on-its-way"
+    },
+    {
+      "id": 22,
+      "url": "https://www.assettoworld.com/car/audi-tt-rs-vln2"
+    },
+    {
+      "id": 23,
+      "url": "https://en.wikipedia.org/wiki/Audi_R18"
+    },
+    {
+      "id": 24,
+      "url": "https://www.onlymanuals.com/maserati/mc12/maserati_mc12_gt1_brochure_2004_2004"
+    },
+    {
+      "id": 25,
+      "url": "https://www.yourcar360.com/mclaren-p1-gtr-specs-360-interactive"
+    },
+    {
+      "id": 26,
+      "url": "https://vehicpulse.com/exterior-accessories/mclaren-p1-gtr-when-a-903bhp-mclaren-isnt-hot-enough"
+    },
+    {
+      "id": 27,
+      "url": "https://fitment.tokyo/en/cars/toyota/zzt230/st205"
+    },
+    {
+      "id": 28,
+      "url": "https://en.wikipedia.org/wiki/Toyota_TS050_Hybrid"
+    },
+    {
+      "id": 29,
+      "url": "https://www.ferrari.com/en-EN/auto/250-gto"
+    },
+    {
+      "id": 30,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_250_GTO"
+    },
+    {
+      "id": 31,
+      "url": "https://www.tuttelerosse.com/model/330p4/"
+    },
+    {
+      "id": 32,
+      "url": "https://www.motor-car.net/ferrari/item/15345-ferrari-330-p3-4"
+    },
+    {
+      "id": 33,
+      "url": "http://modelcardatabase.com/model/ferrari-312-f1-gp-replicas-gp30b-197167"
+    },
+    {
+      "id": 34,
+      "url": "https://www.tuttelerosse.com/model/312/"
+    },
+    {
+      "id": 35,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_288_GTO"
+    },
+    {
+      "id": 36,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_F2004"
+    },
+    {
+      "id": 37,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_812"
+    },
+    {
+      "id": 38,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_SF70H"
+    },
+    {
+      "id": 39,
+      "url": "https://pgf1.co.uk/2017/02/new-ferrari-sf70h-tech-info-press-release/"
+    },
+    {
+      "id": 40,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_P4/5_by_Pininfarina"
+    },
+    {
+      "id": 41,
+      "url": "https://www.forza-mag.com/issues/111/articles/iconoclast"
+    },
+    {
+      "id": 42,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_F430"
+    },
+    {
+      "id": 43,
+      "url": "https://motor-car.net/audi-related/item/10804-quattro-s1-e2-1984-86"
+    },
+    {
+      "id": 44,
+      "url": "https://www.motorgrail.com/profiles/audi-sport-quattro/"
+    },
+    {
+      "id": 45,
+      "url": "https://monju.me/cars/1985-audi-ag-quattro-sport-quattro-s1-e2/"
+    },
+    {
+      "id": 46,
+      "url": "http://www.supercars.net/blog/1985-audi-sport-quattro-s1/"
+    },
+    {
+      "id": 47,
+      "url": "https://www.gtplanet.net/forum/threads/the-gearing-guide.282712/"
+    },
+    {
+      "id": 48,
+      "url": "https://www.slideshare.net/slideshow/25ym3tecspeengpdf-10625432/10625432"
+    },
+    {
+      "id": 49,
+      "url": "https://tech-racingcars.wikidot.com/porsche-996-gt3-cup"
+    },
+    {
+      "id": 50,
+      "url": "https://www.mecum.com/lots/1121979/f_auto/"
+    }
+  ],
+  "notes": [
+    "[EST] archetype overall ratios derived in-file from redline/speed-at-redline/tyre circumference; downforce class bands EST anchored to FXX K 540kg@200, Exige 240R, Zonda R",
+    "AC-reported figures (R8 LMS 2016, TT RS VLN) via assettoworld listing, not in-game verified"
+  ]
+}

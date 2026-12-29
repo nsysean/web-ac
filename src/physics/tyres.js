@@ -50,12 +50,18 @@ function clamp(x, lo, hi) {
  * Grip multiplier per surface name, relative to dry asphalt (1.0).
  * Keys match the surface names in CONTRACT.md's surface sample.
  */
+// Values are aligned with world/track.js SURFACE_GRIP (kerb 0.85,
+// gravel 0.30) to within vehicle.js's de-duplication tolerance, so a
+// surface sample carrying track grip is never penalised twice
+// (previously gravel 0.30 x 0.55 = 0.165 effective). Dry painted kerb
+// is only mildly slippery; wet kerbs (~x0.5, recon weather-time-grip)
+// need a wetness input this API does not have yet.
 export const SURFACE_GRIP = Object.freeze({
   asphalt: 1.0,
-  kerb: 0.92,
+  kerb: 0.88,
   pit: 0.95,
   grass: 0.45,
-  gravel: 0.55,
+  gravel: 0.35,
 });
 
 /**
@@ -83,7 +89,7 @@ function surfaceKey(surfaceName) {
  * Grip multiplier for a surface.
  * @param {string} surfaceName 'asphalt' | 'kerb' | 'pit' | 'grass' | 'gravel'
  * @returns {number} dimensionless multiplier: asphalt 1, kerb 0.92,
- *   pit 0.95, grass 0.45, gravel 0.55, anything unknown 1.
+ *   pit 0.95, grass 0.45, gravel 0.35, anything unknown 1.
  */
 export function surfaceGrip(surfaceName) {
   const grip = SURFACE_GRIP[surfaceKey(surfaceName)];
@@ -106,52 +112,102 @@ export function surfaceDrag(surfaceName) {
 // ---------------------------------------------------------------------------
 
 /** Reference vertical load (N) at which the load-sensitivity curve is tuned. */
-const REFERENCE_LOAD_N = 3500;
+const REFERENCE_LOAD_N = 3200; // FZ0, slick-medium recon value
+// AC load-sensitivity exponents (LS_EXP): F_peak ~ Fz^LS_EXP, i.e.
+// mu(Fz) = mu_ref * (Fz/Fz0)^(LS_EXP-1). Slick-medium recon: 0.76 lat /
+// 0.78 long (street ~0.80-0.82, formula ~0.58-0.62). This API has no
+// compound argument, so the slick/GT values are the default tune.
+const LOAD_SENS_LAT = 0.76;
+const LOAD_SENS_LONG = 0.78;
 
 /**
  * Peak force (N) a tyre can generate at the given vertical load.
  *
- * Load sensitivity: real tyres lose efficiency as load rises, modelled as
- *   peak = mu * load / (1 + 0.15 * load / REFERENCE_LOAD_N)
- * At the reference load the tyre keeps ~87% of mu*load; doubling the load
- * from there multiplies peak force by ~1.77, not 2. Peak is always
- * <= mu * load, and 0 when load or mu is 0/negative/non-finite.
+ * Load sensitivity, AC exponent form: mu(Fz) = mu*(Fz/Fz0)^(LS-1) with
+ * Fz0 = 3200 N, LS = 0.76 lateral / 0.78 longitudinal. At Fz0 the peak
+ * is exactly mu*load; doubling load from Fz0 multiplies peak by
+ * 2^0.76 = 1.69 (lat), not 2 -- that shortfall is why weight transfer
+ * costs axle grip. Below Fz0 the AC form would give mu_eff > mu; here
+ * it is capped at mu*load so gripCoeff stays a true peak coefficient
+ * for callers (vehicle friction ellipse, combinedGrip). 0 when load or
+ * mu is 0/negative/non-finite.
  *
  * @param {number} loadN vertical load on the tyre, N (>= 0)
  * @param {number} gripCoeff dimensionless friction coefficient mu (>= 0)
  * @returns {number} peak force magnitude, N (>= 0)
  */
-function peakForceN(loadN, gripCoeff) {
+function peakForceN(loadN, gripCoeff, loadSens = LOAD_SENS_LAT) {
   const load = clamp(loadN, 0, 1e6);
   const mu = clamp(gripCoeff, 0, 4);
   if (load <= 0 || mu <= 0) return 0;
-  return (mu * load) / (1 + 0.15 * (load / REFERENCE_LOAD_N));
+  const muEff = mu * Math.min(1, Math.pow(load / REFERENCE_LOAD_N, loadSens - 1));
+  return muEff * load;
 }
 
 // ---------------------------------------------------------------------------
 // Pacejka-lite ("magic formula") shape
 // ---------------------------------------------------------------------------
 
-// Magic-formula coefficients tuned so the normalised curve:
-//   - rises steeply (cornering stiffness ~15x peak force per radian),
-//   - peaks at a slip angle of ~0.20 rad (~11.5 degrees),
-//   - falls off gently beyond the peak (~0.96 of peak at 29 degrees,
-//     ~0.91 at 57 degrees) instead of collapsing, like a real sliding tyre.
-const PACEJKA_B = 8; // stiffness factor
-const PACEJKA_C = 1.9; // shape factor (controls peak position/falloff)
-const PACEJKA_E = 0.95; // curvature factor
+// Magic-formula coefficients from recon/physics/tyre-model.md SS7
+// (verified shapes), replacing the old B=8/C=1.9/E=0.95 curve which
+// peaked at ~12.6 degrees and barely fell off (0.97 at 25 degrees) --
+// far too late/flat vs AC FRICTION_LIMIT_ANGLE 7-7.9 deg slick/street
+// (5.5 deg F1, see TYRE_COMPOUNDS). Lateral B=10/C=1.6/E=-0.6 peaks at
+// 7.3 deg, 0.94 at 5 deg, 0.88 at 15 deg, ~0.86 falloff plateau: the
+// progressive falloff that makes AC slides catchable. Longitudinal
+// B=14/C=1.5/E=-0.3 peaks at kappa=0.111, 0.97 at kappa=0.08 (TC
+// limit), 0.99 at 0.14-0.15 (ABS band), 0.76 at full lock (kappa=1).
+const PACEJKA_LAT = Object.freeze({ B: 10, C: 1.6, E: -0.6 });
+const PACEJKA_LONG = Object.freeze({ B: 14, C: 1.5, E: -0.3 });
+
+/** Peak lateral slip angle of the default (slick/street) tune, rad. */
+export const PEAK_SLIP_ANGLE_RAD = 0.1275; // 7.3 deg
+/** Peak longitudinal slip ratio (kappa) of the default tune. */
+export const PEAK_SLIP_RATIO = 0.111;
+/**
+ * ABS slip-ratio limit: Kunos guidance 0.14-0.20 for optimum ABS
+ * (recon/physics/assists.md SS4.1); 0.15 sits just past the kappa peak
+ * where longitudinal force is still ~0.99 of peak. Exported for
+ * vehicle.js, which owns the ABS intervention itself.
+ */
+export const ABS_SLIP_LIMIT = 0.15;
+export const ABS_SLIP_LIMIT_RANGE = Object.freeze([0.14, 0.2]);
+/**
+ * TC slip-ratio limit (AC electronics.ini SLIP_RATIO_LIMIT ~0.08,
+ * assists.md SS4.2), active above ~25-30 km/h. At kappa=0.08 the tyre
+ * already makes ~0.97 of peak longitudinal force, so cutting there
+ * costs almost no drive. Exported for vehicle.js (TC owner).
+ */
+export const TC_SLIP_LIMIT = 0.08;
+export const TC_MIN_SPEED_KMH = 27;
+/**
+ * Per-compound recon presets (tyre-model.md SS7) for a future
+ * compound-aware API; current force functions use the slick-medium
+ * shape/load-sensitivity with caller-supplied mu. fla = peak slip
+ * angle (deg): formula 5.5, street 7.5, slicks 7.2-7.9.
+ */
+export const TYRE_COMPOUNDS = Object.freeze({
+  street:  { muX: 1.02, muY: 1.00, Fz0: 3400, lsX: 0.82, lsY: 0.80, fla: 7.5, fall: 0.86, tLo: 75, tHi: 85,  pIdeal: 31.5, wear: 0.6 },
+  semi:    { muX: 1.22, muY: 1.20, Fz0: 3400, lsX: 0.80, lsY: 0.78, fla: 7.4, fall: 0.87, tLo: 75, tHi: 100, pIdeal: 29,   wear: 1.0 },
+  slickM:  { muX: 1.43, muY: 1.45, Fz0: 3200, lsX: 0.78, lsY: 0.76, fla: 7.6, fall: 0.88, tLo: 75, tHi: 105, pIdeal: 27,   wear: 1.0 },
+  slickS:  { muX: 1.50, muY: 1.52, Fz0: 3200, lsX: 0.78, lsY: 0.76, fla: 7.9, fall: 0.86, tLo: 90, tHi: 105, pIdeal: 27,   wear: 2.2 },
+  slickH:  { muX: 1.38, muY: 1.40, Fz0: 3200, lsX: 0.80, lsY: 0.78, fla: 7.2, fall: 0.90, tLo: 70, tHi: 100, pIdeal: 27,   wear: 0.45 },
+  formula: { muX: 1.65, muY: 1.70, Fz0: 2600, lsX: 0.62, lsY: 0.58, fla: 5.5, fall: 0.92, tLo: 90, tHi: 115, pIdeal: 22.5, wear: 1.4 },
+  wet:     { muX: 0.82, muY: 0.80, Fz0: 3200, lsX: 0.85, lsY: 0.85, fla: 8.5, fall: 0.90, tLo: 40, tHi: 70,  pIdeal: 30,   wear: 1.2 },
+});
 
 /**
  * Normalised magic-formula curve: odd function of x, ~0 at 0, peaks at
- * |x| ~= 0.20 rad with value ~1, then saturates/falls off. Output is
- * clamped to [-1, 1] so forces can never exceed the peak.
- * @param {number} x slip angle in radians (or scaled slip ratio)
+ * value 1 (x = 0.1275 rad lateral / kappa = 0.111 longitudinal), then
+ * falls off progressively. Output clamped to [-1, 1].
+ * @param {number} x slip angle in radians, or slip ratio kappa
+ * @param {{B:number,C:number,E:number}} coeff Pacejka coefficients
  * @returns {number} dimensionless, -1..1
  */
-function pacejkaShape(x) {
-  const bx = PACEJKA_B * x;
-  const inner = bx - PACEJKA_E * (bx - Math.atan(bx));
-  const y = Math.sin(PACEJKA_C * Math.atan(inner));
+function pacejkaShape(x, coeff) {
+  const bx = coeff.B * x;
+  const inner = bx - coeff.E * (bx - Math.atan(bx));
+  const y = Math.sin(coeff.C * Math.atan(inner));
   return clamp(y, -1, 1);
 }
 
@@ -165,7 +221,8 @@ function pacejkaShape(x) {
  * @param {number} gripCoeff dimensionless friction coefficient mu
  *   (fold surface/temperature/wear multipliers in before calling).
  * @returns {number} lateral force, N. Zero at zero slip angle, peaks in
- *   magnitude at |alpha| ~= 8-12 degrees, falls off beyond that, and is
+ *   magnitude at |alpha| ~= 7.3 degrees (AC slick/street peak), 0.88x
+ *   at 15 degrees, and is
  *   bounded by the load-sensitive peak (see peakForceN). Non-finite
  *   inputs yield 0.
  */
@@ -173,23 +230,29 @@ export function tyreGripForce(slipAngleRad, loadN, gripCoeff) {
   const alpha = clamp(slipAngleRad, -Math.PI, Math.PI);
   const peak = peakForceN(loadN, gripCoeff);
   if (peak <= 0 || alpha === 0) return 0;
-  return -peak * pacejkaShape(alpha);
+  // AC FALLOFF_LEVEL: far past the peak a sliding tyre retains
+  // 0.85-0.88 of peak (GT/Huayra recon), whereas the raw Pacejka curve
+  // decays toward sin(C*pi/2) = 0.59. Floor the shape at the falloff
+  // plateau (tanh ramp so small angles are untouched): verified points
+  // stay 1.0 @ 7.3 deg, 0.88 @ 15 deg, then ~0.86 plateau in a big
+  // slide instead of 0.77 @ 25 deg / 0.70 @ 40 deg. That retained rear
+  // force is what makes AC slides catchable rather than divergent.
+  const shape = pacejkaShape(alpha, PACEJKA_LAT);
+  const falloffFloor =
+    0.86 * Math.tanh(Math.abs(alpha) / PEAK_SLIP_ANGLE_RAD);
+  const magnitude = Math.max(Math.abs(shape), falloffFloor);
+  return -peak * Math.sign(alpha) * magnitude;
 }
 
-// Slip ratio at which longitudinal force peaks (~15% wheelspin/lock).
-const PEAK_SLIP_RATIO = 0.15;
-// The magic-formula shape peaks at ~0.20 rad of input; scale slip ratio so
-// its peak lands at PEAK_SLIP_RATIO.
-const LONGITUDINAL_SCALE = 0.2 / PEAK_SLIP_RATIO;
 
 /**
  * Longitudinal tyre force from slip ratio (saturating, Pacejka-lite).
  *
  * @param {number} slipRatio kappa, dimensionless: (wheelSurfaceSpeed -
  *   groundSpeed) / max(|groundSpeed|, small). Positive = driving
- *   wheelspin, negative = braking towards lock-up. Typical peak grip at
- *   |kappa| ~= 0.15; a fully locked/spinning wheel (|kappa| >= ~0.5)
- *   keeps ~90% of peak force.
+ *   wheelspin, negative = braking towards lock-up. Peak grip at
+ *   |kappa| ~= 0.11 (AC dry 0.10-0.15); a fully locked wheel
+ *   (kappa = -1) keeps ~76% of peak, spinning ~82% at kappa = 0.5.
  * @param {number} loadN vertical load on the tyre, N.
  * @param {number} gripCoeff dimensionless friction coefficient mu.
  * @returns {number} longitudinal force, N: positive (forward) for driving
@@ -198,9 +261,9 @@ const LONGITUDINAL_SCALE = 0.2 / PEAK_SLIP_RATIO;
  */
 export function longitudinalGrip(slipRatio, loadN, gripCoeff) {
   const kappa = clamp(slipRatio, -2, 2);
-  const peak = peakForceN(loadN, gripCoeff);
+  const peak = peakForceN(loadN, gripCoeff, LOAD_SENS_LONG);
   if (peak <= 0 || kappa === 0) return 0;
-  return peak * pacejkaShape(kappa * LONGITUDINAL_SCALE);
+  return peak * pacejkaShape(kappa, PACEJKA_LONG);
 }
 
 /**
@@ -268,16 +331,23 @@ export function slipAngleFromVelocity(vLat, vLong) {
 // slippery, grip plateaus at 1.0 across the 80-105 degC operating window,
 // then falls away as the tyre overheats and the rubber goes greasy.
 // Interpolated with smoothstep between knots so the curve is C1-smooth.
+// Default tune = GT3-medium/slick window 75-105 degC (recon SS4; street
+// 75-85 and slick-soft 90-105 are narrower -- see TYRE_COMPOUNDS).
+// Cold slicks are properly slippery (~0.78 at 20 degC, recon plateau
+// cold factor ~0.82) and overheated rubber goes greasy (~0.82 at
+// 140 degC, recon ~0.78 well past the window).
 const TEMP_GRIP_KNOTS = Object.freeze([
-  [-20, 0.68],
-  [0, 0.76],
-  [20, 0.83],
-  [40, 0.9],
-  [60, 0.96],
-  [80, 1.0],
+  [-20, 0.62],
+  [0, 0.7],
+  [20, 0.78],
+  [40, 0.86],
+  [60, 0.94],
+  [75, 0.985],
+  [82, 1.0],
   [105, 1.0],
-  [120, 0.95],
-  [140, 0.85],
+  [115, 0.96],
+  [125, 0.9],
+  [140, 0.82],
   [170, 0.7],
   [220, 0.6],
 ]);
@@ -289,9 +359,9 @@ export const AMBIENT_TEMP_C = 25;
  * Grip multiplier from tyre temperature.
  * @param {number} tempC tyre temperature, degrees Celsius. Non-finite
  *   input is treated as ambient (25 degC).
- * @returns {number} dimensionless multiplier, 0.6..1.0: ~0.83 stone cold
- *   (20 degC), 1.0 in the 80-105 degC window, ~0.85 overheated at
- *   140 degC, floored at 0.6 for extreme heat.
+ * @returns {number} dimensionless multiplier, 0.6..1.0: ~0.78 stone cold
+ *   (20 degC), 1.0 in the 82-105 degC plateau (0.985 at 75), ~0.82
+ *   overheated at 140 degC, floored at 0.6 for extreme heat.
  */
 export function tyreTempGrip(tempC) {
   const t = finiteOr(tempC, AMBIENT_TEMP_C);
@@ -341,7 +411,8 @@ const SURFACE_WEAR_FACTOR = Object.freeze({
  *
  * Wear model: wear 0 (fresh) .. 1 (worn out) accumulates slowly with
  * rolling and much faster with slip, kerb strikes, gravel running and
- * overheating. A fully worn tyre keeps ~65% of its temperature grip.
+ * overheating. A fully worn tyre keeps ~72% of its temperature grip
+ *   (recon wear factor 0.72 + 0.28 * treadRemaining).
  *
  * gripMult combines temperature and wear only; the vehicle multiplies in
  * surfaceGrip() separately.
@@ -349,14 +420,15 @@ const SURFACE_WEAR_FACTOR = Object.freeze({
 export class TyreState {
   /**
    * @param {object} [options]
-   * @param {number} [options.tempC=60] starting temperature, degC
-   *   (60 = off the blankets / out-lap warm, not yet in the window).
+   * @param {number} [options.tempC=70] starting temperature, degC
+   *   (70 = off the blankets, ACC blanket core ~65-70 degC; not yet
+ *   in the 75-105 degC window).
    * @param {number} [options.wear=0] starting wear, 0..1.
    */
   constructor(options = {}) {
     const opts = options && typeof options === 'object' ? options : {};
     /** Tyre temperature, degrees Celsius. */
-    this.tempC = clamp(finiteOr(opts.tempC, 60), -30, 250);
+    this.tempC = clamp(finiteOr(opts.tempC, 70), -30, 250);
     /** Tyre wear, 0 (fresh) .. 1 (worn out). */
     this.wear = clamp(finiteOr(opts.wear, 0), 0, 1);
     /** Current combined temperature+wear grip multiplier, ~0.4..1. */
@@ -364,8 +436,8 @@ export class TyreState {
   }
 
   /** Reset to a fresh tyre (e.g. pit stop / session restart). */
-  reset(tempC = 60) {
-    this.tempC = clamp(finiteOr(tempC, 60), -30, 250);
+  reset(tempC = 70) {
+    this.tempC = clamp(finiteOr(tempC, 70), -30, 250);
     this.wear = 0;
     this.gripMult = this.#computeGripMult();
     return this.snapshot();
@@ -377,7 +449,7 @@ export class TyreState {
   }
 
   #computeGripMult() {
-    const wearFactor = 1 - 0.35 * Math.pow(this.wear, 1.5);
+    const wearFactor = 1 - 0.28 * Math.pow(this.wear, 1.5);
     return tyreTempGrip(this.tempC) * wearFactor;
   }
 
@@ -412,8 +484,10 @@ export class TyreState {
     // full drift / burnout. Scaled down at low speed, where there is
     // little energy to put into the rubber.
     const speedFactor = clamp(speed / 20, 0, 1);
-    const latSlip = clamp((alpha - 0.03) / 0.15, 0, 1.5);
-    const longSlip = clamp((kappa - 0.03) / 0.15, 0, 1.5);
+    // Normalised to the recon peaks: alpha 0.1275 rad / kappa 0.111
+    // both read as slip intensity ~1.
+    const latSlip = clamp((alpha - 0.03) / 0.1, 0, 1.5);
+    const longSlip = clamp((kappa - 0.03) / 0.08, 0, 1.5);
     const slipIntensity = clamp((latSlip + longSlip) * speedFactor, 0, 2);
 
     // Substep so large dt values integrate the cooling ODE stably.
@@ -423,7 +497,10 @@ export class TyreState {
       // Heating, degC/s: rolling resistance warms the tyre towards the
       // window; slip energy heats it much faster.
       const rollingHeat = 2.2 * clamp(speed / 25, 0, 1.2);
-      const slipHeat = 5.0 * slipIntensity;
+      // Core-ish temp, not surface flash: sustained hard cornering
+      // (intensity ~1 at 30 m/s) settles ~115 degC, a sustained drift
+      // (intensity ~2) overheats toward ~145; cruising settles ~91.
+      const slipHeat = 1.1 * slipIntensity;
       const heating = (rollingHeat + slipHeat) * heatFactor;
       // Cooling, 1/s: still-air loss plus airflow at speed. Rolling at
       // 30 m/s with no slip settles around 80 degC; parked, the tyre

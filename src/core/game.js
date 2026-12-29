@@ -57,6 +57,54 @@ const NEUTRAL_INPUT = Object.freeze({
   throttle: 0, brake: 0, steer: 0, clutch: 0,
   handbrake: false, gearUp: false, gearDown: false, lookBack: false,
 });
+const INPUT_FIELDS = Object.keys(NEUTRAL_INPUT);
+const MENU_AMBIENT_STATE = Object.freeze({ speedKmh: 0 });
+// Per-quality render caps. Shadow-map size / rain / cloud counts live in
+// environment.js and are selected by passing quality through (see _newScene).
+const QUALITY_CAPS = {
+  low: { pixelRatio: 1, shadows: false },
+  medium: { pixelRatio: 1.25, shadows: true },
+  high: { pixelRatio: 1.75, shadows: true },
+  ultra: { pixelRatio: 2.5, shadows: true },
+};
+const QUALITY_RANK = { low: 0, medium: 1, high: 2, ultra: 3 };
+const HUD_INTERVAL = 1 / 30; // HUD DOM/canvas refresh; forced on message/countdown
+
+function copyInput(dst, src) {
+  for (let i = 0; i < INPUT_FIELDS.length; i++) {
+    const k = INPUT_FIELDS[i];
+    dst[k] = src && src[k] !== undefined ? src[k] : NEUTRAL_INPUT[k];
+  }
+  return dst;
+}
+
+/** First-run quality guess for phones/tablets; desktops keep the default. */
+function detectQuality() {
+  try {
+    const coarse = typeof matchMedia === 'function'
+      && matchMedia('(pointer: coarse)').matches;
+    if (!coarse) return null;
+    const cores = navigator.hardwareConcurrency || 8;
+    const mem = navigator.deviceMemory || 8; // GiB, Chromium only
+    if (cores <= 4 || mem <= 4) return 'low';
+    return 'medium';
+  } catch (e) { return null; }
+}
+
+function hasPersistedQuality() {
+  try {
+    const raw = localStorage.getItem('webac.settings.v1');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return !!(parsed && typeof parsed.quality === 'string');
+  } catch (e) { return false; }
+}
+
+function escHtml(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -132,6 +180,16 @@ export class Game {
     let loaded = null;
     try { loaded = loadSettings(); } catch (e) { console.warn('[web-ac] loadSettings failed', e); }
     this.settings = mergeSettings(DEFAULT_SETTINGS || {}, loaded || {});
+    // Mobile auto-detect: only when the user has never persisted a quality,
+    // so an explicit choice in Settings is never overridden on reload.
+    this._qualityAuto = null;
+    if (!hasPersistedQuality()) {
+      const detected = detectQuality();
+      if (detected && QUALITY_RANK[detected] < QUALITY_RANK[this.settings.quality || 'high']) {
+        this.settings.quality = detected;
+        this._qualityAuto = detected;
+      }
+    }
 
     // Event bus: prefer the shared singleton if it looks like a bus.
     this.events = (sharedEvents && (typeof sharedEvents.emit === 'function' || typeof sharedEvents.on === 'function'))
@@ -140,7 +198,12 @@ export class Game {
     this.eventNames = (sharedEvents && sharedEvents !== this.events) ? sharedEvents : null;
 
     // Renderer / scene / camera.
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      // MSAA is fixed at context creation; skip it on the low tier.
+      antialias: this.settings.quality !== 'low',
+      powerPreference: 'high-performance',
+    });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if ('outputColorSpace' in this.renderer && THREE.SRGBColorSpace) {
@@ -222,6 +285,25 @@ export class Game {
     this._surfaces = [];
     this._playerInput = { ...NEUTRAL_INPUT };
     this._aiInputs = [];
+    // Reused per-frame buffers (vehicle.state identity is stable across
+    // reset/step, so these are rebuilt only when the entry list changes).
+    this._states = [];
+    this._vehicles = [];
+    this._countdownInput = { ...NEUTRAL_INPUT, brake: 1 };
+    this._ghostStateObj = { wheelSpin: [0, 0, 0, 0], steeringAngle: 0 };
+    this._replayPool = [];
+    this._hudDataCache = null;
+    this._hudPositions = [];
+    this._hudAcc = HUD_INTERVAL;
+    this._hudForce = true;
+    this._lastCountdownShown = -1;
+    this._replayUiAcc = 1;
+    this._pauseHandle = null;
+    this._pausedRendered = false;
+    this._resultsSynced = false;
+    this._menuBackdrop = false;
+    this._shadowsOn = null;
+    this._sizeCache = { w: 0, h: 0, pr: 0 };
     this._focus = new THREE.Vector3();
     this._started = false;
 
@@ -312,29 +394,80 @@ export class Game {
 
     this._onGesture = () => this._ensureAudio();
     window.addEventListener('pointerdown', this._onGesture);
+
+    this._onVisibility = () => {
+      if (document.hidden && this.isRacing && !this.photoActive) this.pause();
+      this._lastTs = performance.now(); // no dt jump on return
+    };
+    document.addEventListener('visibilitychange', this._onVisibility);
   }
 
-  resize() {
+  resize(force = false) {
     const w = this.canvas.clientWidth || window.innerWidth || 1280;
     const h = this.canvas.clientHeight || window.innerHeight || 720;
+    const pr = this.renderer.getPixelRatio ? this.renderer.getPixelRatio() : 1;
+    const c = this._sizeCache;
+    // setSize/setPixelRatio reallocates the drawing buffer; skip no-ops
+    // (applyQuality + constructor used to resize twice per scene build).
+    if (!force && c.w === w && c.h === h && c.pr === pr) {
+      if (this.camera.fov !== (this.settings.fov || 62)) {
+        this.camera.fov = this.settings.fov || 62;
+        this.camera.updateProjectionMatrix();
+      }
+      return;
+    }
+    c.w = w; c.h = h; c.pr = pr;
+    this._pausedRendered = false;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.fov = this.settings.fov || 62;
     this.camera.updateProjectionMatrix();
   }
 
+  _quality() {
+    const q = String(this.settings.quality || 'high').toLowerCase();
+    return QUALITY_CAPS[q] ? q : 'high';
+  }
+
+  /** Quality for builders that only know low/medium/high. */
+  _builderQuality(cap) {
+    let q = this._quality();
+    if (q === 'ultra') q = 'high';
+    if (cap && QUALITY_RANK[q] > QUALITY_RANK[cap]) q = cap;
+    return q;
+  }
+
   // -------------------------------------------------------------- settings
 
   applyQuality() {
-    const q = String(this.settings.quality || 'high').toLowerCase();
-    const caps = { low: 1, medium: 1.25, high: 1.75, ultra: 2.5 };
-    const cap = caps[q] !== undefined ? caps[q] : 1.75;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
-    const shadows = q !== 'low' && this.settings.shadows !== false;
+    const q = this._quality();
+    const caps = QUALITY_CAPS[q];
+    // Menu/select backdrop is a static car on a full circuit: cap its
+    // resolution below race quality; restored when the race scene builds.
+    const cap = this._menuBackdrop ? Math.min(caps.pixelRatio, 1.25) : caps.pixelRatio;
+    const pr = Math.min(window.devicePixelRatio || 1, cap);
+    if (!this.renderer.getPixelRatio || this.renderer.getPixelRatio() !== pr) {
+      this.renderer.setPixelRatio(pr);
+    }
+    const shadows = caps.shadows && this.settings.shadows !== false;
+    this.renderer.shadowMap.type = q === 'medium'
+      ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    const toggled = (this._shadowsOn !== null && this._shadowsOn !== shadows)
+      || (this._shadowType !== undefined && this._shadowType !== this.renderer.shadowMap.type);
+    this._shadowType = this.renderer.shadowMap.type;
+    this._shadowsOn = shadows;
     this.renderer.shadowMap.enabled = shadows;
+    // Static menu/results scenes don't need a shadow pass every frame.
+    this.renderer.shadowMap.autoUpdate = !(this._menuBackdrop || this.state === 'results');
+    if (shadows) this.renderer.shadowMap.needsUpdate = true;
     if (this.scene) {
       this.scene.traverse((o) => {
         if (o.isLight) o.castShadow = shadows && (o.isDirectionalLight || o.userData.castShadow === true);
+        // Toggling shadowMap.enabled at runtime needs program refresh.
+        if (toggled && o.material) {
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) m.needsUpdate = true;
+        }
       });
     }
     this.resize();
@@ -606,6 +739,7 @@ export class Game {
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('pointerdown', this._onGesture);
+    document.removeEventListener('visibilitychange', this._onVisibility);
     callFirst(this.input, ['detach', 'destroy', 'dispose'], []);
     this._stopRaceAudio();
     this._stopMusic();
@@ -615,18 +749,43 @@ export class Game {
 
   // ----------------------------------------------------------- scene utils
 
-  _disposeScene() {
-    if (!this.scene) return;
-    this.scene.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of mats) {
+  _disposeObject(root) {
+    if (!root) return;
+    const geos = new Set();
+    const mats = new Set();
+    const texs = new Set();
+    root.traverse((o) => {
+      if (o.geometry && !geos.has(o.geometry)) { geos.add(o.geometry); o.geometry.dispose(); }
+      if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+      const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of list) {
+        if (mats.has(m)) continue;
+        mats.add(m);
         for (const v of Object.values(m)) {
-          if (v && v.isTexture) v.dispose();
+          if (v && v.isTexture && !texs.has(v)) { texs.add(v); v.dispose(); }
         }
         m.dispose();
       }
+      if (o.isLight && o.shadow && o.shadow.map) o.shadow.map.dispose();
     });
+  }
+
+  _disposeScene() {
+    if (!this.scene) return;
+    // Owners first: they free pooled/instanced GPU resources and detach
+    // themselves; the traverse below then catches anything left over
+    // (car meshes, ghost clones, fallback lights). Double-dispose of a
+    // three.js resource is a no-op, and shared geo/materials are deduped.
+    for (const owner of [this.track, this.scenery, this.environment,
+      this.skidmarks, this.particles]) {
+      if (owner && typeof owner.dispose === 'function') {
+        try { owner.dispose(); } catch (e) { console.warn('[web-ac] dispose failed', e); }
+      }
+    }
+    if (this.scene.background && this.scene.background.isTexture) {
+      this.scene.background.dispose();
+    }
+    this._disposeObject(this.scene);
     this.scene.clear();
     if (this.renderer.renderLists) this.renderer.renderLists.dispose();
     this.environment = null;
@@ -634,6 +793,10 @@ export class Game {
     this.particles = null;
     this.menuCar = null;
     this.ghostMesh = null;
+    this.track = null;
+    this.scenery = null;
+    this._states = [];
+    this._vehicles = [];
   }
 
   _newScene(timeOfDay, weather) {
@@ -641,7 +804,7 @@ export class Game {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x87a5c4);
     try {
-      this.environment = new Environment(this.scene);
+      this.environment = new Environment(this.scene, { quality: this._builderQuality() });
       this.environment.set(timeOfDay, weather);
     } catch (e) {
       this._disable('environment', e);
@@ -649,13 +812,15 @@ export class Game {
       this.scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x3a4a3a, 0.9));
       const sun = new THREE.DirectionalLight(0xffffff, 2.2);
       sun.position.set(120, 180, 60);
-      sun.castShadow = true;
+      sun.castShadow = this._quality() !== 'low';
+      sun.shadow.mapSize.set(1024, 1024);
       this.scene.add(sun);
     }
     this.applyQuality();
   }
 
   _buildFallbackScene() {
+    this._menuBackdrop = true;
     this._newScene('noon', 'clear');
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(60, 48),
@@ -665,7 +830,7 @@ export class Game {
     ground.receiveShadow = true;
     this.scene.add(ground);
     const carDef = CARS[0];
-    this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0]);
+    this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0], { quality: this._builderQuality('medium') });
     this.scene.add(this.menuCar);
     this.menuCarState = { x: 0, z: 0, heading: 0.6, steeringAngle: 0, wheelSpin: [0, 0, 0, 0], speedKmh: 0, rpm: carDef.idleRpm || 900, gear: 0 };
     this.track = null;
@@ -674,12 +839,14 @@ export class Game {
   _buildMenuScene() {
     const trackDef = TRACKS[0];
     const carDef = CARS[Math.min(1, CARS.length - 1)] || CARS[0];
+    this._menuBackdrop = true;
     this._newScene('dusk', 'clear');
     this.trackDef = trackDef;
-    this.track = buildTrack(trackDef, this.scene);
-    try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: 'medium' }); } catch (e) { this.scenery = null; }
+    // Backdrop only: never build the menu circuit above medium.
+    this.track = buildTrack(trackDef, this.scene, { quality: this._builderQuality('medium') });
+    try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: this._builderQuality('medium') }); } catch (e) { this.scenery = null; }
     const pose = this._startPose();
-    this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0]);
+    this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0], { quality: this._builderQuality('medium') });
     this.menuCarState = {
       x: pose.x, z: pose.z, heading: pose.heading, steeringAngle: 0,
       wheelSpin: [0, 0, 0, 0], speedKmh: 0, rpm: carDef.idleRpm || 900, gear: 0,
@@ -885,8 +1052,9 @@ export class Game {
     const carDef = CARS.find((c) => c.id === cfg.carId) || CARS[0];
     const trackDef = TRACKS.find((t) => t.id === cfg.trackId) || TRACKS[0];
     this.trackDef = trackDef;
+    this._menuBackdrop = false;
     this._newScene(cfg.timeOfDay, cfg.weather);
-    this.track = buildTrack(trackDef, this.scene);
+    this.track = buildTrack(trackDef, this.scene, { quality: this._builderQuality() });
     try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: this.settings.quality || 'high' }); }
     catch (e) { console.warn('[web-ac] scenery failed', e); this.scenery = null; }
 
@@ -943,7 +1111,7 @@ export class Game {
       const vehicle = new Vehicle(def, isPlayer ? assists : { abs: true, tc: true, autoGear: true, stability: 0.4 });
       const slot = slots[slotOrder[i]];
       vehicle.reset(slot.x, slot.z, slot.heading);
-      const mesh = buildCarMesh(def, color);
+      const mesh = buildCarMesh(def, color, { quality: this._builderQuality() });
       this.scene.add(mesh);
       syncCarMesh(mesh, vehicle.state, 0);
       this._setHeadlights(mesh, headlightsOn);
@@ -968,6 +1136,9 @@ export class Game {
     this.playerIndex = 0;
     this._aiInputs = this.entries.map(() => ({ ...NEUTRAL_INPUT }));
     this._surfaces = this.entries.map(() => ({ surface: 'asphalt', grip: 1, progress: 0, lateral: 0 }));
+    this._refreshEntryCaches();
+    this._hudAcc = HUD_INTERVAL;
+    this._hudForce = true;
 
     // Director.
     const directorEntries = this.entries.map((e) => ({
@@ -998,7 +1169,7 @@ export class Game {
         this.ghostRecorder = new Ghost();
         this.ghostPlayer = new Ghost();
         this.ghostPlayer.loadBest(this.ghostKey);
-        this.ghostMesh = buildCarMesh(carDef, cfg.color);
+        this.ghostMesh = buildCarMesh(carDef, cfg.color, { quality: this._builderQuality() });
         this.ghostMesh.traverse((o) => {
           if (o.isMesh && o.material) {
             o.material = o.material.clone();
@@ -1032,21 +1203,51 @@ export class Game {
     // Snap the camera behind the player for the countdown.
     const ps = this.playerState;
     if (ps) callFirst(this.cameraRig, ['update'], [1 / 60, ps, this.track]);
+    this.applyQuality(); // restore race pixel ratio / live shadow updates
+  }
+
+  _refreshEntryCaches() {
+    this._states = this.entries.map((e) => e.vehicle.state);
+    this._vehicles = this.entries.map((e) => e.vehicle);
+    this._hudPositions = this.entries.map((e) => ({
+      x: 0, z: 0, isPlayer: e.isPlayer, heading: 0, name: e.name,
+    }));
+    this._replayPool = this.entries.map(() => ({
+      x: 0, z: 0, heading: 0, vx: 0, vz: 0, speedKmh: 0, rpm: 0, gear: 0,
+      steeringAngle: 0, slipAngleF: 0, slipAngleR: 0, wheelSpin: [0, 0, 0, 0],
+      gLat: 0, gLong: 0,
+    }));
   }
 
   _showLoading(cfg) {
     this._hideLoading();
     const el = document.createElement('div');
     el.className = 'web-ac-loading';
+    // Vanilla AC loading: near-black, square corners, session-colour rule.
+    const sess = { race: '#e10600', quali: '#f5c518', practice: '#2ecc71', timetrial: '#2e9bff' }[cfg.mode] || '#e10600';
+    const modeLabel = { race: 'Race', quali: 'Qualifying', practice: 'Practice', timetrial: 'Hotlap' }[cfg.mode] || cfg.mode;
     el.style.cssText =
-      'position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;' +
-      'background:#0b0e13;color:#e8ecf1;font:16px system-ui,sans-serif;z-index:40;pointer-events:auto;';
+      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;' +
+      'background:#0b0b0e;color:#fff;z-index:40;pointer-events:auto;' +
+      'font-family:"Segoe UI",Inter,system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;';
     const track = TRACKS.find((t) => t.id === cfg.trackId);
     const car = CARS.find((c) => c.id === cfg.carId);
+    const laps = cfg.laps >= 999 ? 'Open session' : `${cfg.laps} laps`;
+    const field = cfg.opponents > 0 ? `${cfg.opponents + 1} cars` : 'Solo';
     el.innerHTML =
-      `<div style="font-size:26px;font-weight:700;letter-spacing:.04em">${(track && track.name) || 'Loading'}</div>` +
-      `<div style="color:#93a1b3">${(car && car.name) || ''} &middot; ${cfg.mode}</div>` +
-      '<div style="color:#5f6d7f">Loading&hellip;</div>';
+      '<style>@keyframes web-ac-load{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}</style>' +
+      `<div style="width:min(560px,92vw);background:#16151b;border:1px solid #2e2e34;border-top:3px solid ${sess};padding:26px 30px 22px">` +
+      `<div style="font-size:11px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#9a9a9a">${escHtml(modeLabel)}</div>` +
+      `<div style="font-size:30px;font-weight:700;line-height:1.15;margin:8px 0 4px">${escHtml((track && track.name) || 'Loading')}</div>` +
+      `<div style="color:#b5b5b5;font-size:14px">${escHtml((car && car.name) || '')}</div>` +
+      `<div style="display:flex;gap:22px;margin:18px 0 20px;padding:12px 0;border-top:1px solid #2e2e34;border-bottom:1px solid #2e2e34;font-size:13px;color:#9a9a9a">` +
+      `<span>${escHtml(laps)}</span><span>${escHtml(field)}</span>` +
+      `<span style="text-transform:capitalize">${escHtml(cfg.timeOfDay)}</span>` +
+      `<span style="text-transform:capitalize">${escHtml(cfg.weather)}</span></div>` +
+      '<div style="height:3px;background:#2e2e34;overflow:hidden">' +
+      `<div style="height:100%;width:40%;background:${sess};animation:web-ac-load 1.1s ease-in-out infinite"></div></div>` +
+      '<div style="margin-top:12px;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#9a9a9a">Loading session</div>' +
+      '</div>';
     this._overlayRoot.appendChild(el);
     this._loadingEl = el;
   }
@@ -1059,6 +1260,7 @@ export class Game {
 
   pause() {
     if (!this.isRacing) return;
+    this._pausedRendered = false;
     this.pausedFrom = this.state;
     this._setState('paused');
     this._showPause();
@@ -1081,6 +1283,28 @@ export class Game {
 
   _showPause() {
     this._hidePause();
+    // Vanilla-AC pause inventory lives in results.js (Resume / Back to
+    // pits / Restart Session / Replay / Exit); it unmounts itself before
+    // calling back into the game, and _hidePause() below is idempotent.
+    if (typeof resultsUI.mountPause === 'function') {
+      const root = document.createElement('div');
+      root.className = 'web-ac-pause-root';
+      root.style.cssText = 'position:absolute;inset:0;pointer-events:auto;z-index:30;';
+      this._overlayRoot.appendChild(root);
+      try {
+        const handle = resultsUI.mountPause(root, this) || {};
+        this._pauseHandle = { unmount: handle.unmount, root };
+        return;
+      } catch (e) {
+        console.warn('[web-ac] mountPause failed; using fallback pause menu', e);
+        root.remove();
+        this._pauseHandle = null;
+      }
+    }
+    this._showPauseFallback();
+  }
+
+  _showPauseFallback() {
     const el = document.createElement('div');
     el.className = 'web-ac-pause';
     el.style.cssText =
@@ -1089,9 +1313,9 @@ export class Game {
     el.innerHTML =
       '<div style="background:#12181f;border:1px solid #2b3646;border-radius:10px;padding:24px 28px;min-width:260px;color:#e8ecf1">' +
       '<h2 style="margin:0 0 16px;font-size:20px">Paused</h2>' +
-      ['resume:Resume', 'restart:Restart session', 'settings:Settings', 'photo:Photo mode', 'finish:Finish session', 'menu:Quit to menu']
-        .map((s) => {
-          const [act, label] = s.split(':');
+      ['resume:Resume', 'pits:Back to pits', 'restart:Restart session', 'settings:Settings', 'photo:Photo mode', 'finish:Finish session', 'menu:Quit to menu']
+        .map((str) => {
+          const [act, label] = str.split(':');
           return `<button data-act="${act}" style="display:block;width:100%;margin:6px 0;padding:10px 14px;` +
             `background:#1b232e;color:#e8ecf1;border:1px solid #2b3646;border-radius:6px;cursor:pointer;text-align:left">${label}</button>`;
         }).join('') +
@@ -1101,6 +1325,7 @@ export class Game {
       if (!act) return;
       this._sfx('click');
       if (act === 'resume') this.resume();
+      else if (act === 'pits') this.backToPits();
       else if (act === 'restart') this.restartRace();
       else if (act === 'settings') this.showSettings();
       else if (act === 'photo') { this._hidePause(); this.togglePhoto(true); }
@@ -1112,8 +1337,41 @@ export class Game {
   }
 
   _hidePause() {
+    if (this._pauseHandle) {
+      try { if (this._pauseHandle.unmount) this._pauseHandle.unmount(); } catch (e) { console.warn(e); }
+      if (this._pauseHandle.root) this._pauseHandle.root.remove();
+      this._pauseHandle = null;
+    }
     if (this._pauseEl) { this._pauseEl.remove(); this._pauseEl = null; }
   }
+
+  /** AC "Back to pits": teleport player to the pit box and resume. */
+  backToPits() {
+    const p = this.player;
+    if (!p || !this.track) {
+      if (this.state === 'paused' && !this._pauseHandle && !this._pauseEl) this._showPause();
+      return false;
+    }
+    const pose = (this.track.pitBox && isFinite(this.track.pitBox.x))
+      ? this.track.pitBox
+      : this._startPose();
+    p.vehicle.reset(pose.x, pose.z, pose.heading || 0);
+    this._refreshEntryCaches(); // in case reset ever swaps the state object
+    syncCarMesh(p.mesh, p.vehicle.state, 0);
+    callFirst(this.director, ['onBackToPits', 'onPitStop', 'resetEntry'], [this.playerIndex]);
+    this._hidePause();
+    this._accumulator = 0;
+    if (this.state === 'paused') this._setState(this.pausedFrom || 'race');
+    const ps = this.playerState;
+    if (ps) callFirst(this.cameraRig, ['update'], [1 / 60, ps, this.track]);
+    this._setMessage('Back to pits', 1.5);
+    this._sfx('reset');
+    this._emit('backToPits', { pose });
+    return true;
+  }
+
+  toPits() { return this.backToPits(); }
+  returnToPits() { return this.backToPits(); }
 
   togglePhoto(force) {
     const want = force !== undefined ? !!force : !this.photoActive;
@@ -1144,6 +1402,8 @@ export class Game {
     this._unmountHud();
     this._stopRaceAudio();
     this._setState('results');
+    this._resultsSynced = false;
+    this.applyQuality(); // static backdrop: freeze shadow pass, cap nothing else
     this._mountScreen('results', resultsUI, this._resultsData());
     if (this.audio.ready) this._startMusic('results');
     this._sfx('finish');
@@ -1180,9 +1440,11 @@ export class Game {
     if (!def || !this.menuCar) return;
     try {
       const old = this.menuCar;
-      this.menuCar = buildCarMesh(def, color || (def.colors && def.colors[0]));
+      this.menuCar = buildCarMesh(def, color || (def.colors && def.colors[0]), { quality: this._builderQuality('medium') });
       this.scene.add(this.menuCar);
       if (old.parent) old.parent.remove(old);
+      this._disposeObject(old); // was leaking GPU resources per preview
+      if (this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate = true;
       if (this.menuCarState) syncCarMesh(this.menuCar, this.menuCarState, 0);
       this._setHeadlights(this.menuCar, true);
     } catch (e) { console.warn('[web-ac] previewCar failed', e); }
@@ -1215,7 +1477,11 @@ export class Game {
   // ---------------------------------------------------------------- replay
 
   startReplay() {
-    if (!this.replayFrames.length || !this.entries.length) return false;
+    if (!this.replayFrames.length || !this.entries.length) {
+      // Pause menu unmounts itself before calling us; restore it.
+      if (this.state === 'paused') this._showPause();
+      return false;
+    }
     this._hidePause();
     this._unmountScreen();
     this._unmountHud();
@@ -1233,6 +1499,8 @@ export class Game {
     const p = this.player;
     if (p && this.audio.engine) callFirst(this.audio.engine, ['start'], [p.carDef]);
     this._setState('replay');
+    this.applyQuality(); // results froze the shadow pass; replay moves again
+    this._replayUiAcc = 1;
     this._emit('replayStart', { duration: this.replay.duration });
     return true;
   }
@@ -1272,19 +1540,28 @@ export class Game {
     const a = frames[lo];
     const b = frames[hi];
     const f = (t - a.t) / Math.max(1e-6, b.t - a.t);
-    return a.states.map((sa, i) => {
+    // Pooled output: was a map+spread+wheelSpin.map allocation per frame.
+    const pool = this._replayPool;
+    for (let i = 0; i < a.states.length; i++) {
+      const sa = a.states[i];
       const sb = b.states[i] || sa;
-      return {
-        ...sa,
-        x: sa.x + (sb.x - sa.x) * f,
-        z: sa.z + (sb.z - sa.z) * f,
-        heading: angleLerp(sa.heading, sb.heading, f),
-        steeringAngle: sa.steeringAngle + (sb.steeringAngle - sa.steeringAngle) * f,
-        speedKmh: sa.speedKmh + (sb.speedKmh - sa.speedKmh) * f,
-        rpm: sa.rpm + (sb.rpm - sa.rpm) * f,
-        wheelSpin: sa.wheelSpin.map((w, k) => w + ((sb.wheelSpin[k] || w) - w) * f),
-      };
-    });
+      const out = pool[i] || (pool[i] = { wheelSpin: [0, 0, 0, 0] });
+      const ws = out.wheelSpin || [0, 0, 0, 0];
+      Object.assign(out, sa);
+      out.wheelSpin = ws; // never alias the recorded frame's array
+      out.x = sa.x + (sb.x - sa.x) * f;
+      out.z = sa.z + (sb.z - sa.z) * f;
+      out.heading = angleLerp(sa.heading, sb.heading, f);
+      out.steeringAngle = sa.steeringAngle + (sb.steeringAngle - sa.steeringAngle) * f;
+      out.speedKmh = sa.speedKmh + (sb.speedKmh - sa.speedKmh) * f;
+      out.rpm = sa.rpm + (sb.rpm - sa.rpm) * f;
+      for (let k = 0; k < 4; k++) {
+        const w = sa.wheelSpin[k] || 0;
+        ws[k] = w + ((sb.wheelSpin[k] || w) - w) * f;
+      }
+    }
+    pool.length = a.states.length;
+    return pool;
   }
 
   // ---------------------------------------------------------------- camera
@@ -1335,6 +1612,7 @@ export class Game {
   _setMessage(text, seconds = 2.5) {
     this.message = text;
     this.messageT = seconds;
+    this._hudForce = true;
   }
 
   // ---------------------------------------------------------------- actions
@@ -1418,11 +1696,15 @@ export class Game {
         break;
     }
 
+    // Paused: render one frozen frame, then idle (overlay is DOM). Photo
+    // mode still renders every frame because its camera moves.
+    if (this.state === 'paused' && !this.photoActive && this._pausedRendered) return;
     if (this.environment && !this._disabled.has('environment')) {
       try { this.environment.update(dt, this._focus); }
       catch (e) { this._disable('environment', e); }
     }
     this.renderer.render(this.scene, this.camera);
+    if (this.state === 'paused') this._pausedRendered = true;
   }
 
   _updateMenuBackdrop(dt) {
@@ -1440,7 +1722,7 @@ export class Game {
     this.camera.lookAt(s.x, 0.7, s.z);
     this._focus.set(s.x, 0, s.z);
     if (this.audio.ready && this.audio.ambient && !this._disabled.has('ambient')) {
-      try { this.audio.ambient.update({ speedKmh: 0 }, 'clear'); } catch (e) { this._disable('ambient', e); }
+      try { this.audio.ambient.update(MENU_AMBIENT_STATE, 'clear'); } catch (e) { this._disable('ambient', e); }
     }
   }
 
@@ -1454,42 +1736,64 @@ export class Game {
     );
     this.camera.lookAt(ps.x, 0.7, ps.z);
     this._focus.set(ps.x, 0, ps.z);
-    for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt);
+    if (!this._resultsSynced) {
+      this._resultsSynced = true;
+      for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt);
+    }
   }
 
   // ------------------------------------------------------------------- race
 
   _pollInputs(dt = 1 / 60) {
-    let input = { ...NEUTRAL_INPUT };
     try {
       const polled = this.input.poll();
-      if (polled) input = { ...NEUTRAL_INPUT, ...polled };
-    } catch (e) { console.warn('[web-ac] input.poll failed', e); }
-    this._playerInput = input;
-
-    const states = this.entries.map((e) => e.vehicle.state);
+      copyInput(this._playerInput, polled || NEUTRAL_INPUT);
+    } catch (e) {
+      console.warn('[web-ac] input.poll failed', e);
+      copyInput(this._playerInput, NEUTRAL_INPUT);
+    }
+    // AI holds the grid during countdown (brake input is synthesised in
+    // _physicsStep), so don't spend 11 controller updates per frame there.
+    const runAi = this.state !== 'countdown';
     for (const e of this.entries) {
-      if (e.isPlayer) { this._aiInputs[e.index] = input; continue; }
+      const dst = this._aiInputs[e.index] || (this._aiInputs[e.index] = { ...NEUTRAL_INPUT });
+      if (e.isPlayer) { copyInput(dst, this._playerInput); continue; }
+      if (!runAi) continue;
       if (e.ai) {
         try {
-          const aiInput = e.ai.update(e.vehicle.state, states, dt, this.state !== 'countdown');
-          this._aiInputs[e.index] = { ...NEUTRAL_INPUT, ...(aiInput || {}) };
+          copyInput(dst, e.ai.update(e.vehicle.state, this._states, dt, true) || NEUTRAL_INPUT);
         } catch (err) {
           console.warn('[web-ac] AI update failed; car will coast', err);
           e.ai = null;
-          this._aiInputs[e.index] = { ...NEUTRAL_INPUT, brake: 0.4 };
+          copyInput(dst, NEUTRAL_INPUT);
+          dst.brake = 0.4;
         }
       }
     }
   }
 
-  _surfaceAt(x, z) {
+  _surfaceAt(x, z, out) {
+    // track.sampleSurface allocates its result (track.js); copy the fields
+    // we keep into the preallocated per-entry surface instead of retaining
+    // a fresh object per car per substep.
     let surf = null;
     try { surf = this.track.sampleSurface(x, z); } catch (e) { /* fall through */ }
-    if (!surf) surf = { surface: 'asphalt', grip: 1, progress: 0, lateral: 0 };
     const weatherGrip = WEATHER_GRIP[this.config ? this.config.weather : 'clear'] || 1;
-    if (weatherGrip !== 1) surf = { ...surf, grip: (surf.grip !== undefined ? surf.grip : 1) * weatherGrip };
-    return surf;
+    if (!surf) {
+      out.surface = 'asphalt'; out.grip = weatherGrip;
+      out.progress = 0; out.lateral = 0; out.heading = 0;
+      out.curvature = 0; out.distance = 0; out.s = 0;
+      return out;
+    }
+    out.surface = surf.surface;
+    out.grip = (surf.grip !== undefined ? surf.grip : 1) * weatherGrip;
+    out.progress = surf.progress;
+    out.lateral = surf.lateral;
+    out.heading = surf.heading;
+    out.curvature = surf.curvature;
+    out.distance = surf.distance;
+    out.s = surf.s;
+    return out;
   }
 
   _updateRace(dt) {
@@ -1503,7 +1807,7 @@ export class Game {
     }
     if (steps >= MAX_STEPS_PER_FRAME) this._accumulator = 0; // drop backlog, stay real-time
 
-    const states = this.entries.map((e) => e.vehicle.state);
+    const states = this._states;
     for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt);
     this._updateGhostMesh();
 
@@ -1529,35 +1833,43 @@ export class Game {
     }
 
     this._updateRaceAudio(dt);
-    this._updateHud();
+    this._updateHud(dt);
   }
 
   _physicsStep(dt, firstStep) {
     if (this.state !== 'race' && this.state !== 'countdown') return;
     const inCountdown = this.state === 'countdown';
-    const states = this.entries.map((e) => e.vehicle.state);
+    const states = this._states;
+    // Surface (nearest-centreline lookup) at 60 Hz, physics at 120 Hz:
+    // grip/progress 8 ms stale is imperceptible and halves the lookups.
+    const sampleSurface = firstStep || (this._stepCount & 1) === 0;
 
     for (const e of this.entries) {
       const s = e.vehicle.state;
-      const surface = this._surfaceAt(s.x, s.z);
-      this._surfaces[e.index] = surface;
+      const surface = this._surfaces[e.index];
+      if (sampleSurface) this._surfaceAt(s.x, s.z, surface);
       let input = this._aiInputs[e.index] || NEUTRAL_INPUT;
       if (inCountdown) {
         // Hold the grid: brakes on, player may rev, no launch before GO.
-        input = e.isPlayer
-          ? { ...input, brake: 1, handbrake: false, gearUp: false, gearDown: false }
-          : { ...NEUTRAL_INPUT, brake: 1 };
+        // Shared scratch object; vehicle.step reads it synchronously.
+        copyInput(this._countdownInput, e.isPlayer ? input : NEUTRAL_INPUT);
+        this._countdownInput.brake = 1;
+        this._countdownInput.handbrake = false;
+        this._countdownInput.gearUp = false;
+        this._countdownInput.gearDown = false;
+        input = this._countdownInput;
       } else if (!firstStep) {
         // Gear edges fire once per rendered frame, not once per substep.
-        input = { ...input, gearUp: false, gearDown: false };
+        // Mutating the cached copy is safe: _pollInputs rewrites it.
+        input.gearUp = false;
+        input.gearDown = false;
       }
       e.vehicle.step(dt, input, surface);
     }
 
     // Collisions (barriers + car-car), mutating vehicle states.
     try {
-      const vehicles = this.entries.map((e) => e.vehicle);
-      const events = resolveCollisions(vehicles, this.track, dt);
+      const events = resolveCollisions(this._vehicles, this.track, dt);
       if (Array.isArray(events) && events.length) {
         const now = performance.now();
         if (now - this._collisionSfxAt > 180) {
@@ -1621,7 +1933,7 @@ export class Game {
       catch (e) { this._disable('ghost', e); }
     }
 
-    this._checkLapAndFinish();
+    if ((this._stepCount % 3) === 0) this._checkLapAndFinish();
   }
 
   _checkLapAndFinish() {
@@ -1674,7 +1986,13 @@ export class Game {
     catch (e) { this._disable('ghost', e); return; }
     if (ghostState && isFinite(ghostState.x)) {
       this.ghostMesh.visible = true;
-      syncCarMesh(this.ghostMesh, { wheelSpin: [0, 0, 0, 0], steeringAngle: 0, ...ghostState }, 1 / 60);
+      const gs = this._ghostStateObj;
+      const gws = gs.wheelSpin;
+      Object.assign(gs, ghostState);
+      gs.wheelSpin = gws;
+      gws[0] = gws[1] = gws[2] = gws[3] = 0;
+      if (!ghostState.steeringAngle) gs.steeringAngle = 0;
+      syncCarMesh(this.ghostMesh, gs, 1 / 60);
     } else {
       this.ghostMesh.visible = false;
     }
@@ -1698,42 +2016,61 @@ export class Game {
   }
 
   _hudData() {
-    const info = this._lapInfo();
-    return {
-      state: this.playerState || {},
-      phase: this.state,
-      gameState: this.state,
-      carDef: this.player ? this.player.carDef : null,
-      input: this._playerInput || null,
-      lapInfo: info,
-      standings: this._standings(),
-      playerIndex: this.playerIndex,
-      positions: this.entries.map((e) => ({
-        x: e.vehicle.state.x, z: e.vehicle.state.z, isPlayer: e.isPlayer,
-        heading: e.vehicle.state.heading, name: e.name,
-      })),
-      countdown: this.state === 'countdown' ? Math.max(0, Math.ceil(this.countdownT)) : 0,
-      message: this.message,
-      mode: this.config ? this.config.mode : 'race',
-      totalLaps: this.config ? this.config.laps : 0,
-      settings: this.settings,
-      config: this.config,
-      playerState: this.playerState,
-      surface: this._surfaces[this.playerIndex] || null,
-      time: this.raceTime,
-      cameraMode: this.cameraMode,
-      track: this.track,
-      trackDef: this.trackDef,
-    };
+    // Reused container + positions pool; only lapInfo/standings allocate
+    // (director getters), and _updateHud throttles how often we ask.
+    if (!this._hudDataCache) this._hudDataCache = {};
+    const d = this._hudDataCache;
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i];
+      const pos = this._hudPositions[i]
+        || (this._hudPositions[i] = { x: 0, z: 0, isPlayer: e.isPlayer, heading: 0, name: e.name });
+      pos.x = e.vehicle.state.x;
+      pos.z = e.vehicle.state.z;
+      pos.heading = e.vehicle.state.heading;
+      pos.isPlayer = e.isPlayer;
+      pos.name = e.name;
+    }
+    d.state = this.playerState || {};
+    d.phase = this.state;
+    d.gameState = this.state;
+    d.carDef = this.player ? this.player.carDef : null;
+    d.input = this._playerInput || null;
+    d.lapInfo = this._lapInfo();
+    d.standings = this._standings();
+    d.playerIndex = this.playerIndex;
+    d.positions = this._hudPositions;
+    d.countdown = this.state === 'countdown' ? Math.max(0, Math.ceil(this.countdownT)) : 0;
+    d.message = this.message;
+    d.mode = this.config ? this.config.mode : 'race';
+    d.totalLaps = this.config ? this.config.laps : 0;
+    d.settings = this.settings;
+    d.config = this.config;
+    d.playerState = this.playerState;
+    d.surface = this._surfaces[this.playerIndex] || null;
+    d.time = this.raceTime;
+    d.cameraMode = this.cameraMode;
+    d.track = this.track;
+    d.trackDef = this.trackDef;
+    return d;
   }
 
-  _updateHud() {
-    if (this._hudHandle && typeof this._hudHandle.update === 'function') {
-      try { this._hudHandle.update(this._hudData()); }
-      catch (e) {
-        console.warn('[web-ac] HUD update failed; disabling HUD', e);
-        this._unmountHud();
-      }
+  _updateHud(dt = HUD_INTERVAL) {
+    if (!this._hudHandle || typeof this._hudHandle.update !== 'function') return;
+    this._hudAcc += dt;
+    const countdownShown = this.state === 'countdown' ? Math.ceil(this.countdownT) : 0;
+    if (countdownShown !== this._lastCountdownShown) {
+      this._lastCountdownShown = countdownShown;
+      this._hudForce = true;
+    }
+    // 30 Hz is plenty for DOM/canvas HUD; messages and countdown force a
+    // refresh so nothing time-critical waits for the next slot.
+    if (!this._hudForce && this._hudAcc < HUD_INTERVAL) return;
+    this._hudAcc = 0;
+    this._hudForce = false;
+    try { this._hudHandle.update(this._hudData()); }
+    catch (e) {
+      console.warn('[web-ac] HUD update failed; disabling HUD', e);
+      this._unmountHud();
     }
   }
 
@@ -1765,18 +2102,22 @@ export class Game {
         try { this.skidmarks.update(dt, states); } catch (e) { this._disable('skidmarks', e); }
       }
     }
-    if (this._replayHandle && typeof this._replayHandle.update === 'function') {
+    this._replayUiAcc += dt;
+    if (this._replayHandle && typeof this._replayHandle.update === 'function'
+      && this._replayUiAcc >= 1 / 20) {
+      this._replayUiAcc = 0;
       try {
-        this._replayHandle.update({
-          t: this.replay.t,
-          duration: this.replay.duration,
-          playing: this.replay.playing,
-          speed: this.replay.speed,
-          progress: this.replay.duration > 0 ? this.replay.t / this.replay.duration : 0,
-          state: this.state,
-          config: this.config,
-          settings: this.settings,
-        });
+        if (!this._replayUiData) this._replayUiData = {};
+        const d = this._replayUiData;
+        d.t = this.replay.t;
+        d.duration = this.replay.duration;
+        d.playing = this.replay.playing;
+        d.speed = this.replay.speed;
+        d.progress = this.replay.duration > 0 ? this.replay.t / this.replay.duration : 0;
+        d.state = this.state;
+        d.config = this.config;
+        d.settings = this.settings;
+        this._replayHandle.update(d);
       } catch (e) {
         console.warn('[web-ac] replay UI update failed', e);
         this._unmountOverlay('_replayHandle');

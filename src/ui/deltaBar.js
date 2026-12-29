@@ -10,6 +10,9 @@
 //   hudRoot.append(delta.element);          // caller positions it (block, ~420px wide)
 //   delta.update(-123);                     // ms vs reference; negative = faster
 //   delta.update(null);                     // hide (no reference / not timing)
+//   delta.update(456, { invalid: true });   // greyed + INVALID tag (cut lap)
+//   delta.update(456, { outLap: true });    // hide (out lap: no delta shown)
+//   delta.update(-123, { reference: 'PB' });// label the reference (default 'Best')
 //   delta.unmount();
 //
 //   const toasts = createToasts();
@@ -17,20 +20,34 @@
 //                                           // nearest positioned ancestor
 //   toasts.show('Invalid lap — track limits', 'warn');
 //   toasts.show('New personal best!', 'success', 4000);
+//   toasts.show('Session best!', 'best');   // purple, dominant-event styling
 //   toasts.unmount();
 //
 // Colours come from ui.css custom properties when present, with matching
 // fallbacks so the module also works standalone.
 
-const SCALE_MS = 1000; // bar saturates at ±1.000 s
-const EVEN_MS = 20; // |delta| below this reads as "even" (neutral, no red/green flicker)
-const TOAST_CAP = 3; // max simultaneously visible
-const TOAST_QUEUE_CAP = 6; // max waiting; oldest queued is dropped beyond this
+const SCALE_MS = 1000; // bar saturates at ±1.000 s (number stays unclamped)
+const EVEN_MS = 30; // |delta| below this reads as "even" (white, no red/green flicker)
+const GRADIENT_MS = 500; // numeric colour saturates green/red by ±0.5 s (Sidekick clone)
+const SNAP_MS = 750; // jump larger than this = discontinuity (line/reference
+// switch/teleport): snap instead of sweeping through zero. Real delta moves
+// at most ~1 s per second, so per-frame updates never trip this.
+const TOAST_CAP = 3; // max simultaneously visible (exiting toasts still count)
+const TOAST_QUEUE_CAP = 6; // max waiting; lowest-priority queued dropped beyond this
+// priority: higher jumps the queue (dominant events must not wait behind info).
+// ms: default dwell when the caller does not pass one.
 const TOAST_KINDS = {
-  info: { glyph: 'i', label: 'Info' },
-  warn: { glyph: '!', label: 'Warning' },
-  error: { glyph: '✕', label: 'Error' },
-  success: { glyph: '✓', label: 'Success' },
+  info: { glyph: 'i', label: 'Info', priority: 0, ms: 3000 },
+  success: { glyph: '✓', label: 'Success', priority: 1, ms: 4000 },
+  warn: { glyph: '!', label: 'Warning', priority: 2, ms: 3500 },
+  error: { glyph: '✕', label: 'Error', priority: 3, ms: 4500 },
+  best: { glyph: '★', label: 'Best', priority: 3, ms: 4500 },
+};
+const TOAST_ALIASES = {
+  good: 'success', pb: 'success',
+  warning: 'warn', caution: 'warn',
+  bad: 'error', danger: 'error', invalid: 'error',
+  purple: 'best', sessionbest: 'best',
 };
 
 // ---------------------------------------------------------------------------
@@ -66,6 +83,8 @@ const CSS = `
   --wac-red:var(--ac-red2,#ff2a1f);
   --wac-green:var(--ac-green,#2ee66b);
   --wac-amber:var(--ac-amber,#ffb300);
+  --wac-purple:var(--ac-purple,#b537f2);
+  --wac-delta-mix:0%;
   font-family:"Arial Narrow","Roboto Condensed","Helvetica Neue",Arial,sans-serif;
   color:var(--wac-text);
   pointer-events:none;
@@ -94,7 +113,8 @@ const CSS = `
 }
 .wac-delta-label{
   font-size:11px;font-weight:800;font-style:italic;
-  letter-spacing:.28em;text-transform:uppercase;color:var(--wac-muted);
+  letter-spacing:.18em;text-transform:uppercase;color:var(--wac-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 }
 .wac-delta-num{
   font-size:24px;font-weight:800;font-style:italic;line-height:1;
@@ -102,9 +122,15 @@ const CSS = `
   text-shadow:0 1px 6px rgba(0,0,0,.65);
   transition:color .15s ease;
 }
-.wac-delta.is-faster .wac-delta-num{color:var(--wac-green)}
-.wac-delta.is-slower .wac-delta-num{color:var(--wac-red)}
+/* Numeric colour is the CUMULATIVE sign, gradient white->green/red across
+   ±0.5 s (--wac-delta-mix set from JS), solid beyond. */
+.wac-delta.is-faster .wac-delta-num{color:color-mix(in srgb,var(--wac-green) var(--wac-delta-mix),var(--wac-text))}
+.wac-delta.is-slower .wac-delta-num{color:color-mix(in srgb,var(--wac-red) var(--wac-delta-mix),var(--wac-text))}
 .wac-delta.is-even   .wac-delta-num{color:var(--wac-text)}
+/* Invalid (cut) lap: delta keeps counting vs the old reference but greys
+   out with an INVALID tag, so it never reads as a live gain/loss. */
+.wac-delta.is-invalid .wac-delta-num{color:var(--wac-muted)}
+.wac-delta.is-invalid .wac-delta-label{color:var(--wac-red)}
 .wac-delta-track{
   position:relative;height:12px;
   background:rgba(255,255,255,.07);
@@ -139,14 +165,26 @@ const CSS = `
   box-shadow:0 0 10px rgba(255,42,31,.55);
 }
 .wac-delta.is-even .wac-delta-fill{background:rgba(255,255,255,.55)}
+.wac-delta.is-invalid .wac-delta-fill{
+  background:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 6px,rgba(255,255,255,.14) 6px 12px);
+  box-shadow:none;filter:none;
+}
 /* saturated past ±1 s: bright end cap so "off the scale" reads at a glance */
-.wac-delta.is-clamped .wac-delta-fill{filter:brightness(1.35) saturate(1.2)}
+.wac-delta.is-clamped:not(.is-invalid) .wac-delta-fill{filter:brightness(1.35) saturate(1.2)}
+/* Labels centred on their ticks (25/50/75% of the track; endpoints
+   edge-aligned so they cannot clip), so +0.5/0/-0.5 sit exactly under
+   the quarter/centre ticks. */
 .wac-delta-scale{
-  display:flex;justify-content:space-between;margin-top:3px;
+  position:relative;height:11px;margin-top:3px;
   font-size:9px;font-weight:700;letter-spacing:.12em;
   font-variant-numeric:tabular-nums;color:var(--wac-muted);
 }
-.wac-delta-scale span:nth-child(3){color:var(--wac-text)}
+.wac-delta-scale span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.wac-delta-scale span:nth-child(1){left:0;transform:none}
+.wac-delta-scale span:nth-child(2){left:25%}
+.wac-delta-scale span:nth-child(3){left:50%;color:var(--wac-text)}
+.wac-delta-scale span:nth-child(4){left:75%}
+.wac-delta-scale span:nth-child(5){left:100%;transform:translateX(-100%)}
 
 /* --- toasts -------------------------------------------------------------- */
 .wac-toasts{
@@ -192,6 +230,10 @@ const CSS = `
 .wac-toast--error   .wac-toast-icon{background:var(--wac-red);color:#fff}
 .wac-toast--success{border-left-color:var(--wac-green)}
 .wac-toast--success .wac-toast-icon{background:var(--wac-green)}
+/* Session best: purple + slightly larger — the dominant-event splash. */
+.wac-toast--best{border-left-color:var(--wac-purple);padding-top:12px;padding-bottom:12px}
+.wac-toast--best .wac-toast-icon{background:var(--wac-purple);color:#fff}
+.wac-toast--best .wac-toast-msg{font-size:19px;color:var(--wac-purple)}
 
 @media (prefers-reduced-motion:reduce){
   .wac-delta,.wac-toast{transition:none;animation:none}
@@ -209,8 +251,8 @@ const CSS = `
  */
 export function formatLapMs(ms) {
   if (ms == null || !Number.isFinite(ms)) return '--:--.---';
-  const sign = ms < 0 ? '-' : '';
   const total = Math.round(Math.abs(ms));
+  const sign = ms < 0 && total > 0 ? '-' : ''; // never "-0:00.000"
   const millis = total % 1000;
   const seconds = Math.floor(total / 1000) % 60;
   const minutes = Math.floor(total / 60000) % 60;
@@ -241,13 +283,20 @@ export function formatDeltaMs(ms) {
 /**
  * AC-style delta bar: fills green to the RIGHT of centre when gaining
  * (negative delta = faster), red to the LEFT when losing (positive
- * delta), saturating at ±1 s — Sidekick/DeltaBar convention.
+ * delta), saturating at ±1 s — Sidekick/AC Sectors convention (the
+ * opposite, iRacing, orientation is deliberately not used). The signed
+ * number is the cumulative delta, coloured on a white->green/red
+ * gradient saturating at ±0.5 s; the reference is always labelled
+ * (default "Best", matching timing.js's best-lap trace).
  * The displayed value is smoothed with a frame-rate-independent lerp
  * (tau ≈ 90 ms) driven by an internal rAF loop that only runs while the
- * bar is visible and still settling.
+ * bar is visible and still settling. Discontinuities (>0.75 s jump,
+ * reappearing after a hide, reduced-motion) snap instead of sweeping.
  *
  * @returns {{element: HTMLElement,
- *            update: (deltaMs: number|null) => void,
+ *            update: (deltaMs: number|null,
+ *                     opts?: {invalid?: boolean, outLap?: boolean,
+ *                             reference?: string}) => void,
  *            unmount: () => void}}
  */
 export function createDeltaBar() {
@@ -262,7 +311,7 @@ export function createDeltaBar() {
   head.className = 'wac-delta-head';
   const label = document.createElement('span');
   label.className = 'wac-delta-label';
-  label.textContent = 'Delta';
+  label.textContent = 'Delta · Best';
   const num = document.createElement('span');
   num.className = 'wac-delta-num';
   num.textContent = formatDeltaMs(0);
@@ -287,31 +336,61 @@ export function createDeltaBar() {
 
   let mounted = true;
   let visible = false;
+  let invalid = false;
+  let reference = 'Best';
   let target = 0; // latest delta from update(), ms
   let shown = 0; // smoothed value actually rendered, ms
   let rafId = 0;
   let lastTs = 0;
   let lastAria = '';
+  let lastLabel = label.textContent;
+  let lastNum = num.textContent;
+  let lastGeom = '';
+  let lastMix = -1;
+  const reducedMotion =
+    typeof matchMedia === 'function' &&
+    matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function render() {
     const clamped = Math.max(-SCALE_MS, Math.min(SCALE_MS, shown));
     const frac = clamped / SCALE_MS; // -1..1, negative = faster
-    if (frac <= 0) {
-      // Gaining: green grows rightward from centre.
-      fill.style.left = '50%';
-      fill.style.width = `${-frac * 50}%`;
-    } else {
-      // Losing: red grows leftward from centre.
-      fill.style.left = `${50 - frac * 50}%`;
-      fill.style.width = `${frac * 50}%`;
+    // Gaining (frac<0): green grows rightward from centre.
+    // Losing  (frac>0): red grows leftward from centre.
+    const width = Math.abs(frac) * 50;
+    const left = frac <= 0 ? 50 : 50 - width;
+    const geom = `${left.toFixed(2)}|${width.toFixed(2)}`;
+    if (geom !== lastGeom) {
+      lastGeom = geom;
+      fill.style.left = `${left}%`;
+      fill.style.width = `${width}%`;
     }
-    num.textContent = formatDeltaMs(shown);
+    const text = formatDeltaMs(shown);
+    if (text !== lastNum) {
+      lastNum = text;
+      num.textContent = text;
+    }
+    // Gradient saturation: 0% (white) inside ±EVEN_MS, 100% by ±0.5 s.
+    const mix = Math.round(
+      Math.min(1, Math.max(0, (Math.abs(shown) - EVEN_MS) / (GRADIENT_MS - EVEN_MS))) * 100,
+    );
+    if (mix !== lastMix) {
+      lastMix = mix;
+      element.style.setProperty('--wac-delta-mix', `${mix}%`);
+    }
     element.classList.toggle('is-faster', shown <= -EVEN_MS);
     element.classList.toggle('is-slower', shown >= EVEN_MS);
     element.classList.toggle('is-even', Math.abs(shown) < EVEN_MS);
     element.classList.toggle('is-clamped', Math.abs(shown) > SCALE_MS);
+    element.classList.toggle('is-invalid', invalid);
+    const labelText = `Delta · ${reference}${invalid ? ' · Invalid' : ''}`;
+    if (labelText !== lastLabel) {
+      lastLabel = labelText;
+      label.textContent = labelText;
+    }
     // Screen-reader label, only touched when the spoken value changes.
-    const aria = `Delta ${formatDeltaMs(target)} ${target < 0 ? 'faster' : target > 0 ? 'slower' : 'even'}`;
+    const aria =
+      `Delta ${formatDeltaMs(target)} ${target < 0 ? 'faster' : target > 0 ? 'slower' : 'even'}` +
+      ` than ${reference}${invalid ? ', lap invalid' : ''}`;
     if (aria !== lastAria) {
       lastAria = aria;
       element.setAttribute('aria-label', aria);
@@ -336,7 +415,13 @@ export function createDeltaBar() {
   }
 
   function ensureLoop() {
-    if (!rafId && mounted && visible) {
+    if (!mounted || !visible) return;
+    if (reducedMotion) {
+      shown = target; // no animated sweep for reduced-motion users
+      render();
+      return;
+    }
+    if (!rafId) {
       lastTs = 0;
       rafId = requestAnimationFrame(tick);
     }
@@ -347,21 +432,39 @@ export function createDeltaBar() {
 
     /**
      * @param {number|null} deltaMs  ms vs reference (negative = faster).
-     *   null/undefined/NaN hides the bar.
+     *   null/undefined/NaN hides the bar (no reference / not timing —
+     *   timing.js already returns null on the out lap).
+     * @param {object} [opts]  Pass on every update while it applies:
+     *   outLap: hide even if a number is supplied (out/pit lap);
+     *   invalid: grey the bar + INVALID tag (cut lap, delta still shown);
+     *   reference: label for the reference trace (default 'Best').
      */
-    update(deltaMs) {
+    update(deltaMs, opts) {
       if (!mounted) return;
-      if (deltaMs == null || !Number.isFinite(deltaMs)) {
+      const o = opts && typeof opts === 'object' ? opts : null;
+      const outLap = !!(o && (o.outLap || o.outlap || o.hidden));
+      if (outLap || deltaMs == null || !Number.isFinite(deltaMs)) {
         if (visible) {
           visible = false;
           element.classList.add('is-hidden');
-          element.setAttribute('aria-label', 'Delta: no reference lap');
+          element.setAttribute(
+            'aria-label',
+            outLap ? 'Delta: out lap' : 'Delta: no reference lap',
+          );
           lastAria = '';
           if (rafId) cancelAnimationFrame(rafId);
           rafId = 0;
         }
         return;
       }
+      const wasInvalid = invalid;
+      invalid = !!(o && o.invalid);
+      const ref =
+        o && typeof o.reference === 'string' ? o.reference.trim().slice(0, 24) : '';
+      reference = ref || 'Best';
+      // Discontinuity (crossing the line onto a new reference, teleport,
+      // long stall): snap rather than sweep through misleading values.
+      const jump = visible && Math.abs(deltaMs - target) > SNAP_MS;
       target = deltaMs;
       if (!visible) {
         // Reappearing: snap to the true value instead of sweeping from a
@@ -370,6 +473,9 @@ export function createDeltaBar() {
         shown = target;
         render();
         element.classList.remove('is-hidden');
+      } else if (jump || invalid !== wasInvalid) {
+        if (jump) shown = target;
+        render(); // label/invalid state must land even when settled
       }
       ensureLoop();
     },
@@ -390,17 +496,23 @@ export function createDeltaBar() {
 // ---------------------------------------------------------------------------
 
 /**
- * Stacked centre-top toast messages. At most 3 are visible at once; extras
- * wait in a FIFO queue (capped, oldest dropped). Re-showing an identical
- * message+kind refreshes its timer (and pulses it) instead of stacking a
- * duplicate — handy for repeated warnings like track-limits.
+ * Stacked centre-top toast messages. At most 3 are on screen at once
+ * (a toast still animating out keeps its slot); extras wait in a queue
+ * ordered by kind priority — error/best, then warn, success, info, FIFO
+ * within a priority — so a dominant event (invalid lap, session best)
+ * never waits behind routine info. The queue is capped; the
+ * lowest-priority waiter is dropped beyond the cap. Re-showing an
+ * identical message+kind refreshes its timer (and pulses it) instead of
+ * stacking a duplicate — handy for repeated warnings like track-limits.
+ * Kind aliases: good/pb, warning, bad/invalid, purple (= best).
  *
  * @returns {{element: HTMLElement,
- *            show: (message: string, kind?: 'info'|'warn'|'error'|'success',
+ *            show: (message: string,
+ *                   kind?: 'info'|'warn'|'error'|'success'|'best',
  *                   ms?: number) => number,
  *            unmount: () => void}}
- *   show() returns a toast id; ms <= 0 keeps the toast until displaced by
- *   newer ones or unmount.
+ *   show() returns a toast id; omitted ms uses the kind's default dwell
+ *   (info 3 s … error/best 4.5 s); ms <= 0 keeps the toast until unmount.
  */
 export function createToasts() {
   acquireStyles();
@@ -411,8 +523,9 @@ export function createToasts() {
 
   let mounted = true;
   let nextId = 1;
+  let exiting = 0; // toasts animating out; they still hold a slot
   const visible = []; // entries currently on screen
-  const queue = []; // entries waiting for a free slot
+  const queue = []; // entries waiting for a free slot, priority-ordered
 
   function armTimer(entry) {
     if (entry.timer) clearTimeout(entry.timer);
@@ -423,7 +536,7 @@ export function createToasts() {
   }
 
   function promote() {
-    while (mounted && visible.length < TOAST_CAP && queue.length > 0) {
+    while (mounted && visible.length + exiting < TOAST_CAP && queue.length > 0) {
       const entry = queue.shift();
       const kind = TOAST_KINDS[entry.kind];
 
@@ -464,7 +577,9 @@ export function createToasts() {
     if (el) {
       el.classList.remove('is-in');
       el.classList.add('is-out');
+      exiting += 1;
       setTimeout(() => {
+        exiting -= 1;
         el.remove();
         promote(); // slot frees once the exit animation clears space
       }, 230);
@@ -476,12 +591,15 @@ export function createToasts() {
   return {
     element,
 
-    show(message, kind = 'info', ms = 3000) {
+    show(message, kind = 'info', ms) {
       if (!mounted) return -1;
       const text = String(message ?? '').trim();
       if (!text) return -1;
-      const safeKind = Object.hasOwn(TOAST_KINDS, kind) ? kind : 'info';
-      const duration = Number.isFinite(ms) ? ms : 3000;
+      const key = String(kind).toLowerCase();
+      const safeKind = Object.hasOwn(TOAST_KINDS, key)
+        ? key
+        : (TOAST_ALIASES[key] ?? 'info');
+      const duration = Number.isFinite(ms) ? ms : TOAST_KINDS[safeKind].ms;
 
       // Dedupe: refresh an identical visible/queued toast instead.
       const existing =
@@ -508,8 +626,14 @@ export function createToasts() {
         el: null,
         timer: 0,
       };
-      queue.push(entry);
-      while (queue.length > TOAST_QUEUE_CAP) queue.shift(); // drop oldest waiting
+      // Insert by priority (stable: behind equal-priority waiters).
+      const priority = TOAST_KINDS[safeKind].priority;
+      const at = queue.findIndex((e) => TOAST_KINDS[e.kind].priority < priority);
+      if (at === -1) queue.push(entry);
+      else queue.splice(at, 0, entry);
+      // Over cap: drop from the tail (lowest priority, latest of those) —
+      // never an error/best waiting at the front.
+      while (queue.length > TOAST_QUEUE_CAP) queue.pop();
       promote();
       return entry.id;
     },

@@ -16,8 +16,16 @@ export const WEATHERS = Object.freeze([
   'clear', 'cloudy', 'overcast', 'fog', 'lightRain', 'rain', 'heavyRain', 'storm',
 ]);
 export const UNITS = Object.freeze(['kmh', 'mph']);
-export const RACE_MODES = Object.freeze([
-  'race', 'practice', 'timeTrial', 'hotlap', 'qualifying', 'weekend',
+// Canonical session modes only (select.js / game.js / race director all
+// speak these four). Legacy spellings (timeTrial, hotlap, qualifying,
+// weekend, quick-race, ...) are normalised onto them by validateSettings
+// instead of being persisted verbatim.
+export const RACE_MODES = Object.freeze(['practice', 'timetrial', 'race', 'quali']);
+// AC-style weather preset ids used by the race-setup screen; each
+// corresponds to one of WEATHERS (the engine enum).
+export const WEATHER_PRESETS = Object.freeze([
+  'heavyFog', 'lightFog', 'clear', 'midClear',
+  'lightClouds', 'midClouds', 'heavyClouds', 'rain',
 ]);
 
 function deepFreeze(obj) {
@@ -63,6 +71,12 @@ export const DEFAULT_SETTINGS = deepFreeze({
     laps: 3,
     timeOfDay: 'noon',
     weather: 'clear',
+    // Race-setup extras: exact clock (hours, 8–18 in 30-min steps) and
+    // weather preset id, so the setup form restores exactly as left.
+    // Kept consistent with timeOfDay/weather above (13:00 = noon,
+    // midClear -> clear).
+    timeClock: 13,
+    weatherPreset: 'midClear',
   },
 });
 
@@ -105,8 +119,76 @@ function boolOr(v, fallback) {
   return typeof v === 'boolean' ? v : fallback;
 }
 
-function enumOr(v, allowed, fallback) {
-  return typeof v === 'string' && allowed.includes(v) ? v : fallback;
+/** Separator/case-insensitive comparison key: 'light-rain' ~ 'lightRain'. */
+function enumKey(v) {
+  return v.trim().toLowerCase().replace(/[-_\s]+/g, '');
+}
+
+/**
+ * Canonical enum value or fallback. Tolerates case/separator variants
+ * ('Light Rain', 'chase-far', 'TIMETRIAL') and the alias map (keys are
+ * enumKey-normalised), so legacy/hand-edited values persist canonically.
+ */
+function enumOr(v, allowed, fallback, aliases) {
+  if (typeof v !== 'string') return fallback;
+  if (allowed.includes(v)) return v;
+  const key = enumKey(v);
+  if (aliases && Object.prototype.hasOwnProperty.call(aliases, key)) return aliases[key];
+  const hit = allowed.find((a) => enumKey(a) === key);
+  return hit !== undefined ? hit : fallback;
+}
+
+const QUALITY_ALIASES = { med: 'medium', mid: 'medium' };
+const UNITS_ALIASES = {
+  'km/h': 'kmh', kph: 'kmh', metric: 'kmh', mi: 'mph', imperial: 'mph',
+};
+// Legacy mode spellings from older menus/configs -> canonical RACE_MODES.
+const RACE_MODE_ALIASES = {
+  freepractice: 'practice',
+  hotlap: 'timetrial', timeattack: 'timetrial',
+  quickrace: 'race',
+  qualifying: 'quali', qualification: 'quali',
+  weekend: 'quali', raceweekend: 'quali',
+};
+
+// lastConfig extras derived from engine enums (mirrors src/ui/select.js).
+const PRESET_BY_WEATHER = {
+  clear: 'midClear', cloudy: 'midClouds', overcast: 'heavyClouds',
+  fog: 'lightFog', lightRain: 'rain', rain: 'rain', heavyRain: 'rain',
+  storm: 'rain',
+};
+const CLOCK_BY_TIME_OF_DAY = {
+  dawn: 8, morning: 10, noon: 13, afternoon: 15,
+  sunset: 17, dusk: 18, night: 18, midnight: 18,
+};
+
+/**
+ * Validate a lastConfig timeClock: hours as a number (the setup screen's
+ * form), a numeric string, or a legacy 'H:MM' string. Result is clamped
+ * to the screen's 08:00–18:00 range and snapped to its 30-min steps.
+ * Returns null for anything unusable so the caller can derive a value.
+ */
+function timeClockOrNull(v) {
+  let h = null;
+  if (typeof v === 'string') {
+    const m = /^(\d{1,2}):([0-5]\d)$/.exec(v.trim());
+    if (m) h = Number(m[1]) + Number(m[2]) / 60;
+  }
+  if (h === null) h = toFiniteNumber(v);
+  if (h === null) return null;
+  return Math.round(Math.min(18, Math.max(8, h)) * 2) / 2;
+}
+
+/**
+ * Validate a lastConfig weatherPreset against WEATHER_PRESETS; a bare
+ * engine weather value ('cloudy', 'fog', ...) maps to its preset.
+ * Returns null for anything else so the caller can derive a value.
+ */
+function weatherPresetOrNull(v) {
+  const preset = enumOr(v, WEATHER_PRESETS, null);
+  if (preset !== null) return preset;
+  const weather = enumOr(v, WEATHERS, null);
+  return weather !== null ? PRESET_BY_WEATHER[weather] : null;
 }
 
 /** null, or a non-empty trimmed string (ids). Anything else -> fallback. */
@@ -138,7 +220,9 @@ function colorOrNull(v, fallback) {
 const KEY_CODE_RE = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
 
 function bindingOr(v, fallback) {
-  return typeof v === 'string' && KEY_CODE_RE.test(v) ? v : fallback;
+  if (typeof v !== 'string') return fallback;
+  const code = v.trim();
+  return KEY_CODE_RE.test(code) ? code : fallback;
 }
 
 /**
@@ -165,22 +249,46 @@ export function validateSettings(input) {
     out.fov = clampNumber(input.fov, 40, 120, d.fov);
     out.volume = clampNumber(input.volume, 0, 1, d.volume);
     out.musicVolume = clampNumber(input.musicVolume, 0, 1, d.musicVolume);
-    out.quality = enumOr(input.quality, QUALITY_LEVELS, d.quality);
+    out.quality = enumOr(input.quality, QUALITY_LEVELS, d.quality, QUALITY_ALIASES);
     out.timeOfDay = enumOr(input.timeOfDay, TIMES_OF_DAY, d.timeOfDay);
     out.weather = enumOr(input.weather, WEATHERS, d.weather);
-    out.units = enumOr(input.units, UNITS, d.units);
+    out.units = enumOr(input.units, UNITS, d.units, UNITS_ALIASES);
     out.showHud = boolOr(input.showHud, d.showHud);
 
     if (isPlainObject(input.bindings)) {
-      for (const action of Object.keys(d.bindings)) {
-        out.bindings[action] = bindingOr(input.bindings[action], d.bindings[action]);
+      // One key per action (the rebind UI swaps to preserve this): the
+      // first action claiming a code keeps it; a later duplicate — or a
+      // default already claimed explicitly — falls back to the first
+      // still-unused default code, so the result is always unique.
+      const actions = Object.keys(d.bindings);
+      const used = new Set();
+      // Pass 1: explicit valid codes win over defaults (first claim wins).
+      for (const action of actions) {
+        const code = bindingOr(input.bindings[action], null);
+        if (code !== null && !used.has(code)) {
+          used.add(code);
+          out.bindings[action] = code;
+        } else {
+          out.bindings[action] = null; // filled in pass 2
+        }
+      }
+      // Pass 2: missing/invalid/duplicate actions get their default, or
+      // the first still-unused default if theirs was claimed explicitly.
+      for (const action of actions) {
+        if (out.bindings[action] !== null) continue;
+        let code = d.bindings[action];
+        if (used.has(code)) {
+          code = actions.map((a) => d.bindings[a]).find((c) => !used.has(c)) || code;
+        }
+        used.add(code);
+        out.bindings[action] = code;
       }
     }
 
     if (isPlainObject(input.lastConfig)) {
       const c = input.lastConfig;
       const dc = d.lastConfig;
-      out.lastConfig.mode = enumOr(c.mode, RACE_MODES, dc.mode);
+      out.lastConfig.mode = enumOr(c.mode, RACE_MODES, dc.mode, RACE_MODE_ALIASES);
       out.lastConfig.carId = idOrNull(c.carId, dc.carId);
       out.lastConfig.trackId = idOrNull(c.trackId, dc.trackId);
       out.lastConfig.color = colorOrNull(c.color, dc.color);
@@ -188,6 +296,18 @@ export function validateSettings(input) {
       out.lastConfig.laps = clampInt(c.laps, 1, 99, dc.laps);
       out.lastConfig.timeOfDay = enumOr(c.timeOfDay, TIMES_OF_DAY, dc.timeOfDay);
       out.lastConfig.weather = enumOr(c.weather, WEATHERS, dc.weather);
+      // Extras are the exact setup-form state: valid ones are kept as-is
+      // (the setup screen prefers them over the enums when restoring);
+      // absent/invalid ones are derived from the enums instead of being
+      // dropped (older saves) or persisted as junk.
+      const clock = timeClockOrNull(c.timeClock);
+      out.lastConfig.timeClock = clock !== null
+        ? clock
+        : (CLOCK_BY_TIME_OF_DAY[out.lastConfig.timeOfDay] ?? dc.timeClock);
+      const preset = weatherPresetOrNull(c.weatherPreset);
+      out.lastConfig.weatherPreset = preset !== null
+        ? preset
+        : (PRESET_BY_WEATHER[out.lastConfig.weather] ?? dc.weatherPreset);
     }
   } catch {
     return cloneDefaults();
@@ -200,6 +320,11 @@ export function validateSettings(input) {
 // ---------------------------------------------------------------------------
 
 const memoryStore = new Map();
+// Keys whose localStorage write/remove failed (quota, private mode, no
+// removeItem): the in-memory copy/tombstone must win over the stale
+// persisted value, or the write would silently resurrect/revert on read.
+const memoryAuthoritative = new Set();
+const memoryTombstones = new Set();
 
 function getLocalStorage() {
   try {
@@ -214,6 +339,10 @@ function getLocalStorage() {
 }
 
 function storageGet(key) {
+  if (memoryTombstones.has(key)) return null;
+  if (memoryAuthoritative.has(key)) {
+    return memoryStore.has(key) ? memoryStore.get(key) : null;
+  }
   const ls = getLocalStorage();
   if (ls) {
     try {
@@ -228,25 +357,33 @@ function storageGet(key) {
 
 function storageSet(key, value) {
   memoryStore.set(key, value);
+  memoryTombstones.delete(key);
   const ls = getLocalStorage();
-  if (ls) {
-    try {
-      ls.setItem(key, value);
-    } catch {
-      /* quota / private mode: the in-memory copy above still serves reads */
-    }
+  if (!ls) return; // Node / no storage: memory copy is the store
+  try {
+    ls.setItem(key, value);
+    memoryAuthoritative.delete(key);
+  } catch {
+    /* quota / private mode: keep serving the in-memory copy */
+    memoryAuthoritative.add(key);
   }
 }
 
 function storageRemove(key) {
   memoryStore.delete(key);
+  memoryAuthoritative.delete(key);
   const ls = getLocalStorage();
-  if (ls) {
-    try {
-      ls.removeItem(key);
-    } catch {
-      /* ignore */
-    }
+  if (!ls) {
+    memoryTombstones.delete(key);
+    return;
+  }
+  try {
+    if (typeof ls.removeItem !== 'function') throw new Error('no removeItem');
+    ls.removeItem(key);
+    memoryTombstones.delete(key);
+  } catch {
+    /* persisted copy may survive: tombstone it for this session */
+    memoryTombstones.add(key);
   }
 }
 
@@ -262,8 +399,9 @@ function storageRemove(key) {
 export function loadSettings() {
   try {
     const raw = storageGet(SETTINGS_STORAGE_KEY);
-    if (raw === null || raw === '') return cloneDefaults();
-    return validateSettings(JSON.parse(raw));
+    if (raw === null || raw === undefined || raw === '') return cloneDefaults();
+    // Tolerate a storage backend that hands back the object itself.
+    return validateSettings(typeof raw === 'string' ? JSON.parse(raw) : raw);
   } catch {
     return cloneDefaults();
   }
@@ -303,8 +441,12 @@ function bestLapKey(trackId, carId) {
   const c = idOrNull(carId, null);
   if (t === null || c === null) return null;
   // encodeURIComponent leaves simple ids untouched but keeps ids containing
-  // '.' or other separators unambiguous.
-  return `${BEST_LAP_KEY_PREFIX}${encodeURIComponent(t)}.${encodeURIComponent(c)}`;
+  // '.' or other separators unambiguous. Lone surrogates (which make it
+  // throw URIError) are replaced first so such ids still get a stable key.
+  const enc = (s) => encodeURIComponent(
+    s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�'),
+  );
+  return `${BEST_LAP_KEY_PREFIX}${enc(t)}.${enc(c)}`;
 }
 
 function parseLapMs(raw) {

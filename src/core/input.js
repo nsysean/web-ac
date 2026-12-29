@@ -8,11 +8,19 @@
 // pause / camera / reset / photo / lookBack / handbrakeToggle.
 //
 // Touch: HUD buttons write into input.touchState (plain object, booleans or
-// 0..1 numbers) or call input.setTouch(name, value).
+// 0..1 numbers; touchState.steer is an optional analogue -1..1 slider) or
+// call input.setTouch(name, value).
 //
 // Optional speed sensitivity: call input.setSpeed(kmh) (or poll(dt, kmh))
-// and keyboard steering gets calmer / centres faster at speed. Without it,
-// speed is treated as 0 and steering is full-lock.
+// and digital steering lock/attack shrink while centring quickens at speed;
+// analogue stick/touch steering is scaled only mildly. Without it, speed is
+// treated as 0 and steering is full-lock. NOTE: the caller must feed speed —
+// poll() alone cannot know it.
+//
+// Feel notes: left+right held together is last-press-wins (SOCD) so a
+// countersteer tap overrides without releasing the first key; digital pedals
+// ramp with soft throttle tip-in / firm brake bite, while analogue triggers
+// and touch pedals track almost directly.
 //
 // Defensive throughout: no window/navigator/gamepad API (Node tests), missing
 // or partial settings, and live re-binding (settings.bindings is re-read on
@@ -47,9 +55,10 @@ const EDGE_ACTIONS = ['gearUp', 'gearDown', 'pause', 'camera', 'reset', 'photo',
 // Held actions read from the key set each poll.
 const HELD_ACTIONS = ['throttle', 'brake', 'left', 'right', 'handbrake', 'clutch', 'lookBack'];
 
-const EDGE_QUEUE_TTL_MS = 1500; // stale presses (tab hidden, menu) expire
-const FRAME_EDGE_TTL_MS = 1000;
+const EDGE_QUEUE_TTL_MS = 700; // stale presses (tab hidden, menu) expire
+const FRAME_EDGE_TTL_MS = 350;
 const EDGE_QUEUE_MAX = 4;
+const EDGE_DEDUP_MS = 40; // same action from 2 devices at once = one press
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const clamp01 = (v) => clamp(Number.isFinite(v) ? v : 0, 0, 1);
@@ -69,15 +78,37 @@ function smoothstep(lo, hi, v) {
   return t * t * (3 - 2 * t);
 }
 
+// Explicit unbind (false / 'none' / 'unbound') disables an action entirely,
+// including the arrow-key fallback. Missing/empty means "use the default".
+function isUnbound(binding) {
+  return binding === false || binding === 'none' || binding === 'unbound';
+}
+
+// Generic modifier / legacy names from a hand-edited settings blob.
+const BINDING_ALIASES = {
+  Shift: ['ShiftLeft', 'ShiftRight'],
+  Control: ['ControlLeft', 'ControlRight'],
+  Ctrl: ['ControlLeft', 'ControlRight'],
+  Alt: ['AltLeft', 'AltRight'],
+  Meta: ['MetaLeft', 'MetaRight'],
+  Spacebar: ['Space'],
+  Esc: ['Escape'],
+  Return: ['Enter'],
+};
+
 // A binding is a KeyboardEvent.code string; tolerate arrays of codes and
 // single-character key names ('w') from a hand-edited settings blob.
 function bindingMatches(binding, code, key) {
-  if (!binding) return false;
+  if (!binding || isUnbound(binding)) return false;
   if (Array.isArray(binding)) return binding.some((b) => bindingMatches(b, code, key));
   if (typeof binding !== 'string') return false;
   if (binding === code) return true;
+  const alias = BINDING_ALIASES[binding];
+  if (alias && code && alias.includes(code)) return true;
   return binding.length === 1 && key != null && binding.toLowerCase() === String(key).toLowerCase();
 }
+
+const lerp = (a, b, t) => a + (b - a) * t;
 
 function isTypingTarget(target) {
   if (!target || typeof target !== 'object') return false;
@@ -96,25 +127,48 @@ export class Input {
       brake: 0,
       left: 0,
       right: 0,
+      steer: 0, // optional analogue slider, -1..1 (+ = right)
       clutch: 0,
       handbrake: false,
       gearUp: false,
       gearDown: false,
       lookBack: false,
+      // pause/camera are stored only, never queued: touchControls routes
+      // those directly to the game, so queueing them would double-toggle.
+      pause: false,
+      camera: false,
+      reset: false,
+      photo: false,
     };
 
     this.speedKmh = 0; // optional, via setSpeed()/poll(dt, kmh)
+    this._speedTargetKmh = 0;
+    this._speedInit = false; // first setSpeed snaps; later changes smooth
     this.lastInputType = 'keyboard'; // 'keyboard' | 'gamepad' | 'touch'
 
     this._keys = new Set(); // KeyboardEvent.code values currently held
+    this._keyChars = new Map(); // code -> e.key, so 'w'-style bindings hold
     this._edges = new Map(); // action -> [timestamps] for consume()
     this._frameEdges = new Map(); // action -> timestamp, reflected in next poll()
-    this._prevTouch = { gearUp: false, gearDown: false, handbrake: false, lookBack: false };
+    this._prevTouch = {
+      gearUp: false, gearDown: false, handbrake: false, lookBack: false,
+      reset: false, photo: false, left: false, right: false, active: false,
+    };
     this._prevPadButtons = [];
-    this._padIndex = null;
+    this._prevPadLookBack = false;
+    this._padIndex = null; // last connected pad (preference)
+    this._activePadIndex = null; // pad actually being read
+    // Last-press-wins steering (SOCD): press sequence per direction/source.
+    this._steerSeq = 0;
+    this._kbSteerOrder = { left: 0, right: 0 };
+    this._touchSteerOrder = { left: 0, right: 0 };
+    // Which source last drove each pedal, so release ramps match the source
+    // even after the key/trigger is let go.
+    this._pedalSource = { throttle: 'digital', brake: 'digital', clutch: 'digital' };
 
     // Smoothed analogue state.
     this._steer = 0;
+    this._steerWasAnalogue = false;
     this._throttle = 0;
     this._brake = 0;
     this._clutch = 0;
@@ -132,7 +186,11 @@ export class Input {
     };
     this._onPadDisconnected = (e) => {
       if (e && e.gamepad && e.gamepad.index === this._padIndex) this._padIndex = null;
-      this._prevPadButtons = [];
+      if (e && e.gamepad && e.gamepad.index === this._activePadIndex) {
+        this._activePadIndex = null;
+        this._prevPadButtons = [];
+        this._prevPadLookBack = false;
+      }
     };
 
     if (typeof window !== 'undefined' && window.addEventListener) {
@@ -154,7 +212,11 @@ export class Input {
   }
 
   setSpeed(kmh) {
-    this.speedKmh = Number.isFinite(kmh) ? Math.abs(kmh) : 0;
+    this._speedTargetKmh = Number.isFinite(kmh) ? Math.abs(kmh) : 0;
+    if (!this._speedInit) {
+      this._speedInit = true;
+      this.speedKmh = this._speedTargetKmh;
+    }
   }
 
   _bindings() {
@@ -168,38 +230,58 @@ export class Input {
   }
 
   _option(name, fallback) {
+    return this._optionAny([name], fallback);
+  }
+
+  // settings.input.<name> wins over settings.<name>; first finite alias wins.
+  _optionAny(names, fallback) {
     const s = this.settings || {};
-    const nested = s.input && typeof s.input === 'object' ? s.input[name] : undefined;
-    const v = nested !== undefined ? nested : s[name];
-    return Number.isFinite(v) ? v : fallback;
+    const nested = s.input && typeof s.input === 'object' ? s.input : {};
+    for (const name of names) {
+      if (Number.isFinite(nested[name])) return nested[name];
+      if (Number.isFinite(s[name])) return s[name];
+    }
+    return fallback;
   }
 
   // ---- touch -------------------------------------------------------------
 
   setTouch(name, value) {
     if (!Object.prototype.hasOwnProperty.call(this.touchState, name)) return;
-    if (name === 'handbrake' || name === 'gearUp' || name === 'gearDown' || name === 'lookBack') {
+    if (name === 'steer') {
+      this.touchState.steer = clamp(Number.isFinite(Number(value)) ? Number(value) : 0, -1, 1);
+    } else if (typeof this.touchState[name] === 'boolean') {
       this.touchState[name] = !!value;
     } else {
       this.touchState[name] = as01(value);
+    }
+    if ((name === 'left' || name === 'right') && as01(value) > 0) {
+      this._touchSteerOrder[name] = ++this._steerSeq;
     }
     if (value) this.lastInputType = 'touch';
   }
 
   // ---- edge queue --------------------------------------------------------
 
-  _pushEdge(action) {
+  _pushEdge(action, source) {
     const t = nowMs();
     let q = this._edges.get(action);
     if (!q) {
       q = [];
       this._edges.set(action, q);
     }
+    // Same press arriving from two devices (key + pad + touch) is one press.
+    if (q.length && t - q[q.length - 1] < EDGE_DEDUP_MS) return;
     q.push(t);
     if (q.length > EDGE_QUEUE_MAX) q.splice(0, q.length - EDGE_QUEUE_MAX);
     this._frameEdges.set(action, t);
     // Handbrake press is also available as a toggle edge.
     if (action === 'handbrake') this._pushEdgeAlias('handbrakeToggle', t);
+    // Tactile confirmation for pad shifts/handbrake (scaled by rumble opt).
+    if (source === 'gamepad') {
+      if (action === 'gearUp' || action === 'gearDown') this.vibrate(0.22, 55);
+      else if (action === 'handbrake') this.vibrate(0.35, 70);
+    }
   }
 
   _pushEdgeAlias(action, t) {
@@ -235,7 +317,8 @@ export class Input {
     const q = this._edges.get(action);
     if (!q) return false;
     const t = nowMs();
-    return q.some((ts) => t - ts <= EDGE_QUEUE_TTL_MS);
+    while (q.length && t - q[0] > EDGE_QUEUE_TTL_MS) q.shift();
+    return q.length > 0;
   }
 
   clearEdges() {
@@ -256,16 +339,19 @@ export class Input {
       handbraketoggle: 'handbrakeToggle',
       handbrake: 'handbrakeToggle',
     };
-    return aliases[name.toLowerCase()] || null;
+    return aliases[name.toLowerCase().replace(/[^a-z]/g, '')] || null;
   }
 
   // ---- keyboard ----------------------------------------------------------
 
   _actionHeldByKeys(action) {
     const binding = this._bindingFor(action);
+    if (isUnbound(binding)) return false;
     const arrow = ARROW_FALLBACK[action];
     for (const code of this._keys) {
-      if (code === arrow || bindingMatches(binding, code, null)) return true;
+      // Pass the stored e.key so single-char bindings ('w') register held,
+      // not just on the initial keydown edge.
+      if (code === arrow || bindingMatches(binding, code, this._keyChars.get(code))) return true;
     }
     return false;
   }
@@ -275,14 +361,20 @@ export class Input {
     const all = [...HELD_ACTIONS, ...EDGE_ACTIONS];
     for (const action of all) {
       if (matched.includes(action)) continue;
+      const binding = this._bindingFor(action);
+      if (isUnbound(binding)) continue;
       if (e.code && e.code === ARROW_FALLBACK[action]) matched.push(action);
-      else if (bindingMatches(this._bindingFor(action), e.code, e.key)) matched.push(action);
+      else if (bindingMatches(binding, e.code, e.key)) matched.push(action);
     }
     return matched;
   }
 
   _keyDown(e) {
     if (!e || isTypingTarget(e.target)) return;
+    // Cmd-combos are OS/browser shortcuts, never driving inputs. (Ctrl/Alt
+    // stay live: they are plausible clutch bindings, and gear keys must
+    // still register while such a clutch is held.)
+    if (e.metaKey && e.code && !e.code.startsWith('Meta')) return;
     const actions = this._actionsForEvent(e);
     const isGameKey =
       actions.length > 0 || e.code === 'Space' || (e.code && e.code.startsWith('Arrow'));
@@ -296,9 +388,11 @@ export class Input {
     const wasHeld = {};
     for (const a of actions) wasHeld[a] = this._actionHeldByKeys(a);
     this._keys.add(e.code);
+    if (e.key != null) this._keyChars.set(e.code, e.key);
     for (const a of actions) {
+      if (a === 'left' || a === 'right') this._kbSteerOrder[a] = ++this._steerSeq;
       if (wasHeld[a]) continue;
-      if (EDGE_ACTIONS.includes(a) || a === 'handbrake') this._pushEdge(a);
+      if (EDGE_ACTIONS.includes(a) || a === 'handbrake') this._pushEdge(a, 'keyboard');
     }
   }
 
@@ -311,34 +405,58 @@ export class Input {
       }
     }
     this._keys.delete(e.code);
+    this._keyChars.delete(e.code);
   }
 
   _clearHeld() {
     this._keys.clear();
+    this._keyChars.clear();
     this._prevPadButtons = [];
+    this._prevPadLookBack = false;
+    this._kbSteerOrder = { left: 0, right: 0 };
+    this._touchSteerOrder = { left: 0, right: 0 };
     for (const k of Object.keys(this.touchState)) {
       this.touchState[k] = typeof this.touchState[k] === 'boolean' ? false : 0;
     }
-    this._prevTouch = { gearUp: false, gearDown: false, handbrake: false, lookBack: false };
+    for (const k of Object.keys(this._prevTouch)) this._prevTouch[k] = false;
+    // Queued presses must not fire when focus returns seconds later.
+    this.clearEdges();
   }
 
   // ---- gamepad -----------------------------------------------------------
+
+  _padActivity(pad) {
+    let score = 0;
+    for (const b of pad.buttons || []) if (b && (b.pressed || b.value > 0.1)) score++;
+    for (const a of pad.axes || []) if (Number.isFinite(a) && Math.abs(a) > 0.25) score++;
+    return score;
+  }
 
   _gamepad() {
     try {
       if (typeof navigator === 'undefined' || !navigator.getGamepads) return null;
       const pads = navigator.getGamepads();
       if (!pads) return null;
-      if (this._padIndex != null && pads[this._padIndex] && pads[this._padIndex].connected) {
-        return pads[this._padIndex];
-      }
+      // Prefer the last-connected pad, but an idle preferred pad must not
+      // shadow a second pad the driver is actually using.
+      let preferred = null;
+      let active = null;
+      let activeScore = 0;
       let fallback = null;
       for (const pad of pads) {
         if (!pad || !pad.connected) continue;
-        if (pad.mapping === 'standard') return pad;
-        if (!fallback) fallback = pad;
+        if (pad.index === this._padIndex) preferred = pad;
+        if (!fallback || (fallback.mapping !== 'standard' && pad.mapping === 'standard')) {
+          fallback = pad;
+        }
+        const score = this._padActivity(pad);
+        if (score > activeScore) {
+          activeScore = score;
+          active = pad;
+        }
       }
-      return fallback;
+      if (preferred && this._padActivity(preferred) > 0) return preferred;
+      return active || preferred || fallback;
     } catch {
       return null;
     }
@@ -348,27 +466,53 @@ export class Input {
     return !!this._gamepad();
   }
 
-  /** Rumble helper; silently no-ops without actuator support. Returns bool. */
+  _rumbleScale() {
+    const s = this.settings || {};
+    if (s.rumbleEnabled === false || (s.input && s.input.rumbleEnabled === false)) return 0;
+    return clamp01(this._optionAny(['rumble', 'rumbleIntensity'], 1));
+  }
+
+  /**
+   * Rumble helper; silently no-ops without actuator support. Returns bool.
+   * vibrate(intensity, ms) or vibrate({strong, weak, duration, delay}).
+   * Scaled by settings(.input).rumble (0..1, default 1).
+   */
   vibrate(intensity = 0.5, ms = 120) {
     const pad = this._gamepad();
     if (!pad) return false;
-    const mag = clamp01(intensity);
-    const duration = clamp(Number.isFinite(ms) ? ms : 120, 0, 5000);
+    const scale = this._rumbleScale();
+    if (scale <= 0) return false;
+    let strong;
+    let weak;
+    let duration;
+    let delay = 0;
+    if (intensity && typeof intensity === 'object') {
+      const strongRaw = clamp01(intensity.strong != null ? intensity.strong : intensity.intensity);
+      strong = strongRaw * scale;
+      weak = clamp01(intensity.weak != null ? intensity.weak : strongRaw * 0.6) * scale;
+      duration = clamp(Number.isFinite(intensity.duration) ? intensity.duration : 120, 0, 5000);
+      delay = clamp(Number.isFinite(intensity.delay) ? intensity.delay : 0, 0, 1000);
+    } else {
+      strong = clamp01(intensity) * scale;
+      weak = strong * 0.6;
+      duration = clamp(Number.isFinite(ms) ? ms : 120, 0, 5000);
+    }
+    if (duration <= 0 || (strong <= 0 && weak <= 0)) return false;
     try {
       const actuator = pad.vibrationActuator;
       if (actuator && actuator.playEffect) {
         const p = actuator.playEffect('dual-rumble', {
-          startDelay: 0,
+          startDelay: delay,
           duration,
-          strongMagnitude: mag,
-          weakMagnitude: mag * 0.6,
+          strongMagnitude: strong,
+          weakMagnitude: weak,
         });
         if (p && p.catch) p.catch(() => {});
         return true;
       }
       const haptics = pad.hapticActuators;
       if (haptics && haptics[0] && haptics[0].pulse) {
-        const p = haptics[0].pulse(mag, duration);
+        const p = haptics[0].pulse(Math.max(strong, weak), duration);
         if (p && p.catch) p.catch(() => {});
         return true;
       }
@@ -378,39 +522,70 @@ export class Input {
     return false;
   }
 
+  /** Stop any running rumble effect. Returns bool. */
+  stopVibrate() {
+    const pad = this._gamepad();
+    try {
+      const actuator = pad && pad.vibrationActuator;
+      if (actuator && actuator.reset) {
+        const p = actuator.reset();
+        if (p && p.catch) p.catch(() => {});
+        return true;
+      }
+    } catch {
+      /* best-effort */
+    }
+    return false;
+  }
+
   // Standard mapping: axes[0,1] left stick, axes[2,3] right stick;
   // buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start,
   // 11 R3, 12-15 D-pad up/down/left/right.
   _readGamepad() {
     const out = {
-      steer: 0, throttle: 0, brake: 0, clutch: 0,
+      steer: 0, dpadSteer: 0, throttle: 0, brake: 0, clutch: 0,
       handbrake: false, lookBack: false, active: false,
     };
     const pad = this._gamepad();
     if (!pad) {
       this._prevPadButtons = [];
+      this._prevPadLookBack = false;
+      this._activePadIndex = null;
       return out;
     }
+    // Switching pads (or first sight of one): seed edge state from the
+    // buttons already held so connecting mid-press fires no phantom shift.
+    const padChanged = pad.index !== this._activePadIndex;
+    this._activePadIndex = pad.index;
     const axes = pad.axes || [];
     const buttons = pad.buttons || [];
     const btn = (i) => buttons[i] || { pressed: false, value: 0 };
     const pressed = (i) => !!btn(i).pressed;
     const value = (i) => clamp01(btn(i).value != null ? btn(i).value : btn(i).pressed ? 1 : 0);
 
-    // Left stick steer: deadzone with rescale, then expo blend.
-    const deadzone = clamp(this._option('gamepadDeadzone', 0.12), 0, 0.5);
-    const expo = clamp01(this._option('steerExpo', 0.65));
-    const sensitivity = clamp(this._option('steerSensitivity', 1), 0.2, 2);
-    let sx = Number.isFinite(axes[0]) ? axes[0] : 0;
+    // Left stick steer: deadzone with rescale (no jump at the edge), then
+    // cubic expo blend for centre precision at full lock.
+    const deadzone = clamp(this._optionAny(['gamepadDeadzone', 'deadzone'], 0.12), 0, 0.5);
+    const expo = clamp01(this._optionAny(['steerExpo', 'expo'], 0.6));
+    const sensitivity = clamp(this._optionAny(['steerSensitivity', 'sensitivity'], 1), 0.2, 2);
+    let sx = Number.isFinite(axes[0]) ? clamp(axes[0], -1, 1) : 0;
     if (Math.abs(sx) <= deadzone) sx = 0;
     else sx = (Math.sign(sx) * (Math.abs(sx) - deadzone)) / (1 - deadzone);
-    out.steer = clamp(((1 - expo) * sx + expo * Math.sign(sx) * sx * sx) * sensitivity, -1, 1);
-    // D-pad left/right as digital steer fallback.
-    if (pressed(14)) out.steer = Math.min(out.steer, -1);
-    if (pressed(15)) out.steer = Math.max(out.steer, 1);
+    out.steer = clamp(((1 - expo) * sx + expo * sx * sx * sx) * sensitivity, -1, 1);
+    // D-pad left/right is digital steering: poll() ramps it and applies
+    // speed-sensitive lock, unlike the analogue stick path.
+    out.dpadSteer = (pressed(15) ? 1 : 0) - (pressed(14) ? 1 : 0);
 
-    out.throttle = value(7); // RT analogue
-    out.brake = value(6); // LT analogue
+    // Triggers: rest-position deadzone + early saturation so a trigger
+    // that tops out at 0.95 still reaches full throttle/brake.
+    const trigDz = clamp(this._optionAny(['triggerDeadzone'], 0.05), 0, 0.4);
+    const trigSat = clamp(this._optionAny(['triggerSaturation'], 0.98), trigDz + 0.1, 1);
+    const trigger = (i) => {
+      const v = value(i);
+      return v <= trigDz ? 0 : clamp01((v - trigDz) / (trigSat - trigDz));
+    };
+    out.throttle = trigger(7); // RT analogue
+    out.brake = trigger(6); // LT analogue
     out.clutch = pressed(0) ? 1 : 0; // A
     out.handbrake = pressed(1); // B
     // Right stick pulled down / R3 click = look back.
@@ -427,16 +602,19 @@ export class Input {
       [2, 'reset'], // X
       [8, 'photo'], // Back / Select
     ];
-    for (const [i, action] of edgeMap) {
-      if (pressed(i) && !this._prevPadButtons[i]) this._pushEdge(action);
+    if (!padChanged) {
+      for (const [i, action] of edgeMap) {
+        if (pressed(i) && !this._prevPadButtons[i]) this._pushEdge(action, 'gamepad');
+      }
+      if (out.handbrake && !this._prevPadButtons[1]) this._pushEdge('handbrake', 'gamepad');
+      if (out.lookBack && !this._prevPadLookBack) this._pushEdge('lookBack', 'gamepad');
     }
-    if (out.handbrake && !this._prevPadButtons[1]) this._pushEdge('handbrake');
-    if (out.lookBack && !this._prevPadLookBack) this._pushEdge('lookBack');
     this._prevPadLookBack = out.lookBack;
     this._prevPadButtons = buttons.map((b) => !!(b && b.pressed));
 
     out.active =
-      Math.abs(out.steer) > 0.01 || out.throttle > 0.01 || out.brake > 0.01 ||
+      Math.abs(out.steer) > 0.01 || out.dpadSteer !== 0 ||
+      out.throttle > 0.01 || out.brake > 0.01 ||
       out.handbrake || out.clutch > 0;
     if (out.active) this.lastInputType = 'gamepad';
     return out;
@@ -452,46 +630,103 @@ export class Input {
   poll(dt, speedKmh) {
     if (Number.isFinite(speedKmh)) this.setSpeed(speedKmh);
     const t = nowMs();
-    let step = Number.isFinite(dt) && dt > 0 ? dt : null;
+    // Explicit dt (including 0, e.g. paused) is honoured; omitted = measured.
+    let step = Number.isFinite(dt) && dt >= 0 ? dt : null;
     if (step == null) {
       step = this._lastPollMs == null ? 1 / 60 : (t - this._lastPollMs) / 1000;
     }
     this._lastPollMs = t;
     step = clamp(step, 0, 0.1); // tab-switch / hitch guard
 
+    // Smooth speed so a reset/teleport doesn't snap the steering lock.
+    // Rates are far above physical accel/braking, so real driving is 1:1.
+    this.speedKmh = moveTowards(
+      this.speedKmh, this._speedTargetKmh,
+      (this._speedTargetKmh > this.speedKmh ? 500 : 700) * step,
+    );
+
     const pad = this._readGamepad();
     const touch = this.touchState;
 
     // Touch edges (HUD may write touchState directly, bypassing setTouch).
-    for (const a of ['gearUp', 'gearDown', 'handbrake', 'lookBack']) {
+    // pause/camera deliberately excluded — see touchState note.
+    for (const a of ['gearUp', 'gearDown', 'handbrake', 'lookBack', 'reset', 'photo']) {
       const held = !!touch[a];
-      if (held && !this._prevTouch[a]) this._pushEdge(a);
+      if (held && !this._prevTouch[a]) this._pushEdge(a, 'touch');
       this._prevTouch[a] = held;
     }
+    // Direct touchState steer writes: record press order for last-win.
+    for (const a of ['left', 'right']) {
+      const held = as01(touch[a]) > 0;
+      if (held && !this._prevTouch[a]) this._touchSteerOrder[a] = ++this._steerSeq;
+      this._prevTouch[a] = held;
+    }
+    const touchActive =
+      as01(touch.throttle) > 0.01 || as01(touch.brake) > 0.01 ||
+      as01(touch.left) > 0.01 || as01(touch.right) > 0.01 ||
+      Math.abs(Number(touch.steer) || 0) > 0.01 ||
+      !!touch.handbrake || !!touch.gearUp || !!touch.gearDown;
+    if (touchActive && !this._prevTouch.active) this.lastInputType = 'touch';
+    this._prevTouch.active = touchActive;
 
     // --- steering ---
-    const kbSteer =
-      (this._actionHeldByKeys('right') ? 1 : 0) - (this._actionHeldByKeys('left') ? 1 : 0);
-    const touchSteer = clamp(as01(touch.right) - as01(touch.left), -1, 1);
-    const digitalSteer = Math.abs(touchSteer) > Math.abs(kbSteer) ? touchSteer : kbSteer;
+    // Last-press-wins when both directions are held (SOCD): a countersteer
+    // tap overrides immediately; releasing it hands back to the held key.
+    const socd = (leftVal, rightVal, order) => {
+      if (leftVal > 0 && rightVal > 0) {
+        if (order.left === order.right) return 0;
+        return order.left > order.right ? -leftVal : rightVal;
+      }
+      return rightVal - leftVal;
+    };
+    const kbSteer = socd(
+      this._actionHeldByKeys('left') ? 1 : 0,
+      this._actionHeldByKeys('right') ? 1 : 0,
+      this._kbSteerOrder,
+    );
+    const touchBtnSteer = socd(as01(touch.left), as01(touch.right), this._touchSteerOrder);
+    // Digital sources: strongest wins; ties/conflicts prefer touch > D-pad
+    // > keyboard (the device in the driver's hands right now).
+    let digitalSteer = kbSteer;
+    if (Math.abs(pad.dpadSteer) >= Math.abs(digitalSteer)) digitalSteer = pad.dpadSteer;
+    if (Math.abs(touchBtnSteer) >= Math.abs(digitalSteer)) digitalSteer = touchBtnSteer;
+    digitalSteer = clamp(digitalSteer, -1, 1);
 
-    // Speed sensitivity applies to digital (keyboard/touch) steering only;
-    // an analogue stick already gives the driver fine control.
-    const speedT = smoothstep(80, 260, this.speedKmh);
-    const digitalTarget = digitalSteer * (1 - 0.35 * speedT);
+    // Speed sensitivity: digital lock shrinks to 55% by ~240 km/h (hairpin
+    // speeds keep near-full lock); analogue steering is scaled only mildly.
+    const speedT = smoothstep(50, 240, this.speedKmh);
+    const digitalTarget = digitalSteer * (1 - 0.45 * speedT);
+
+    const touchAnalogue = clamp(Number(touch.steer) || 0, -1, 1);
+    const analogueRaw =
+      Math.abs(touchAnalogue) >= Math.abs(pad.steer) ? touchAnalogue : pad.steer;
+    const analogueTarget = analogueRaw * (1 - 0.15 * speedT);
 
     let steerTarget;
     let steerAnalogue = false;
-    if (Math.abs(pad.steer) >= Math.abs(digitalTarget) && Math.abs(pad.steer) > 0.001) {
-      steerTarget = pad.steer;
+    if (
+      digitalTarget !== 0 && analogueTarget !== 0 &&
+      Math.sign(digitalTarget) !== Math.sign(analogueTarget)
+    ) {
+      // Explicit digital countersteer beats a held stick/slider.
+      steerTarget = digitalTarget;
+    } else if (Math.abs(analogueTarget) >= Math.abs(digitalTarget) && analogueTarget !== 0) {
+      steerTarget = analogueTarget;
       steerAnalogue = true;
     } else {
       steerTarget = digitalTarget;
+      // Stick/slider just released to centre: keep the fast analogue
+      // centring for this settle instead of dropping to digital rates.
+      if (steerTarget === 0 && this._steerWasAnalogue) steerAnalogue = true;
     }
+    this._steerWasAnalogue = steerAnalogue && analogueTarget !== 0;
 
+    const steerRateScale = clamp(this._optionAny(['steerRate'], 1), 0.5, 1.8);
     if (steerAnalogue) {
-      // Track the stick closely, just de-jittered.
-      this._steer = moveTowards(this._steer, steerTarget, 14 * step);
+      // Track the stick/slider closely, just de-jittered; snap to centre
+      // on release (the stick spring already did most of the work).
+      const rate = (steerTarget === 0 ? 22 : 18) * steerRateScale;
+      this._steer = moveTowards(this._steer, steerTarget, rate * step);
     } else {
       const movingOut =
         Math.sign(steerTarget) === Math.sign(this._steer) &&
@@ -499,41 +734,55 @@ export class Input {
       const reversing =
         steerTarget !== 0 && this._steer !== 0 && Math.sign(steerTarget) !== Math.sign(this._steer);
       // Attack slower at speed (stability), return-to-centre faster at speed.
-      const attackRate = 3.4 - 1.1 * speedT;
-      const centreRate = 4.2 + 2.6 * speedT;
-      const rate = movingOut ? attackRate : reversing ? attackRate + centreRate : centreRate;
+      const attackRate = lerp(3.8, 2.6, speedT);
+      const centreRate = lerp(5.0, 8.0, speedT);
+      const rate =
+        (movingOut ? attackRate : reversing ? attackRate + centreRate : centreRate) *
+        steerRateScale;
       this._steer = moveTowards(this._steer, steerTarget, rate * step);
     }
     if (steerTarget === 0 && Math.abs(this._steer) < 0.001) this._steer = 0;
 
-    // --- pedals: max of sources, analogue ramps ---
-    const throttleTarget = Math.max(
-      this._actionHeldByKeys('throttle') ? 1 : 0,
-      as01(touch.throttle),
-      pad.throttle,
+    // --- pedals: max of sources; ramp shape depends on the source ---
+    // Analogue triggers/touch pedals track almost directly (the driver's
+    // finger is the ramp). Digital keys get shaped ramps: soft throttle
+    // tip-in that builds, firm initial brake bite, slow clutch release
+    // for launch modulation. Throttle+brake together stay live
+    // (left-foot braking) — neither cancels the other.
+    const pedalRateScale = clamp(this._optionAny(['pedalRate'], 1), 0.5, 2);
+    const rampPedal = (name, current, digitalHeld, analogueVal, shape) => {
+      const target = Math.max(digitalHeld ? 1 : 0, analogueVal);
+      if (target > 0) {
+        this._pedalSource[name] =
+          digitalHeld && analogueVal < 1 ? 'digital' : 'analogue';
+      }
+      let rate;
+      if (this._pedalSource[name] === 'analogue') {
+        rate = shape.analogue;
+      } else if (target > current) {
+        rate = lerp(shape.attack0, shape.attack1, current) * pedalRateScale;
+      } else {
+        rate = shape.release * pedalRateScale;
+      }
+      return moveTowards(current, target, rate * step);
+    };
+    this._throttle = rampPedal(
+      'throttle', this._throttle,
+      this._actionHeldByKeys('throttle'),
+      Math.max(as01(touch.throttle), pad.throttle),
+      { attack0: 5.0, attack1: 9.0, release: 9, analogue: 28 },
     );
-    const brakeTarget = Math.max(
-      this._actionHeldByKeys('brake') ? 1 : 0,
-      as01(touch.brake),
-      pad.brake,
+    this._brake = rampPedal(
+      'brake', this._brake,
+      this._actionHeldByKeys('brake'),
+      Math.max(as01(touch.brake), pad.brake),
+      { attack0: 13, attack1: 8, release: 7.5, analogue: 28 },
     );
-    const clutchTarget = Math.max(
-      this._actionHeldByKeys('clutch') ? 1 : 0,
+    this._clutch = rampPedal(
+      'clutch', this._clutch,
+      this._actionHeldByKeys('clutch') || pad.clutch > 0,
       as01(touch.clutch),
-      pad.clutch,
-    );
-    // Fast attack, slightly softer release; analogue sources track tighter.
-    this._throttle = moveTowards(
-      this._throttle, throttleTarget,
-      (throttleTarget > this._throttle ? 8 : 10) * step,
-    );
-    this._brake = moveTowards(
-      this._brake, brakeTarget,
-      (brakeTarget > this._brake ? 10 : 8) * step,
-    );
-    this._clutch = moveTowards(
-      this._clutch, clutchTarget,
-      (clutchTarget > this._clutch ? 10 : 6) * step,
+      { attack0: 12, attack1: 12, release: 5.5, analogue: 20 },
     );
 
     const handbrake =
@@ -567,9 +816,14 @@ export class Input {
     this._clearHeld();
     this.clearEdges();
     this._steer = 0;
+    this._steerWasAnalogue = false;
     this._throttle = 0;
     this._brake = 0;
     this._clutch = 0;
+    this._pedalSource = { throttle: 'digital', brake: 'digital', clutch: 'digital' };
+    this.speedKmh = 0;
+    this._speedTargetKmh = 0;
+    this._speedInit = false;
     this._lastPollMs = null;
   }
 

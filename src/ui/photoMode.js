@@ -18,16 +18,23 @@
 //   game.renderOnce?.()           called synchronously right before capture
 //                                 (and per-frame by our fallback loop, below)
 //
-// Capture caveat: canvas.toDataURL only sees the drawing buffer. If the
+// Capture caveat: reading the canvas only sees the drawing buffer. If the
 // renderer was created without preserveDrawingBuffer, the buffer is cleared
 // after compositing, so renderOnce() MUST render in the same task immediately
-// before toDataURL — which is exactly what capture() does (no await between).
-// If renderOnce is missing and the buffer is not preserved, the PNG may be
-// blank; we warn in the status line when the result looks suspiciously small.
-// Grid / letterbox / panel are DOM and never appear in the captured PNG.
+// before the copy — which is exactly what capture() does (no await between
+// render and drawImage into a 2D canvas; PNG encoding then runs async on
+// the copy). If renderOnce is missing and the buffer is not preserved, the
+// PNG may be blank; we warn when the result looks suspiciously small.
+// Grid / bars / panel are DOM and never appear in the PNG (letterbox crops).
 //
-// Free-fly: WASD move, Q/E down/up, Shift fast, mouse-drag on the overlay
-// background looks around, wheel adjusts fly speed. Movement is driven by
+// Free-fly (AC F7 / CSP-flavoured): WASD/arrows move, Q/E or Z/C down/up,
+// Shift fast, Alt slow (fine framing), F/G roll, [ ] field of view, drag
+// looks around (sensitivity scales with FOV), wheel adjusts fly speed,
+// Alt+wheel zooms. T thirds grid, L letterbox, H / Ctrl+H hide UI (AC),
+// P capture, R reset, Esc exit. Letterbox is a true 2.39:1 crop: the bars
+// are sized from the viewport aspect and the captured PNG is cropped to
+// match the framing (no black bars baked in). Capture can hotsample at 2x
+// by briefly doubling the renderer pixel ratio. Movement is driven by
 // update(dt) when the game calls it; if the game loop is fully paused and
 // stops calling update, an internal rAF fallback steps the camera and calls
 // game.renderOnce?.() so flying still works. The fallback stands down
@@ -38,7 +45,7 @@ const STYLE = `
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f2f3f5;
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .wapm-root.wapm-dragging{cursor:grabbing}
-.wapm-grid{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .18s;
+.wapm-grid{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;opacity:0;transition:opacity .18s;
   background:
    linear-gradient(to right,transparent calc(33.333% - 1px),rgba(255,255,255,.45) 33.333%,transparent calc(33.333% + 1px)),
    linear-gradient(to right,transparent calc(66.666% - 1px),rgba(255,255,255,.45) 66.666%,transparent calc(66.666% + 1px)),
@@ -48,7 +55,7 @@ const STYLE = `
 .wapm-bar{position:absolute;left:0;right:0;height:0;background:#000;pointer-events:none;
   transition:height .28s ease;z-index:2}
 .wapm-bar-top{top:0}.wapm-bar-bottom{bottom:0}
-.wapm-root.wapm-letterbox .wapm-bar{height:11vh}
+/* Bar height is set in JS from the viewport aspect (true 2.39:1 crop). */
 .wapm-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}
 .wapm-flash.wapm-go{animation:wapm-flash .32s ease-out}
 @keyframes wapm-flash{0%{opacity:.85}100%{opacity:0}}
@@ -83,6 +90,8 @@ const STYLE = `
   background:#e10600;color:#fff;font-size:13.5px;font-weight:750;letter-spacing:.14em;font-family:inherit}
 .wapm-capture:hover{background:#f51d14}
 .wapm-capture:active{transform:translateY(1px)}
+.wapm-capture:disabled{opacity:.55;cursor:wait;transform:none}
+.wapm-wide{grid-column:span 2}
 .wapm-exit{width:100%;margin-top:7px}
 .wapm-status{min-height:16px;margin:9px 0 0;font-size:11.5px;line-height:1.45;color:#a7adb8}
 .wapm-status a{color:#fff;font-weight:650}
@@ -96,8 +105,10 @@ const STYLE = `
 `;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const DEG = 180 / Math.PI;
 const RAD = Math.PI / 180;
+const FOV_MIN = 15;              // ~91 mm vertical-equivalent: tight car portrait
+const FOV_MAX = 110;             // wide interior / landscape
+const LETTERBOX_ASPECT = 2.39;   // anamorphic crop, bars + PNG alike
 
 let current = null;
 
@@ -116,12 +127,16 @@ export function mount(rootEl, game = {}) {
   let exitingViaGame = false;
   let pausedByUs = false;
   const pos = { x: 0, y: 2, z: 0 };
+  const vel = { x: 0, y: 0, z: 0 };            // smoothed fly velocity, m/s
   let yaw = 0, pitch = 0;                       // radians; pitch + = look up
   let roll = clamp(Number(photoState?.roll ?? settings.photoRoll ?? 0) || 0, -60, 60); // degrees
-  let fov = clamp(Number(photoState?.fov ?? settings.photoFov ?? settings.fov ?? cam()?.fov ?? 60) || 60, 20, 120);
+  let fov = clamp(Number(photoState?.fov ?? settings.photoFov ?? settings.fov ?? cam()?.fov ?? 60) || 60, FOV_MIN, FOV_MAX);
   let flySpeed = clamp(Number(settings.photoFlySpeed) || 14, 1, 80); // m/s
   let gridOn = !!(photoState?.grid ?? settings.photoGrid);
   let letterboxOn = !!(photoState?.letterbox ?? settings.photoLetterbox);
+  let captureScale = (photoState?.captureScale ?? settings.photoCaptureScale) === 2 ? 2 : 1;
+  let capturing = false;
+  let lastObjectUrl = null;
   let uiHidden = false;
   const keys = new Set();
   let saved = null;                             // camera transform to restore
@@ -138,7 +153,7 @@ export function mount(rootEl, game = {}) {
       up: c.up ? { x: c.up.x, y: c.up.y, z: c.up.z } : null,
     };
     pos.x = saved.x; pos.y = saved.y; pos.z = saved.z;
-    if (saved.fov != null && photoState?.fov == null && settings.photoFov == null) fov = clamp(saved.fov, 20, 120);
+    if (saved.fov != null && photoState?.fov == null && settings.photoFov == null) fov = clamp(saved.fov, FOV_MIN, FOV_MAX);
     // Derive yaw/pitch from the current forward vector.
     const f = forwardOf(c);
     if (f) {
@@ -255,20 +270,23 @@ export function mount(rootEl, game = {}) {
     <div class="wapm-bar wapm-bar-bottom" aria-hidden="true"></div>
     <div class="wapm-flash" aria-hidden="true"></div>
     <div class="wapm-hint">
-      <b>Free camera</b> — drag to look, scroll for speed<br>
+      <b>Free camera</b> — drag to look, scroll speed, Alt+scroll zoom<br>
       <span class="wapm-key">W</span><span class="wapm-key">A</span><span class="wapm-key">S</span><span class="wapm-key">D</span> fly
       <span class="wapm-key">Q</span>/<span class="wapm-key">E</span> down/up
-      <span class="wapm-key">Shift</span> fast<br>
-      <span class="wapm-key">G</span> grid <span class="wapm-key">L</span> letterbox
-      <span class="wapm-key">H</span> hide UI <span class="wapm-key">P</span> capture
-      <span class="wapm-key">R</span> reset <span class="wapm-key">Esc</span> exit
+      <span class="wapm-key">Shift</span> fast <span class="wapm-key">Alt</span> slow<br>
+      <span class="wapm-key">F</span>/<span class="wapm-key">G</span> roll
+      <span class="wapm-key">[</span><span class="wapm-key">]</span> FOV
+      <span class="wapm-key">T</span> grid <span class="wapm-key">L</span> letterbox
+      <span class="wapm-key">H</span> hide UI<br>
+      <span class="wapm-key">P</span> capture <span class="wapm-key">R</span> reset
+      <span class="wapm-key">Esc</span> exit
     </div>
     <div class="wapm-panel">
       <h2>PHOTO <span>MODE</span></h2>
       <p class="wapm-sub">Free camera — the race is paused.</p>
       <div class="wapm-row">
         <label for="wapm-fov">Field of view <output id="wapm-fov-out"></output></label>
-        <input id="wapm-fov" type="range" min="20" max="120" step="1" aria-label="Field of view in degrees">
+        <input id="wapm-fov" type="range" min="15" max="110" step="0.5" aria-label="Field of view in degrees">
       </div>
       <div class="wapm-row">
         <label for="wapm-roll">Roll <output id="wapm-roll-out"></output></label>
@@ -276,9 +294,10 @@ export function mount(rootEl, game = {}) {
       </div>
       <div class="wapm-toggles">
         <button type="button" class="wapm-btn" id="wapm-grid-btn" aria-pressed="false">Thirds grid</button>
-        <button type="button" class="wapm-btn" id="wapm-letter-btn" aria-pressed="false">Letterbox</button>
+        <button type="button" class="wapm-btn" id="wapm-letter-btn" aria-pressed="false">Letterbox 2.39:1</button>
         <button type="button" class="wapm-btn" id="wapm-hide-btn" aria-pressed="false">Hide UI</button>
-        <button type="button" class="wapm-btn" id="wapm-reset-btn">Reset view</button>
+        <button type="button" class="wapm-btn" id="wapm-scale-btn" aria-pressed="false">Capture 2×</button>
+        <button type="button" class="wapm-btn wapm-wide" id="wapm-reset-btn">Reset view</button>
       </div>
       <button type="button" class="wapm-capture" id="wapm-capture">CAPTURE PNG</button>
       <button type="button" class="wapm-btn wapm-exit" id="wapm-exit">Exit photo mode (Esc)</button>
@@ -289,12 +308,14 @@ export function mount(rootEl, game = {}) {
 
   const $ = (sel) => el.querySelector(sel);
   const gridEl = $('.wapm-grid');
+  const barTopEl = $('.wapm-bar-top');
+  const barBottomEl = $('.wapm-bar-bottom');
   const flashEl = $('.wapm-flash');
   const panelEl = $('.wapm-panel');
   const fovInput = $('#wapm-fov'), fovOut = $('#wapm-fov-out');
   const rollInput = $('#wapm-roll'), rollOut = $('#wapm-roll-out');
   const gridBtn = $('#wapm-grid-btn'), letterBtn = $('#wapm-letter-btn');
-  const hideBtn = $('#wapm-hide-btn'), resetBtn = $('#wapm-reset-btn');
+  const hideBtn = $('#wapm-hide-btn'), scaleBtn = $('#wapm-scale-btn'), resetBtn = $('#wapm-reset-btn');
   const captureBtn = $('#wapm-capture'), exitBtn = $('#wapm-exit'), showBtn = $('#wapm-show');
   const statusEl = $('#wapm-status'), posEl = $('#wapm-pos');
 
@@ -304,7 +325,7 @@ export function mount(rootEl, game = {}) {
     if (link) {
       const a = document.createElement('a');
       a.href = link.href;
-      a.download = 'webac-photo.png';
+      a.download = link.download || 'webac-photo.png';
       a.textContent = link.text;
       statusEl.append(document.createTextNode(' '), a);
     }
@@ -315,7 +336,7 @@ export function mount(rootEl, game = {}) {
     try {
       Object.assign(photoState, {
         active, fov, roll, grid: gridOn, letterbox: letterboxOn,
-        position: { ...pos }, yaw, pitch,
+        captureScale, flySpeed, position: { ...pos }, yaw, pitch,
       });
     } catch { /* read-only state object; ignore */ }
   }
@@ -326,22 +347,42 @@ export function mount(rootEl, game = {}) {
       settings.photoRoll = roll;
       settings.photoGrid = gridOn;
       settings.photoLetterbox = letterboxOn;
+      settings.photoCaptureScale = captureScale;
       settings.photoFlySpeed = Math.round(flySpeed * 10) / 10;
     } catch { /* frozen settings; ignore */ }
     syncPhotoState();
   }
 
+  // True 2.39:1 bars for whatever the viewport aspect is (a fixed vh bar is
+  // only right at one aspect); the thirds grid insets to the cropped area so
+  // composition lines describe the PNG that will actually be saved.
+  function layoutLetterbox() {
+    const w = el.clientWidth || window.innerWidth || 0;
+    const h = el.clientHeight || window.innerHeight || 0;
+    const bar = letterboxOn && w > 0 && h > 0
+      ? Math.max(0, (h - w / LETTERBOX_ASPECT) / 2)
+      : 0;
+    barTopEl.style.height = `${bar}px`;
+    barBottomEl.style.height = `${bar}px`;
+    gridEl.style.top = `${bar}px`;
+    gridEl.style.bottom = `${bar}px`;
+  }
+
   function refreshControls() {
-    fovInput.value = String(Math.round(fov));
-    fovOut.textContent = `${Math.round(fov)}°`;
+    fovInput.value = String(fov);
+    // Vertical FOV -> 35 mm-equivalent focal length (24 mm sensor height).
+    const focalMm = Math.round(12 / Math.tan((fov * RAD) / 2));
+    fovOut.textContent = `${Math.round(fov)}° · ~${focalMm}mm`;
     rollInput.value = String(roll);
     rollOut.textContent = `${roll > 0 ? '+' : ''}${Number(roll.toFixed(1))}°`;
     gridEl.classList.toggle('wapm-on', gridOn);
     gridBtn.setAttribute('aria-pressed', String(gridOn));
     el.classList.toggle('wapm-letterbox', letterboxOn);
     letterBtn.setAttribute('aria-pressed', String(letterboxOn));
+    scaleBtn.setAttribute('aria-pressed', String(captureScale === 2));
     el.classList.toggle('wapm-ui-hidden', uiHidden);
     hideBtn.setAttribute('aria-pressed', String(uiHidden));
+    layoutLetterbox();
   }
 
   let lastPosText = '';
@@ -353,6 +394,7 @@ export function mount(rootEl, game = {}) {
   // ---- actions --------------------------------------------------------------
   function resetView() {
     if (saved) { pos.x = saved.x; pos.y = saved.y; pos.z = saved.z; }
+    vel.x = 0; vel.y = 0; vel.z = 0;
     roll = 0;
     // Re-derive yaw/pitch from the saved orientation's forward vector.
     if (saved?.quat) {
@@ -368,7 +410,7 @@ export function mount(rootEl, game = {}) {
       yaw = saved.rot.y || 0;
       pitch = saved.rot.x || 0;
     }
-    if (saved?.fov != null) fov = clamp(saved.fov, 20, 120);
+    if (saved?.fov != null) fov = clamp(saved.fov, FOV_MIN, FOV_MAX);
     applyCamera();
     refreshControls();
     persist();
@@ -376,41 +418,108 @@ export function mount(rootEl, game = {}) {
   }
 
   function capture() {
+    if (capturing) return;
     const canvas = (() => {
       try { return game.renderer?.domElement || document.querySelector('canvas'); }
       catch { return document.querySelector('canvas'); }
     })();
-    if (!canvas || typeof canvas.toDataURL !== 'function') {
+    if (!canvas || (typeof canvas.toBlob !== 'function' && typeof canvas.toDataURL !== 'function')) {
       setStatus('No render canvas found — nothing to capture.');
       return;
     }
     applyCamera();
-    let dataUrl;
+    const renderer = game.renderer || null;
+    let restorePixelRatio = null;
+    let usedScale = 1;
+    let shot = null; // { canvas, width, height } copied synchronously below
     try {
+      // Optional 2x hotsample: double the pixel ratio for one synchronous
+      // render, then restore it in the finally block. Capped so a 4K /
+      // high-DPI buffer can't allocate an absurd PNG. Requires renderOnce:
+      // without a re-render at the new size there is nothing bigger to grab.
+      if (captureScale === 2 && typeof game.renderOnce === 'function'
+          && typeof renderer?.getPixelRatio === 'function'
+          && typeof renderer?.setPixelRatio === 'function') {
+        const pr = renderer.getPixelRatio();
+        if (pr > 0 && canvas.width * 2 <= 8192 && canvas.height * 2 <= 8192
+            && canvas.width * canvas.height * 4 <= 36e6) {
+          renderer.setPixelRatio(pr * 2);
+          restorePixelRatio = pr;
+          usedScale = 2;
+        }
+      }
       // Same task, no await in between: required when the drawing buffer is
-      // not preserved (see header caveat).
+      // not preserved (see header caveat). Copy (and letterbox-crop) into a
+      // 2D canvas right now, so the async PNG encode below can never race
+      // the buffer being cleared or resized back.
       game.renderOnce?.();
-      dataUrl = canvas.toDataURL('image/png');
+      let sx = 0, sy = 0, sw = canvas.width, sh = canvas.height;
+      if (letterboxOn && sw > 0 && sh > 0) {
+        if (sw / sh > LETTERBOX_ASPECT) { sh = Math.round(sw / LETTERBOX_ASPECT); sy = Math.round((canvas.height - sh) / 2); }
+        else { sw = Math.round(sh * LETTERBOX_ASPECT); sx = Math.round((canvas.width - sw) / 2); }
+      }
+      const copy = document.createElement('canvas');
+      copy.width = sw; copy.height = sh;
+      const ctx = copy.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      shot = { canvas: copy, width: sw, height: sh };
     } catch (err) {
       setStatus(`Capture failed (${err?.name || 'error'}). The canvas may be tainted or the buffer already cleared.`);
       return;
+    } finally {
+      if (restorePixelRatio != null) {
+        try { renderer.setPixelRatio(restorePixelRatio); game.renderOnce?.(); } catch { /* renderer gone */ }
+      }
     }
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = 'webac-photo.png';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    flashEl.classList.remove('wapm-go');
-    void flashEl.offsetWidth; // restart the animation
-    flashEl.classList.add('wapm-go');
-    const kb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
-    if (dataUrl.length < 4000) {
-      setStatus('Saved, but the image looks blank — the drawing buffer may not be preserved and renderOnce() is unavailable.',
-        { href: dataUrl, text: 'Download again' });
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const filename = `webac-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`
+      + `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`;
+    const finish = (href, bytes, isObjectUrl) => {
+      capturing = false;
+      captureBtn.disabled = false;
+      if (isObjectUrl) {
+        if (lastObjectUrl) URL.revokeObjectURL(lastObjectUrl);
+        lastObjectUrl = href;
+      }
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      flashEl.classList.remove('wapm-go');
+      void flashEl.offsetWidth; // restart the animation
+      flashEl.classList.add('wapm-go');
+      const kb = Math.max(1, Math.round(bytes / 1024));
+      const detail = `${shot.width}×${shot.height}${usedScale === 2 ? ', 2×' : captureScale === 2 ? ', 2× unavailable at this size' : ''}`
+        + `${letterboxOn ? ', 2.39:1 crop' : ''}, ~${kb} KB`;
+      if (bytes < 4000) {
+        setStatus(`Saved ${filename}, but the image looks blank — the drawing buffer may not be preserved and renderOnce() is unavailable.`,
+          { href, download: filename, text: 'Download again' });
+      } else {
+        setStatus(`Saved ${filename} (${detail}).`,
+          { href, download: filename, text: 'Download again' });
+      }
+    };
+    capturing = true;
+    captureBtn.disabled = true;
+    if (typeof shot.canvas.toBlob === 'function') {
+      shot.canvas.toBlob((blob) => {
+        if (blob) finish(URL.createObjectURL(blob), blob.size, true);
+        else { capturing = false; captureBtn.disabled = false; setStatus('Capture failed — PNG encoding returned nothing.'); }
+      }, 'image/png');
     } else {
-      setStatus(`Saved webac-photo.png (${canvas.width}×${canvas.height}, ~${kb} KB).`,
-        { href: dataUrl, text: 'Download again' });
+      try {
+        const dataUrl = shot.canvas.toDataURL('image/png');
+        finish(dataUrl, Math.round((dataUrl.length * 3) / 4), false);
+      } catch (err) {
+        capturing = false;
+        captureBtn.disabled = false;
+        setStatus(`Capture failed (${err?.name || 'error'}).`);
+      }
     }
   }
 
@@ -429,8 +538,26 @@ export function mount(rootEl, game = {}) {
   function step(dt) {
     if (!active) return;
     dt = clamp(Number(dt) || 0, 0, 0.1);
-    if (dt > 0 && keys.size) {
-      const speed = flySpeed * ((keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 4 : 1);
+    if (dt > 0) {
+      const fine = keys.has('AltLeft') || keys.has('AltRight');
+      // Held roll (CSP F/G) and FOV ([ ]) keys; Alt makes both fine-grained.
+      let framingChanged = false;
+      if (keys.has('KeyF') || keys.has('KeyG')) {
+        const dir = (keys.has('KeyG') ? 1 : 0) - (keys.has('KeyF') ? 1 : 0);
+        if (dir) { roll = clamp(roll + dir * (fine ? 7 : 28) * dt, -60, 60); framingChanged = true; }
+      }
+      if (keys.has('BracketLeft') || keys.has('BracketRight')) {
+        const dir = (keys.has('BracketRight') ? 1 : 0) - (keys.has('BracketLeft') ? 1 : 0);
+        if (dir) { fov = clamp(fov + dir * (fine ? 6 : 24) * dt, FOV_MIN, FOV_MAX); framingChanged = true; }
+      }
+      if (framingChanged) { refreshControls(); persist(); }
+
+      // Desired velocity from the held keys, then exponential smoothing
+      // toward it: the camera eases in and glides to a stop instead of
+      // starting/stopping dead, which is how you frame a shot precisely.
+      const speed = flySpeed
+        * ((keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 4 : 1)
+        * (fine ? 0.22 : 1);
       const cp = Math.cos(pitch);
       const fwd = { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
       const right = { x: Math.cos(yaw), y: 0, z: -Math.sin(yaw) };
@@ -440,15 +567,21 @@ export function mount(rootEl, game = {}) {
       if (keys.has('KeyS') || keys.has('ArrowDown')) add(fwd, -1);
       if (keys.has('KeyD') || keys.has('ArrowRight')) add(right, 1);
       if (keys.has('KeyA') || keys.has('ArrowLeft')) add(right, -1);
-      if (keys.has('KeyE') || keys.has('Space')) move.y += 1;
+      if (keys.has('KeyE') || keys.has('KeyZ') || keys.has('Space')) move.y += 1;
       if (keys.has('KeyQ') || keys.has('KeyC')) move.y -= 1;
       const len = Math.hypot(move.x, move.y, move.z);
-      if (len > 0) {
-        const s = (speed * dt) / len;
-        pos.x = clamp(pos.x + move.x * s, -3000, 3000);
-        pos.y = clamp(pos.y + move.y * s, 0.2, 600);
-        pos.z = clamp(pos.z + move.z * s, -3000, 3000);
-      }
+      const want = len > 0
+        ? { x: (move.x / len) * speed, y: (move.y / len) * speed, z: (move.z / len) * speed }
+        : { x: 0, y: 0, z: 0 };
+      const tau = len > 0 ? 0.1 : 0.16; // glide out a touch slower than in
+      const a = 1 - Math.exp(-dt / tau);
+      vel.x += (want.x - vel.x) * a;
+      vel.y += (want.y - vel.y) * a;
+      vel.z += (want.z - vel.z) * a;
+      if (len === 0 && Math.hypot(vel.x, vel.y, vel.z) < 0.01) { vel.x = 0; vel.y = 0; vel.z = 0; }
+      pos.x = clamp(pos.x + vel.x * dt, -3000, 3000);
+      pos.y = clamp(pos.y + vel.y * dt, 0.05, 600); // low enough for wheel/detail shots
+      pos.z = clamp(pos.z + vel.z * dt, -3000, 3000);
     }
     applyCamera();
     refreshPos();
@@ -456,12 +589,22 @@ export function mount(rootEl, game = {}) {
   }
 
   // ---- events -------------------------------------------------------------------
-  const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC',
-    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight']);
+  const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyZ', 'KeyC',
+    'KeyF', 'KeyG', 'BracketLeft', 'BracketRight',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
+    'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight']);
 
   function onKeyDown(e) {
     if (!active) return;
     if (e.code === 'Escape' || e.code === 'F8') { e.preventDefault(); exit(); return; }
+    // AC muscle memory: Ctrl+H hides the UI. Every other Ctrl/Cmd combo is
+    // the browser's (Ctrl+R must not reset the view on its way to reload).
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyH') {
+      e.preventDefault();
+      uiHidden = !uiHidden; refreshControls();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) return;
     const tag = e.target?.tagName;
     const inField = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
     if (MOVE_CODES.has(e.code)) {
@@ -471,7 +614,7 @@ export function mount(rootEl, game = {}) {
       return;
     }
     if (e.repeat || inField) return;
-    if (e.code === 'KeyG') { gridOn = !gridOn; refreshControls(); persist(); }
+    if (e.code === 'KeyT') { gridOn = !gridOn; refreshControls(); persist(); }
     else if (e.code === 'KeyL') { letterboxOn = !letterboxOn; refreshControls(); persist(); }
     else if (e.code === 'KeyH') { uiHidden = !uiHidden; refreshControls(); }
     else if (e.code === 'KeyP') capture();
@@ -497,8 +640,11 @@ export function mount(rootEl, game = {}) {
     const dx = e.clientX - dragging.x;
     const dy = e.clientY - dragging.y;
     dragging.x = e.clientX; dragging.y = e.clientY;
-    yaw -= dx * 0.0032;
-    pitch = clamp(pitch - dy * 0.0032, -1.45, 1.45);
+    // Look sensitivity scales with FOV: a telephoto shot pans slowly enough
+    // to place the car on a thirds line, a wide shot still turns freely.
+    const sens = 0.0032 * clamp(fov / 60, 0.35, 1.5);
+    yaw -= dx * sens;
+    pitch = clamp(pitch - dy * sens, -1.45, 1.45);
     applyCamera();
     syncPhotoState();
   }
@@ -511,14 +657,25 @@ export function mount(rootEl, game = {}) {
   function onWheel(e) {
     if (panelEl.contains(e.target)) return;
     e.preventDefault();
+    if (e.altKey) {
+      // Alt+wheel = zoom (FOV), proportional to scroll amount so trackpads
+      // and notched wheels both feel right. Scroll up = longer lens.
+      const unit = e.deltaMode === 1 ? 0.06 : e.deltaMode === 2 ? 0.6 : 0.0012;
+      fov = clamp(fov * Math.exp(e.deltaY * unit), FOV_MIN, FOV_MAX);
+      applyCamera();
+      refreshControls();
+      persist();
+      return;
+    }
     flySpeed = clamp(flySpeed * (e.deltaY < 0 ? 1.18 : 1 / 1.18), 1, 80);
     refreshPos();
     persist();
   }
+  function onResize() { layoutLetterbox(); }
   function onContextMenu(e) { e.preventDefault(); }
 
   fovInput.addEventListener('input', () => {
-    fov = clamp(Number(fovInput.value) || 60, 20, 120);
+    fov = clamp(Number(fovInput.value) || 60, FOV_MIN, FOV_MAX);
     applyCamera(); refreshControls(); persist();
   });
   rollInput.addEventListener('input', () => {
@@ -528,6 +685,7 @@ export function mount(rootEl, game = {}) {
   gridBtn.addEventListener('click', () => { gridOn = !gridOn; refreshControls(); persist(); });
   letterBtn.addEventListener('click', () => { letterboxOn = !letterboxOn; refreshControls(); persist(); });
   hideBtn.addEventListener('click', () => { uiHidden = !uiHidden; refreshControls(); });
+  scaleBtn.addEventListener('click', () => { captureScale = captureScale === 2 ? 1 : 2; refreshControls(); persist(); });
   resetBtn.addEventListener('click', resetView);
   captureBtn.addEventListener('click', capture);
   exitBtn.addEventListener('click', exit);
@@ -542,6 +700,7 @@ export function mount(rootEl, game = {}) {
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onBlur);
+  window.addEventListener('resize', onResize);
 
   // ---- fallback rAF (only steps when the game stops calling update) -------------
   let rafId = 0;
@@ -572,6 +731,8 @@ export function mount(rootEl, game = {}) {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('resize', onResize);
+      if (lastObjectUrl) { URL.revokeObjectURL(lastObjectUrl); lastObjectUrl = null; }
       keys.clear();
       restoreCamera();
       el.remove();

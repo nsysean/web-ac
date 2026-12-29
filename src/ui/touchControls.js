@@ -1,42 +1,53 @@
-// src/ui/touchControls.js — on-screen touch driving controls (team B7 HUD).
+// src/ui/touchControls.js — on-screen touch driving controls (W2-3d).
 //
 //   import { createTouchControls } from './touchControls.js';
-//   const touch = createTouchControls(game.input, game);
-//   hudRoot.appendChild(touch.element);   // element is position:fixed, any parent works
-//   touch.setVisible(true);               // force show; false = force hide; null = auto
-//   touch.unmount();                      // removes DOM + listeners, clears all inputs
+//   const touch = createTouchControls(game.input, game); // game optional
+//   hudRoot.appendChild(touch.element);   // position:fixed, any parent works
+//   touch.setVisible(true);               // force show; false = hide; null = auto
+//   touch.unmount();                      // removes DOM + listeners, clears inputs
+//
+// Controls (all multi-touch: every control tracks its own pointerIds with
+// setPointerCapture, so steer + throttle + handbrake + gear can be held by
+// different fingers at once; sliding a finger never loses its control):
+//   Steer pad (bottom-left)  analogue: thumb X vs pad centre -> left/right
+//                            0..1 (deadzone + expo at centre, full lock at
+//                            the edges, slide across centre to reverse).
+//   Pedals (bottom-right)    analogue: finger Y in the pedal -> 0..1
+//                            (top = full, bottom = feather, slide below the
+//                            pedal to reach a true 0 without lifting).
+//   Gear − / Gear +          momentary booleans, latched >=90 ms so a quick
+//                            tap is never missed between input polls.
+//   Handbrake                held boolean.
+//   Pause / Camera           top corners, fire on press (see routing below).
 //
 // Input contract: every control writes through one helper that sets BOTH
 //   input.touchState[name] = value        (and game.input.touchState if distinct)
 //   input.setTouch?.(name, value)
-// for name in throttle|brake|left|right (0..1 numbers) and
-// handbrake|gearUp|gearDown (booleans). Releasing a button clears it to 0/false.
+// for throttle|brake|left|right (0..1 numbers) and
+// handbrake|gearUp|gearDown|pause|camera (booleans). Release clears to 0/false.
 //
-// Pedals are analogue: value comes from the touch Y position inside the pedal
-// (top = 1.0, bottom = 0.25, so any press still moves the car) and updates as
-// the finger slides. Steering is binary 0/1 (core/input.js ramps it).
-//
-// Pause / camera are not part of touchState in core/input.js (its setTouch
-// ignores unknown names), so on press this module, in order:
-//   1. writes touchState.pause / touchState.camera = true (false on release)
-//      and calls setTouch?.('pause'|'camera', ...) for future input support;
-//   2. calls exactly ONE of: game.togglePause()/pauseToggle()/onPause()/pause()
+// Pause / camera routing — exactly ONE route fires per press, first match:
+//   1. game.togglePause()/pauseToggle()/onPause()/pause()
 //      resp. game.cycleCamera()/nextCamera()/toggleCamera()/onCamera()/
-//      game.cameraRig.cycle()/next() — whichever exists first;
-//   3. else emits game.events.emit('pause'|'camera', { reason:'touch', source:'touchControls' });
-//   4. else dispatches a bubbling CustomEvent 'web-ac:pause' / 'web-ac:camera'
-//      on the root element.
-// Integrator: wire ONE of those routes, not several, or pause will double-toggle.
+//      game.cameraRig.cycle()/next()
+//   2. input._pushEdge('pause'|'camera') — core/input.js edge queue, which
+//      game._actionPressed() consumes. This is the route that makes the
+//      buttons work when the HUD constructs us with only `input`.
+//   3. game.events.emit('pause'|'camera', { reason:'touch', source:'touchControls' })
+//   4. bubbling CustomEvent 'web-ac:pause' / 'web-ac:camera' on the root.
+// Integrator: wire ONE of those routes, not several, or pause double-toggles.
 //
 // Visibility: auto-shows only on coarse-pointer / touch devices
 // (matchMedia '(pointer: coarse)' / '(any-pointer: coarse)', or the first
 // touch pointerdown on a hybrid device). setVisible(true|false) overrides
 // until setVisible(null) returns to auto. Hiding always clears held inputs.
+// Note: the HUD currently only constructs this module when its own coarse
+// check matches, so on hybrid devices the first-touch reveal here only
+// applies once constructed. index.html needs viewport-fit=cover for the
+// safe-area insets below to be non-zero on notched phones.
 //
 // DOM only, no imports. Injects its own <style> inside the root element;
-// all classes are prefixed `wtc-`. Multi-touch: each button tracks its own
-// set of pointerIds with setPointerCapture, so steer + throttle + handbrake
-// can be held simultaneously with different fingers.
+// all classes are prefixed `wtc-`.
 
 const DEFAULT_TOUCH_STATE = {
   throttle: 0,
@@ -50,7 +61,9 @@ const DEFAULT_TOUCH_STATE = {
   camera: false,
 };
 
+const GEAR_LATCH_MS = 90; // min held time so input.poll() sees the edge
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 // Simple original stroke icons (currentColor), drawn inline.
 const ICONS = {
@@ -67,17 +80,17 @@ const CSS = `
 .wtc{position:fixed;inset:0;z-index:40;pointer-events:none;color:#fff;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
-  -webkit-tap-highlight-color:transparent}
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 .wtc[hidden]{display:none!important}
 .wtc-cluster{position:absolute;display:flex;gap:12px;pointer-events:none}
-.wtc-top-left{top:calc(12px + env(safe-area-inset-top,0px));
-  left:calc(12px + env(safe-area-inset-left,0px))}
-.wtc-top-right{top:calc(12px + env(safe-area-inset-top,0px));
-  right:calc(12px + env(safe-area-inset-right,0px))}
-.wtc-bottom-left{bottom:calc(16px + env(safe-area-inset-bottom,0px));
-  left:calc(16px + env(safe-area-inset-left,0px));align-items:flex-end}
-.wtc-bottom-right{bottom:calc(16px + env(safe-area-inset-bottom,0px));
-  right:calc(16px + env(safe-area-inset-right,0px));
+.wtc-top-left{top:max(12px,env(safe-area-inset-top,0px));
+  left:max(12px,env(safe-area-inset-left,0px))}
+.wtc-top-right{top:max(12px,env(safe-area-inset-top,0px));
+  right:max(12px,env(safe-area-inset-right,0px))}
+.wtc-bottom-left{bottom:max(16px,env(safe-area-inset-bottom,0px));
+  left:max(16px,env(safe-area-inset-left,0px));align-items:flex-end}
+.wtc-bottom-right{bottom:max(16px,env(safe-area-inset-bottom,0px));
+  right:max(16px,env(safe-area-inset-right,0px));
   flex-direction:column;align-items:flex-end;gap:12px}
 .wtc-row{display:flex;gap:12px;align-items:flex-end}
 .wtc-btn{pointer-events:auto;touch-action:none;position:relative;overflow:hidden;
@@ -90,31 +103,58 @@ const CSS = `
 .wtc-btn::before{content:"";position:absolute;left:0;right:0;bottom:0;
   height:calc(var(--fill,0)*100%);background:var(--wtc-accent,rgba(255,255,255,.28));
   opacity:.55;pointer-events:none}
-.wtc-btn>*{position:relative;z-index:1;pointer-events:none}
+.wtc-btn>*{position:relative;z-index:1}
+.wtc-btn *{pointer-events:none}
 .wtc-btn svg{width:44%;height:auto;max-height:52%;display:block}
 .wtc-label{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
-  text-shadow:0 1px 3px rgba(0,0,0,.7);line-height:1}
-.wtc-btn.is-active{background:rgba(20,28,40,.62);border-color:rgba(255,255,255,.95);
-  transform:scale(.96)}
-.wtc-steer{width:clamp(74px,19vmin,108px);height:clamp(74px,19vmin,108px);border-radius:50%}
-.wtc-pedal{width:clamp(74px,17vmin,96px);height:clamp(122px,34vmin,176px);
-  justify-content:flex-end;padding-bottom:14px;border-radius:16px}
+  text-shadow:0 1px 3px rgba(0,0,0,.7);line-height:1;white-space:nowrap}
+.wtc-val{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.7);line-height:1;min-height:11px}
+.wtc-btn.is-active{background:rgba(20,28,40,.62);border-color:rgba(255,255,255,.95)}
+.wtc-btn.is-active:not(.wtc-steerpad){transform:scale(.96)}
+/* analogue steering pad */
+.wtc-steerpad{width:clamp(168px,46vw,272px);height:clamp(92px,24vmin,122px);
+  border-radius:26px;justify-content:center;--steer:0}
+.wtc-steerpad::before{display:none}
+.wtc-steer-track{position:absolute;left:12%;right:12%;top:50%;height:6px;
+  transform:translateY(-50%);border-radius:3px;background:rgba(255,255,255,.22)}
+.wtc-steer-fill{position:absolute;top:0;bottom:0;left:50%;width:50%;
+  border-radius:3px;background:rgba(120,190,255,.85);transform-origin:left center;
+  transform:scaleX(var(--steer,0))}
+.wtc-steer-centre{position:absolute;left:50%;top:50%;width:2px;height:26px;
+  transform:translate(-50%,-50%);background:rgba(255,255,255,.65);border-radius:1px}
+.wtc-steer-knob{position:absolute;top:50%;left:calc(50% + var(--steer,0)*36%);
+  width:46px;height:46px;border-radius:50%;transform:translate(-50%,-50%);
+  background:rgba(16,24,36,.72);border:2px solid rgba(255,255,255,.85);
+  display:flex;align-items:center;justify-content:center}
+.wtc-steer-knob::after{content:"";width:8px;height:8px;border-radius:50%;
+  background:#fff}
+.wtc-steer-chev{position:absolute;top:50%;transform:translateY(-50%);width:26px;
+  opacity:.85}
+.wtc-steer-chev svg{width:100%;max-height:none}
+.wtc-steer-chev-l{left:8px}.wtc-steer-chev-r{right:8px}
+.wtc-steerpad .wtc-label{position:absolute;bottom:8px;left:0;right:0;text-align:center}
+.wtc-pedal{width:clamp(66px,17vw,96px);height:clamp(122px,34vmin,176px);
+  justify-content:flex-end;padding-bottom:12px;border-radius:16px}
 .wtc-pedal svg{width:52%}
 .wtc-brake{--wtc-accent:rgba(232,48,48,.85)}
 .wtc-throttle{--wtc-accent:rgba(46,204,96,.85)}
 .wtc-small{width:clamp(54px,14vmin,68px);height:clamp(54px,14vmin,68px)}
 .wtc-small svg{width:48%}
+.wtc-handbrake{--wtc-accent:rgba(245,180,40,.85)}
 .wtc-corner{width:54px;height:54px;border-radius:50%}
 .wtc-corner svg{width:52%}
 .wtc-corner .wtc-label{font-size:8px}
 @media (max-height:500px){
-  .wtc-steer{width:clamp(62px,24vmin,92px);height:clamp(62px,24vmin,92px)}
+  .wtc-steerpad{height:clamp(80px,30vmin,104px)}
   .wtc-pedal{height:clamp(96px,42vmin,150px)}
   .wtc-small{width:50px;height:50px}
   .wtc-corner{width:46px;height:46px}
   .wtc-cluster,.wtc-row{gap:9px}
+  .wtc-bottom-right{gap:9px}
 }
 @media (orientation:portrait){
+  .wtc-steerpad{width:clamp(156px,48vw,240px)}
   .wtc-pedal{height:clamp(132px,30vmin,176px)}
 }
 `;
@@ -123,7 +163,7 @@ const CSS = `
  * @param {object} input  core Input instance (has touchState / setTouch)
  * @param {object} [game] game object; game.input is also written if distinct,
  *                        and pause/camera are routed through it (see header)
- * @returns {{element:HTMLElement, unmount:()=>void,
+ * @returns {{element:HTMLElement, unmount:()=>void, destroy:()=>void,
  *            setVisible:(v:boolean|null)=>void, visible:boolean}}
  */
 export function createTouchControls(input, game) {
@@ -144,7 +184,9 @@ export function createTouchControls(input, game) {
   }
 
   // Single write path: setTouch?.() AND direct touchState assignment, on
-  // every target, so whichever the integrator reads stays in sync.
+  // every target, so whichever the integrator reads stays in sync. Direct
+  // assignment runs last so pause/camera stay booleans (core setTouch would
+  // coerce unknown-to-it names to 0..1 numbers).
   function write(name, value) {
     for (const t of targets) {
       try { if (typeof t.setTouch === 'function') t.setTouch(name, value); } catch { /* keep going */ }
@@ -161,9 +203,11 @@ export function createTouchControls(input, game) {
   style.textContent = CSS;
   root.appendChild(style);
 
-  const buttons = []; // {name, el, kind:'analogue'|'bool'|'action', pointers:Map<id,value>}
+  // {name, el, kind:'steer'|'analogue'|'bool'|'action', pointers:Map<id,value>,
+  //  valEl?, latchTimer?, pressedAt?}
+  const buttons = [];
 
-  function makeButton({ name, label, icon, className, kind }) {
+  function makeButton({ name, label, icon, className, kind, showVal = false }) {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = `wtc-btn ${className}`;
@@ -171,8 +215,31 @@ export function createTouchControls(input, game) {
     el.setAttribute('aria-label', label);
     el.setAttribute('aria-pressed', 'false');
     el.dataset.control = name;
-    el.innerHTML = `${icon}<span class="wtc-label">${label}</span>`;
-    const btn = { name, el, kind, pointers: new Map() };
+    el.innerHTML = `${icon}${showVal ? '<span class="wtc-val"></span>' : ''}<span class="wtc-label">${label}</span>`;
+    const btn = { name, el, kind, pointers: new Map(), valEl: el.querySelector('.wtc-val') };
+    buttons.push(btn);
+    return btn;
+  }
+
+  function makeSteerPad() {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'wtc-btn wtc-steerpad';
+    el.tabIndex = -1;
+    el.setAttribute('role', 'slider');
+    el.setAttribute('aria-label', 'Steering — slide thumb left or right');
+    el.setAttribute('aria-valuemin', '-100');
+    el.setAttribute('aria-valuemax', '100');
+    el.setAttribute('aria-valuenow', '0');
+    el.dataset.control = 'steer';
+    el.innerHTML =
+      `<span class="wtc-steer-track"><span class="wtc-steer-fill"></span></span>` +
+      `<span class="wtc-steer-centre"></span>` +
+      `<span class="wtc-steer-chev wtc-steer-chev-l">${ICONS.left}</span>` +
+      `<span class="wtc-steer-chev wtc-steer-chev-r">${ICONS.right}</span>` +
+      `<span class="wtc-steer-knob"></span>` +
+      `<span class="wtc-label">Steer</span>`;
+    const btn = { name: 'steer', el, kind: 'steer', pointers: new Map() };
     buttons.push(btn);
     return btn;
   }
@@ -187,17 +254,16 @@ export function createTouchControls(input, game) {
 
   const pauseBtn = makeButton({ name: 'pause', label: 'Pause', icon: ICONS.pause, className: 'wtc-corner', kind: 'action' });
   const cameraBtn = makeButton({ name: 'camera', label: 'Cam', icon: ICONS.camera, className: 'wtc-corner', kind: 'action' });
-  const leftBtn = makeButton({ name: 'left', label: 'Left', icon: ICONS.left, className: 'wtc-steer', kind: 'bool01' });
-  const rightBtn = makeButton({ name: 'right', label: 'Right', icon: ICONS.right, className: 'wtc-steer', kind: 'bool01' });
+  const steerPad = makeSteerPad();
   const gearDownBtn = makeButton({ name: 'gearDown', label: 'Gear −', icon: ICONS.gearDown, className: 'wtc-small', kind: 'bool' });
   const gearUpBtn = makeButton({ name: 'gearUp', label: 'Gear +', icon: ICONS.gearUp, className: 'wtc-small', kind: 'bool' });
-  const handbrakeBtn = makeButton({ name: 'handbrake', label: 'Handbrk', icon: ICONS.handbrake, className: 'wtc-small', kind: 'bool' });
-  const brakeBtn = makeButton({ name: 'brake', label: 'Brake', icon: ICONS.gearDown, className: 'wtc-pedal wtc-brake', kind: 'analogue' });
-  const throttleBtn = makeButton({ name: 'throttle', label: 'Throttle', icon: ICONS.gearUp, className: 'wtc-pedal wtc-throttle', kind: 'analogue' });
+  const handbrakeBtn = makeButton({ name: 'handbrake', label: 'Handbrk', icon: ICONS.handbrake, className: 'wtc-small wtc-handbrake', kind: 'bool' });
+  const brakeBtn = makeButton({ name: 'brake', label: 'Brake', icon: ICONS.gearDown, className: 'wtc-pedal wtc-brake', kind: 'analogue', showVal: true });
+  const throttleBtn = makeButton({ name: 'throttle', label: 'Throttle', icon: ICONS.gearUp, className: 'wtc-pedal wtc-throttle', kind: 'analogue', showVal: true });
 
   cluster('wtc-top-left', [pauseBtn]);
   cluster('wtc-top-right', [cameraBtn]);
-  cluster('wtc-bottom-left', [leftBtn, rightBtn]);
+  cluster('wtc-bottom-left', [steerPad]);
   const rightCluster = cluster('wtc-bottom-right', []);
   const auxRow = document.createElement('div');
   auxRow.className = 'wtc-row';
@@ -207,27 +273,59 @@ export function createTouchControls(input, game) {
   pedalRow.append(brakeBtn.el, throttleBtn.el);
   rightCluster.append(auxRow, pedalRow);
 
-  // ---- value computation / application
+  // ---- analogue mappings
+  // Pedal: finger Y -> 0..1. Top 8% saturates, bottom edge feathers to ~0,
+  // and sliding below the pedal (pointer capture keeps tracking) reaches 0,
+  // so the driver can trail-brake / feather throttle without lifting.
+  // Slight expo gives finer control at small openings.
   function pedalValue(el, clientY) {
     const r = el.getBoundingClientRect();
     if (!r.height) return 1;
-    const rel = clamp01((clientY - r.top) / r.height); // 0 top .. 1 bottom
-    return 0.25 + 0.75 * (1 - rel); // top = 1, bottom = 0.25
+    const rel = (clientY - r.top) / r.height; // 0 top .. 1 bottom, unclamped
+    const raw = clamp01((0.94 - rel) / 0.86);
+    return Math.pow(raw, 1.12);
   }
 
+  // Steer: finger X vs pad centre -> -1..1. 6% deadzone (rescaled), expo
+  // blend for fine centre control, full lock before the pad edge so the
+  // thumb doesn't have to reach the very rim.
+  function steerValue(el, clientX) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) return 0;
+    const half = r.width / 2;
+    const x = clamp((clientX - (r.left + half)) / (half * 0.82), -1, 1);
+    const mag = Math.abs(x);
+    if (mag <= 0.06) return 0;
+    const m = (mag - 0.06) / 0.94;
+    return Math.sign(x) * (0.62 * m + 0.38 * m * m);
+  }
+
+  // ---- value application
   function applyButton(btn) {
     const held = btn.pointers.size > 0;
     btn.el.classList.toggle('is-active', held);
-    btn.el.setAttribute('aria-pressed', held ? 'true' : 'false');
-    if (btn.kind === 'analogue') {
+    if (btn.kind === 'steer') {
+      // Strongest finger wins if two thumbs land on the pad.
+      let steer = 0;
+      for (const v of btn.pointers.values()) {
+        if (Math.abs(v) > Math.abs(steer)) steer = v;
+      }
+      btn.el.style.setProperty('--steer', steer.toFixed(3));
+      btn.el.setAttribute('aria-valuenow', String(Math.round(steer * 100)));
+      write('left', steer < 0 ? -steer : 0);
+      write('right', steer > 0 ? steer : 0);
+    } else if (btn.kind === 'analogue') {
       const v = held ? Math.max(...btn.pointers.values()) : 0;
       btn.el.style.setProperty('--fill', String(v));
+      btn.el.setAttribute('aria-pressed', held ? 'true' : 'false');
+      if (btn.valEl) {
+        const pct = held ? `${Math.round(v * 100)}%` : '';
+        if (btn.valEl.textContent !== pct) btn.valEl.textContent = pct;
+      }
       write(btn.name, v);
-    } else if (btn.kind === 'bool01') {
-      btn.el.style.setProperty('--fill', held ? '1' : '0');
-      write(btn.name, held ? 1 : 0);
     } else { // 'bool' | 'action'
       btn.el.style.setProperty('--fill', held ? '1' : '0');
+      btn.el.setAttribute('aria-pressed', held ? 'true' : 'false');
       write(btn.name, held);
     }
   }
@@ -241,7 +339,16 @@ export function createTouchControls(input, game) {
          g.cameraRig && g.cameraRig.cycle, g.cameraRig && g.cameraRig.next];
     for (const fn of candidates) {
       if (typeof fn === 'function') {
-        try { fn.call(g.cameraRig && (fn === g.cameraRig.cycle || fn === g.cameraRig.next) ? g.cameraRig : g); } catch { /* integrator error: don't break input */ }
+        const self = g.cameraRig && (fn === g.cameraRig.cycle || fn === g.cameraRig.next) ? g.cameraRig : g;
+        try { fn.call(self); } catch { /* integrator error: don't break input */ }
+        return;
+      }
+    }
+    // No game handle (the HUD's construction): queue the edge on the input
+    // itself — game._actionPressed() consumes 'pause'/'camera' from there.
+    for (const t of targets) {
+      if (typeof t._pushEdge === 'function') {
+        try { t._pushEdge(name); } catch { /* fall through */ }
         return;
       }
     }
@@ -258,32 +365,38 @@ export function createTouchControls(input, game) {
     try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* unsupported */ }
   }
 
-  // ---- pointer handling (per-button pointerId tracking = multi-touch)
+  // ---- pointer handling (per-control pointerId tracking = multi-touch)
   const disposers = [];
   function on(el, type, fn, opts) {
     el.addEventListener(type, fn, opts);
     disposers.push(() => el.removeEventListener(type, fn, opts));
   }
 
+  const isGear = (btn) => btn.name === 'gearUp' || btn.name === 'gearDown';
+
   for (const btn of buttons) {
     const el = btn.el;
+    const valueAt = (e) => (btn.kind === 'analogue' ? pedalValue(el, e.clientY)
+      : btn.kind === 'steer' ? steerValue(el, e.clientX) : 1);
 
     on(el, 'pointerdown', (e) => {
       e.preventDefault();
       if (btn.pointers.has(e.pointerId)) return;
       try { el.setPointerCapture(e.pointerId); } catch { /* mouse/old browser */ }
+      if (btn.latchTimer) { clearTimeout(btn.latchTimer); btn.latchTimer = null; }
       const firstPress = btn.pointers.size === 0;
-      btn.pointers.set(e.pointerId, btn.kind === 'analogue' ? pedalValue(el, e.clientY) : 1);
+      if (firstPress) btn.pressedAt = performance.now();
+      btn.pointers.set(e.pointerId, valueAt(e));
       applyButton(btn);
       if (firstPress && btn.kind === 'action') { buzz(); fireAction(btn.name); }
-      else if (firstPress && (btn.name === 'gearUp' || btn.name === 'gearDown')) buzz();
+      else if (firstPress && (isGear(btn) || btn.name === 'handbrake')) buzz();
     });
 
     on(el, 'pointermove', (e) => {
       if (!btn.pointers.has(e.pointerId)) return;
       e.preventDefault();
-      if (btn.kind === 'analogue') {
-        btn.pointers.set(e.pointerId, pedalValue(el, e.clientY));
+      if (btn.kind === 'analogue' || btn.kind === 'steer') {
+        btn.pointers.set(e.pointerId, valueAt(e));
         applyButton(btn);
       }
     });
@@ -293,6 +406,20 @@ export function createTouchControls(input, game) {
       e.preventDefault();
       btn.pointers.delete(e.pointerId);
       try { el.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+      if (btn.pointers.size > 0) { applyButton(btn); return; }
+      // Gear taps: hold the boolean a minimum time so a sub-frame tap still
+      // registers as an edge in input.poll(). Visual state clears at once;
+      // only the touchState write is deferred.
+      if (isGear(btn) && btn.pressedAt != null) {
+        const remain = GEAR_LATCH_MS - (performance.now() - btn.pressedAt);
+        if (remain > 0) {
+          el.classList.remove('is-active');
+          el.setAttribute('aria-pressed', 'false');
+          el.style.setProperty('--fill', '0');
+          btn.latchTimer = setTimeout(() => { btn.latchTimer = null; applyButton(btn); }, remain);
+          return;
+        }
+      }
       applyButton(btn); // clears to 0/false when the last finger lifts
     };
     on(el, 'pointerup', release);
@@ -307,10 +434,13 @@ export function createTouchControls(input, game) {
     on(el, 'click', (e) => { e.preventDefault(); el.blur(); });
     on(el, 'dragstart', (e) => e.preventDefault());
   }
+  on(root, 'selectstart', (e) => e.preventDefault());
+  on(root, 'gesturestart', (e) => e.preventDefault()); // iOS pinch-zoom guard
 
   function clearAll() {
     for (const btn of buttons) {
-      if (btn.pointers.size) btn.pointers.clear();
+      if (btn.latchTimer) { clearTimeout(btn.latchTimer); btn.latchTimer = null; }
+      btn.pointers.clear();
       applyButton(btn);
     }
   }
@@ -318,18 +448,22 @@ export function createTouchControls(input, game) {
   const onBlur = () => clearAll();
   const onVisibility = () => { if (document.hidden) clearAll(); };
   on(window, 'blur', onBlur);
+  on(window, 'pagehide', onBlur);
   on(document, 'visibilitychange', onVisibility);
 
   // ---- visibility: auto (coarse pointer) with manual override
   let override = null; // null = auto, true/false = forced
   let sawTouch = false;
-  const coarseMq = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(pointer: coarse), (any-pointer: coarse)')
-    : null;
+  const mqs = [];
+  if (typeof window.matchMedia === 'function') {
+    for (const q of ['(pointer: coarse)', '(any-pointer: coarse)']) {
+      try { mqs.push(window.matchMedia(q)); } catch { /* unsupported query */ }
+    }
+  }
 
   function autoVisible() {
     if (sawTouch) return true;
-    if (coarseMq && coarseMq.matches) return true;
+    if (mqs.some((mq) => mq.matches)) return true;
     // Touch-capable with no fine pointer at all (some tablets/embedded).
     const fineMq = typeof window.matchMedia === 'function'
       ? window.matchMedia('(any-pointer: fine)') : null;
@@ -346,13 +480,13 @@ export function createTouchControls(input, game) {
   }
 
   const onMqChange = () => { if (override === null) refreshVisibility(); };
-  if (coarseMq) {
-    if (typeof coarseMq.addEventListener === 'function') {
-      coarseMq.addEventListener('change', onMqChange);
-      disposers.push(() => coarseMq.removeEventListener('change', onMqChange));
-    } else if (typeof coarseMq.addListener === 'function') {
-      coarseMq.addListener(onMqChange);
-      disposers.push(() => coarseMq.removeListener(onMqChange));
+  for (const mq of mqs) {
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onMqChange);
+      disposers.push(() => mq.removeEventListener('change', onMqChange));
+    } else if (typeof mq.addListener === 'function') {
+      mq.addListener(onMqChange);
+      disposers.push(() => mq.removeListener(onMqChange));
     }
   }
   // Hybrid devices (touchscreen laptop reporting a fine pointer): reveal on
@@ -368,6 +502,16 @@ export function createTouchControls(input, game) {
   refreshVisibility();
 
   let unmounted = false;
+  function unmount() {
+    if (unmounted) return;
+    unmounted = true;
+    clearAll();
+    for (const dispose of disposers.splice(0)) {
+      try { dispose(); } catch { /* ignore */ }
+    }
+    root.remove();
+  }
+
   return {
     element: root,
     get visible() { return visible; },
@@ -376,15 +520,8 @@ export function createTouchControls(input, game) {
       override = v === null || v === undefined ? null : !!v;
       refreshVisibility();
     },
-    unmount() {
-      if (unmounted) return;
-      unmounted = true;
-      clearAll();
-      for (const dispose of disposers.splice(0)) {
-        try { dispose(); } catch { /* ignore */ }
-      }
-      root.remove();
-    },
+    unmount,
+    destroy: unmount,
   };
 }
 

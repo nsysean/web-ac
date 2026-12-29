@@ -1,5 +1,239 @@
 [
   {
+    "failures": [
+      "browser.open HTTP 429 upstream x3: wiki.assettohosting.com/assetto-corsa/custom-races/, myblackboxhosting.com/guides/acc-server-configuration/, solox.gg/acc-ai-difficulty-settings/ - used search extracts + prior recon, not retried",
+      "No Kunos-published strength->lap, aggression threshold, or grip%->lap formula found",
+      "AC console difficulty % equivalents not published",
+      "Stock AC variation sign convention conflicting (below vs up to 105%)",
+      "AC per-preset fog/sun/cloud numeric weather.ini values not found publicly",
+      "ACC single-player named weather preset internal values not published"
+    ],
+    "images": [
+      {
+        "file": "images/physics/ai-grip-deep-01-strength-lap-delta.jpg",
+        "license-note": "original, reference only",
+        "source": "original chart generated for this recon (PIL), data: AC presets 88/94/98/100 + Verve anchors 80~7% off/90 near full, interpolation labelled inference"
+      },
+      {
+        "file": "images/physics/ai-grip-deep-02-aggression-bands.jpg",
+        "license-note": "original, reference only",
+        "source": "original chart generated for this recon (PIL), AC/ACC aggression bands from sources below"
+      },
+      {
+        "file": "images/physics/ai-grip-deep-03-variation-spread.jpg",
+        "license-note": "original, reference only",
+        "source": "original chart generated for this recon (PIL), variation spread model 94-v..94"
+      },
+      {
+        "file": "images/physics/ai-grip-deep-04-grip-presets.jpg",
+        "license-note": "original, reference only",
+        "source": "original chart generated for this recon (PIL), tracks.ini current preset table"
+      },
+      {
+        "file": "images/physics/ai-grip-deep-05-grip-evolution.jpg",
+        "license-note": "original, reference only",
+        "source": "original chart generated for this recon (PIL), grip=min(100,start+laps/lapGain)"
+      },
+      {
+        "file": "images/physics/ai-grip-deep-06-acc-weather-presets.jpg",
+        "license-note": "original, reference only",
+        "source": "original chart generated for this recon (PIL), Kunos handbook weather recipes"
+      },
+      {
+        "file": "images/physics/ai-grip-deep-07-ac-weather-temps.jpg",
+        "license-note": "original, reference only",
+        "source": "original chart generated for this recon (PIL), AC 7 skies + server temp formulas/defaults"
+      }
+    ],
+    "output": "recon/physics/ai-grip-presets-deep.md",
+    "prior_recon_read": [
+      "recon/modes/multiplayer-ai.md",
+      "recon/physics/weather-time-grip.md"
+    ],
+    "topic": "AI difficulty/aggression/variation exact + track-grip presets % + weather presets exact numbers (WAVE2 R5)",
+    "web_sources": [
+      {
+        "url": "https://www.overtake.gg/threads/assetto-corsa-v0-5-released.80625/page-23",
+        "used_for": "Easy 88 / Medium 94 / Hard 98 / Alien 100"
+      },
+      {
+        "url": "https://steamcommunity.com/app/244210/discussions/0/2592234299546867638/?l=english",
+        "used_for": "94/50/5 combo; strength/aggression/variation meanings; train effect"
+      },
+      {
+        "url": "https://github.com/zelbrad/assettolauncher/blob/HEAD/README.md",
+        "used_for": "race.ini AI_LEVEL 80-100, AI_AGGRESSION 0-100, opponents pit boxes-1"
+      },
+      {
+        "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-pc-mods-general-discussion.307899/page-3123",
+        "used_for": "CM min-max AI range random assignment; identical-settings field gaps"
+      },
+      {
+        "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-coming-to-ps4-and-xbox-one.329736/page-273",
+        "used_for": "console 6 difficulty levels"
+      },
+      {
+        "url": "https://www.gtplanet.net/forum/threads/more-assetto-corsa-competizione-console-gameplay-video-direct-capture-ps4-pro.394509/page-4",
+        "used_for": "ACC minimum skill 80, aggressiveness 0-100"
+      },
+      {
+        "url": "https://www.overtake.gg/downloads/verve-racing.86761/",
+        "used_for": "80% ~7% off, 90% nearly full pace, 80/90/100 labels, career hard-coded"
+      },
+      {
+        "url": "https://solox.gg/acc-ai-difficulty-settings/",
+        "used_for": "ACC skill/aggressiveness starting table, tuning rule, non-linear per track"
+      },
+      {
+        "url": "http://joinkult.gg/games/assetto-corsa/patches/assetto-corsa-v1-14-update-and-ready-to-race-dlc-available-6afac3ab",
+        "used_for": "v1.14 variation + aggression sliders added, wording"
+      },
+      {
+        "url": "https://www.overtake.gg/threads/racing-the-ai.143193/",
+        "used_for": "conflicting claim variation can reach 105%"
+      },
+      {
+        "url": "https://wiki.assettohosting.com/assetto-corsa-traffic/race-form/",
+        "used_for": "current grip presets Dusty 86/1/50/30 Old 89/3/80/50 Slow 96/1/80/300 Green 95/2/90/132 Fast 98/2/80/700 Optimum 100/0/100/1; semantics"
+      },
+      {
+        "url": "https://www.overtake.gg/threads/cm-track-conditions.203731/",
+        "used_for": "tracks.ini current table corroboration"
+      },
+      {
+        "url": "https://www.overtake.gg/threads/alfa-romeo-gta-magione-wednesday-18-mar-2015.102380/post-1959961",
+        "used_for": "2015 tracks.ini lap gains 18/50/60/10/20/1 provenance conflict"
+      },
+      {
+        "url": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/",
+        "used_for": "old FAQ grip table, randomness explanation"
+      },
+      {
+        "url": "https://help.freakhosting.com/games/assetto-corsa/configuring-dynamic-track-rubbering-in",
+        "used_for": "DYNAMIC_TRACK semantics/defaults"
+      },
+      {
+        "url": "https://docs.google.com/document/u/0/d/1xo52PFjuMrvILXtC-5R_9yS_9lGox6PS6JzA19Qjvz0/mobilebasic?pli=1",
+        "used_for": "ACC grip labels, 20-40pt ranges not %, mean ambient only"
+      },
+      {
+        "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-what-to-expect.348416/",
+        "used_for": "AC 7 weather, 08-18h 30min 1-360x, ambient 10-36C, 6 surfaces"
+      },
+      {
+        "url": "https://www.assettocorsa.net/forum/?faq/assetto-corsa-dedicated-server-manual.28/",
+        "used_for": "Kunos manual WEATHER_0 example 18+/-2 road +6+/-1, wind 3-15 dir 30+/-15, random slot pick"
+      },
+      {
+        "url": "https://help.freakhosting.com/games/assetto-corsa/installing-sol-pure-weather",
+        "used_for": "server defaults 3_clear/7_heavy_clouds, SUN_ANGLE 48, GRAPHICS folder name"
+      },
+      {
+        "url": "https://docs.pixalab.co/en/cau-hinh-server-assetto-corsa",
+        "used_for": "server_cfg weather example 24/+8, DYNAMIC_TRACK example"
+      },
+      {
+        "url": "https://www.myblackboxhosting.com/guides/acc-server-configuration/",
+        "used_for": "ACC handbook 1.10.2: cloud/rain 0-1 step0.1, randomness 0-7, six Kunos preset recipes, ambient 26 cloud 0.3 example"
+      },
+      {
+        "url": "https://github-wiki-see.page/m/Simsport-Racing-International/ACC-WIKI/wiki/ACC-Server-Configuration",
+        "used_for": "rain bands 0.2/0.5/0.7/1.0, simracerWeatherConditions 2/3 cap"
+      },
+      {
+        "url": "https://solox.gg/acc-weather-guide/",
+        "used_for": "ACC weather settings, forecast +10/+30, rain needs cloud"
+      },
+      {
+        "url": "https://steamdb.Info/patchnotes/3705164/",
+        "used_for": "ACC EA7 dynamic/custom weather presets, variability 1-100%"
+      }
+    ]
+  },
+  {
+    "topic": "assists exact levels/effects ABS/TC/stability/auto/racing line",
+    "date": "2026-12-30",
+    "prior": "recon/physics/assists.md",
+    "sources": [
+      {
+        "n": 1,
+        "url": "https://docs.pixalab.co/en/cau-hinh-server-assetto-corsa",
+        "used": "AC1 server ABS/TC_ALLOWED 0/1/2, stability, damage/fuel/wear rates"
+      },
+      {
+        "n": 2,
+        "url": "https://help.freakhosting.com/games/assetto-corsa/tweaking-physics-and-tyre-wear",
+        "used": "server defaults/ranges ABS/TC factory, rates 100"
+      },
+      {
+        "n": 3,
+        "url": "https://evoforge.fr/en/guides/assetto-corsa-evo-driving-assists/",
+        "used": "EVO presets, Off/On/Free aids list, stability 0-100 step5, server Free/Pro/Expert/Custom"
+      },
+      {
+        "n": 4,
+        "url": "https://www.modland.net/assetto-corsa-evo-mods/guides/driving-assists-in-assetto-corsa-evo-explained-which-to-use-as-a-beginner.html",
+        "used": "EVO preset direction, damage slider, TC/ESC/ABS bottom-right"
+      },
+      {
+        "n": 5,
+        "url": "https://configuracion.patagoniasimracing.cl/en/setups/acc",
+        "used": "ACC TC 1-8, ABS 1-12 higher=more, TC2 0-11 estimated, ECU estimated"
+      },
+      {
+        "n": 6,
+        "url": "https://www.modland.net/assetto-corsa-evo-mods/guides/assetto-corsa-evo-controls-description.html",
+        "used": "EVO binds TC/ABS/TC-cut/ESC/engine-map/performance 1-10"
+      },
+      {
+        "n": 7,
+        "url": "https://wiki.acmods.cn/en/car/physics/traction-control.html",
+        "used": "AC1/CSP TC electronics.ini 0.08/80Hz/30kmh, TC2 setup 0-10, controllers"
+      },
+      {
+        "n": 8,
+        "url": "https://wiki.acmods.cn/en/car/physics/brakes.html",
+        "used": "CSP ABS 0.08/333Hz, RESPONSE_TIME 0.01, gain LUT, target controllers"
+      },
+      {
+        "n": 9,
+        "url": "https://slashkeys.com/guides/assetto-corsa-evo/beginner-tips",
+        "used": "EVO 0.4 ABS/TC sanitized, 0.5 factory stability, FFB ABS effect"
+      },
+      {
+        "n": 10,
+        "url": "https://tipidpc.com/topics/289509?page=1",
+        "used": "AC1 Gamer/Racer/Pro core, stability 100/50"
+      },
+      {
+        "n": 11,
+        "url": "https://github.com/zelbrad/assettolauncher/blob/HEAD/README.md",
+        "used": "AC1 assists.ini/templates, wear 0-3x slipstream 1-5x"
+      },
+      {
+        "n": 12,
+        "url": "https://keymap.io/controls/assetto-corsa-evo/",
+        "used": "EVO default Ctrl+A/T/S binds (example)"
+      }
+    ],
+    "failures": [
+      "browser.search 429 mid-wave; continued via exact returned URLs",
+      "EVO preset exact row values unpublished",
+      "AC1 Gamer/Racer exact non-core cells unretrieved",
+      "per-car abs/tc LUT contents are car data, no public table",
+      "stability % and ACC internal slip thresholds unpublished",
+      "ACC TC2/ECU ranges estimated in source; 0-12 AI-guide claims rejected"
+    ],
+    "images": [
+      "assists-deep-levels-by-game.jpg",
+      "assists-deep-slip-thresholds.jpg",
+      "assists-deep-preset-matrix.jpg",
+      "assists-deep-intervention-timing.jpg",
+      "assists-deep-hud-lamps.jpg",
+      "assists-deep-racing-line.jpg"
+    ]
+  },
+  {
     "file": "assists-presets.jpg",
     "url": "https://tipidpc.com/topics/289509?page=1",
     "source": "Original diagram by recon worker, preset values from cited sources in assists.md",
@@ -28,6 +262,181 @@
     "topic": "Assist intervention order"
   },
   {
+    "file": "images/physics/damage-deep-impact-curve.jpg",
+    "url": "generated-locally:PIL diagram from damage-fuel-ers-deep.md \u00a71.3 tuning curve",
+    "source": "https://wiki.acmods.cn/en/car/instruments/inputs.html",
+    "license-note": "Original WEB-AC diagram; reference only",
+    "topic": "Impact \u0394v to damage zone % curve"
+  },
+  {
+    "file": "images/physics/damage-deep-repair-times.jpg",
+    "url": "generated-locally:PIL diagram from AC1 car.ini [PIT_STOP] values",
+    "source": "https://www.overtake.gg/threads/ai-pit-stops-take-a-long-and-random-amount-of-time.251629/",
+    "license-note": "Original WEB-AC diagram; reference only",
+    "topic": "Repair seconds per 10% body/suspension/engine, tyre, fuel"
+  },
+  {
+    "file": "images/physics/damage-deep-fuel-by-class.jpg",
+    "url": "generated-locally:PIL diagram from calculator class ranges",
+    "source": "https://simracing.gp/fuel/",
+    "license-note": "Original WEB-AC diagram; reference only",
+    "topic": "Fuel burn L/lap by class"
+  },
+  {
+    "file": "images/physics/damage-deep-ers-budget.jpg",
+    "url": "generated-locally:PIL diagram from SF15-T 4MJ/2MJ caps",
+    "source": "https://www.assettocorsa.net/forum/index.php?threads/the-ferrari-sf15-t-power-unit-driving-advice.34454/",
+    "license-note": "Original WEB-AC diagram; reference only",
+    "topic": "ERS deploy/regen MJ per lap budget"
+  },
+  {
+    "file": "images/physics/damage-deep-drs-zones.jpg",
+    "url": "generated-locally:PIL schematic of DRS state machine",
+    "source": "https://traxion.gg/assetto-corsa-evo-v0-10-patch-notes-free-roam-is-finally-here/",
+    "license-note": "Original WEB-AC diagram; reference only",
+    "topic": "DRS detection/zone/open/brake rules AC1+EVO"
+  },
+  {
+    "file": "images/physics/damage-deep-effects-table.jpg",
+    "url": "generated-locally:PIL table of WEB-AC tuning multipliers",
+    "source": "https://www.assettocorsa.net/forum/index.php?threads/visual-damage-vs-mechanical-damage.20606/",
+    "license-note": "Original WEB-AC diagram; reference only",
+    "topic": "Damage % to DF/drag/grip/power multipliers"
+  },
+  {
+    "file": null,
+    "url": "https://wiki.acmods.cn/en/car/instruments/inputs.html",
+    "source": "search: damage.ini ENGINE_LIFE",
+    "license-note": "Reference only",
+    "topic": "BODY_DAMAGE km/h, SUSP/GEARBOX 0-1, ENGINE_LIFE 0-1000"
+  },
+  {
+    "file": null,
+    "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-pc-mods-general-discussion.307899/page-439",
+    "source": "search: engine damage",
+    "license-note": "Reference only",
+    "topic": "Celica GT4 engine.ini DAMAGE thresholds/K"
+  },
+  {
+    "file": null,
+    "url": "https://www.overtake.gg/threads/how-do-pitstops-work.94958/",
+    "source": "search: ACC/AC repair time",
+    "license-note": "Reference only",
+    "topic": "Body repair 45-60s anecdote"
+  },
+  {
+    "file": null,
+    "url": "https://solox.gg/acc-pitstop-guide/",
+    "source": "search: ACC pit",
+    "license-note": "Reference only",
+    "topic": "ACC 30s service, 50km/h limiter"
+  },
+  {
+    "file": null,
+    "url": "https://simracing.gp/fuel/",
+    "source": "search: fuel by class",
+    "license-note": "Reference only",
+    "topic": "ACC GT3/GT4/GT2 burn, tanks, 0.72kg/L"
+  },
+  {
+    "file": null,
+    "url": "https://simcoaches.com/pages/fuel-calculator",
+    "source": "search: fuel by class",
+    "license-note": "Reference only",
+    "topic": "Class burn ranges"
+  },
+  {
+    "file": null,
+    "url": "https://www.apexsimapps.com/assetto-corsa-fuel-calculator.html",
+    "source": "search: fuel by class",
+    "license-note": "Reference only",
+    "topic": "AC class burn, 0.75kg/L, 10kg cost"
+  },
+  {
+    "file": null,
+    "url": "https://www.gtplanet.net/forum/threads/acc-the-complete-car-teams-and-drivers-list-now-inc-2023-gtwc-pack-dlc.393917/",
+    "source": "search: fuel tanks",
+    "license-note": "Reference only",
+    "topic": "ACC per-car tank capacities"
+  },
+  {
+    "file": null,
+    "url": "https://www.assettocorsa.net/forum/index.php?threads/the-ferrari-sf15-t-power-unit-driving-advice.34454/",
+    "source": "search: SF15T ERS",
+    "license-note": "Reference only",
+    "topic": "600hp ICE, +160hp MGU-K, 4MJ deploy, 2MJ regen, DRS rules, Ctrl1-3"
+  },
+  {
+    "file": null,
+    "url": "https://www.overtake.gg/threads/assetto-corsa-ferrari-sf15-t-technical-guide.123938/",
+    "source": "search: SF15T DRS",
+    "license-note": "Reference only",
+    "topic": "SF15-T DRS/ERS guide mirror"
+  },
+  {
+    "file": null,
+    "url": "https://docs.librecorsa.org/modding/",
+    "source": "search: ers.ini",
+    "license-note": "Reference only",
+    "topic": "ers.ini DISCHARGE_TIME/CHARGE_K/MAX_KJ_PER_LAP accounting"
+  },
+  {
+    "file": null,
+    "url": "https://www.overtake.gg/threads/rear-ers-motors.192880/",
+    "source": "search: ers.ini",
+    "license-note": "Reference only",
+    "topic": "ers.ini example values front/rear motors"
+  },
+  {
+    "file": null,
+    "url": "https://traxion.gg/assetto-corsa-evo-v0-10-patch-notes-free-roam-is-finally-here/",
+    "source": "search: DRS zones",
+    "license-note": "Reference only",
+    "topic": "EVO 0.10 DRS rules exact"
+  },
+  {
+    "file": null,
+    "url": "https://www.assettocorsa.net/forum/index.php?threads/visual-damage-vs-mechanical-damage.20606/",
+    "source": "search: damage.ini aero",
+    "license-note": "Reference only",
+    "topic": "Aero damage per-car gain, suspension toe, GLASS_THRESHOLD"
+  },
+  {
+    "file": null,
+    "url": "https://www.overtake.gg/threads/how-to-mod-links-ref.141062/",
+    "source": "search: damage.ini",
+    "license-note": "Reference only",
+    "topic": "VISUAL_OBJECT MIN_SPEED/FULL_SPEED"
+  },
+  {
+    "file": null,
+    "url": "http://joinkult.gg/games/assetto-corsa/patches/assetto-corsa-v1-12-update-available-9e299c6d",
+    "source": "search: pit repair",
+    "license-note": "Reference only",
+    "topic": "AC1.12 suspension repair fixes body"
+  },
+  {
+    "file": null,
+    "url": "https://support.505games.com/hc/en/assetto-corsa-evo/articles/assetto-corsa-evo-0-9-update-steam-45",
+    "source": "search: pit repair",
+    "license-note": "Reference only",
+    "topic": "EVO 0.9 suspension no longer repairs body, damage rate assist"
+  },
+  {
+    "file": null,
+    "url": "https://steamdb.Info/patchnotes/3705164/",
+    "source": "search: ACC damage",
+    "license-note": "Reference only",
+    "topic": "ACC mechanical/visual damage, dirt, headlights"
+  },
+  {
+    "file": null,
+    "url": "https://wiki.acmods.cn/en/evo/car/physics/",
+    "source": "search: aero damage ERS",
+    "license-note": "Reference only",
+    "topic": "Aero damage sensitivity directions 1-4, ERS controllers"
+  },
+  {
     "file": "images/physics/ffb-settings-guide.jpg",
     "url": "https://solox.gg/images/graphics/assetto-corsa-ffb-settings-by-wheel-type.jpg",
     "source": "https://solox.gg/assetto-corsa-wheel-ffb-settings/",
@@ -40,6 +449,144 @@
     "source": "https://simrev.com/news/assetto-corsa-force-feedback-settings-guide-2026",
     "license-note": "Reference only; Steam/Kunos store art, copyrighted - do not ship",
     "topic": "Assetto Corsa classic key art / identification"
+  },
+  {
+    "date": "2026-12-30",
+    "failures": [
+      {
+        "error": "HTTP 429 upstream, retry exhausted; search snippet used, not retried",
+        "url": "https://solox.gg/acc-setup-guide/",
+        "via": "browser.open"
+      },
+      {
+        "error": "HTTP 429 upstream, retry exhausted; search snippet used, not retried",
+        "url": "https://configuracion.patagoniasimracing.cl/en/setups/ac_original",
+        "via": "browser.open"
+      },
+      {
+        "note": "No new screenshots fetched; 6 setup-deep-* images are JPEG q80 re-encodes of prior recon screenshots in recon/images/physics/"
+      }
+    ],
+    "images": [
+      {
+        "file": "recon/images/physics/setup-deep-ac1-tyres-carstatus.jpg",
+        "from": "setup-ac-tyres.jpg",
+        "size": "1280x725"
+      },
+      {
+        "file": "recon/images/physics/setup-deep-acc-aero-lambo.jpg",
+        "from": "setup-acc-aero.jpg",
+        "size": "1139x840"
+      },
+      {
+        "file": "recon/images/physics/setup-deep-acc-aero-safe.jpg",
+        "from": "setup-acc-aero2.jpg",
+        "size": "1024x576"
+      },
+      {
+        "file": "recon/images/physics/setup-deep-acc-aero-aggressive.jpg",
+        "from": "setup-acc-aero3.jpg",
+        "size": "1024x576"
+      },
+      {
+        "file": "recon/images/physics/setup-deep-acc-aero-safe-nsx.jpg",
+        "from": "setup-acc-aero4.jpg",
+        "size": "1280x720"
+      },
+      {
+        "file": "recon/images/physics/setup-deep-evo-tyres-sliders.jpg",
+        "from": "setup-evo-tyres.jpg",
+        "size": "1280x720"
+      }
+    ],
+    "prior": "recon/physics/setup-tuning.md",
+    "sources": [
+      {
+        "url": "https://holymod.com/en/assetto-corsa/guias/acc-setups-guide/",
+        "use": "ACC 6 tabs, Safe/Aggressive, json path, hot psi"
+      },
+      {
+        "url": "https://holymod.com/en/assetto-corsa/guias/assetto-corsa-setups-guide/",
+        "use": "AC1 pit wrench, sections, ini path"
+      },
+      {
+        "url": "https://solox.gg/acc-setup-guide/",
+        "use": "ACC tab contents incl telemetry laps, targets (snippet only, open 429)"
+      },
+      {
+        "url": "https://solox.gg/acc-pitstop-guide/",
+        "use": "pit strategy MFD fields"
+      },
+      {
+        "url": "https://coachdaveacademy.com/tutorials/assetto-corsa-competizione-strategy/",
+        "use": "Fuel & Strategy fuel/lap"
+      },
+      {
+        "url": "https://coachdaveacademy.com/tutorials/the-ultimate-acc-car-setup-guide/",
+        "use": "DHF compound, psi/temp windows, caster, brake temps"
+      },
+      {
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2231125504",
+        "use": "AC1 tabs incl Suspension Adv travel/packer"
+      },
+      {
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=260129087",
+        "use": "AC1 in-game setup descriptions FST/packer/travel"
+      },
+      {
+        "url": "https://configuracion.patagoniasimracing.cl/en/setups/ac_original",
+        "use": "AC 25 settings, estimated ranges (snippet only, open 429)"
+      },
+      {
+        "url": "https://configuracion.patagoniasimracing.cl/en/setups/acc",
+        "use": "ACC 39 settings, estimated ranges caster/steer/bias/TC/ABS"
+      },
+      {
+        "url": "https://www.assettocorsa.net/forum/index.php?threads/race-weekend-tyre-sets-management-pitstop-strategy-and-fuel-load-testing.57824/",
+        "use": "Kunos: PitStop Strategy box, Fuel Load Test practice-only, tyre set allocations, wear/grain/blister/flatspot readout"
+      },
+      {
+        "url": "https://www.overtake.gg/threads/acc-blog-race-weekend-management-and-the-audi-r8-lms-gt3.169330/page-2",
+        "use": "same Kunos blog mirror"
+      },
+      {
+        "url": "https://Wikipedia.co.uk/wiki/Assetto_Corsa",
+        "use": "AC1 adjustable list incl heave/hybrid/limiter, live hotkeys"
+      },
+      {
+        "url": "https://www.thetenths.com/guides/assetto-corsa-competizione/misano/porsche-911-gt3-r-991-2",
+        "use": "ACC ARB 0-6, bumpstop 300-2500 step100, 20.3 psi floor"
+      },
+      {
+        "url": "https://www.thetenths.com/guides/assetto-corsa-competizione/spa-francorchamps/ford-mustang-gt3",
+        "use": "ACC pressure range 20.3-35.0"
+      },
+      {
+        "url": "https://www.thetenths.com/guides/assetto-corsa-competizione/silverstone/ferrari-296-gt3",
+        "use": "ACC bias 0.2 step, wheel rates, dampers"
+      },
+      {
+        "url": "https://www.thetenths.com/guides/assetto-corsa-competizione/brands-hatch/porsche-911-gt3-r-991-2",
+        "use": "ACC TC/ABS 0-11"
+      },
+      {
+        "url": "https://www.thetenths.com/guides/assetto-corsa/fuji-speedway-grand-prix/mclaren-650s-gt3",
+        "use": "AC1 GT3 dampers Ns/m, wing clicks"
+      },
+      {
+        "url": "https://pitsetup.com/en/setups/audi-r8-lms-gt3-evo-ii/nurburgring-nordschleife",
+        "use": "EVO comparator ranges/baseline (not AC1/ACC)"
+      },
+      {
+        "url": "https://www.facebook.com/groups/accthailand/permalink/1572098803886786/",
+        "use": "ACC 6-tab carousel description: values per tab"
+      },
+      {
+        "url": "https://www.tiiips.com/modules/index.php?r=tiiips%2Fhome&action=listReviews&reviewID=11784&oID=25475&lang=it",
+        "use": "AC1 Ferrari 488 GT3 12-tab order"
+      }
+    ],
+    "topic": "Setup screens every tab/option/range AC1 + ACC deep"
   },
   {
     "file": "images/physics/setup-ac-tyres.jpg",
@@ -82,6 +629,125 @@
     "source": "https://steamsolo.com/guide/acc-easy-startup-guide-for-my-friends-assetto-corsa-competizione/",
     "license-note": "Reference only, copyright Kunos/Steam uploader; do not ship",
     "topic": "ACC Aero Safe preset, rear wing 11, ducts 4"
+  },
+  {
+    "file": "images/physics/tyre-deep-01-temp-windows.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart from Aris/Kunos AC optimum temps (street/semi/GT2/GT3/vintage/Exos) + ACC DHF window",
+    "topic": "optimum temperature window per compound/class",
+    "url": "https://steamcommunity.com/app/244210/discussions/0/558749190563713912/"
+  },
+  {
+    "file": "images/physics/tyre-deep-02-pressure-cold-hot.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart; family hot windows ApexSimApps, exact ideals DTM PRESSURE_IDEAL=29/STATIC=23 and BMW M4 38 street/34 semi",
+    "topic": "pressure cold to hot per family, exact ideals",
+    "url": "https://www.apexsimapps.com/tyre-pressures-assetto-corsa.html"
+  },
+  {
+    "file": "images/physics/tyre-deep-03-grip-ladder.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart; anchors street mu~1.1 slick~1.8, DTM 1.43, Huayra 1.51, F3 1.78; intermediates labelled estimates",
+    "topic": "grip mu ladder per compound",
+    "url": "https://GTplanet.com/forum/threads/assetto-corsa-pc-mods-general-discussion.307899/page-54"
+  },
+  {
+    "file": "images/physics/tyre-deep-04-life-laps.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart; exact Exos S1 SS 7-10 and S 15-20 laps, ACC 35-46 laps to 1.5mm derived, rest estimates from Kunos wear character",
+    "topic": "life in laps per compound",
+    "url": "https://www.hardwareluxx.de/community/threads/assetto-corsa.933539/page-112"
+  },
+  {
+    "file": "images/physics/tyre-deep-05-wear-curves.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart of WEAR_CURVE shapes from Aris wear-character descriptions; 94% grip threshold from Tyre AI Pitstop app",
+    "topic": "wear curve shapes soft/medium/hard/semi/street",
+    "url": "https://www.overtake.gg/downloads/tyre-ai-pitstop.83953/"
+  },
+  {
+    "file": "images/physics/tyre-deep-06-acc-tread.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart from Solox worked example 0.17mm rear/0.13mm front per 4 laps, 3.0mm new, 1.5mm very consumed",
+    "topic": "ACC DHF tread wear mm per lap",
+    "url": "https://solox.gg/acc-tyre-wear/"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "Aris/Kunos AC compound temps and wear character: street 75-85, semi 75-100, GT2 SS/S 90-105 M 85-105 H/SH 80-100, GT3 S 80-110 M 75-105 H 70-100, vintage67 50-90, hypercar GT3-like",
+    "topic": "AC compound optimum temps exact",
+    "url": "https://steamcommunity.com/app/244210/discussions/0/558749190563713912/"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "Exos 125 90-120 whole tank; Exos S1 SS 85-110 7-10 laps, S 105-125 15-20 laps, M 90-115, H 110-135",
+    "topic": "formula compound temps and life exact",
+    "url": "https://www.hardwareluxx.de/community/threads/assetto-corsa.933539/page-112"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "Siebert setup guide compound table corroborating Aris temps/wear",
+    "topic": "compound temp table",
+    "url": "https://cn.edurev.in/files/817773_ab9629bf-ff21-4dc2-8a2e-16a68759b613.pdf"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "DTM Slicks Medium tyres.ini dump: DY_REF/DX_REF 1.43, PRESSURE_STATIC 23, PRESSURE_IDEAL 29, PRESSURE_D_GAIN 0.004, WEAR_CURVE slicksDTM90m",
+    "topic": "exact tyres.ini compound values",
+    "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-pc-mods-general-discussion.307899/page-453"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "BMW M4 PRESSURE_IDEAL 38 street / 34 semislick exact",
+    "topic": "per-car ideal pressure exact",
+    "url": "https://www.gtplanet.net/forum/threads/ps4-physics-updates-and-special-events.354807/page-9"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "Grip ordering US>SS>S>M>H>SM>ST>SV on Kunos cars; drift pressure delta guidance",
+    "topic": "compound grip ordering",
+    "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2984712533"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "ACC v1.9 single DHF compound all classes, dry 26.0-27.0 psi, wet 30.0-31.0, temp 80-90 optimum 70-100 working, grain <70 blister >100, IMO spread 9/5C",
+    "topic": "ACC DHF pressure temp exact",
+    "url": "https://coachdaveacademy.com/tutorials/the-ultimate-acc-car-setup-guide/"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "ACC DHE 2020 27.3-27.8, DHD2 2019 27.5-28.0, GT4 26.8-27.4, wet 29.5-31.0, 1 psi = tenths",
+    "topic": "ACC superseded compound pressures",
+    "url": "https://traxion.gg/why-tyre-pressures-are-key-to-winning-in-asetto-corsa-competizione/"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "ACC wear: 3mm new, scrub-in laps 1-2, worked example 2.83mm rear after 4 laps, full 1h stint life, sets remember wear",
+    "topic": "ACC tread wear rate and life",
+    "url": "https://solox.gg/acc-tyre-wear/"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only",
+    "source": "Pressure colour bands vs PRESSURE_IDEAL: blue <95%, green 95-105%, red >105%",
+    "topic": "ideal pressure tolerance band",
+    "url": "https://github.com/albertowd/live-telemetry"
+  },
+  {
+    "file": null,
+    "license-note": "Reference only; search failed 429 recorded in md section 5",
+    "source": "FAILED search (429 rate limit, not retried): SF15-T/F138 ideals, tcurve.lut points, Trofeo/hypercar exact, Sidekick ideal list",
+    "topic": "recorded failure",
+    "url": null
   },
   {
     "file": "images/physics/tyre-01-slip-curves.jpg",

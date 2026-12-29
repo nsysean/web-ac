@@ -193,13 +193,22 @@ test('braking from 200 km/h stops in a sane distance', () => {
     `could not reach ~200 km/h to brake from (got ${v.state.speedKmh.toFixed(0)})`);
   let dist = 0;
   let t = 0;
+  let maxKmhWhileBraking = 0;
+  // Loop threshold and stop assertion must agree: brake all the way down
+  // to <= 0.5 m/s (previously the loop stopped at 3 m/s and then asserted
+  // <= 0.5 m/s, which could never hold — a test bug, not a physics bug).
   while (forwardSpeed(v.state) > 0.5 && t < 15) {
     v.step(DT, input({ brake: 1 }), ASPHALT);
     dist += speedMs(v.state) * DT;
     t += DT;
+    maxKmhWhileBraking = Math.max(maxKmhWhileBraking, forwardSpeed(v.state) * 3.6);
   }
   assert.ok(forwardSpeed(v.state) <= 0.5,
     `still moving at ${v.state.speedKmh.toFixed(1)} km/h after ${t.toFixed(1)}s braking`);
+  assert.ok(forwardSpeed(v.state) >= -0.5,
+    `braking overshot into reverse at ${forwardSpeed(v.state).toFixed(2)} m/s`);
+  assert.ok(maxKmhWhileBraking <= 205,
+    `car re-accelerated to ${maxKmhWhileBraking.toFixed(0)} km/h while braking`);
   assert.ok(dist > 40 && dist < 240,
     `200-0 braking distance ${dist.toFixed(0)}m outside sane band 40-240m`);
   assert.ok(t < 12, `200-0 braking took ${t.toFixed(1)}s, too long`);
@@ -280,38 +289,74 @@ test('grass grip < asphalt: slower acceleration and/or more slide', () => {
 });
 
 test('ABS braking is no less stable than no-ABS braking', () => {
-  const brakeRun = (abs) => {
+  const brakeRun = (abs, steer) => {
     const v = makeVehicle(GT3, { abs, tc: true, autoGear: true, stability: 0 });
     accelTo(v, 160, 30);
     const heading0 = v.state.heading;
     let dist = 0;
     let t = 0;
     let maxSlip = 0;
+    let slipSum = 0;
+    let samples = 0;
     let maxHeadingDev = 0;
-    while (forwardSpeed(v.state) > 0.5 && t < 15) {
-      // Slight steering while braking provokes lock-up instability.
-      v.step(DT, input({ brake: 1, steer: 0.2 }), ASPHALT);
+    while (forwardSpeed(v.state) > 3 && t < 15) {
+      v.step(DT, input({ brake: 1, steer }), ASPHALT);
       const s = v.state;
       dist += speedMs(s) * DT;
       t += DT;
-      maxSlip = Math.max(maxSlip, Math.abs(s.slipAngleF), Math.abs(s.slipAngleR));
-      maxHeadingDev = Math.max(maxHeadingDev, Math.abs(s.heading - heading0));
+      const slip = Math.max(Math.abs(s.slipAngleF), Math.abs(s.slipAngleR));
+      maxSlip = Math.max(maxSlip, slip);
+      slipSum += slip;
+      samples++;
+      // Heading is wrapped to [-PI, PI]; unwrap the deviation the short way.
+      const dev = Math.atan2(Math.sin(s.heading - heading0), Math.cos(s.heading - heading0));
+      maxHeadingDev = Math.max(maxHeadingDev, Math.abs(dev));
     }
-    return { dist, t, maxSlip, maxHeadingDev, stopped: forwardSpeed(v.state) <= 0.5 };
+    return {
+      dist, t, maxSlip, meanSlip: slipSum / Math.max(samples, 1), maxHeadingDev,
+      finalHeadingDev: Math.atan2(
+        Math.sin(v.state.heading - heading0), Math.cos(v.state.heading - heading0)),
+      stopped: forwardSpeed(v.state) <= 3.5,
+    };
   };
-  const withAbs = brakeRun(true);
-  const noAbs = brakeRun(false);
+
+  // Straight-line full braking: ABS must stop at least as short and straight.
+  const straightAbs = brakeRun(true, 0);
+  const straightNoAbs = brakeRun(false, 0);
+  assert.ok(straightAbs.stopped && straightNoAbs.stopped,
+    'straight-line braking run did not stop');
+  assert.ok(straightAbs.dist <= straightNoAbs.dist * 1.1 + 5,
+    `ABS straight stopping distance ${straightAbs.dist.toFixed(0)}m longer than ` +
+    `no-ABS ${straightNoAbs.dist.toFixed(0)}m`);
+  assert.ok(straightAbs.maxHeadingDev < 0.1 && straightAbs.maxSlip < 0.2,
+    `ABS straight braking wandered: heading dev ${straightAbs.maxHeadingDev.toFixed(3)} rad, ` +
+    `max slip ${straightAbs.maxSlip.toFixed(3)} rad`);
+
+  // Slight steering held while braking from 160 km/h. The speed-sensitive
+  // rack makes steer=0.1 a tiny wheel angle at speed, so the intended
+  // heading change over the whole stop is only ~0.4 rad: ABS should turn
+  // roughly that much (steerability preserved, not ploughing straight),
+  // with tyre slip angles staying in the working range. Slip > ~0.5 rad
+  // or heading dev approaching/exceeding ~1 rad is a spin, not steering.
+  // (Regression: the pre-fix model spun to 2.32 rad dev / 1.30 rad slip
+  // with ABS, worse than no-ABS on both counts.)
+  const withAbs = brakeRun(true, 0.1);
+  const noAbs = brakeRun(false, 0.1);
   assert.ok(withAbs.stopped, 'ABS car did not stop');
   assert.ok(noAbs.stopped, 'no-ABS car did not stop');
+  assert.ok(withAbs.maxSlip < 0.5 && withAbs.meanSlip < 0.25,
+    `ABS slip while braking+steering too large: max ${withAbs.maxSlip.toFixed(3)} rad, ` +
+    `mean ${withAbs.meanSlip.toFixed(3)} rad (no-ABS max ${noAbs.maxSlip.toFixed(3)})`);
   assert.ok(withAbs.maxSlip <= noAbs.maxSlip + 0.1,
     `ABS max slip ${withAbs.maxSlip.toFixed(3)} worse than no-ABS ${noAbs.maxSlip.toFixed(3)}`);
-  // ABS lets the car steer under braking, so some heading change is control,
-  // not instability; only a spin-sized deviation counts against it.
-  assert.ok(withAbs.maxHeadingDev < 1.2 &&
+  assert.ok(withAbs.maxHeadingDev < 0.9 &&
             withAbs.maxHeadingDev <= noAbs.maxHeadingDev + 0.8,
     `ABS heading deviation ${withAbs.maxHeadingDev.toFixed(3)} rad suggests a spin ` +
     `(no-ABS ${noAbs.maxHeadingDev.toFixed(3)} rad)`);
-  assert.ok(withAbs.dist <= noAbs.dist * 1.4 + 10,
+  assert.ok(withAbs.finalHeadingDev > 0.05,
+    `ABS car did not steer at all under braking (heading change ` +
+    `${withAbs.finalHeadingDev.toFixed(3)} rad, steer was +0.1)`);
+  assert.ok(withAbs.dist <= noAbs.dist * 1.25 + 10,
     `ABS stopping distance ${withAbs.dist.toFixed(0)}m much longer than no-ABS ${noAbs.dist.toFixed(0)}m`);
 });
 
@@ -646,6 +691,20 @@ function stateFromReturn(r) {
 }
 
 test('barrier collision pushes the car back and slows it', () => {
+  // Real API (CONTRACT): barrierCollision(state, track) with sampleSurface.
+  if (typeof collisionNs.barrierCollision === 'function') {
+    const fakeTrack = {
+      width: 12, barrierLateral: 10,
+      sampleSurface: (x, z) => ({ surface: 'asphalt', grip: 1, progress: 0.5, lateral: x }),
+      pointAt: () => ({ x: 0, z: 0, heading: 0 }),
+    };
+    const s = plainState({ x: 14, z: 0, vx: 25, vz: 0, speedKmh: 90 });
+    const ev = collisionNs.barrierCollision(s, fakeTrack);
+    assert.ok(ev, 'barrier event expected beyond barrierLateral');
+    assert.ok(Math.abs(s.x) <= 10.5, `pushed back inside barrier, x=${s.x}`);
+    assert.ok(Math.hypot(s.vx, s.vz) < 25, 'impact slowed the car');
+    return;
+  }
   const all = collectFunctions(collisionNs);
   let candidates = all.filter((c) => /collid|barrier|separat|resolve|push|impact/i.test(c.name));
   if (candidates.length === 0) candidates = all;

@@ -185,7 +185,10 @@ test('cars: roster has >=6 cars, every class, unique ids, sane specs', () => {
     assertInBand(car.topSpeedKmh, 130, 400, `${tag} topSpeedKmh`);
     assertInBand(car.accel0_100, 1.5, 16, `${tag} accel0_100`);
     assertInBand(car.redlineRpm, 3500, 22000, `${tag} redlineRpm`);
-    assertInBand(car.idleRpm, 400, 3000, `${tag} idleRpm`);
+    // Formula cars genuinely idle high (SF15-T: 4000 rpm against a 13500
+    // redline); other classes idling that high would be a data typo.
+    const idleHi = car.class === 'formula' ? 5000 : 3000;
+    assertInBand(car.idleRpm, 400, idleHi, `${tag} idleRpm`);
     assert.ok(car.idleRpm < car.redlineRpm * 0.6,
       `${tag}: idle ${car.idleRpm} too close to redline ${car.redlineRpm}`);
     // Grip/aero/brake scales are team-tuned; only demand positive + bounded.

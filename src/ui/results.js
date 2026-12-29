@@ -1,79 +1,104 @@
-// WEB-AC — results screen + pause overlay (B6-3). DOM only, no three.js.
+// WEB-AC — results classification + ESC pause overlay. DOM only, no three.js.
 // Exports: mount(rootEl, game, data) -> {unmount}, mountPause(rootEl, game) -> {unmount}
+//
+// Fidelity target (recon/ui/loading-pause-results-deep.md §2.1B/§3, §5):
+//   Vanilla AC PC, not ACC/console/CM: square corners, near-black panels
+//   (#16151B–#1A1A20), hairlines (#2E2E34), white/#9A9A9A text, Kunos red
+//   #E10600 as the only accent (session-colour top border: race red,
+//   qualifying yellow, practice green, hotlap blue). No skew/clip/gold/emoji,
+//   no podium splash — vanilla ends on a standings classification.
+//   Pause is the exact vanilla inventory, sentence case, no Options entry:
+//   Resume / Back to pits / Restart Session / Replay / Exit.
+//   Classification columns follow §3.2.3: Pos · Driver · Car · Laps ·
+//   Gap (winner = total time, others +gap / +1 lap) · Best Lap · Last Lap,
+//   session-fastest best lap in purple, player row red-tinted.
 // Game API used (all optional-chained / type-checked):
 //   game.startRace(config), game.toMenu(), game.openSelect?.(), game.resume?.(),
-//   game.startReplay?.(), game.openSettings?.(), game.openPhoto?.(), game.restart?.()
-//   game.settings, game.events (read defensively, not required)
+//   game.backToPits?.()/toPits?.()/returnToPits?.(), game.restart?.(),
+//   game.startReplay?.(), game.openSettings?.(), game.openPhoto?.()
 
 const STYLE = `
 .ac-results,.ac-pause{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
-  font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:var(--ac-text,#f2f2f2);
-  box-sizing:border-box;padding:20px}
-.ac-results *, .ac-pause *{box-sizing:border-box}
-.ac-results{background:radial-gradient(120% 90% at 50% 0%,rgba(225,6,0,.20),transparent 55%),
-  linear-gradient(180deg,rgba(5,5,7,.55),rgba(5,5,7,.88));backdrop-filter:blur(3px)}
-.ac-pause{background:rgba(5,5,7,.62);backdrop-filter:blur(6px)}
-.ac-results-card,.ac-pause-card{background:var(--ac-panel,rgba(18,18,22,.88));border:1px solid var(--ac-border,rgba(255,255,255,.12));
-  box-shadow:0 24px 70px rgba(0,0,0,.65);clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
-  animation:ac-rise .45s cubic-bezier(.2,.9,.25,1) both}
-.ac-results-card{width:min(860px,96vw);max-height:94vh;overflow:auto;padding:26px 30px 24px}
-.ac-pause-card{width:min(380px,94vw);padding:26px 28px 22px}
-@keyframes ac-rise{from{opacity:0;transform:translateY(22px) skewX(-1.2deg)}to{opacity:1;transform:none}}
-@keyframes ac-row-in{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
-@keyframes ac-pop{0%{opacity:0;transform:scale(1.6) skewX(-8deg)}60%{opacity:1;transform:scale(.96) skewX(-8deg)}100%{opacity:1;transform:scale(1) skewX(-8deg)}}
-.ac-results-kicker,.ac-pause-kicker{font-size:12px;font-weight:800;letter-spacing:.34em;text-transform:uppercase;color:var(--ac-red2,#ff2a1f)}
-.ac-results-head{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap;margin:2px 0 4px}
-.ac-results-pos{font-size:clamp(64px,13vw,118px);line-height:.92;font-weight:900;font-style:italic;letter-spacing:-.02em;
-  transform:skewX(-8deg);animation:ac-pop .55s cubic-bezier(.2,.9,.25,1) both;text-shadow:0 6px 0 rgba(225,6,0,.55)}
-.ac-results-pos.ac-win{color:#ffd54a;text-shadow:0 6px 0 rgba(225,6,0,.65),0 0 42px rgba(255,183,0,.35)}
-.ac-results-verdict{padding-bottom:12px}
-.ac-results-verdict h1,.ac-pause-card h1{margin:0;font-size:clamp(26px,4.5vw,40px);font-weight:900;font-style:italic;
-  letter-spacing:.02em;text-transform:uppercase;line-height:1.05}
-.ac-results-sub{margin-top:5px;color:var(--ac-muted,rgba(242,242,242,.62));font-size:14px;letter-spacing:.04em}
-.ac-results-chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 16px}
-.ac-results-chip{background:var(--ac-panel2,rgba(28,28,34,.92));border:1px solid var(--ac-border,rgba(255,255,255,.12));
-  padding:7px 12px;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
-  clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
-.ac-results-chip b{color:#fff;font-variant-numeric:tabular-nums}
-.ac-results-chip.ac-purple b{color:#c77dff}
-.ac-results-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.ac-results-table th{font-size:11px;letter-spacing:.22em;text-transform:uppercase;text-align:right;
-  color:var(--ac-muted,rgba(242,242,242,.62));padding:8px 10px;border-bottom:2px solid var(--ac-red,#e10600)}
-.ac-results-table th:nth-child(2){text-align:left}
-.ac-results-table td{padding:9px 10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.07);font-size:15px;
-  animation:ac-row-in .4s cubic-bezier(.2,.9,.25,1) both}
-.ac-results-table td:nth-child(2){text-align:left;font-weight:700;letter-spacing:.02em;max-width:280px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-results-table tr.ac-player td{background:linear-gradient(90deg,rgba(225,6,0,.30),rgba(225,6,0,.06))}
-.ac-results-table tr.ac-player td:first-child{box-shadow:inset 4px 0 0 var(--ac-red,#e10600)}
-.ac-results-table tr.ac-podium td:first-child{color:#ffd54a;font-weight:900}
-.ac-results-table td.ac-poscell{font-weight:900;font-style:italic;font-size:17px}
-.ac-results-table td.ac-best{color:#c77dff;font-weight:900;text-shadow:0 0 14px rgba(160,64,255,.55)}
-.ac-results-you{display:inline-block;margin-left:8px;padding:1px 7px;background:var(--ac-red,#e10600);color:#fff;
-  font-size:10px;font-weight:900;letter-spacing:.16em;vertical-align:2px}
-.ac-results-dnf{color:var(--ac-amber,#ffb300);font-weight:800;letter-spacing:.08em}
-.ac-results-empty{padding:22px 10px;text-align:center;color:var(--ac-muted,rgba(242,242,242,.62));letter-spacing:.06em}
-.ac-results-actions,.ac-pause-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
-.ac-pause-actions{flex-direction:column;align-items:stretch}
-.ac-results .ac-btn,.ac-pause .ac-btn{background:var(--ac-panel2,rgba(28,28,34,.92));color:var(--ac-text,#f2f2f2);
-  border:1px solid var(--ac-border,rgba(255,255,255,.12));padding:12px 20px;font:inherit;font-size:14px;font-weight:800;
-  letter-spacing:.08em;text-transform:uppercase;cursor:pointer;text-align:center;
-  clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);transition:background .12s,transform .12s}
-.ac-pause .ac-btn{text-align:left;padding:13px 20px}
-.ac-results .ac-btn:hover,.ac-pause .ac-btn:hover,.ac-results .ac-btn:focus-visible,.ac-pause .ac-btn:focus-visible{
-  background:var(--ac-red,#e10600);outline:none;transform:translateX(3px)}
-.ac-results .ac-btn.primary,.ac-pause .ac-btn.primary{background:var(--ac-red,#e10600)}
-.ac-results .ac-btn.primary:hover,.ac-pause .ac-btn.primary:hover{background:var(--ac-red2,#ff2a1f)}
-.ac-results .ac-btn:disabled,.ac-pause .ac-btn:disabled{opacity:.38;cursor:not-allowed;transform:none}
-.ac-results .ac-btn:disabled:hover,.ac-pause .ac-btn:disabled:hover{background:var(--ac-panel2,rgba(28,28,34,.92))}
-.ac-pause-hint{margin-top:16px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--ac-muted,rgba(242,242,242,.62));text-align:center}
-.ac-pause-hint kbd{border:1px solid var(--ac-border,rgba(255,255,255,.12));border-bottom-width:2px;padding:1px 7px;
-  font:inherit;color:var(--ac-text,#f2f2f2);background:rgba(255,255,255,.06)}
-@media (max-width:620px){.ac-results-card{padding:20px 16px}.ac-results-table td,.ac-results-table th{padding:7px 5px;font-size:13px}
-  .ac-results-table .ac-hide-sm{display:none}.ac-results-actions .ac-btn{flex:1 1 42%}}
-@media (prefers-reduced-motion:reduce){.ac-results-card,.ac-pause-card,.ac-results-pos,.ac-results-table td{animation:none}}
+  pointer-events:auto;font-family:"Segoe UI",Inter,system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+  color:#fff;box-sizing:border-box;padding:20px;--ac-sess:#e10600}
+.ac-results *, .ac-pause *{box-sizing:border-box;border-radius:0}
+.ac-results{background:linear-gradient(180deg,rgba(5,5,7,.48),rgba(5,5,7,.86))}
+.ac-pause{background:rgba(5,5,7,.60)}
+.ac-results-card,.ac-pause-card{background:rgba(22,21,27,.94);border:1px solid #2e2e34;
+  border-top:3px solid var(--ac-sess);box-shadow:0 18px 54px rgba(0,0,0,.62);
+  animation:ac-fade .28s ease-out both}
+.ac-results-card{width:min(920px,96vw);max-height:94vh;overflow:auto;padding:22px 28px 20px}
+.ac-pause-card{width:min(340px,94vw);padding:20px 0 14px}
+@keyframes ac-fade{from{opacity:0}to{opacity:1}}
+.ac-results-kicker{font-size:11px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#9a9a9a}
+.ac-results-kicker b{color:var(--ac-sess);font-weight:800}
+.ac-results-head{display:flex;align-items:stretch;gap:18px;margin:8px 0 0}
+.ac-results-pos{display:flex;align-items:center;justify-content:center;min-width:104px;padding:6px 14px;
+  background:#e10600;color:#fff;font-size:clamp(40px,7vw,58px);line-height:1;font-weight:800;
+  letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.ac-results-verdict{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.ac-results-verdict h1{margin:0;font-size:clamp(24px,4vw,34px);font-weight:700;letter-spacing:.01em;line-height:1.1}
+.ac-results-sub{margin-top:4px;color:#b5b5b5;font-size:14px}
+.ac-results-stats{display:flex;flex-wrap:wrap;margin:16px 0 4px;border-top:1px solid #2e2e34;border-bottom:1px solid #2e2e34}
+.ac-results-stat{flex:1 1 140px;padding:9px 14px 9px 0}
+.ac-results-stat+.ac-results-stat{padding-left:14px;border-left:1px solid #2e2e34}
+.ac-results-stat span{display:block;font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#9a9a9a}
+.ac-results-stat b{display:block;margin-top:2px;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ac-results-stat b.ac-purple,.ac-results-table td.ac-best{color:#c77dff}
+.ac-results-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:10px}
+.ac-results-table th{font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;text-align:right;
+  color:#9a9a9a;padding:8px 10px;border-bottom:2px solid #e10600;white-space:nowrap}
+.ac-results-table th.ac-l,.ac-results-table td.ac-l{text-align:left}
+.ac-results-table td{padding:8px 10px;text-align:right;border-bottom:1px solid #26262c;font-size:15px;white-space:nowrap}
+.ac-results-table tbody tr:hover td{background:rgba(255,255,255,.04)}
+.ac-results-table tr.ac-player td{background:rgba(225,6,0,.16)}
+.ac-results-table tr.ac-player:hover td{background:rgba(225,6,0,.22)}
+.ac-results-table tr.ac-player td:first-child{box-shadow:inset 3px 0 0 #e10600}
+.ac-results-table td.ac-poscell{font-weight:800;font-size:16px;text-align:center;width:52px}
+.ac-results-table tr.ac-p1 td.ac-poscell{background:#e10600;color:#fff}
+.ac-results-table td.ac-driver{font-weight:600;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.ac-results-table td.ac-car{color:#b5b5b5;font-size:13px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.ac-results-table td.ac-best{font-weight:800;box-shadow:inset 3px 0 0 #a040ff}
+.ac-results-you{display:inline-block;margin-left:8px;padding:1px 6px;background:#e10600;color:#fff;
+  font-size:9px;font-weight:800;letter-spacing:.16em;vertical-align:2px}
+.ac-results-dnf{color:#ffb300;font-weight:700;letter-spacing:.06em}
+.ac-results-legend{margin-top:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9a9a9a}
+.ac-results-legend i{display:inline-block;width:9px;height:9px;background:#a040ff;margin-right:6px}
+.ac-results-empty{padding:22px 10px;text-align:center;color:#9a9a9a;letter-spacing:.04em}
+.ac-results-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.ac-results .ac-btn,.ac-pause .ac-btn{background:#23232a;color:#fff;border:1px solid #3a3a42;
+  padding:11px 18px;font:inherit;font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  cursor:pointer;text-align:center;transition:background .1s,border-color .1s}
+.ac-results .ac-btn:hover,.ac-results .ac-btn:focus-visible{background:#e10600;border-color:#e10600;outline:none}
+.ac-results .ac-btn.primary{background:#e10600;border-color:#e10600}
+.ac-results .ac-btn.primary:hover,.ac-results .ac-btn.primary:focus-visible{background:#ff2a1f;border-color:#ff2a1f}
+.ac-results .ac-btn:disabled,.ac-pause .ac-btn:disabled{opacity:.35;cursor:not-allowed}
+.ac-results .ac-btn:disabled:hover{background:#23232a;border-color:#3a3a42}
+.ac-pause-kicker{padding:0 22px;font-size:11px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#9a9a9a}
+.ac-pause-card h1{margin:4px 0 14px;padding:0 22px;font-size:26px;font-weight:700;line-height:1.1}
+.ac-pause-actions{display:flex;flex-direction:column}
+.ac-pause .ac-btn{display:block;width:100%;padding:12px 22px;background:transparent;border:0;
+  border-top:1px solid #26262c;font-size:15px;font-weight:400;letter-spacing:.02em;text-transform:none;text-align:left}
+.ac-pause .ac-btn:last-child{border-bottom:1px solid #26262c}
+.ac-pause .ac-btn:hover,.ac-pause .ac-btn:focus-visible{background:#e10600;outline:none}
+.ac-pause .ac-btn:disabled:hover{background:transparent}
+.ac-pause-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 22px 2px}
+.ac-pause-hint{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9a9a9a}
+.ac-pause-hint kbd{border:1px solid #3a3a42;border-bottom-width:2px;padding:1px 6px;font:inherit;color:#fff;background:#23232a}
+.ac-pause-extra{display:flex;gap:14px}
+.ac-pause-extra button{background:none;border:0;padding:2px 0;font:inherit;font-size:12px;color:#9a9a9a;cursor:pointer}
+.ac-pause-extra button:hover,.ac-pause-extra button:focus-visible{color:#fff;outline:none;text-decoration:underline}
+@media (max-width:700px){.ac-results-card{padding:18px 14px}.ac-results-table td,.ac-results-table th{padding:7px 5px;font-size:13px}
+  .ac-results-table .ac-hide-sm{display:none}.ac-results-actions .ac-btn{flex:1 1 42%}
+  .ac-results-pos{min-width:76px}.ac-results-stat{flex-basis:42%}}
+@media (prefers-reduced-motion:reduce){.ac-results-card,.ac-pause-card{animation:none}}
 `;
+
+const SESSION_COLORS = { // RevScreen coding, recon §1.2/§5
+  race: '#e10600', quickrace: '#e10600', weekend: '#e10600', career: '#e10600',
+  qualifying: '#f5c400', quali: '#f5c400', practice: '#45a331', trackday: '#45a331',
+  hotlap: '#2b7cd3', timetrial: '#2b7cd3', drift: '#e8710a',
+};
 
 /* ---------- formatting helpers (exported for reuse/tests) ---------- */
 
@@ -86,6 +111,15 @@ export function formatLapTime(ms) {
   return `${m}:${String(s).padStart(2, '0')}.${String(milli).padStart(3, '0')}`;
 }
 
+// Winner's total race time, ACC-style: 3:00:44.966 / 12:34.567.
+export function formatTotalTime(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '—';
+  const total = Math.round(ms);
+  const h = Math.floor(total / 3600000);
+  const rest = formatLapTime(total - h * 3600000);
+  return h > 0 ? `${h}:${rest.padStart(9, '0')}` : rest;
+}
+
 export function formatGap(gapSec, position) {
   if (position === 1) return 'LEADER';
   if (!Number.isFinite(gapSec)) return '—';
@@ -96,23 +130,38 @@ export function formatGap(gapSec, position) {
   return `+${m}:${s.toFixed(3).padStart(6, '0')}`;
 }
 
+function modeKey(mode) {
+  return typeof mode === 'string' ? mode.trim().toLowerCase().replace(/[\s_-]+/g, '') : '';
+}
+
 function modeLabel(mode) {
   if (typeof mode !== 'string' || !mode.trim()) return 'Race';
   const known = {
-    quickrace: 'Quick Race', quick_race: 'Quick Race', race: 'Race',
-    timetrial: 'Time Trial', time_trial: 'Time Trial', hotlap: 'Hotlap',
-    practice: 'Practice', qualifying: 'Qualifying', quali: 'Qualifying',
-    weekend: 'Race Weekend', raceweekend: 'Race Weekend', career: 'Career',
+    quickrace: 'Quick Race', race: 'Race', timetrial: 'Time Trial',
+    hotlap: 'Hotlap', practice: 'Practice', qualifying: 'Qualifying',
+    quali: 'Qualifying', weekend: 'Race Weekend', raceweekend: 'Race Weekend',
+    trackday: 'Track Day', drift: 'Drift', career: 'Career',
   };
-  return known[mode.trim().toLowerCase()] ||
+  return known[modeKey(mode)] ||
     mode.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
       .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+// 'monza_gp' / 'bmw-m3-e92' -> 'Monza Gp' / 'Bmw M3 E92' (only when no real name supplied).
+function prettifyId(id) {
+  if (typeof id !== 'string' || !id.trim()) return '';
+  return id.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function ordinal(n) {
   if (!Number.isFinite(n)) return '';
   const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function num(...vals) {
+  for (const v of vals) if (Number.isFinite(v)) return v;
+  return null;
 }
 
 /* ---------- tiny DOM helpers ---------- */
@@ -133,11 +182,13 @@ function makeButton(label, primary, onClick, available = true, title) {
 }
 
 // Shared shell: wrapper + injected <style>, idempotent unmount, key handler cleanup.
-function shell(rootEl, cls, ariaLabel) {
+function shell(rootEl, cls, ariaLabel, mode) {
   const wrap = el('div', cls);
   wrap.setAttribute('role', 'dialog');
   wrap.setAttribute('aria-modal', 'true');
   wrap.setAttribute('aria-label', ariaLabel);
+  const color = SESSION_COLORS[modeKey(mode)];
+  if (color) wrap.style.setProperty('--ac-sess', color);
   const style = el('style');
   style.textContent = STYLE;
   wrap.appendChild(style);
@@ -175,111 +226,145 @@ function wireArrowNav(s, wrap) {
 export function mount(rootEl, game, data) {
   game = game || {};
   data = (data && typeof data === 'object') ? data : {};
+  const config = (data.config && typeof data.config === 'object') ? data.config
+    : (game.config || game.lastConfig || game.currentConfig || game.raceConfig || undefined);
+  const mode = data.mode || (config && config.mode);
+  const modeText = modeLabel(mode);
+  const isTimed = ['hotlap', 'timetrial', 'practice', 'qualifying', 'quali'].includes(modeKey(mode));
+
   const raw = Array.isArray(data.standings) ? data.standings : [];
   const standings = raw
     .filter((r) => r && typeof r === 'object')
-    .map((r, i) => ({
-      position: Number.isFinite(r.position) ? r.position : i + 1,
-      name: typeof r.name === 'string' && r.name.trim() ? r.name : `Driver ${i + 1}`,
-      isPlayer: !!r.isPlayer,
-      bestLapMs: Number.isFinite(r.bestLapMs) ? r.bestLapMs : null,
-      lastLapMs: Number.isFinite(r.lastLapMs) ? r.lastLapMs : null,
-      gapSec: Number.isFinite(r.gapSec) ? r.gapSec : null,
-      finished: r.finished !== false, // default finished unless explicitly false
-    }))
+    .map((r, i) => {
+      const totalLaps = num(r.totalLaps, config && config.laps);
+      // director.standings gives display lap (completed+1, capped); explicit
+      // completedLaps/laps wins. A finisher has completed the full distance.
+      let laps = num(r.completedLaps, r.laps);
+      if (laps == null && Number.isFinite(r.lap)) {
+        laps = r.finished && totalLaps ? totalLaps : Math.max(0, r.lap - 1);
+      }
+      return {
+        position: Number.isFinite(r.position) ? r.position : i + 1,
+        name: typeof r.name === 'string' && r.name.trim() ? r.name : `Driver ${i + 1}`,
+        car: (typeof r.carName === 'string' && r.carName) ||
+          (typeof r.car === 'string' && r.car) || prettifyId(r.carId),
+        isPlayer: !!r.isPlayer,
+        bestLapMs: num(r.bestLapMs),
+        lastLapMs: num(r.lastLapMs),
+        gapSec: num(r.gapSec),
+        finishTimeMs: num(r.finishTimeMs, r.totalTimeMs),
+        laps, totalLaps,
+        finished: !!r.finished,
+        dnf: !!(r.dnf || r.retired),
+      };
+    })
     .sort((a, b) => a.position - b.position);
 
   const player = standings.find((r) => r.isPlayer) || null;
-  const playerPosition = Number.isFinite(data.playerPosition)
-    ? data.playerPosition
-    : (player ? player.position : null);
-  const playerBestMs = Number.isFinite(data.bestLapMs)
-    ? data.bestLapMs
-    : (player ? player.bestLapMs : null);
-  const overallBestMs = standings.reduce(
-    (best, r) => (r.bestLapMs > 0 && (best == null || r.bestLapMs < best) ? r.bestLapMs : best), null);
-  const config = (data.config && typeof data.config === 'object') ? data.config
-    : (game.config || game.lastConfig || game.currentConfig || game.raceConfig || undefined);
-  const mode = modeLabel(data.mode || (config && config.mode));
+  const playerPosition = num(data.playerPosition, player && player.position);
+  const playerBestMs = num(data.bestLapMs, player && player.bestLapMs);
+  const fastest = standings.reduce(
+    (best, r) => (r.bestLapMs > 0 && (!best || r.bestLapMs < best.bestLapMs) ? r : best), null);
+  const leader = standings[0] || null;
+  const trackText = (typeof data.trackName === 'string' && data.trackName) ||
+    (config && (config.trackName || prettifyId(config.trackId))) || '';
 
-  const s = shell(rootEl, 'ac-results', 'Race results');
-  const card = el('div', 'ac-results-card ac-panel');
+  const s = shell(rootEl, 'ac-results', 'Race results', mode);
+  const card = el('div', 'ac-results-card');
   s.wrap.appendChild(card);
 
-  card.appendChild(el('div', 'ac-results-kicker', `${mode} — Results`));
+  const kicker = el('div', 'ac-results-kicker');
+  kicker.append(el('b', null, modeText),
+    document.createTextNode(trackText ? `  ·  ${trackText}` : ''));
+  card.appendChild(kicker);
 
   const head = el('div', 'ac-results-head');
-  const isWin = playerPosition === 1;
-  const pos = el('div', 'ac-results-pos' + (isWin ? ' ac-win' : ''),
-    playerPosition != null ? `P${playerPosition}` : 'FINISH');
-  head.appendChild(pos);
-
+  head.appendChild(el('div', 'ac-results-pos',
+    playerPosition != null ? `P${playerPosition}` : '—'));
   const verdict = el('div', 'ac-results-verdict');
-  let title, sub;
-  if (isWin) { title = '🏆 Victory'; sub = 'You win the race. Trophy earned — well driven.'; }
-  else if (playerPosition === 2 || playerPosition === 3) {
-    title = '🏆 Podium Finish'; sub = `${ordinal(playerPosition)} place — a trophy finish.`;
-  } else if (playerPosition != null) {
-    title = 'Finish';
-    sub = player && !player.finished
-      ? `Classified ${ordinal(playerPosition)} — did not finish.`
-      : `You finished ${ordinal(playerPosition)}${standings.length ? ` of ${standings.length}` : ''}.`;
-  } else { title = 'Finish'; sub = 'Final classification.'; }
-  verdict.appendChild(el('h1', 'ac-title', title));
+  verdict.appendChild(el('h1', null, isTimed ? `${modeText} Results` : 'Final Classification'));
+  let sub;
+  if (playerPosition === 1) sub = isTimed ? 'Fastest lap of the session.' : 'You win the race.';
+  else if (playerPosition != null) {
+    sub = `You finished ${ordinal(playerPosition)}${standings.length > 1 ? ` of ${standings.length}` : ''}.`;
+    if (player && player.dnf) sub = `Classified ${ordinal(playerPosition)} — did not finish.`;
+  } else sub = 'Session complete.';
   verdict.appendChild(el('div', 'ac-results-sub', sub));
   head.appendChild(verdict);
   card.appendChild(head);
 
-  // Stat chips
-  const chips = el('div', 'ac-results-chips');
-  const chip = (label, value, cls) => {
-    const c = el('span', 'ac-results-chip' + (cls ? ' ' + cls : ''));
-    c.append(document.createTextNode(label + ' '), el('b', null, value));
-    chips.appendChild(c);
+  // Stat strip (hairline-divided, AC session-screen style — no chips).
+  const stats = el('div', 'ac-results-stats');
+  const stat = (label, value, cls) => {
+    const d = el('div', 'ac-results-stat');
+    d.append(el('span', null, label), el('b', cls || null, value));
+    stats.appendChild(d);
   };
-  if (playerPosition != null) chip('Position', `P${playerPosition}${standings.length ? ' / ' + standings.length : ''}`);
-  if (playerBestMs > 0) chip('Your Best Lap', formatLapTime(playerBestMs),
-    overallBestMs != null && playerBestMs === overallBestMs ? 'ac-purple' : '');
-  if (overallBestMs != null) chip('Fastest Lap', formatLapTime(overallBestMs), 'ac-purple');
-  if (player && player.lastLapMs > 0) chip('Last Lap', formatLapTime(player.lastLapMs));
-  chip('Mode', mode);
-  card.appendChild(chips);
+  if (playerPosition != null) {
+    stat('Position', `P${playerPosition}${standings.length > 1 ? ' / ' + standings.length : ''}`);
+  }
+  if (playerBestMs > 0) {
+    stat('Your Best Lap', formatLapTime(playerBestMs),
+      fastest && playerBestMs === fastest.bestLapMs ? 'ac-purple' : '');
+  }
+  if (fastest) stat(`Fastest Lap — ${fastest.name}`, formatLapTime(fastest.bestLapMs), 'ac-purple');
+  const theoreticalMs = num(data.theoreticalBestMs);
+  if (theoreticalMs > 0) stat('Theoretical Best', formatLapTime(theoreticalMs));
+  else if (player && player.lastLapMs > 0) stat('Last Lap', formatLapTime(player.lastLapMs));
+  if (stats.childNodes.length) card.appendChild(stats);
 
-  // Standings table
+  // Classification table.
   if (standings.length) {
+    const showCar = standings.some((r) => r.car);
+    const showLaps = !isTimed && standings.some((r) => r.laps != null);
     const table = el('table', 'ac-results-table');
     const thead = el('thead'), htr = el('tr');
-    for (const [label, cls] of [['Pos', ''], ['Driver', ''], ['Gap', ''],
-      ['Best Lap', ''], ['Last Lap', 'ac-hide-sm'], ['Status', 'ac-hide-sm']]) {
-      htr.appendChild(el('th', cls, label));
-    }
+    const cols = [['Pos', ''], ['Driver', 'ac-l']];
+    if (showCar) cols.push(['Car', 'ac-l ac-hide-sm']);
+    if (showLaps) cols.push(['Laps', 'ac-hide-sm']);
+    cols.push([isTimed ? 'Gap' : 'Interval', ''], ['Best Lap', ''], ['Last Lap', 'ac-hide-sm']);
+    for (const [label, cls] of cols) htr.appendChild(el('th', cls, label));
     thead.appendChild(htr);
     table.appendChild(thead);
+
     const tbody = el('tbody');
-    standings.forEach((r, i) => {
-      const tr = el('tr',
-        [r.isPlayer ? 'ac-player' : '', r.position <= 3 ? 'ac-podium' : ''].join(' ').trim());
-      const delay = `${Math.min(i, 16) * 55}ms`;
-      const cell = (cls, text) => {
-        const td = el('td', cls, text);
-        td.style.animationDelay = delay;
-        tr.appendChild(td);
-        return td;
-      };
-      cell('ac-poscell', r.position);
-      const nameCell = cell('', r.name);
+    for (const r of standings) {
+      const tr = el('tr', [r.isPlayer ? 'ac-player' : '', r.position === 1 ? 'ac-p1' : '']
+        .join(' ').trim() || null);
+      tr.appendChild(el('td', 'ac-poscell', r.position));
+      const nameCell = el('td', 'ac-l ac-driver', r.name);
       if (r.isPlayer) nameCell.appendChild(el('span', 'ac-results-you', 'YOU'));
-      cell('', r.finished ? formatGap(r.gapSec, r.position) : 'DNF')
-        .classList.toggle('ac-results-dnf', !r.finished);
-      cell(r.bestLapMs > 0 && r.bestLapMs === overallBestMs ? 'ac-best' : '',
-        formatLapTime(r.bestLapMs));
-      cell('ac-hide-sm', formatLapTime(r.lastLapMs));
-      cell('ac-hide-sm', r.finished ? 'Finished' : 'DNF')
-        .classList.toggle('ac-results-dnf', !r.finished);
+      tr.appendChild(nameCell);
+      if (showCar) tr.appendChild(el('td', 'ac-l ac-car ac-hide-sm', r.car || '—'));
+      if (showLaps) tr.appendChild(el('td', 'ac-hide-sm', r.laps != null ? r.laps : '—'));
+
+      // Interval: winner's total time; +gap; +1 lap when lapped by a finished
+      // leader; DNF only when explicitly retired (unfinished ≠ DNF).
+      let gapText, gapCls = '';
+      const lapsDown = (leader && leader.laps != null && r.laps != null)
+        ? leader.laps - r.laps : 0;
+      if (r.dnf) { gapText = 'DNF'; gapCls = 'ac-results-dnf'; }
+      else if (r.position === 1) {
+        gapText = (!isTimed && r.finishTimeMs > 0) ? formatTotalTime(r.finishTimeMs) : 'LEADER';
+      } else if (!isTimed && lapsDown >= 1 && leader.finished) {
+        gapText = lapsDown === 1 ? '+1 lap' : `+${lapsDown} laps`;
+      } else gapText = formatGap(r.gapSec, r.position);
+      tr.appendChild(el('td', gapCls || null, gapText));
+
+      const isFastest = fastest && r.bestLapMs > 0 && r.bestLapMs === fastest.bestLapMs;
+      const bestCell = el('td', isFastest ? 'ac-best' : null, formatLapTime(r.bestLapMs));
+      if (isFastest) bestCell.title = 'Fastest lap';
+      tr.appendChild(bestCell);
+      tr.appendChild(el('td', 'ac-hide-sm', formatLapTime(r.lastLapMs)));
       tbody.appendChild(tr);
-    });
+    }
     table.appendChild(tbody);
     card.appendChild(table);
+    if (fastest) {
+      const legend = el('div', 'ac-results-legend');
+      legend.append(el('i'), document.createTextNode('Fastest lap'));
+      card.appendChild(legend);
+    }
   } else {
     card.appendChild(el('div', 'ac-results-empty', 'No classification available.'));
   }
@@ -287,15 +372,15 @@ export function mount(rootEl, game, data) {
   // Actions — unmount first (idempotent if game also unmounts), then hand off.
   const go = (fn, arg) => () => { s.unmount(); fn.call(game, arg); };
   const actions = el('div', 'ac-results-actions');
-  const raceAgain = makeButton('Race Again', true,
+  const raceAgain = makeButton(isTimed ? 'Drive Again' : 'Race Again', true,
     go(game.startRace, config), typeof game.startRace === 'function');
   actions.append(
     raceAgain,
-    makeButton('Watch Replay', false, go(game.startReplay),
+    makeButton('Replay', false, go(game.startReplay),
       typeof game.startReplay === 'function', 'Replay not available'),
     makeButton('Change Car / Track', false, go(game.openSelect),
       typeof game.openSelect === 'function', 'Selection not available'),
-    makeButton('Main Menu', false, go(game.toMenu), typeof game.toMenu === 'function'),
+    makeButton('Exit', false, go(game.toMenu), typeof game.toMenu === 'function'),
   );
   card.appendChild(actions);
 
@@ -311,42 +396,59 @@ export function mount(rootEl, game, data) {
   return { unmount: s.unmount };
 }
 
-/* ---------- pause overlay ---------- */
+/* ---------- pause overlay (vanilla AC ESC menu) ---------- */
 
 export function mountPause(rootEl, game) {
   game = game || {};
-  const s = shell(rootEl, 'ac-pause', 'Paused');
-  const card = el('div', 'ac-pause-card ac-panel');
+  const config = game.config || game.lastConfig || game.currentConfig || game.raceConfig;
+  const s = shell(rootEl, 'ac-pause', 'Paused', config && config.mode);
+  const card = el('div', 'ac-pause-card');
   s.wrap.appendChild(card);
-  card.appendChild(el('div', 'ac-pause-kicker', 'WEB-AC'));
-  card.appendChild(el('h1', 'ac-title', 'Paused'));
+  card.appendChild(el('div', 'ac-pause-kicker',
+    modeLabel(config && config.mode)));
+  card.appendChild(el('h1', null, 'Paused'));
 
   const resume = () => { s.unmount(); if (typeof game.resume === 'function') game.resume(); };
   const restart = () => {
     s.unmount();
-    const config = game.config || game.lastConfig || game.currentConfig || game.raceConfig;
     if (typeof game.restart === 'function') game.restart();
     else if (typeof game.startRace === 'function') game.startRace(config);
   };
+  const backToPitsFn = [game.backToPits, game.toPits, game.returnToPits]
+    .find((fn) => typeof fn === 'function');
   const go = (fn) => () => { s.unmount(); fn.call(game); };
 
+  // Exact vanilla inventory (§2.1B) — no Options/Settings entry in the list.
   const actions = el('div', 'ac-pause-actions');
   const resumeBtn = makeButton('Resume', true, resume);
   actions.append(
     resumeBtn,
-    makeButton('Restart', false, restart,
+    makeButton('Back to pits', false, backToPitsFn && go(backToPitsFn),
+      !!backToPitsFn, 'Back to pits not available'),
+    makeButton('Restart Session', false, restart,
       typeof game.restart === 'function' || typeof game.startRace === 'function'),
-    makeButton('Settings', false, go(game.openSettings),
-      typeof game.openSettings === 'function', 'Settings not available'),
-    makeButton('Photo Mode', false, go(game.openPhoto),
-      typeof game.openPhoto === 'function', 'Photo mode not available'),
-    makeButton('Quit to Menu', false, go(game.toMenu), typeof game.toMenu === 'function'),
+    makeButton('Replay', false, go(game.startReplay),
+      typeof game.startReplay === 'function', 'Replay not available'),
+    makeButton('Exit', false, go(game.toMenu), typeof game.toMenu === 'function'),
   );
   card.appendChild(actions);
 
+  // Footer: Esc hint + (non-vanilla, kept reachable) settings/photo as
+  // small text links, deliberately outside the AC menu list.
+  const foot = el('div', 'ac-pause-foot');
   const hint = el('div', 'ac-pause-hint');
   hint.append(el('kbd', null, 'Esc'), document.createTextNode(' Resume'));
-  card.appendChild(hint);
+  foot.appendChild(hint);
+  const extra = el('div', 'ac-pause-extra');
+  for (const [label, fn] of [['Settings', game.openSettings], ['Photo Mode', game.openPhoto]]) {
+    if (typeof fn !== 'function') continue;
+    const b = el('button', null, label);
+    b.type = 'button';
+    b.addEventListener('click', go(fn));
+    extra.appendChild(b);
+  }
+  if (extra.childNodes.length) foot.appendChild(extra);
+  card.appendChild(foot);
 
   // Esc resumes. Capture phase + stopPropagation so the game's own Esc handler
   // (which would re-open pause) doesn't also fire on the same keypress.
@@ -362,4 +464,4 @@ export function mountPause(rootEl, game) {
   return { unmount: s.unmount };
 }
 
-export default { mount, mountPause, formatLapTime, formatGap };
+export default { mount, mountPause, formatLapTime, formatGap, formatTotalTime };

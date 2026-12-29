@@ -28,3 +28,12 @@
   R1 ui deep measurements; R2 hud exact apps/layout; R3 cars exhaustive roster/specs/liveries/cockpits;
   R4 tracks corner-by-corner; R5 physics enumerated setup/tyre/assists/damage/AI-grip; R6 modes enumerated career/events/drift/TA/CM.
 - INDEX/STATUS to be updated with wave-2 counts on completion. Recon coordinator still does not push git.
+
+## Wave 2 complete (60/60 total, verified 02:21 HKT)
+- 30/30 wave-2 workers completed, no respawns. 60 topic md total, 444 images, 43.76 MB.
+- Sources merged per team (ui122 hud92 cars134 tracks134 physics70 modes106 entries).
+- Gaps ranked: (1) exact medal targets/career calendars partly unpublished; (2) per-car setup click lists + tyre LUTs encrypted/unpublished (estimates labelled);
+  (3) no clean vanilla loading/pause/results + ACC podium screenshots; (4) drift/TA exact formulas unpublished (fitted to anchors);
+  (5) some wave-2 images are re-encodes/diagrams, not new captures.
+## Wave 3 launching (90 total): ui-audit x5, hud-audit x5, cars-gap x5, tracks-gap x5, physics NUMBERS x5, modes-gap+FIDELITY x5.
+Cold-start: read INDEX.md top-20 + wave-2 list, this STATUS, then audit/gap files as they land. Next topics after wave 3: fill unpublished numbers via in-game/data-file sources, audio recon, camera/replay exact, per-car gear ratios.

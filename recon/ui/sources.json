@@ -1,5 +1,61 @@
 [
   {
+    "file": "images/ui/car-select-deep-01-cm-showroom-a.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/__custom_showroom_1518308715.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM custom showroom environment variant"
+  },
+  {
+    "file": "images/ui/car-select-deep-02-cm-showroom-b.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/__custom_showroom_1518306992.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM custom showroom environment variant"
+  },
+  {
+    "file": "images/ui/car-select-deep-03-cm-showroom-c.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/__custom_showroom_1518348923.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM custom showroom environment variant"
+  },
+  {
+    "file": "images/ui/car-select-deep-04-cm-showroom-d.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/__custom_showroom_1516289950.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM custom showroom environment variant"
+  },
+  {
+    "file": "images/ui/car-select-deep-05-cm-showroom-e.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/__custom_showroom_1518303195.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM custom showroom environment variant"
+  },
+  {
+    "file": "images/ui/car-select-deep-06-cm-showroom-f.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/__custom_showroom_1518303963.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM custom showroom environment variant"
+  },
+  {
+    "file": "images/ui/car-select-deep-07-cm-stats.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/stats.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM stats"
+  },
+  {
+    "file": "images/ui/car-select-deep-08-cm-lap-times.jpg",
+    "url": "https://assettocorsa.club/assets/template/images/cm-gallery/lap-times.jpg",
+    "source": "Content Manager official site gallery",
+    "license-note": "Reference only; do not ship",
+    "topic": "CM lap times"
+  },
+  {
     "file": "images/ui/car-select-01-cm-car-selection.jpg",
     "license-note": "Reference only; copyright holder Content Manager/Kunos content depicted; do not ship",
     "source": "Content Manager official site gallery (assettocorsa.club/content-manager.html)",
@@ -54,6 +110,274 @@
     "source": "Content Manager official site gallery",
     "topic": "Livery editor form layout",
     "url": "https://assettocorsa.club/assets/template/images/cm-gallery/content-cars-livery-editor.jpg"
+  },
+  {
+    "topic": "AC loading screen + pause menu + session/results/podium (Vanilla/CM-CSP/ACC labelled)",
+    "note": "Reference only, recon/ only. Images 534x300 thumbs from OverTake attachments, JPEG q80. Vanilla/ACC pause/results/podium layouts from screenshot descriptions (no direct clean screenshot retrieved - recorded as failure in md).",
+    "images": [
+      {
+        "file": "../images/ui/loading-deep-01-cm-csp-revscreen-race.jpg",
+        "label": "CM/CSP RevScreen mod loading, Race",
+        "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/",
+        "image_url": "https://overtake-data.community.forum/attachments/917/917995-223280cbbeaf7ce51bae9950dc6307af.jpg?hash=FvFCnwMoz1"
+      },
+      {
+        "file": "../images/ui/loading-deep-02-cm-csp-revscreen-qualifying.jpg",
+        "label": "CM/CSP RevScreen mod loading, Qualifying",
+        "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/",
+        "image_url": "https://overtake-data.community.forum/attachments/917/917994-1dc6134a66fe7cde6539b1bd0d424272.jpg?hash=Bhu38MtkeX"
+      },
+      {
+        "file": "../images/ui/loading-deep-03-cm-csp-revscreen-practice.jpg",
+        "label": "CM/CSP RevScreen mod loading, Practice",
+        "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/",
+        "image_url": "https://overtake-data.community.forum/attachments/917/917992-60cfa97baa39b5f9eb2911f02519658a.jpg?hash=lg-2onYC5h"
+      },
+      {
+        "file": "../images/ui/loading-deep-04-cm-csp-revscreen-hotlap.jpg",
+        "label": "CM/CSP RevScreen mod loading, Hotlap",
+        "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/",
+        "image_url": "https://overtake-data.community.forum/attachments/917/917993-28a53390783a1550d89bbd0e54a4d21a.jpg?hash=HaRWN8O8ON"
+      },
+      {
+        "file": "../images/ui/loading-deep-05-cm-csp-icorsa-settings.jpg",
+        "label": "CM/CSP iCorsa mod settings modal over session screen",
+        "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/",
+        "image_url": "https://overtake-data.community.forum/attachments/994/994344-01b73d8a2d604ac707f36c0bea552ac8.jpg?hash=19zGYYrWh4"
+      },
+      {
+        "file": "../images/ui/loading-deep-06-cm-csp-icorsa-garage-setup.jpg",
+        "label": "CM/CSP iCorsa mod garage/setup screen",
+        "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/",
+        "image_url": "https://overtake-data.community.forum/attachments/994/994345-cc188cd39265e0b883d833716fce139b.jpg?hash=dQndWIlcHD"
+      },
+      {
+        "file": "../images/ui/loading-deep-07-cm-csp-icorsa-replay-drive.jpg",
+        "label": "CM/CSP iCorsa mod session/replay drive bar",
+        "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/",
+        "image_url": "https://overtake-data.community.forum/attachments/994/994347-aa1e63b2934debd8b68d73ac7c74f4b3.jpg?hash=DrA7weA4dg"
+      },
+      {
+        "file": "../images/ui/loading-deep-08-cm-csp-icorsa-hud.jpg",
+        "label": "CM/CSP iCorsa mod in-car HUD",
+        "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/",
+        "image_url": "https://overtake-data.community.forum/attachments/994/994346-4b2e89b6b18ef8bda4571cb83286f19b.jpg?hash=hZosyKlYiv"
+      }
+    ],
+    "sources": [
+      "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/",
+      "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/",
+      "https://www.facebook.com/groups/1410843649241929/permalink/4464523533873910/",
+      "https://www.instagram.com/p/DN3pGm76mBa/",
+      "https://www.facebook.com/masumi.nagamine.1/posts/pfbid02RUcYW28H5Tbz4nezZEcg8ubMJ9fvCd4qXg24PvHqTt2TRGsFk1FLkUDEDbSrYkbsl",
+      "https://www.facebook.com/eduardo.souza.edu.2025/posts/pfbid0365yhfQ6VAn6sNVEGpEKk5nYqTSsvYAhP96AeeQvzzpE2TRsg1yg3GpvgYpC8i4rql",
+      "https://www.instagram.com/reel/DXUJW6eRIHt/",
+      "https://www.facebook.com/stephen.pagano.52/posts/pfbid0hGubA1B4CGJJhtRXDkc2vasKqHZG7HnarEPd2yQQj61jUhwXR1njD35ic9mbtSDQl",
+      "https://manual.drivex-sim.com/en/assetto-corsa-information/",
+      "https://keybindr.app/templates/assetto-corsa",
+      "https://www.facebook.com/permalink.php?story_fbid=pfbid02w4QKsFmvhw3Arr5qiuK7FkA6rYpyPbc8iqPQ7J5DVRhBxuKQGJ5YF9d7fc5FvXRel&id=100093689564566",
+      "https://www.facebook.com/groups/424546045940646/permalink/1410795953982312/",
+      "https://www.facebook.com/mike.swank.9028/posts/pfbid02xVsQE7fenogRspRrXKHqGsRRjEyWsTMropeQiB83jBmvxbaWLoUMahvhuz96LCKjl",
+      "https://www.instagram.com/p/DdO3TGcEe-n/",
+      "https://www.facebook.com/groups/SimRacerIndonesia/permalink/3307496002766456/",
+      "https://www.facebook.com/groups/1183684355314108/permalink/2578168335865696/",
+      "https://www.facebook.com/groups/mozaracing/permalink/1577114240821321/",
+      "https://www.instagram.com/reel/DGgdJvCtwQi/",
+      "https://joinkult.gg/games/assetto-corsa-competizione/patches/assetto-corsa-competizione-launches-today-on-steam-ee3e0ea7",
+      "https://wiki.assettohosting.com/assetto-corsa-competizione/results/",
+      "https://help.freakhosting.com/games/assetto-corsa/configuring-practice-qualifying-and-race-sessions",
+      "https://zap-hosting.com/en/help/articles/assetto-corsa-competizione-server-configuration",
+      "https://github.com/Hy4ri/content-manager-linux"
+    ]
+  },
+  {
+    "file": "images/ui/main-menu-deep-pc-title-language.jpg",
+    "url": "https://cdn.mobygames.com/c8006870-ac04-11ed-a599-02420a000132.webp",
+    "source": "MobyGames Windows screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "PC title/language screen, centred logo + language pills"
+  },
+  {
+    "file": "images/ui/main-menu-deep-pc-controls-mouse.jpg",
+    "url": "https://cdn.mobygames.com/c1bb4d04-ac04-11ed-b57a-02420a000130.webp",
+    "source": "MobyGames Windows screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "PC controls wizard modal, presets/assignments/sliders"
+  },
+  {
+    "file": "images/ui/main-menu-deep-pc-car-models-bmw.jpg",
+    "url": "https://cdn.mobygames.com/c6388a2c-ac04-11ed-a599-02420a000132.webp",
+    "source": "MobyGames Windows screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "PC car models 3-col grid, brand badge outside grid"
+  },
+  {
+    "file": "images/ui/main-menu-deep-pc-car-spec-colour.jpg",
+    "url": "https://cdn.mobygames.com/c20388ee-ac04-11ed-b57a-02420a000130.webp",
+    "source": "MobyGames Windows screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "PC car spec INFORMATION/TECH SPECS/POWER GRAPH"
+  },
+  {
+    "file": "images/ui/main-menu-deep-pc-showroom-picker.jpg",
+    "url": "https://cdn.mobygames.com/c6c2ad88-ac04-11ed-a599-02420a000132.webp",
+    "source": "MobyGames Windows screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "PC showroom in-sim fullscreen, badge top-left"
+  },
+  {
+    "file": "images/ui/main-menu-deep-pc-benchmark.jpg",
+    "url": "https://cdn.mobygames.com/c7aa1d26-ac04-11ed-a599-02420a000132.webp",
+    "source": "MobyGames Windows screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "PC benchmark demo in-sim cockpit"
+  },
+  {
+    "file": "images/ui/main-menu-deep-ps4-opening-title.jpg",
+    "url": "https://cdn.mobygames.com/4b8c7630-ac0e-11ed-9eb0-02420a000136.webp",
+    "source": "MobyGames PS4 screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "Console opening title, centred logo, lens flare"
+  },
+  {
+    "file": "images/ui/main-menu-deep-ps4-start.jpg",
+    "url": "https://cdn.mobygames.com/603d4d42-ac0f-11ed-a161-02420a000136.webp",
+    "source": "MobyGames PS4 screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "Console press-X-to-start"
+  },
+  {
+    "file": "images/ui/main-menu-deep-ps4-main-menu.jpg",
+    "url": "https://cdn.mobygames.com/3b28fcb4-ac0e-11ed-ad33-02420a00012d.webp",
+    "source": "MobyGames PS4 screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "Console main menu 2+2+3 tiles, DRIVE selected red, ghost labels"
+  },
+  {
+    "file": "images/ui/main-menu-deep-ps4-options.jpg",
+    "url": "https://cdn.mobygames.com/4c0f08ac-ac0e-11ed-9eb0-02420a000136.webp",
+    "source": "MobyGames PS4 screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "Console options GENERAL/CONTROLS/AUDIO/VIDEO, preset list, pad diagram"
+  },
+  {
+    "file": "images/ui/main-menu-deep-ps4-quick-race.jpg",
+    "url": "https://cdn.mobygames.com/5e96468e-ac0e-11ed-803a-02420a000131.webp",
+    "source": "MobyGames PS4 screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "Console Car & Track selection + CONTINUE"
+  },
+  {
+    "file": "images/ui/main-menu-deep-ps4-track-select.jpg",
+    "url": "https://cdn.mobygames.com/6808e564-ac0e-11ed-833b-02420a000131.webp",
+    "source": "MobyGames PS4 screenshots",
+    "license-note": "Reference screenshot only, (c) Kunos Simulazioni/505 Games via MobyGames; 600x338 JPEG q80; do not ship",
+    "topic": "Console track selection 4 cards, meta, page dots"
+  },
+  {
+    "file": "",
+    "url": "https://www.mobygames.com/game/70429/assetto-corsa/screenshots/windows/",
+    "source": "MobyGames",
+    "license-note": "Fact source, paraphrased",
+    "topic": "PC screen order/captions incl 25 brands, showrooms"
+  },
+  {
+    "file": "",
+    "url": "https://www.mobygames.com/game/70429/assetto-corsa/screenshots/playstation-4/",
+    "source": "MobyGames",
+    "license-note": "Fact source, paraphrased",
+    "topic": "PS4 screen order/captions"
+  },
+  {
+    "file": "",
+    "url": "https://videodb.org/assetto-corsa-pc-getting-started-guide-including-content-manager-sim-racing-system-the-crew-chief/759TcHZCBww",
+    "source": "Video transcript guide",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Intro skip, Drive/Career/Replays/Options, Video tabs, SRS rail item"
+  },
+  {
+    "file": "",
+    "url": "https://steamcommunity.com/app/244210/discussions/0/1642043096901215738/",
+    "source": "Steam Community launcher.log",
+    "license-note": "Fact source, paraphrased",
+    "topic": "CEF theme index.html, intro.ogv, 2560 cap"
+  },
+  {
+    "file": "",
+    "url": "https://www.overtake.gg/downloads/assetto-corsa-german-language-file-improvement.15642/",
+    "source": "OverTake.gg",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Theme module paths career2/champs/online/help, localization js"
+  },
+  {
+    "file": "",
+    "url": "https://store.steampowered.com/news/app/244210/view/2905340928361525518",
+    "source": "Steam News 0.2.1",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Version on intro, Options/General/View update log"
+  },
+  {
+    "file": "",
+    "url": "https://store.steampowered.com/news/posts/?appids=244210&enddate=1386340486",
+    "source": "Steam News",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Launcher newsfeed + unread notification"
+  },
+  {
+    "file": "",
+    "url": "https://www.assettocorsa.net/forum/index.php?threads/assetto-corsa-v1-1-3-update-changelog.22274/",
+    "source": "Kunos forum changelog",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Options>General scaling/track-conditions toggles"
+  },
+  {
+    "file": "",
+    "url": "https://crashmods.com/guides/assetto-corsa-python-lua-apps/",
+    "source": "CrashMods",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Options>General>UI Modules"
+  },
+  {
+    "file": "",
+    "url": "https://karekipi.com/en/game/assetto-corsa/rtx-3060-ti",
+    "source": "KareKipi settings guide",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Options>Video Display/Effects/Reflections row labels"
+  },
+  {
+    "file": "",
+    "url": "https://www.assettocorsamods.org/assetto-corsa-servers/",
+    "source": "AssettoCorsaMods",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Stock Drive>Online>Server List flow"
+  },
+  {
+    "file": "",
+    "url": "https://www.facebook.com/groups/Simracerthailand/permalink/4302371420000736/",
+    "source": "Facebook SRT post (search summary)",
+    "license-note": "Fact source, paraphrased",
+    "topic": "PC career cards N/I/T, progress %, RESUME button"
+  },
+  {
+    "file": "",
+    "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/8",
+    "source": "TrueAchievements",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Career series event counts/medals"
+  },
+  {
+    "file": "",
+    "url": "https://gamicality.com/game/assetto-corsa/",
+    "source": "Gamicality",
+    "license-note": "Fact source, paraphrased",
+    "topic": "PC menus mouse-only, clunky/spartan, CM replacement"
+  },
+  {
+    "file": "",
+    "url": "https://defkey.com/assetto-corsa-shortcuts?pdf=True&modifiedDate=20250129T115247",
+    "source": "DefKey",
+    "license-note": "Fact source, paraphrased",
+    "topic": "F11 launcher fullscreen toggle"
   },
   {
     "file": "images/ui/main-menu-pc-start-special-career.jpg",
@@ -264,6 +588,264 @@
     "source": "Steam user image via OuterSpace forum AC thread",
     "topic": "Video > View tab: FOV, G-force, camera shake, units, horizon/arms/virtual-wheel rows",
     "url": "https://steamuserimages-a.akamaihd.net/ugc/402307447134662967/EDFF3D7178BADD4B416592BD85E90C92B9A66FBA/"
+  },
+  {
+    "file": "images/ui/settings-deep-01-display.jpg",
+    "derived_from": "images/ui/settings-01-options-video.jpg",
+    "url": "https://www.mo-emag.com/images/upload/moemag/1571/1589688968_Set%20Control.jpg",
+    "topic": "Options>Video>Display rows, rail/panel geometry, colours sampled",
+    "license-note": "Reference only; Kunos screenshot"
+  },
+  {
+    "file": "images/ui/settings-deep-08-display-vr-tabs.jpg",
+    "derived_from": "images/ui/settings-02-video-display.jpg",
+    "url": "https://stylistme.com/wp-content/uploads/2022/12/Reglage-video-display-assetto-corsa-VR.jpg",
+    "topic": "Video tabs Display/Effects/View/Reflections, Oculus Rift mode",
+    "license-note": "Reference only; Kunos screenshot"
+  },
+  {
+    "file": "images/ui/settings-deep-06-cm-video-effects-reflections.jpg",
+    "derived_from": "images/ui/settings-03-video-content-manager.jpg",
+    "url": "https://images.steamusercontent.com/ugc/2010325344022033704/5CC9D3A8A8A7A702FDA755772339D58A20EE6C87/",
+    "topic": "CM Video: quality/effects/reflections/mirrors/oculus/system exact labels+values",
+    "license-note": "Reference only; user screenshot"
+  },
+  {
+    "file": "images/ui/settings-deep-05-controls-advanced.jpg",
+    "derived_from": "images/ui/settings-04-controls-advanced.jpg",
+    "url": "https://community.granitedevices.com/uploads/default/original/2X/6/63962265922f985afd6c725294ad1c71a06f861c.jpeg",
+    "topic": "Controls Advanced FFB/steering/pedal, presets, detected controllers",
+    "license-note": "Reference only; user screenshot"
+  },
+  {
+    "file": "images/ui/settings-deep-07-cm-controls-ffb.jpg",
+    "derived_from": "images/ui/settings-05-controls-ffb-cm.jpg",
+    "url": "https://www.logitech.com/content/dam/support/game-menu-settings/assetto-corsa-cm.png",
+    "topic": "CM Controls Force Feedback extras exact labels+values",
+    "license-note": "Reference only; Logitech support image"
+  },
+  {
+    "file": "images/ui/settings-deep-04-assists.jpg",
+    "derived_from": "images/ui/settings-06-assists.jpg",
+    "url": "https://www.rennsimulanten.de/media/kunena/attachments/775/das.png",
+    "topic": "Realism assists panel presets/toggles/sliders (DE UI)",
+    "license-note": "Reference only; annotated user screenshot"
+  },
+  {
+    "file": "images/ui/settings-deep-03-audio.jpg",
+    "derived_from": "images/ui/settings-07-audio.jpg",
+    "url": "https://www.sk.rs/slike/jpg/2508.jpg",
+    "topic": "Options>Audio 9 slider rows values/icons",
+    "license-note": "Reference only; Kunos screenshot"
+  },
+  {
+    "file": "images/ui/settings-deep-02-view.jpg",
+    "derived_from": "images/ui/settings-08-view-fov.jpg",
+    "url": "https://steamuserimages-a.akamaihd.net/ugc/402307447134662967/EDFF3D7178BADD4B416592BD85E90C92B9A66FBA/",
+    "topic": "Video>View FOV/G-force/units/horizon/arms/virtual wheel rows",
+    "license-note": "Reference only; user screenshot"
+  },
+  {
+    "file": null,
+    "url": "https://www.pcgamingwiki.com/wiki/Assetto_Corsa",
+    "topic": "FOV 10-120, AF 2/4/8/16, AA 2/4/8, F11, apply-on-session"
+  },
+  {
+    "file": null,
+    "url": "https://karekipi.com/en/game/assetto-corsa/rtx-4070",
+    "topic": "Effects/Reflections full row enumeration and order"
+  },
+  {
+    "file": null,
+    "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-what-to-expect.348416/",
+    "topic": "Assists presets and value ranges"
+  },
+  {
+    "file": null,
+    "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=457373702",
+    "topic": "Secondary configurable bindings list, universal shortcuts"
+  },
+  {
+    "file": null,
+    "url": "https://solox.gg/assetto-corsa-keyboard-controls/",
+    "topic": "Keyboard sliders, mouse steering"
+  },
+  {
+    "file": null,
+    "url": "https://steamcommunity.com/app/244210/discussions/0/598198356196519088/",
+    "topic": "Keyboard cfg defaults STEERING_SPEED=1.75 etc"
+  },
+  {
+    "file": null,
+    "url": "https://steamcommunity.com/app/244210/discussions/0/3821914054517683256/",
+    "topic": "Gamepad X360 cfg example values"
+  },
+  {
+    "file": null,
+    "url": "https://crashmods.com/guides/assetto-corsa-python-lua-apps/",
+    "topic": "General>UI Modules, python.ini"
+  },
+  {
+    "file": null,
+    "url": "https://www.overtake.gg/threads/assetto-corsa-updated-to-version-1-1-1.102329/",
+    "topic": "General ignore display scaling v1.1.1"
+  },
+  {
+    "file": null,
+    "url": "https://simsightline.com/assetto-corsa-fov-calculator/",
+    "topic": "Triple-screen app, vertical FOV"
+  },
+  {
+    "file": null,
+    "url": null,
+    "topic": "FAIL: no clean stock screenshots found for Effects/Reflections/Profile/General/Main/Shifters/Secondary/Gamepad/Keyboard tabs; text enumeration used"
+  },
+  {
+    "file": "images/ui/track-select-deep-01-vanilla-crop.jpg",
+    "url": "https://cdn.mobygames.com/c24fbebc-ac04-11ed-b57a-02420a000130.webp",
+    "source": "MobyGames Windows screenshots via wave-1 main-menu-pc-track-select.jpg, centre crop enlarged 4x",
+    "license-note": "Reference only (c) Kunos/505; do not ship",
+    "topic": "vanilla Filter by Country/Tag, 2-col layout cards, red selected overlay"
+  },
+  {
+    "file": "images/ui/track-select-deep-02-vanilla-full.jpg",
+    "url": "https://cdn.mobygames.com/c24fbebc-ac04-11ed-b57a-02420a000130.webp",
+    "source": "MobyGames Windows screenshots",
+    "license-note": "Reference only (c) Kunos/505; do not ship",
+    "topic": "vanilla full frame, narrow launcher column framing caveat"
+  },
+  {
+    "file": "images/ui/track-select-deep-03-cm-linux-grid.jpg",
+    "url": "https://github.com/Hy4ri/content-manager-linux/blob/main/docs/screenshots/track-picker.png?raw=true",
+    "source": "Hy4ri/content-manager-linux README screenshot (wave-1 track-select-02)",
+    "license-note": "Repo MIT; screenshot reference only, third-party game imagery",
+    "topic": "5-col grid picker geometry"
+  },
+  {
+    "file": "images/ui/track-select-deep-04-cm-linux-header.jpg",
+    "url": "https://github.com/Hy4ri/content-manager-linux/blob/main/docs/screenshots/track-picker.png?raw=true",
+    "source": "Crop of deep-03 header band",
+    "license-note": "Reference only",
+    "topic": "Choose a track / Search tracks... / View Grid 5 / Sort Name / Close"
+  },
+  {
+    "file": "images/ui/track-select-deep-05-cm-linux-card-selected.jpg",
+    "url": "https://github.com/Hy4ri/content-manager-linux/blob/main/docs/screenshots/track-picker.png?raw=true",
+    "source": "Crop of deep-03 selected Magione card",
+    "license-note": "Reference only",
+    "topic": "selected border, outline chip, Country length sub-line"
+  },
+  {
+    "file": "images/ui/track-select-deep-06-cm-linux-detail.jpg",
+    "url": "https://github.com/Hy4ri/content-manager-linux/blob/main/docs/screenshots/tracks.png?raw=true",
+    "source": "Hy4ri/content-manager-linux (wave-1 track-select-03)",
+    "license-note": "Repo MIT; reference only",
+    "topic": "detail outline hero + info panel"
+  },
+  {
+    "file": "images/ui/track-select-deep-07-cm-linux-info-panel.jpg",
+    "url": "https://github.com/Hy4ri/content-manager-linux/blob/main/docs/screenshots/tracks.png?raw=true",
+    "source": "Crop of deep-06 info panel",
+    "license-note": "Reference only",
+    "topic": "LENGTH/PIT BOXES boxes, DETAILS rows, tags, ABOUT"
+  },
+  {
+    "file": "images/ui/track-select-deep-08-cm-linux-track-strip.jpg",
+    "url": "https://github.com/Hy4ri/content-manager-linux/blob/main/docs/screenshots/quick-drive.png?raw=true",
+    "source": "Crop of wave-1 track-select-04 Quick Drive",
+    "license-note": "Reference only",
+    "topic": "TRACK strip, 2507 m 18 pit boxes, Change"
+  },
+  {
+    "file": "images/ui/track-select-deep-09-cm-original-interface.jpg",
+    "url": "https://www.content-manager.org/images/content-manager-interface.webp",
+    "source": "content-manager.org CM interface composite",
+    "license-note": "Reference only, third-party UI/game imagery; perspective-skewed, no geometry taken",
+    "topic": "CM original labels, cyan selected row, QUICK tabs, Go!"
+  },
+  {
+    "file": null,
+    "url": "https://mapcreator.com.au/help/install",
+    "source": "MapCreator install guide",
+    "license-note": "Fact source, paraphrased",
+    "topic": "CM flow Drive Single Quick, Filter box, (2) layouts, drawings under large picture, OK, Go!"
+  },
+  {
+    "file": null,
+    "url": "https://drivearth.com/guides/install-assetto-corsa-track",
+    "source": "DrivEarth guide",
+    "license-note": "Fact source, paraphrased",
+    "topic": "click track tile and search, Practice/Hotlap/Race, Go"
+  },
+  {
+    "file": null,
+    "url": "https://manual.drivex-sim.com/en/assetto-corsa-information/",
+    "source": "DRiVe-X manual",
+    "license-note": "Fact source, paraphrased",
+    "topic": "vanilla SELECT TRACK, filter by country, Select"
+  },
+  {
+    "file": null,
+    "url": "https://www.content-manager.org/",
+    "source": "CM Hub unofficial guide",
+    "license-note": "Fact source, paraphrased",
+    "topic": "search/filter name class tag brand country; vanilla vs CM"
+  },
+  {
+    "file": null,
+    "url": "https://www.content-manager.org/mods",
+    "source": "CM Hub mods page",
+    "license-note": "Fact source, paraphrased",
+    "topic": "filters ratings driving statistics, disable content, broken flag"
+  },
+  {
+    "file": null,
+    "url": "https://github.com/gro-ove/actools",
+    "source": "gro-ove/actools repo README",
+    "license-note": "Fact source, paraphrased",
+    "topic": "StringBasedFilter syntax *ca & !(country:c* | year<1990)"
+  },
+  {
+    "file": null,
+    "url": "https://github.com/gro-ove/actools/releases",
+    "source": "actools releases",
+    "license-note": "Fact source, paraphrased",
+    "topic": "track sorting in selection dialogs, grouping, sort by recently/last used"
+  },
+  {
+    "file": null,
+    "url": "https://newreleases.io/project/github/gro-ove/actools/release/v0.8.2149.36611",
+    "source": "actools release mirror",
+    "license-note": "Fact source, paraphrased",
+    "topic": "rating and notes in context menus for cars and tracks"
+  },
+  {
+    "file": null,
+    "url": "https://www.gtplanet.net/forum/threads/any-advice-for-newbie-to-ac.334003/page-4",
+    "source": "GTPlanet forum ui_track.json example",
+    "license-note": "Fact source, paraphrased",
+    "topic": "Imola length 4909 width 10m-15m pitboxes 24 run anti-clockwise"
+  },
+  {
+    "file": null,
+    "url": "https://www.overtake.gg/threads/rallye-lyon-charbonnieres-les-noirs-thizy-part1.261037/post-3688846",
+    "source": "OverTake forum ui_track.json fix",
+    "license-note": "Fact source, paraphrased",
+    "topic": "length width pitboxes author version keys"
+  },
+  {
+    "file": null,
+    "url": "https://macmyths.com/assetto-corsa-content-manager-explained-everything-you-need-to-know/",
+    "source": "MacMyths CM explainer",
+    "license-note": "Fact source, paraphrased",
+    "topic": "CM displays layouts authors tags folder, ratings favourites"
+  },
+  {
+    "file": null,
+    "url": "https://github.com/Hy4ri/content-manager-linux",
+    "source": "CM-Linux clone repo",
+    "license-note": "Fact source",
+    "topic": "track picker/layouts/quick drive screenshots, controller navigation"
   },
   {
     "file": "track-select-02-cm-linux-picker.jpg",
