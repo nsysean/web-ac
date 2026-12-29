@@ -1,1 +1,4 @@
-[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+menu {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+click Practice: PracticeFree running, no pressure
+click Go!: Go!
+wait 0 loading running {"speedKmh":0,"gear":1,"rpm":900,"x":10,"z":10}

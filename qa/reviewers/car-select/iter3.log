@@ -145,3 +145,4 @@ SHOT FAIL qa/reviewers/car-select/iter3-gt3.png ProtocolError: Page.captureScree
 SHOT FAIL2 qa/reviewers/car-select/iter3-gt3.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a hi
 row clicked {"x":314.5546875,"y":556.78125,"label":"Ferrari 458 Italia"}
 swatch clicked {"x":68,"y":123,"label":"Colour 2, #c8102e"}
+SHOT FAIL qa/reviewers/car-select/iter3-picked.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a hi

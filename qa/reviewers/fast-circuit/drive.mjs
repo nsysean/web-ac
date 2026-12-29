@@ -14,7 +14,7 @@ const page = s.page;
 const held = new Set();
 // Screenshot timeouts under RAM starvation must not kill the lap.
 async function safeShot(page, path) {
-  try { await safeShot(page, path); } catch (e) { console.log('shot failed', path, String(e).slice(0, 80)); }
+  try { await shot(page, path); } catch (e) { console.log('shot failed', path, String(e).slice(0, 80)); }
 }
 async function setKeys(want) {
   for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
@@ -56,9 +56,10 @@ try {
   console.log('race state', JSON.stringify(await gameState(page)));
   await safeShot(page, `${dir}/${iter}-grid.png`);
   // Wait out countdown / loading: poll phase
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 240; i++) {
     const st = await gameState(page);
-    if (st.phase === 'racing' || st.phase === 'green' || (st.player && i > 6)) break;
+    if (['racing', 'green', 'running'].includes(st.phase)) break;
+    if (i % 20 === 0) console.log('waiting phase', st.phase);
     await sleep(500);
   }
   await sleep(1500);
@@ -122,10 +123,10 @@ try {
     // stuck recovery: reverse briefly
     if (lastPos && Math.hypot(info.x - lastPos.x, info.z - lastPos.z) < 0.4 && info.speed < 2) stuckT += 0.15; else stuckT = 0;
     lastPos = { x: info.x, z: info.z };
-    if (stuckT > 2.5) { console.log('stuck at progress', info.progress.toFixed(3), 'reversing');
+    if (stuckT > 2.5 && info.phase !== 'countdown') { console.log('stuck at progress', info.progress.toFixed(3), 'reversing');
       await setKeys(['KeyS']); await sleep(1200); stuckT = 0; continue; }
     await setKeys(keys);
-    if (mi < milestones.length && info.progress >= milestones[mi][0] && laps === 0) {
+    if (mi < milestones.length && info.progress >= milestones[mi][0] && info.progress < milestones[mi][0] + 0.08) {
       const [mp, name] = milestones[mi++];
       console.log(`shot ${name} progress=${info.progress.toFixed(3)} speed=${Math.round(info.speedKmh)} lat=${info.lateral.toFixed(1)} surf=${info.surface}`);
       await safeShot(page, `${dir}/${iter}-${name}.png`);
