@@ -98,3 +98,27 @@ Remaining vs recon: combined 3-col layout (hero void 349px=27%w vs CM modal
 64%w; deliberate Quick Drive fusion, tracks/setup share screen), 4 colour
 swatches vs CM 19 skin icons (roster has colours, no named skins), Specs
 wraps 3 lines in narrow spec column, unrated stars read white-grey.
+
+## Iter3/4 — showroom (drive-showroom.mjs, lean: no menu/select shots)
+Screenshot protocol timeouts recur after ~2 captures/session (SwiftShader
+wedge; page JS/evaluate stays responsive, CDP capture + later key dispatch
+hang 180s). Iter3 full drive: menu+select shots landed (iter3.png = iter2
+state), gt3/picked shots timed out, killed to release lock. Lean showroom
+drive then verified, iter3-showroom.png viewed vs recon deep-01/ACC §5:
+- Full-screen showroom opens from hero BR button; crumb
+  `SHOWROOM / STANDARD SHOWROOM`, bottom-left name/class/year/country/bhp/kg,
+  hint line, ACC bar Environment/Lights/Colour/Camera/Confirm. Car
+  front-3/4 nose-right on platform disc.
+- Environment cycle labels exact vanilla set: Standard showroom, The Beach,
+  Hangar, Industrial, Sunset (DOM-verified; env screenshot timed out).
+- L toggles lights: aria-pressed=true after KeyL (DOM-verified).
+- Esc via CDP keyboard timed out twice (dispatchKeyEvent, renderer wedge
+  after screenshot) — see iter4-esc.log for dispatched-event check.
+Fixes from iter3 shot: platform disc was a bright ellipse filling frame
+width, car ~44%w (ACC ~52%): disc r3.5->3.0, floor #0d1114->#070a0e,
+showroom dist 7.3->6.6. Iter4-showroom.png: car ~49%w, platform darker.
+NOT select.js: hero/showroom body is a Ferrari 458 GLB under an Abarth label
+with a huge black interior box — assets/models has only ferrari.glb and
+carMesh uses it for every closed-body car (Sean GLB baseline / rev10
+carMesh+cockpit scope). Select-side stage, framing and chrome are correct;
+per-car body identity is not.
