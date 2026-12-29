@@ -63,3 +63,15 @@ damage model, pit stops, multiplayer ghost sharing via URL, leaderboard local.
 - Recon expands: wave 2 = 30 more agents (6 teams of 5) doing deep/exact recon on top of wave 1.
 - Still original code/assets under the hood: models, textures, sounds and UI art are built by us
   to match reference, not ripped from the game. Match look/feel/data as exactly as possible.
+
+## OVERRIDE 2 — Cosmic, 02:15 HKT: LOCK IN, SWARM HARDER, OVERNIGHT, GITHUB PAGES
+- Quality verdict on WIP: "its so ass right now". Bar is now: actually playable + looks like AC.
+  Fix every failing test, visual-QA every screen against recon screenshots, iterate.
+- GitHub Pages is LIVE: repo went public, Pages source = main /, site = https://ensy.zip/web-ac/
+  (Sean's domain). All asset paths MUST stay relative (subpath /web-ac/). .nojekyll added.
+  Every push to main redeploys the site — push snapshots often.
+- Swarm harder: build wave 2 = 50 more agents (fidelity/polish/bugfix/QA teams of 5) after wave-1
+  integration; recon wave 3 gap-fill + fidelity-audit teams after wave 2. Keep going overnight:
+  hourly overnight loop respawns finishers, pushes snapshots, until playable+faithful or morning.
+- Known failing tests at 02:15 (30/38 pass): ABS stability, barrier collision, car roster specs,
+  formatTime, formatDelta, LapTimer best/delta, AI racing-line steer x2. Fix code or test — whichever is wrong, with evidence.

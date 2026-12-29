@@ -1,0 +1,15 @@
+{"topic":"assists exact levels/effects ABS/TC/stability/auto/racing line","date":"2026-12-30","prior":"recon/physics/assists.md","sources":[
+{"n":1,"url":"https://docs.pixalab.co/en/cau-hinh-server-assetto-corsa","used":"AC1 server ABS/TC_ALLOWED 0/1/2, stability, damage/fuel/wear rates"},
+{"n":2,"url":"https://help.freakhosting.com/games/assetto-corsa/tweaking-physics-and-tyre-wear","used":"server defaults/ranges ABS/TC factory, rates 100"},
+{"n":3,"url":"https://evoforge.fr/en/guides/assetto-corsa-evo-driving-assists/","used":"EVO presets, Off/On/Free aids list, stability 0-100 step5, server Free/Pro/Expert/Custom"},
+{"n":4,"url":"https://www.modland.net/assetto-corsa-evo-mods/guides/driving-assists-in-assetto-corsa-evo-explained-which-to-use-as-a-beginner.html","used":"EVO preset direction, damage slider, TC/ESC/ABS bottom-right"},
+{"n":5,"url":"https://configuracion.patagoniasimracing.cl/en/setups/acc","used":"ACC TC 1-8, ABS 1-12 higher=more, TC2 0-11 estimated, ECU estimated"},
+{"n":6,"url":"https://www.modland.net/assetto-corsa-evo-mods/guides/assetto-corsa-evo-controls-description.html","used":"EVO binds TC/ABS/TC-cut/ESC/engine-map/performance 1-10"},
+{"n":7,"url":"https://wiki.acmods.cn/en/car/physics/traction-control.html","used":"AC1/CSP TC electronics.ini 0.08/80Hz/30kmh, TC2 setup 0-10, controllers"},
+{"n":8,"url":"https://wiki.acmods.cn/en/car/physics/brakes.html","used":"CSP ABS 0.08/333Hz, RESPONSE_TIME 0.01, gain LUT, target controllers"},
+{"n":9,"url":"https://slashkeys.com/guides/assetto-corsa-evo/beginner-tips","used":"EVO 0.4 ABS/TC sanitized, 0.5 factory stability, FFB ABS effect"},
+{"n":10,"url":"https://tipidpc.com/topics/289509?page=1","used":"AC1 Gamer/Racer/Pro core, stability 100/50"},
+{"n":11,"url":"https://github.com/zelbrad/assettolauncher/blob/HEAD/README.md","used":"AC1 assists.ini/templates, wear 0-3x slipstream 1-5x"},
+{"n":12,"url":"https://keymap.io/controls/assetto-corsa-evo/","used":"EVO default Ctrl+A/T/S binds (example)"}],
+"failures":["browser.search 429 mid-wave; continued via exact returned URLs","EVO preset exact row values unpublished","AC1 Gamer/Racer exact non-core cells unretrieved","per-car abs/tc LUT contents are car data, no public table","stability % and ACC internal slip thresholds unpublished","ACC TC2/ECU ranges estimated in source; 0-12 AI-guide claims rejected"],
+"images":["assists-deep-levels-by-game.jpg","assists-deep-slip-thresholds.jpg","assists-deep-preset-matrix.jpg","assists-deep-intervention-timing.jpg","assists-deep-hud-lamps.jpg","assists-deep-racing-line.jpg"]}

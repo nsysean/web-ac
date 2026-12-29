@@ -17,7 +17,8 @@ import { CARS } from '../data/cars.js';
 import { TRACKS } from '../data/tracks.js';
 import { Vehicle } from '../physics/vehicle.js';
 import { resolveCollisions } from '../physics/collision.js';
-import { buildTrack } from '../world/track.js';
+import { buildTrack, setStartLights } from '../world/track.js';
+import { buildScenery } from '../world/scenery.js';
 import { buildCarMesh, syncCarMesh } from '../world/carMesh.js';
 import { Environment } from '../world/environment.js';
 import { Skidmarks } from '../world/skidmarks.js';
@@ -480,7 +481,7 @@ export class Game {
 
   // ------------------------------------------------------------ UI mounting
 
-  _mountScreen(name, mod) {
+  _mountScreen(name, mod, data) {
     this._unmountScreen();
     const fn = mountFn(mod);
     if (!fn) { console.warn(`[web-ac] UI module "${name}" has no mount()`); return null; }
@@ -489,7 +490,7 @@ export class Game {
     root.style.cssText = 'position:absolute;inset:0;pointer-events:auto;';
     this._screenRoot.appendChild(root);
     try {
-      const handle = fn(root, this) || {};
+      const handle = fn(root, this, data) || {};
       this._screenHandle = { unmount: handle.unmount, root };
       this._screenName = name;
       return handle;
@@ -676,6 +677,7 @@ export class Game {
     this._newScene('dusk', 'clear');
     this.trackDef = trackDef;
     this.track = buildTrack(trackDef, this.scene);
+    try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: 'medium' }); } catch (e) { this.scenery = null; }
     const pose = this._startPose();
     this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0]);
     this.menuCarState = {
@@ -750,7 +752,9 @@ export class Game {
   quitToMenu() { this.toMenu(); }
   backToMenu() { this.toMenu(); }
 
-  showSelect() {
+  showSelect(mode) {
+    const aliases = { 'quick-race': 'race', quickRace: 'race', 'time-trial': 'timetrial', timeTrial: 'timetrial', hotlap: 'timetrial', qualifying: 'quali', 'race-weekend': 'quali', weekend: 'quali' };
+    this._selectMode = aliases[mode] || (['practice', 'timetrial', 'race', 'quali'].includes(mode) ? mode : undefined);
     if (this.isRacing || this.state === 'paused') this._stopRaceAudio();
     this._unmountHud();
     this._hidePause();
@@ -758,12 +762,12 @@ export class Game {
       try { this._buildMenuScene(); } catch (e) { this._buildFallbackScene(); }
     }
     this._setState('select');
-    this._mountScreen('select', selectUI);
+    this._mountScreen('select', selectUI, { mode: this._selectMode });
     this._emit('select', this);
   }
 
-  openSelect() { this.showSelect(); }
-  toSelect() { this.showSelect(); }
+  openSelect(mode) { this.showSelect(mode); }
+  toSelect(mode) { this.showSelect(mode); }
 
   showSettings() {
     this.settingsReturn = this.state === 'settings' ? this.settingsReturn : this.state;
@@ -803,7 +807,9 @@ export class Game {
   // -------------------------------------------------------------- race setup
 
   _normalizeConfig(config = {}) {
-    const mode = ['practice', 'timetrial', 'race', 'quali'].includes(config.mode) ? config.mode : 'race';
+    const modeAliases = { 'quick-race': 'race', quickRace: 'race', 'time-trial': 'timetrial', timeTrial: 'timetrial', hotlap: 'timetrial', qualifying: 'quali', 'race-weekend': 'quali', weekend: 'quali' };
+    const rawMode = modeAliases[config.mode] || config.mode;
+    const mode = ['practice', 'timetrial', 'race', 'quali'].includes(rawMode) ? rawMode : 'race';
     const carDef = CARS.find((c) => c.id === config.carId) || CARS[0];
     const trackDef = TRACKS.find((t) => t.id === config.trackId) || TRACKS[0];
     let opponents = config.opponents;
@@ -821,7 +827,7 @@ export class Game {
       opponents,
       laps: Math.round(laps),
       timeOfDay: ['dawn', 'noon', 'dusk', 'night'].includes(config.timeOfDay) ? config.timeOfDay : 'noon',
-      weather: ['clear', 'overcast', 'rain', 'fog'].includes(config.weather) ? config.weather : 'clear',
+      weather: ({ cloudy: 'overcast', lightRain: 'rain', heavyRain: 'rain', storm: 'rain' })[config.weather] || (['clear', 'overcast', 'rain', 'fog'].includes(config.weather) ? config.weather : 'clear'),
       playerName: config.playerName || this.settings.playerName || 'You',
       gridPosition: config.gridPosition, // optional 0-based slot for the player
     };
@@ -881,13 +887,15 @@ export class Game {
     this.trackDef = trackDef;
     this._newScene(cfg.timeOfDay, cfg.weather);
     this.track = buildTrack(trackDef, this.scene);
+    try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: this.settings.quality || 'high' }); }
+    catch (e) { console.warn('[web-ac] scenery failed', e); this.scenery = null; }
 
     // Optional world subsystems.
     this._disabled.delete('skidmarks');
     this._disabled.delete('particles');
-    try { this.skidmarks = new Skidmarks(this.scene); } catch (e) { this._disable('skidmarks', e); this.skidmarks = null; }
+    try { this.skidmarks = new Skidmarks(this.scene, { quality: this.settings.quality || 'high' }); } catch (e) { this._disable('skidmarks', e); this.skidmarks = null; }
     try {
-      this.particles = new Particles(this.scene, this.settings.quality || 'high');
+      this.particles = new Particles(this.scene, { quality: this.settings.quality || 'high' });
     } catch (e) { this._disable('particles', e); this.particles = null; }
 
     // Grid: player entry is index 0; grid slot defaults to the back of the
@@ -927,7 +935,8 @@ export class Game {
     this.entries = [];
     for (let i = 0; i < total; i++) {
       const isPlayer = i === 0;
-      const def = isPlayer ? carDef : CARS[Math.floor(Math.random() * CARS.length)];
+      const sameClass = CARS.filter((c) => c.class === carDef.class);
+      const def = isPlayer ? carDef : sameClass[Math.floor(Math.random() * sameClass.length)] || carDef;
       const color = isPlayer
         ? cfg.color
         : (def.colors && def.colors[Math.floor(Math.random() * def.colors.length)]) || '#888888';
@@ -941,7 +950,7 @@ export class Game {
       const skill = isPlayer ? 1 : clamp(0.62 + Math.random() * 0.33, 0, 1);
       let ai = null;
       if (!isPlayer) {
-        try { ai = new AIController(skill, racingLine); } catch (e) { console.warn('[web-ac] AI init failed', e); }
+        try { ai = new AIController(skill, racingLine, { carDef: def, seed: 1000 + i * 7919 }); } catch (e) { console.warn('[web-ac] AI init failed', e); }
       }
       this.entries.push({
         index: i,
@@ -1135,7 +1144,7 @@ export class Game {
     this._unmountHud();
     this._stopRaceAudio();
     this._setState('results');
-    this._mountScreen('results', resultsUI);
+    this._mountScreen('results', resultsUI, this._resultsData());
     if (this.audio.ready) this._startMusic('results');
     this._sfx('finish');
     this._emit('results', { standings: this._standings(), config: this.config });
@@ -1157,12 +1166,43 @@ export class Game {
     }));
   }
 
+  _resultsData() {
+    const standings = this._standings();
+    const me = standings.find((r) => r.isPlayer) || standings[this.playerIndex] || {};
+    return {
+      standings, mode: this.config ? this.config.mode : 'race', config: this.config,
+      playerPosition: me.position || null, bestLapMs: me.bestLapMs ?? this.bestLapTime ?? null,
+    };
+  }
+
+  previewCar(carId, color) {
+    const def = CARS.find((c) => c.id === carId);
+    if (!def || !this.menuCar) return;
+    try {
+      const old = this.menuCar;
+      this.menuCar = buildCarMesh(def, color || (def.colors && def.colors[0]));
+      this.scene.add(this.menuCar);
+      if (old.parent) old.parent.remove(old);
+      if (this.menuCarState) syncCarMesh(this.menuCar, this.menuCarState, 0);
+      this._setHeadlights(this.menuCar, true);
+    } catch (e) { console.warn('[web-ac] previewCar failed', e); }
+  }
+
+  previewTrack(trackId) { this._previewTrackId = trackId; }
+  openPhoto() { this.togglePhoto(true); }
+  exitPhoto() { this.togglePhoto(false); }
+  renderOnce() { try { this.renderer.render(this.scene, this.camera); } catch (e) { /* noop */ } }
+
   _lapInfo() {
     const totalLaps = this.config ? this.config.laps : 0;
     if (this.director && typeof this.director.lapInfo === 'function') {
       try {
         const info = this.director.lapInfo(this.playerIndex);
-        if (info && typeof info === 'object') return { totalLaps, ...info };
+        if (info && typeof info === 'object') return {
+          totalLaps, ...info,
+          lastLapTime: info.lastLapMs ?? null, bestLapTime: info.bestLapMs ?? null,
+          currentLapTime: info.currentLapMs ?? null, delta: info.deltaMs ?? null,
+        };
       } catch (e) { console.warn('[web-ac] director.lapInfo failed', e); }
     }
     return {
@@ -1203,7 +1243,7 @@ export class Game {
     callFirst(this.replayPlayer, ['stop', 'pause'], []);
     callFirst(this.audio.engine, ['stop'], []);
     this._setState('results');
-    this._mountScreen('results', resultsUI);
+    this._mountScreen('results', resultsUI, this._resultsData());
     this._emit('replayEnd', this);
   }
 
@@ -1419,7 +1459,7 @@ export class Game {
 
   // ------------------------------------------------------------------- race
 
-  _pollInputs() {
+  _pollInputs(dt = 1 / 60) {
     let input = { ...NEUTRAL_INPUT };
     try {
       const polled = this.input.poll();
@@ -1432,7 +1472,7 @@ export class Game {
       if (e.isPlayer) { this._aiInputs[e.index] = input; continue; }
       if (e.ai) {
         try {
-          const aiInput = e.ai.update(e.vehicle.state, states);
+          const aiInput = e.ai.update(e.vehicle.state, states, dt, this.state !== 'countdown');
           this._aiInputs[e.index] = { ...NEUTRAL_INPUT, ...(aiInput || {}) };
         } catch (err) {
           console.warn('[web-ac] AI update failed; car will coast', err);
@@ -1453,7 +1493,7 @@ export class Game {
   }
 
   _updateRace(dt) {
-    this._pollInputs();
+    this._pollInputs(dt);
     this._accumulator += dt;
     let steps = 0;
     while (this._accumulator >= PHYSICS_DT && steps < MAX_STEPS_PER_FRAME) {
@@ -1541,6 +1581,7 @@ export class Game {
     this._stepCount++;
 
     if (inCountdown) {
+      try { setStartLights(this.track, clamp(Math.ceil(3.2 - this.countdownT), 0, 5)); } catch (e) { /* noop */ }
       const prev = Math.ceil(this.countdownT);
       this.countdownT -= dt;
       const now = Math.ceil(this.countdownT);
@@ -1548,11 +1589,12 @@ export class Game {
       const directorRunning = this.director && this.director.phase === 'running';
       if (this.countdownT <= 0 || (directorRunning && this.countdownT <= 0.05)) {
         this.countdownT = 0;
+        try { setStartLights(this.track, 'green'); } catch (e) { /* noop */ }
         this._setState('race');
         this._setMessage('GO!', 1.2);
         this._sfx('go');
         this._lapStartRaceTime = this.raceTime;
-        if (this.ghostRecorder) { try { this.ghostRecorder.reset(); } catch (e) { this._disable('ghost', e); } }
+        if (this.ghostRecorder) { try { this.ghostRecorder.startLap(0); } catch (e) { this._disable('ghost', e); } }
         this._emit('greenFlag', { config: this.config });
       }
       return;
@@ -1575,7 +1617,7 @@ export class Game {
 
     // Ghost recording at 20 Hz (time trial).
     if (this.ghostRecorder && this.playerState && this._stepCount % 6 === 0 && !this._disabled.has('ghost')) {
-      try { this.ghostRecorder.record(snapshotState(this.playerState), this.raceTime - this._lapStartRaceTime); }
+      try { this.ghostRecorder.record(snapshotState(this.playerState), (this.raceTime - this._lapStartRaceTime) * 1000); }
       catch (e) { this._disable('ghost', e); }
     }
 
@@ -1599,6 +1641,7 @@ export class Game {
       }
       // Ghost: persist a new best lap, then start recording the next one.
       if (this.ghostRecorder && last && last > 0) {
+        try { this.ghostRecorder.finishLap(last); } catch (e) { /* noop */ }
         if (this.bestLapTime === null || last < this.bestLapTime) {
           this.bestLapTime = last;
           try {
@@ -1608,7 +1651,7 @@ export class Game {
           } catch (e) { this._disable('ghost', e); }
         }
       }
-      if (this.ghostRecorder) { try { this.ghostRecorder.reset(); } catch (e) { this._disable('ghost', e); } }
+      if (this.ghostRecorder) { try { this.ghostRecorder.startLap(0); } catch (e) { this._disable('ghost', e); } }
     }
     if (typeof info.bestLapTime === 'number' && info.bestLapTime > 0) {
       if (this.bestLapTime === null || info.bestLapTime < this.bestLapTime) this.bestLapTime = info.bestLapTime;
@@ -1627,7 +1670,7 @@ export class Game {
     if (!this.ghostMesh || !this.ghostPlayer || this._disabled.has('ghost')) return;
     if (this.state !== 'race') { this.ghostMesh.visible = false; return; }
     let ghostState = null;
-    try { ghostState = this.ghostPlayer.playback(this.raceTime - this._lapStartRaceTime); }
+    try { ghostState = this.ghostPlayer.playback((this.raceTime - this._lapStartRaceTime) * 1000); }
     catch (e) { this._disable('ghost', e); return; }
     if (ghostState && isFinite(ghostState.x)) {
       this.ghostMesh.visible = true;
@@ -1657,7 +1700,11 @@ export class Game {
   _hudData() {
     const info = this._lapInfo();
     return {
-      state: this.state,
+      state: this.playerState || {},
+      phase: this.state,
+      gameState: this.state,
+      carDef: this.player ? this.player.carDef : null,
+      input: this._playerInput || null,
       lapInfo: info,
       standings: this._standings(),
       playerIndex: this.playerIndex,

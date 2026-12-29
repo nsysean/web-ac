@@ -1,0 +1,135 @@
+[
+ {
+  "file": "tyres-deep-acc-optimum.jpg",
+  "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_30.png",
+  "source": "Traxion ACC tyre pressures",
+  "topic": "ACC widget optimum flush middle bars DRY 50 geometry",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-acc-over.jpg",
+  "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_31.png",
+  "source": "Traxion ACC tyre pressures",
+  "topic": "ACC widget over-pressure raised middle bar",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-acc-under.jpg",
+  "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_32.png",
+  "source": "Traxion ACC tyre pressures",
+  "topic": "ACC widget under-pressure sunken middle bar cold blue brakes",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-acc-trophi.jpg",
+  "url": "https://www.trophi.ai/assets/live/blog/img/b03522ce419d.webp",
+  "source": "trophi.ai ACC pressures",
+  "topic": "ACC tyre colours teal/green/yellow-green + Fuel/Laps/Fuel-Lap fields (dash crop)",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-live-wheel.jpg",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-wheel.webp",
+  "source": "albertowd/live-telemetry GitHub",
+  "topic": "Wheel widget I/M/O core wear pressure suspension",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-live-engine-fuel.jpg",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-engine.webp",
+  "source": "albertowd/live-telemetry GitHub",
+  "topic": "Engine bar BAT boost FUEL BBIAS",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-live-full.jpg",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/screenshot.webp",
+  "source": "albertowd/live-telemetry GitHub",
+  "topic": "Full-screen corner wheel widgets % screen",
+  "license-note": "Reference only, resized 1280w JPEG q80"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/miseluk_promo.png",
+  "source": "Sidekick OverTake.gg",
+  "topic": "FAILED HTTP 404 recorded",
+  "license-note": "Failed download"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/settings.png",
+  "source": "Sidekick OverTake.gg",
+  "topic": "FAILED HTTP 404 recorded",
+  "license-note": "Failed download"
+ },
+ {
+  "file": null,
+  "url": "https://www.assettocorsa.net/forum/index.php?threads/brake-ducts-and-tyre-damage.55903/page-2",
+  "source": "Kunos forum Aris",
+  "topic": "ACC bars core/surface pressure length brake bars no wear readout pad wear",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://github.com/albertowd/live-telemetry",
+  "source": "Live Telemetry README 1.8.5",
+  "topic": "98/100/102 temp 95/100/105 pressure wear self-calibration resolutions lock 5Hz",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/",
+  "source": "Sidekick OverTake.gg",
+  "topic": "5 sections fuel tyres ERS bar wear scale setting",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/updates",
+  "source": "Sidekick updates",
+  "topic": "20C/4psi transition ranges pit-lane fuel invalidation delta psi",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/threads/raceessentials-deleted.120981/",
+  "source": "RaceEssentials thread",
+  "topic": "Wear scaled 94-100 green 98-100 yellow 96-97 red below",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.drivingitalia.net/forums/topic/75671-ac-protyres-info-dettagliate-sulle-gomme/",
+  "source": "proTyres description",
+  "topic": "Grip colour 98-100-98 wear 100/98/96 virtual km EOL",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://wiki.acmods.cn/en/car/instruments/inputs.html",
+  "source": "CSP instruments inputs",
+  "topic": "BODY_DAMAGE km/h SUSP/GEARBOX 0-1 ENGINE_LIFE 0-1000",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.patreon.com/nixrolle/posts/lapally-full-hud-159519351",
+  "source": "LapAlly Patreon",
+  "topic": "Fuel window fields rolling 5-lap saving damage tyre info",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://simrev.com/news/assetto-corsa-competizione-pitstop-workflow-guide-2026",
+  "source": "SimRev ACC fuel",
+  "topic": "Timed fuel formula ceil+1 margin worked example",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://steamcommunity.com/games/805550/announcements/detail/3096762857494521121",
+  "source": "ACC 1.7.7 Steam",
+  "topic": "Brake pad indicator threshold 12.5mm",
+  "license-note": "Text reference"
+ }
+]

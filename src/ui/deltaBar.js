@@ -23,7 +23,7 @@
 // fallbacks so the module also works standalone.
 
 const SCALE_MS = 1000; // bar saturates at ±1.000 s
-const EVEN_MS = 5; // |delta| below this reads as "even" (neutral colour)
+const EVEN_MS = 20; // |delta| below this reads as "even" (neutral, no red/green flicker)
 const TOAST_CAP = 3; // max simultaneously visible
 const TOAST_QUEUE_CAP = 6; // max waiting; oldest queued is dropped beyond this
 const TOAST_KINDS = {
@@ -127,12 +127,15 @@ const CSS = `
   position:absolute;top:0;bottom:0;left:50%;width:0;
   will-change:left,width;
 }
+/* Recon sign convention: green extends RIGHT when gaining (delta < 0),
+   red extends LEFT when losing (delta > 0). Numeric delta stays signed:
+   negative = faster. */
 .wac-delta.is-faster .wac-delta-fill{
   background:linear-gradient(90deg,#0d7a38,var(--wac-green));
   box-shadow:0 0 10px rgba(46,230,107,.55);
 }
 .wac-delta.is-slower .wac-delta-fill{
-  background:linear-gradient(90deg,var(--wac-red),#8f0d08);
+  background:linear-gradient(90deg,#8f0d08,var(--wac-red));
   box-shadow:0 0 10px rgba(255,42,31,.55);
 }
 .wac-delta.is-even .wac-delta-fill{background:rgba(255,255,255,.55)}
@@ -236,8 +239,9 @@ export function formatDeltaMs(ms) {
 // ---------------------------------------------------------------------------
 
 /**
- * AC-style delta bar: fills green to the left of centre when faster
- * (negative delta), red to the right when slower, saturating at ±1 s.
+ * AC-style delta bar: fills green to the RIGHT of centre when gaining
+ * (negative delta = faster), red to the LEFT when losing (positive
+ * delta), saturating at ±1 s — Sidekick/DeltaBar convention.
  * The displayed value is smoothed with a frame-rate-independent lerp
  * (tau ≈ 90 ms) driven by an internal rAF loop that only runs while the
  * bar is visible and still settling.
@@ -272,7 +276,8 @@ export function createDeltaBar() {
 
   const scale = document.createElement('div');
   scale.className = 'wac-delta-scale';
-  for (const text of ['-1.0', '-0.5', '0', '+0.5', '+1.0']) {
+  // Scale mirrors the bar: losing (+) on the left, gaining (-) on the right.
+  for (const text of ['+1.0', '+0.5', '0', '-0.5', '-1.0']) {
     const tick = document.createElement('span');
     tick.textContent = text;
     scale.append(tick);
@@ -290,13 +295,15 @@ export function createDeltaBar() {
 
   function render() {
     const clamped = Math.max(-SCALE_MS, Math.min(SCALE_MS, shown));
-    const frac = clamped / SCALE_MS; // -1..1
-    if (frac >= 0) {
+    const frac = clamped / SCALE_MS; // -1..1, negative = faster
+    if (frac <= 0) {
+      // Gaining: green grows rightward from centre.
       fill.style.left = '50%';
-      fill.style.width = `${frac * 50}%`;
-    } else {
-      fill.style.left = `${50 + frac * 50}%`;
       fill.style.width = `${-frac * 50}%`;
+    } else {
+      // Losing: red grows leftward from centre.
+      fill.style.left = `${50 - frac * 50}%`;
+      fill.style.width = `${frac * 50}%`;
     }
     num.textContent = formatDeltaMs(shown);
     element.classList.toggle('is-faster', shown <= -EVEN_MS);

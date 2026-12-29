@@ -1,4 +1,4 @@
-// tracks.js — fictional circuit definitions (pure data, no three.js import).
+// tracks.js — real circuit definitions (pure data, no three.js import).
 //
 // Coordinate convention:
 //   controlPoints are [x, z] pairs in metres on the ground plane, forming a
@@ -6,156 +6,167 @@
 //   the last point back to the first (the first point is NOT repeated).
 //   Direction of travel is increasing index. controlPoints[0] sits on the
 //   start/finish line, hence startProgress = 0 for every circuit here.
-//   Points are spaced ~85-225 m apart so a closed Catmull-Rom spline through
-//   them stays smooth; straights use collinear points so they stay straight.
 //
-// lengthKm is an honest approximation: the closed (uniform) Catmull-Rom
-// spline through the control points was sampled densely and its arc length
-// measured (5.64 / 4.73 / 2.42 km). A centripetal spline as rendered may
-// differ by a few tens of metres. Corner `progress` values are the same
-// sampled arc-length fraction at the named corner's control point.
-//
-// All circuit and corner names are fictional; layouts are original designs
-// inspired by classic circuit archetypes, not copies of real tracks.
+// Exact-clone data pass (Cosmic override, 30 Dec 2026): names, countries,
+// lengths, widths and corner names/order are the real Assetto Corsa circuits
+// (recon/tracks/: roster, monza, spa, technical-gp). Geometry is original:
+// the previous drivable base layouts were kept and scaled uniformly so the
+// closed uniform Catmull-Rom spline length matches the real lengthKm —
+// Monza x1.02761 (measured 5793.8 m), Spa x1.48804 (7005.5 m, after
+// tightening the La Source entry and Bus Stop kink points), Brands Hatch
+// Indy x0.80297 (1943.8 m). All within 0.03% of the real lengths.
+// Corner `progress` values are the measured arc-length fraction of the
+// named corner's control point on the shipped spline; because the base
+// shapes are retained rather than traced, they approximate — not equal —
+// the real apex fractions (e.g. Spa Bus Stop is at 0.957 of the real lap).
 
 export const TRACKS = [
   {
-    // Temple-of-speed archetype: a very long main straight (westbound) into a
-    // tight right-left chicane, a fast sweeping left (Curva Lunga) up the west
-    // side, a second chicane, a double-apex right (Doppia del Bosco), a long
-    // north straight, a fast left-right-left esse complex, a short back
-    // straight and a long, opening final right (Curva del Tramonto) that
-    // feeds back onto the main straight. Mostly full throttle; braking is
-    // concentrated at the two chicanes. Flat parkland setting.
-    id: 'valle-verde',
-    name: 'Autodromo Valle Verde',
+    // Autodromo Nazionale Monza, GP layout: long pit straight westbound into
+    // the Variante del Rettifilo chicane, the fast Curva Grande sweeper up
+    // the west side, Variante della Roggia chicane, Lesmo 1 and Lesmo 2,
+    // the Serraglio/north straight, the fast Variante Ascari esse complex,
+    // back straight and the long opening Parabolica (Alboreto) onto the pit
+    // straight. Flat parkland, mostly full throttle.
+    id: 'monza',
+    name: 'Autodromo Nazionale Monza',
     country: 'Italy',
-    lengthKm: 5.64,
-    width: 13,
-    startProgress: 0,
-    scenery: 'parkland',
-    desc: 'A flat-out parkland autodrome built around two huge straights, ' +
-      'two chicanes and a long final sweeper. Slipstreaming decides races here.',
-    controlPoints: [
-      // Main straight, heading west (collinear, z = 450).
-      [700, 450], [510, 450], [320, 450], [130, 450],
-      [-60, 450], [-250, 450], [-440, 450], [-630, 450],
-      // Variante del Lago: right-left chicane at the end of the straight.
-      [-745, 435], [-825, 465], [-905, 405],
-      // Curva Lunga: fast left sweeper turning north up the west side.
-      [-965, 285], [-985, 140], [-985, -10], [-985, -160], [-975, -300],
-      // Variante della Quercia: right-left chicane, exit turning east.
-      [-930, -415], [-975, -510], [-910, -580],
-      // Doppia del Bosco: double-apex right onto the north straight.
-      [-770, -550], [-625, -580], [-485, -550],
-      // North straight, heading east.
-      [-340, -560], [-200, -560], [-60, -560], [80, -560],
-      // Esse Alta: fast left-right-left complex.
-      [210, -600], [330, -520], [450, -590], [590, -510],
-      // Back straight, heading south-east.
-      [730, -440], [860, -350],
-      // Curva del Tramonto: long opening right onto the main straight.
-      [970, -220], [1030, -70], [1035, 85], [1000, 235], [915, 365], [835, 430],
-    ],
-    corners: [
-      { name: 'Variante del Lago', progress: 0.272 },
-      { name: 'Curva Lunga', progress: 0.340 },
-      { name: 'Variante della Quercia', progress: 0.459 },
-      { name: 'Doppia del Bosco', progress: 0.529 },
-      { name: 'Esse Alta', progress: 0.705 },
-      { name: 'Curva del Tramonto', progress: 0.902 },
-    ],
-  },
-  {
-    // Technical Grand Prix archetype in forest: a medium main straight
-    // (eastbound) into a fast right sweeper (Falkenbogen), a short climb
-    // north, a flowing right-left-right esse section (Waldessen), then the
-    // tight Steinbruch-Kehre hairpin (~30 m radius, the slowest corner on any
-    // of the three circuits) that folds the track back south. A long
-    // right-hander (Hangbogen) leads onto a westbound middle straight,
-    // followed by the Birkenessen, a downhill left and the final Zielkurve
-    // onto the main straight. Every corner type is represented.
-    id: 'waldheim-gp',
-    name: 'Waldheim Grand Prix Circuit',
-    country: 'Germany',
-    lengthKm: 4.73,
+    lengthKm: 5.793,
     width: 12,
     startProgress: 0,
-    scenery: 'forest',
-    desc: 'A technical forest circuit with fast sweepers, flowing esses and ' +
-      'a tight quarry hairpin. Rewards rhythm and traction over raw power.',
+    scenery: 'parkland',
+    desc: 'The Temple of Speed: a 5.793 km parkland autodrome of long ' +
+      'straights broken by the Variante del Rettifilo and Variante della ' +
+      'Roggia chicanes, Curva Grande, Lesmo 1 and 2, Variante Ascari and ' +
+      'the Parabolica (Alboreto). Slipstreaming decides races here.',
     controlPoints: [
-      // Main straight, heading east (collinear, z = 460).
-      [-475, 460], [-250, 460], [-25, 460], [185, 460],
-      // Falkenbogen: fast right sweeper turning north.
-      [395, 410], [580, 285], [665, 125],
-      // Short straight north up the east side.
-      [700, -60], [695, -245],
-      // Waldessen: right-left-right esses.
-      [780, -410], [660, -550], [745, -685],
-      // Steinbruch-Kehre: tight hairpin folding back south.
-      [725, -825], [615, -885], [540, -765],
-      // Descent south, inside the east straight.
-      [475, -620], [435, -450],
-      // Hangbogen: long right-hander onto the middle straight.
-      [335, -310], [170, -240],
-      // Middle straight, heading west.
-      [-15, -220], [-200, -230],
-      // Birkenessen: left-right kink pair.
-      [-370, -160], [-510, -45],
-      // Downhill left down the west side.
-      [-620, 90], [-665, 270],
-      // Zielkurve: final left onto the main straight.
-      [-625, 430],
+      // Pit straight, heading west (collinear, z = 462); start/finish first.
+      [-62, 462], [-257, 462], [-452, 462], [-647, 462],
+      // Variante del Rettifilo: right-left chicane at the end of the straight.
+      [-766, 447], [-848, 478], [-930, 416],
+      // Curva Grande: fast sweeper turning north up the west side.
+      [-992, 293], [-1012, 144], [-1012, -10], [-1012, -164], [-1002, -308],
+      // Variante della Roggia: left-right chicane, exit turning east.
+      [-956, -426], [-1002, -524], [-935, -596],
+      // Lesmo 1, then Lesmo 2: the double-apex right onto the north straight.
+      [-791, -565], [-642, -596], [-498, -565],
+      // North (Serraglio) straight, heading east.
+      [-349, -575], [-206, -575], [-62, -575], [82, -575],
+      // Variante Ascari: fast left-right-left esse complex.
+      [216, -617], [339, -534], [462, -606], [606, -524],
+      // Back straight, heading south-east.
+      [750, -452], [884, -360],
+      // Parabolica (Alboreto): long opening right onto the pit straight.
+      [997, -226], [1058, -72], [1064, 87], [1028, 241], [940, 375], [858, 442],
+      // Pit straight continues west back to the start/finish line.
+      [719, 462], [524, 462], [329, 462], [134, 462],
     ],
     corners: [
-      { name: 'Falkenbogen', progress: 0.233 },
-      { name: 'Waldessen', progress: 0.430 },
-      { name: 'Steinbruch-Kehre', progress: 0.523 },
-      { name: 'Hangbogen', progress: 0.661 },
-      { name: 'Birkenessen', progress: 0.817 },
-      { name: 'Zielkurve', progress: 0.967 },
+      { name: 'Variante del Rettifilo', progress: 0.137 },
+      { name: 'Curva Grande', progress: 0.232 },
+      { name: 'Variante della Roggia', progress: 0.324 },
+      { name: 'Lesmo 1', progress: 0.368 },
+      { name: 'Lesmo 2', progress: 0.420 },
+      { name: 'Variante Ascari', progress: 0.570 },
+      { name: 'Parabolica (Alboreto)', progress: 0.767 },
     ],
   },
   {
-    // Short, tight club circuit on the coast: a brief main straight
-    // (eastbound) into the fast Curva del Faro right, a short east straight,
-    // the slow Horquilla del Puerto hairpin-like left at the north-east, a
-    // wavy esse section along the north edge (Esses de la Duna), the
-    // Curva del Acantilado left down the west side and a final left
-    // (Curva de la Meta) back onto the straight. Narrow, busy, and lapped
-    // in well under a minute by quick cars — built for close club racing.
-    id: 'brisa-del-mar',
-    name: 'Circuito Brisa del Mar',
-    country: 'Spain',
-    lengthKm: 2.42,
-    width: 11,
+    // Spa-Francorchamps, GP layout: pit straight eastbound into the tight
+    // La Source right, the fast Eau Rouge-Raidillon sweeper turning north,
+    // the Kemmel Straight, Les Combes esses, the tight Bruxelles hairpin
+    // folding the track back south, the long Pouhon right-hander, Stavelot,
+    // the fast Blanchimont left down the west side and the Bus Stop kink
+    // onto the pit straight. Ardennes forest setting.
+    id: 'spa-francorchamps',
+    name: 'Spa-Francorchamps',
+    country: 'Belgium',
+    lengthKm: 7.004,
+    width: 14,
     startProgress: 0,
-    scenery: 'coastal',
-    desc: 'A short, narrow seaside club circuit: one fast sweeper, one slow ' +
-      'hairpin and no room to relax. Ideal for close, scruffy racing.',
+    scenery: 'forest',
+    desc: 'The 7.004 km Ardennes rollercoaster: La Source hairpin, ' +
+      'Eau Rouge-Raidillon, the Kemmel Straight, Les Combes, Bruxelles, ' +
+      'Pouhon, Stavelot, Blanchimont and the Bus Stop chicane, all ' +
+      'threaded through forest. The endurance archetype.',
     controlPoints: [
-      // Main straight, heading east.
-      [-40, 260], [130, 260], [285, 250],
-      // Curva del Faro: fast right sweeper turning north.
-      [400, 185], [465, 85], [480, -30],
-      // East straight, heading north.
-      [465, -150], [430, -255],
-      // Horquilla del Puerto: slow hairpin-like left at the north-east.
-      [355, -330], [245, -345], [170, -300],
-      // Esses de la Duna: wavy left-right along the north edge.
-      [80, -335], [-25, -285], [-125, -330],
-      // Curva del Acantilado: left sweeper down the west side.
-      [-225, -290], [-300, -200], [-340, -85], [-330, 35],
-      // Curva de la Meta: final left onto the main straight.
-      [-275, 140], [-170, 200],
+      // Pit straight, heading east (collinear, z = 684); start/finish first.
+      [275, 684],
+      // La Source: tight right at the end of the straight.
+      [565, 588],
+      // Eau Rouge-Raidillon: fast sweeper turning north.
+      [863, 424], [990, 186],
+      // Kemmel Straight, heading north up the east side.
+      [1042, -89], [1034, -365],
+      // Les Combes: right-left-right esses.
+      [1161, -610], [982, -818], [1109, -1019],
+      // Bruxelles: tight hairpin folding back south.
+      [1079, -1228], [915, -1317], [804, -1138],
+      // Descent south, inside the Kemmel Straight.
+      [707, -923], [647, -670],
+      // Pouhon: long fast right-hander onto the middle straight.
+      [498, -461], [253, -357],
+      // Middle straight, heading west.
+      [-22, -327], [-298, -342],
+      // Stavelot: left-right kink pair.
+      [-551, -238], [-759, -67],
+      // Blanchimont: fast left down the west side.
+      [-923, 134], [-990, 402],
+      // Bus Stop: final kink onto the pit straight.
+      [-900, 625],
+      // Pit straight continues east back to the start/finish line.
+      [-707, 684], [-372, 684], [-37, 684],
     ],
     corners: [
-      { name: 'Curva del Faro', progress: 0.239 },
-      { name: 'Horquilla del Puerto', progress: 0.474 },
-      { name: 'Esses de la Duna', progress: 0.552 },
-      { name: 'Curva del Acantilado', progress: 0.692 },
-      { name: 'Curva de la Meta', progress: 0.890 },
+      { name: 'La Source', progress: 0.044 },
+      { name: 'Eau Rouge-Raidillon', progress: 0.093 },
+      { name: 'Kemmel Straight', progress: 0.172 },
+      { name: 'Les Combes', progress: 0.291 },
+      { name: 'Bruxelles', progress: 0.385 },
+      { name: 'Pouhon', progress: 0.523 },
+      { name: 'Stavelot', progress: 0.680 },
+      { name: 'Blanchimont', progress: 0.796 },
+      { name: 'Bus Stop', progress: 0.831 },
+    ],
+  },
+  {
+    // Brands Hatch Indy layout: brief pit straight eastbound into the fast
+    // Paddock Hill Bend right, a short east straight, the slow Druids
+    // hairpin at the north-east, Graham Hill Bend along the north edge,
+    // Surtees down the west side and Clearways-Clark Curve back onto the
+    // straight. Short, tight parkland club circuit.
+    id: 'brands-hatch-indy',
+    name: 'Brands Hatch Indy',
+    country: 'UK',
+    lengthKm: 1.944,
+    width: 11,
+    startProgress: 0,
+    scenery: 'parkland',
+    desc: 'The 1.944 km Indy circuit: Paddock Hill Bend, the Druids ' +
+      'hairpin, Graham Hill Bend, Surtees and Clearways-Clark Curve in ' +
+      'under a minute a lap. Built for close club racing.',
+    controlPoints: [
+      // Pit straight, heading east; start/finish first.
+      [-32, 209], [104, 209], [229, 201],
+      // Paddock Hill Bend: fast right sweeper turning north.
+      [321, 149], [373, 68], [385, -24],
+      // East straight, heading north.
+      [373, -120], [345, -205],
+      // Druids: slow hairpin at the north-east.
+      [285, -265], [197, -277], [137, -241],
+      // Graham Hill Bend: wavy left-right along the north edge.
+      [64, -269], [-20, -229], [-100, -265],
+      // Surtees: left sweeper down the west side.
+      [-181, -233], [-241, -161], [-273, -68], [-265, 28],
+      // Clearways-Clark Curve: final left onto the pit straight.
+      [-221, 112], [-137, 161],
+    ],
+    corners: [
+      { name: 'Paddock Hill Bend', progress: 0.240 },
+      { name: 'Druids', progress: 0.474 },
+      { name: 'Graham Hill Bend', progress: 0.600 },
+      { name: 'Surtees', progress: 0.740 },
+      { name: 'Clearways-Clark Curve', progress: 0.890 },
     ],
   },
 ];

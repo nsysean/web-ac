@@ -1,0 +1,191 @@
+[
+ {
+  "file": "images/tracks/base-tracks-deep-01-black-cat-long.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/black-cat-county--long-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Black Cat County Long 11244m fictional anti-CW"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-02-highlands-long.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/highlands-long-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Highlands Long 12191m fictional CW"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-03-drag-400.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/drag-400m-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Drag 400m fictional straight"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-04-drift.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/drift-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Drift Track 905m fictional"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-05-imola.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/imola-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Imola 4909m anti-CW"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-06-laguna-seca.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/laguna-seca-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Laguna Seca 3602m anti-CW"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-07-magione.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/magione-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Magione 2507m CW"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-08-monza1966-full.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/monza-1966--full-course-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Monza 1966 Full 10000m banked oval"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-09-nurburgring-gp.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/nurburgring--gp-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Nurburgring GP 5148m CW"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-10-silverstone1967.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/silverstone-1967-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Silverstone 1967 4710m historic"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-11-trento-bondone.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/trentobondone-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Trento-Bondone hillclimb 17619m AC"
+ },
+ {
+  "file": "images/tracks/base-tracks-deep-12-vallelunga-club.jpg",
+  "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/vallelunga--club-artwork-assetto-corsa-altar-of-gaming.jpg",
+  "source": "Altar of Gaming AC tracks page artwork (~363x190 source, JPEG q80)",
+  "license-note": "Copyright Kunos/505, reference only, do not ship",
+  "topic": "Vallelunga Club 1746m CW"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://altarofgaming.com/game/assetto-corsa/tracks/",
+  "source": "Altar of Gaming",
+  "license-note": "Data reference only",
+  "topic": "35 base + 10 DLC; length/width/pit boxes/direction per layout"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://Wikipedia.co.uk/wiki/Assetto_Corsa",
+  "source": "Wikipedia",
+  "license-note": "Data reference only",
+  "topic": "venue/layout grouping; patch 1.5 contents"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://bloxodes.com/wiki/assetto-corsa/tracks",
+  "source": "Bloxodes",
+  "license-note": "Data reference only",
+  "topic": "19 venues; base/free-update/DLC provenance"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://en.wikipedia.org/wiki/Autodromo_Nazionale_Monza",
+  "source": "Wikipedia",
+  "license-note": "Data reference only",
+  "topic": "Monza Junior/Road/Oval/Combined lengths+turns"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://en.wikipedia.org/wiki/Vallelunga_Circuit",
+  "source": "Wikipedia",
+  "license-note": "Data reference only",
+  "topic": "Vallelunga Extended/Classic/Club lengths+turns"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://www.dtm.com/en/news/DTM-title-race-at-the-Nuerburgring-Engel-under-pressure-from-chasing-pack",
+  "source": "DTM",
+  "license-note": "Data reference only",
+  "topic": "Nurburgring Sprint 3629m 11 corners CW"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://zero1gaming.io/games/assetto-corsa",
+  "source": "Zero1",
+  "license-note": "Data reference only",
+  "topic": "free-update provenance Zandvoort/Highlands/Laguna"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://rustyac.com/compatibility",
+  "source": "rustyAC",
+  "license-note": "Data reference only",
+  "topic": "internal layout folder names"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://en.wikipedia.org/wiki/Circuit_Park_Zandvoort",
+  "source": "Wikipedia",
+  "license-note": "Data reference only",
+  "topic": "Zandvoort 1999-2019 4307m 15 turns"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://gonkyracing.com/en/tracks/Silverstone_2001_International",
+  "source": "Gonky Racing",
+  "license-note": "Data reference only",
+  "topic": "Silverstone International historic 3619m 10 corners"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://en.wikipedia.org/wiki/Trento-Bondone_Hill_Climb",
+  "source": "Wikipedia",
+  "license-note": "Data reference only",
+  "topic": "Trento-Bondone 17.3km 40 hairpins 90 turns"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://www.bsimracing.com/assetto-corsa-v1-5-dev-diary-part-13/",
+  "source": "BSimRacing/Kunos diary",
+  "license-note": "Data reference only",
+  "topic": "Black Cat County three layout intent"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://www.teamvvv.com/news/assetto-corsa-highlands-track-quattro-s1-e2-released-for-pc/",
+  "source": "Team VVV",
+  "license-note": "Data reference only",
+  "topic": "Highlands four layouts shared start/pits"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://steamcommunity.com/app/244210/discussions/0/224446432327178782/",
+  "source": "Steam Community",
+  "license-note": "Data reference only",
+  "topic": "Nurburgring GP vs GP(GT) chicane difference"
+ },
+ {
+  "file": "tracks/base-tracks-layouts-deep.md",
+  "url": "https://gonkyracing.com/en/tracks/Silverstone_1975_No_Chicane",
+  "source": "Gonky Racing",
+  "license-note": "Data reference only",
+  "topic": "Silverstone historic 4710m 8 corners"
+ }
+]

@@ -1,0 +1,39 @@
+{
+  "topic": "AC loading screen + pause menu + session/results/podium (Vanilla/CM-CSP/ACC labelled)",
+  "note": "Reference only, recon/ only. Images 534x300 thumbs from OverTake attachments, JPEG q80. Vanilla/ACC pause/results/podium layouts from screenshot descriptions (no direct clean screenshot retrieved - recorded as failure in md).",
+  "images": [
+    {"file": "../images/ui/loading-deep-01-cm-csp-revscreen-race.jpg", "label": "CM/CSP RevScreen mod loading, Race", "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/", "image_url": "https://overtake-data.community.forum/attachments/917/917995-223280cbbeaf7ce51bae9950dc6307af.jpg?hash=FvFCnwMoz1"},
+    {"file": "../images/ui/loading-deep-02-cm-csp-revscreen-qualifying.jpg", "label": "CM/CSP RevScreen mod loading, Qualifying", "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/", "image_url": "https://overtake-data.community.forum/attachments/917/917994-1dc6134a66fe7cde6539b1bd0d424272.jpg?hash=Bhu38MtkeX"},
+    {"file": "../images/ui/loading-deep-03-cm-csp-revscreen-practice.jpg", "label": "CM/CSP RevScreen mod loading, Practice", "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/", "image_url": "https://overtake-data.community.forum/attachments/917/917992-60cfa97baa39b5f9eb2911f02519658a.jpg?hash=lg-2onYC5h"},
+    {"file": "../images/ui/loading-deep-04-cm-csp-revscreen-hotlap.jpg", "label": "CM/CSP RevScreen mod loading, Hotlap", "source_page": "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/", "image_url": "https://overtake-data.community.forum/attachments/917/917993-28a53390783a1550d89bbd0e54a4d21a.jpg?hash=HaRWN8O8ON"},
+    {"file": "../images/ui/loading-deep-05-cm-csp-icorsa-settings.jpg", "label": "CM/CSP iCorsa mod settings modal over session screen", "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/", "image_url": "https://overtake-data.community.forum/attachments/994/994344-01b73d8a2d604ac707f36c0bea552ac8.jpg?hash=19zGYYrWh4"},
+    {"file": "../images/ui/loading-deep-06-cm-csp-icorsa-garage-setup.jpg", "label": "CM/CSP iCorsa mod garage/setup screen", "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/", "image_url": "https://overtake-data.community.forum/attachments/994/994345-cc188cd39265e0b883d833716fce139b.jpg?hash=dQndWIlcHD"},
+    {"file": "../images/ui/loading-deep-07-cm-csp-icorsa-replay-drive.jpg", "label": "CM/CSP iCorsa mod session/replay drive bar", "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/", "image_url": "https://overtake-data.community.forum/attachments/994/994347-aa1e63b2934debd8b68d73ac7c74f4b3.jpg?hash=DrA7weA4dg"},
+    {"file": "../images/ui/loading-deep-08-cm-csp-icorsa-hud.jpg", "label": "CM/CSP iCorsa mod in-car HUD", "source_page": "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/", "image_url": "https://overtake-data.community.forum/attachments/994/994346-4b2e89b6b18ef8bda4571cb83286f19b.jpg?hash=hZosyKlYiv"}
+  ],
+  "sources": [
+    "https://www.overtake.gg/downloads/revscreen-%E2%80%93-dynamic-loading-screen-for-assetto-corsa.83498/",
+    "https://www.overtake.gg/downloads/icorsa-iracing-style-hud-black-box-menus.90082/",
+    "https://www.facebook.com/groups/1410843649241929/permalink/4464523533873910/",
+    "https://www.instagram.com/p/DN3pGm76mBa/",
+    "https://www.facebook.com/masumi.nagamine.1/posts/pfbid02RUcYW28H5Tbz4nezZEcg8ubMJ9fvCd4qXg24PvHqTt2TRGsFk1FLkUDEDbSrYkbsl",
+    "https://www.facebook.com/eduardo.souza.edu.2025/posts/pfbid0365yhfQ6VAn6sNVEGpEKk5nYqTSsvYAhP96AeeQvzzpE2TRsg1yg3GpvgYpC8i4rql",
+    "https://www.instagram.com/reel/DXUJW6eRIHt/",
+    "https://www.facebook.com/stephen.pagano.52/posts/pfbid0hGubA1B4CGJJhtRXDkc2vasKqHZG7HnarEPd2yQQj61jUhwXR1njD35ic9mbtSDQl",
+    "https://manual.drivex-sim.com/en/assetto-corsa-information/",
+    "https://keybindr.app/templates/assetto-corsa",
+    "https://www.facebook.com/permalink.php?story_fbid=pfbid02w4QKsFmvhw3Arr5qiuK7FkA6rYpyPbc8iqPQ7J5DVRhBxuKQGJ5YF9d7fc5FvXRel&id=100093689564566",
+    "https://www.facebook.com/groups/424546045940646/permalink/1410795953982312/",
+    "https://www.facebook.com/mike.swank.9028/posts/pfbid02xVsQE7fenogRspRrXKHqGsRRjEyWsTMropeQiB83jBmvxbaWLoUMahvhuz96LCKjl",
+    "https://www.instagram.com/p/DdO3TGcEe-n/",
+    "https://www.facebook.com/groups/SimRacerIndonesia/permalink/3307496002766456/",
+    "https://www.facebook.com/groups/1183684355314108/permalink/2578168335865696/",
+    "https://www.facebook.com/groups/mozaracing/permalink/1577114240821321/",
+    "https://www.instagram.com/reel/DGgdJvCtwQi/",
+    "https://joinkult.gg/games/assetto-corsa-competizione/patches/assetto-corsa-competizione-launches-today-on-steam-ee3e0ea7",
+    "https://wiki.assettohosting.com/assetto-corsa-competizione/results/",
+    "https://help.freakhosting.com/games/assetto-corsa/configuring-practice-qualifying-and-race-sessions",
+    "https://zap-hosting.com/en/help/articles/assetto-corsa-competizione-server-configuration",
+    "https://github.com/Hy4ri/content-manager-linux"
+  ]
+}

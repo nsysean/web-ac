@@ -1,0 +1,100 @@
+[
+ {
+  "file": "images/modes/events-deep-01-grid.jpg",
+  "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png",
+  "source": "PeakD/Steemit post via prior recon (events-special-events-grid.jpg), re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "special events grid 4x2 cards, paging dots, family labels"
+ },
+ {
+  "file": "images/modes/events-deep-02-card-crop.jpg",
+  "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png",
+  "source": "Crop of events-deep-01-grid.jpg (prior recon image)",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "event card detail: photo, name/car/track band, family label"
+ },
+ {
+  "file": "images/modes/events-deep-03-assists-preset.jpg",
+  "url": "https://images.steamusercontent.com/ugc/16423272758216737/5F339D3D8AC198FFB9CA644EA7B24EE4C29394C3/",
+  "source": "Steam guide 3395204451 embedded image",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "assists preset for gold hotlaps: TC/ABS Factory, damage/fuel off, tyre blankets"
+ },
+ {
+  "file": "images/modes/events-deep-04-drift-hud.jpg",
+  "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg",
+  "source": "Prior recon events-drift-hud-level19.jpg, re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "drift HUD LEVEL/TIME LEFT/POINTS/+BONUS/COMBO"
+ },
+ {
+  "file": "images/modes/events-deep-05-timeattack.jpg",
+  "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg",
+  "source": "Prior recon events-timeattack-checkpoint.jpg, re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "time attack checkpoint HUD"
+ },
+ {
+  "file": "images/modes/events-deep-06-hotlap.jpg",
+  "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg",
+  "source": "Prior recon events-hotlap-hud.jpg, re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "hotlap HUD delta/best"
+ },
+ {
+  "file": null,
+  "url": "https://www.trueachievements.com/a220267/you-are-special-achievement",
+  "source": "TrueAchievements You Are Special! guide",
+  "license-note": "Reference only; facts cited, no text copied",
+  "topic": "82-event achievement set: drift9/TA9/hotlap35/race29 car/track"
+ },
+ {
+  "file": null,
+  "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/13",
+  "source": "TrueAchievements walkthrough pt13",
+  "license-note": "Reference only",
+  "topic": "TA+drift base lists cross-check"
+ },
+ {
+  "file": null,
+  "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/drift-king",
+  "source": "TrophiesHunter Drift King",
+  "license-note": "Reference only",
+  "topic": "drift gold 25000 pts each event; Rolling=Mugello conflict"
+ },
+ {
+  "file": null,
+  "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/outatime",
+  "source": "TrophiesHunter OutATime",
+  "license-note": "Reference only",
+  "topic": "TA gold method, no score targets published"
+ },
+ {
+  "file": null,
+  "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3395204451",
+  "source": "Steam guide Special Events-Hotlap Gold Guide & Setup",
+  "license-note": "Reference only",
+  "topic": "achieved-gold hotlap times incl DLC; assists preset"
+ },
+ {
+  "file": null,
+  "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=667670024",
+  "source": "Steam guide Special Event Achievement Guide Gold",
+  "license-note": "Reference only",
+  "topic": "achieved-gold times + DLC race/hotlap names car/track"
+ },
+ {
+  "file": null,
+  "url": "http://steamcommunity.com/app/244210/discussions/0/604147460574631485",
+  "source": "Steam forum thread God of Wind / Drying the Lake",
+  "license-note": "Reference only",
+  "topic": "ONLY exact B/S/G triples found: 1:27/1:25/1:24 and 1:30/1:28/1:27"
+ },
+ {
+  "file": null,
+  "url": "https://gamefaqs.gamespot.com:443/pc/655568-assetto-corsa/achievements",
+  "source": "GameFAQs PC achievements (search snippet only; page open rate-limited 429)",
+  "license-note": "Reference only",
+  "topic": "PC per-event B/S/G achievements; Drift Legend PC=E30 Group A @ Imola"
+ }
+]

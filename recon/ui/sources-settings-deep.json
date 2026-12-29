@@ -1,0 +1,21 @@
+[
+{"file":"images/ui/settings-deep-01-display.jpg","derived_from":"images/ui/settings-01-options-video.jpg","url":"https://www.mo-emag.com/images/upload/moemag/1571/1589688968_Set%20Control.jpg","topic":"Options>Video>Display rows, rail/panel geometry, colours sampled","license-note":"Reference only; Kunos screenshot"},
+{"file":"images/ui/settings-deep-08-display-vr-tabs.jpg","derived_from":"images/ui/settings-02-video-display.jpg","url":"https://stylistme.com/wp-content/uploads/2022/12/Reglage-video-display-assetto-corsa-VR.jpg","topic":"Video tabs Display/Effects/View/Reflections, Oculus Rift mode","license-note":"Reference only; Kunos screenshot"},
+{"file":"images/ui/settings-deep-06-cm-video-effects-reflections.jpg","derived_from":"images/ui/settings-03-video-content-manager.jpg","url":"https://images.steamusercontent.com/ugc/2010325344022033704/5CC9D3A8A8A7A702FDA755772339D58A20EE6C87/","topic":"CM Video: quality/effects/reflections/mirrors/oculus/system exact labels+values","license-note":"Reference only; user screenshot"},
+{"file":"images/ui/settings-deep-05-controls-advanced.jpg","derived_from":"images/ui/settings-04-controls-advanced.jpg","url":"https://community.granitedevices.com/uploads/default/original/2X/6/63962265922f985afd6c725294ad1c71a06f861c.jpeg","topic":"Controls Advanced FFB/steering/pedal, presets, detected controllers","license-note":"Reference only; user screenshot"},
+{"file":"images/ui/settings-deep-07-cm-controls-ffb.jpg","derived_from":"images/ui/settings-05-controls-ffb-cm.jpg","url":"https://www.logitech.com/content/dam/support/game-menu-settings/assetto-corsa-cm.png","topic":"CM Controls Force Feedback extras exact labels+values","license-note":"Reference only; Logitech support image"},
+{"file":"images/ui/settings-deep-04-assists.jpg","derived_from":"images/ui/settings-06-assists.jpg","url":"https://www.rennsimulanten.de/media/kunena/attachments/775/das.png","topic":"Realism assists panel presets/toggles/sliders (DE UI)","license-note":"Reference only; annotated user screenshot"},
+{"file":"images/ui/settings-deep-03-audio.jpg","derived_from":"images/ui/settings-07-audio.jpg","url":"https://www.sk.rs/slike/jpg/2508.jpg","topic":"Options>Audio 9 slider rows values/icons","license-note":"Reference only; Kunos screenshot"},
+{"file":"images/ui/settings-deep-02-view.jpg","derived_from":"images/ui/settings-08-view-fov.jpg","url":"https://steamuserimages-a.akamaihd.net/ugc/402307447134662967/EDFF3D7178BADD4B416592BD85E90C92B9A66FBA/","topic":"Video>View FOV/G-force/units/horizon/arms/virtual wheel rows","license-note":"Reference only; user screenshot"},
+{"file":null,"url":"https://www.pcgamingwiki.com/wiki/Assetto_Corsa","topic":"FOV 10-120, AF 2/4/8/16, AA 2/4/8, F11, apply-on-session"},
+{"file":null,"url":"https://karekipi.com/en/game/assetto-corsa/rtx-4070","topic":"Effects/Reflections full row enumeration and order"},
+{"file":null,"url":"https://www.gtplanet.net/forum/threads/assetto-corsa-what-to-expect.348416/","topic":"Assists presets and value ranges"},
+{"file":null,"url":"https://steamcommunity.com/sharedfiles/filedetails/?id=457373702","topic":"Secondary configurable bindings list, universal shortcuts"},
+{"file":null,"url":"https://solox.gg/assetto-corsa-keyboard-controls/","topic":"Keyboard sliders, mouse steering"},
+{"file":null,"url":"https://steamcommunity.com/app/244210/discussions/0/598198356196519088/","topic":"Keyboard cfg defaults STEERING_SPEED=1.75 etc"},
+{"file":null,"url":"https://steamcommunity.com/app/244210/discussions/0/3821914054517683256/","topic":"Gamepad X360 cfg example values"},
+{"file":null,"url":"https://crashmods.com/guides/assetto-corsa-python-lua-apps/","topic":"General>UI Modules, python.ini"},
+{"file":null,"url":"https://www.overtake.gg/threads/assetto-corsa-updated-to-version-1-1-1.102329/","topic":"General ignore display scaling v1.1.1"},
+{"file":null,"url":"https://simsightline.com/assetto-corsa-fov-calculator/","topic":"Triple-screen app, vertical FOV"},
+{"file":null,"url":null,"topic":"FAIL: no clean stock screenshots found for Effects/Reflections/Profile/General/Main/Shifters/Secondary/Gamepad/Keyboard tabs; text enumeration used"}
+]

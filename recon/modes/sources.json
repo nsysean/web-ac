@@ -1,0 +1,247 @@
+[
+  {
+    "file": "career-ac-classic-simdeck.jpg",
+    "url": "https://simdeckos.com/shots/rc-career.webp",
+    "source": "SimDeckOS Race Control docs",
+    "license-note": "Reference only; screenshot of SimDeckOS app, rights holder SimDeckOS/Kunos content",
+    "topic": "career UI licence school AC Classic"
+  },
+  {
+    "file": "career-licence-tests-vita.jpg",
+    "url": "https://vitacorsa.github.io/_astro/licence-tests.BHrvtRnz_zavhV.webp",
+    "source": "Vita Corsa (AC EVO fan career mod)",
+    "license-note": "Reference only; unofficial fan mod screenshot",
+    "topic": "licence tests bronze silver gold UI"
+  },
+  {
+    "file": "career-cup-standings-vita.jpg",
+    "url": "https://vitacorsa.github.io/_astro/cup-standings.L_BfM_GJ_Z9a466.webp",
+    "source": "Vita Corsa",
+    "license-note": "Reference only; unofficial fan mod screenshot",
+    "topic": "championship standings points title calculator UI"
+  },
+  {
+    "file": "career-race-result-vita.jpg",
+    "url": "https://vitacorsa.github.io/_astro/race-result.BfCsMzgg_G1cqs.webp",
+    "source": "Vita Corsa",
+    "license-note": "Reference only; unofficial fan mod screenshot",
+    "topic": "race result medal points UI"
+  },
+  {
+    "file": "career-driver-card-vita.jpg",
+    "url": "https://vitacorsa.github.io/_astro/driver-card.Bayc9BzO_1RtDzC.webp",
+    "source": "Vita Corsa",
+    "license-note": "Reference only; unofficial fan mod screenshot",
+    "topic": "driver card licence reputation UI"
+  },
+  {
+    "file": "career-milestones-vita.jpg",
+    "url": "https://vitacorsa.github.io/_astro/milestones.BJD3jjRo_4cqUK.webp",
+    "source": "Vita Corsa",
+    "license-note": "Reference only; unofficial fan mod screenshot",
+    "topic": "career milestones trophies UI"
+  },
+  {
+    "file": "career-steam-01.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.600x338.jpg?t=1793288663",
+    "source": "Steam store app 244210 (Kunos/505)",
+    "license-note": "Reference only; official press screenshot, copyright Kunos Simulazioni",
+    "topic": "Assetto Corsa gameplay"
+  },
+  {
+    "file": "career-steam-02.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.600x338.jpg?t=1793288663",
+    "source": "Steam store app 244210 (Kunos/505)",
+    "license-note": "Reference only; official press screenshot, copyright Kunos Simulazioni",
+    "topic": "Assetto Corsa gameplay"
+  },
+  {
+    "file": "images/modes/mp-ai-01-cm-server-browser.jpg",
+    "license-note": "Reference only; repo screenshot, licence not verified - do not redistribute/ship",
+    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+    "topic": "Content Manager-style online server browser UI",
+    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/online.png"
+  },
+  {
+    "file": "images/modes/mp-ai-02-acc-seven-ratings.jpg",
+    "license-note": "Reference only; publisher graphic, all rights reserved - do not ship",
+    "source": "SOLOX ACC driver rating system article og:image (https://solox.gg/acc-driver-rating-system/)",
+    "topic": "ACC seven ratings TR CN CC PC SA RC CP",
+    "url": "https://solox.gg/images/graphics/acc-driver-rating-system-seven-ratings.jpg"
+  },
+  {
+    "file": "images/modes/mp-ai-03-acc-mp-server-types.jpg",
+    "license-note": "Reference only; publisher graphic, all rights reserved - do not ship",
+    "source": "SOLOX ACC multiplayer guide og:image (https://solox.gg/acc-multiplayer-guide/)",
+    "topic": "ACC public/competition/private server types",
+    "url": "https://solox.gg/images/graphics/acc-multiplayer-server-types.jpg"
+  },
+  {
+    "file": "images/modes/mp-ai-04-lfm-platform.jpg",
+    "license-note": "Reference only; publisher image, all rights reserved - do not ship",
+    "source": "Brook Raceworks LFM beginner guide featured image (https://brookraceworks.com/low-fuel-motorsport-guide/)",
+    "topic": "Low Fuel Motorsport ranked platform",
+    "url": "https://brookraceworks.com/wp-content/uploads/2026/11/low-fuel-motorsport-getting-started-featured.webp"
+  },
+  {
+    "file": "images/modes/mp-ai-05-ac-online-join.jpg",
+    "license-note": "Reference only; publisher image, all rights reserved - do not ship",
+    "source": "AssettoCorsaMods servers guide og:image (https://www.assettocorsamods.org/assetto-corsa-servers/)",
+    "topic": "Joining an AC online server via Content Manager",
+    "url": "https://www.assettocorsamods.org/wp-content/uploads/2026/10/1793027258746_Sim-racer-preparing-to-join-an-online-race.jpeg"
+  },
+  {
+    "file": "images/modes/mp-ai-06-ac-online-cover.jpg",
+    "license-note": "Reference only; publisher/Kunos artwork, all rights reserved - do not ship",
+    "source": "HolyMod AC servers guide og:image (https://holymod.com/en/assetto-corsa/guias/assetto-corsa-servers-online/)",
+    "topic": "Assetto Corsa online cover art",
+    "url": "https://holymod.com/wp-content/plugins/holymod-core/assets/og/juego-assetto-corsa-en.jpg"
+  },
+  {
+    "file": "weekend-ac-1.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos/505; reference only, do not ship",
+    "topic": "race weekend / grid / race / pit reference"
+  },
+  {
+    "file": "weekend-ac-2.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos/505; reference only, do not ship",
+    "topic": "race weekend / grid / race / pit reference"
+  },
+  {
+    "file": "weekend-ac-3.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos/505; reference only, do not ship",
+    "topic": "race weekend / grid / race / pit reference"
+  },
+  {
+    "file": "weekend-ac-4.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_276544bf9b71fe701254f1d065e97c0be74f65e2.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos/505; reference only, do not ship",
+    "topic": "race weekend / grid / race / pit reference"
+  },
+  {
+    "file": "weekend-acc-1.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/ae39ccca56617ec8e3cf9495e84bee15c9a2dce1/ss_ae39ccca56617ec8e3cf9495e84bee15c9a2dce1.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshots, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos/505; reference only, do not ship",
+    "topic": "race weekend / grid / race / pit reference"
+  },
+  {
+    "file": "weekend-acc-2.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/b6f40edeb91d14d78b5fb38311af236458dab35f/ss_b6f40edeb91d14d78b5fb38311af236458dab35f.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshots, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos/505; reference only, do not ship",
+    "topic": "race weekend / grid / race / pit reference"
+  },
+  {
+    "file": "replay-base.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshot: Assetto Corsa base",
+    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+    "topic": "replay-photo-dlc"
+  },
+  {
+    "file": "replay-dreampack1-nordschleife.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/347990/ss_1c01741cb018febe91fa0ff72c9025e204c0613e.1920x1080.jpg?t=1782208864",
+    "source": "Steam store screenshot: Dream Pack 1",
+    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+    "topic": "replay-photo-dlc"
+  },
+  {
+    "file": "replay-japanese-pack.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/467980/ss_15a65e52a2342a4d46c1826a77fe2d9f2dd347cf.1920x1080.jpg?t=1782208923",
+    "source": "Steam store screenshot: Assetto corsa - Japanese Pack",
+    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+    "topic": "replay-photo-dlc"
+  },
+  {
+    "file": "replay-red-pack.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/493190/ss_6eac0776e9a4890a4e456abe6d8f80eb5340214f.1920x1080.jpg?t=1782209101",
+    "source": "Steam store screenshot: Assetto Corsa - Red Pack",
+    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+    "topic": "replay-photo-dlc"
+  },
+  {
+    "file": "replay-porsche-pack2.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/540710/ss_0714b49343e034f171fd51c70d391941166242d2.1920x1080.jpg?t=1479835015",
+    "source": "Steam store screenshot: Assetto Corsa - Porsche Pack II",
+    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+    "topic": "replay-photo-dlc"
+  },
+  {
+    "file": "replay-ferrari-70th.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/675590/ss_f65d3608ab119cee4e93c4d9ea2a4d9c3a0d0829.1920x1080.jpg?t=1782209063",
+    "source": "Steam store screenshot: Assetto Corsa - Ferrari 70th Anniversary Pack",
+    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+    "topic": "replay-photo-dlc"
+  },
+  {
+    "file": "replay-ready-to-race.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/619680/ss_06a6ae5c1b2f87fff1bc56ce036e0de35d911621.1920x1080.jpg?t=1782209087",
+    "source": "Steam store screenshot: Assetto Corsa - Ready To Race Pack",
+    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+    "topic": "replay-photo-dlc"
+  },
+  {
+    "file": "images/modes/events-drift-hud-level19.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+    "source": "YouTube thumbnail via image-search; page https://mavink.com/post/E47A2A4D12D756B4CA1278790B470B2ABAAMB82285/AC41CEB0FB023B5915EEDA9E9094D8E89FAMF727BE",
+    "topic": "drift HUD LEVEL/TIME LEFT/POINTS/+BONUS/COMBO",
+    "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg"
+  },
+  {
+    "file": "images/modes/events-drift-hud-cockpit.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+    "source": "YouTube thumbnail via image-search; page https://jespico.weebly.com/blog/previous/2",
+    "topic": "drift cockpit HUD combo/level bar",
+    "url": "https://i.ytimg.com/vi/80z2MrKaSFQ/maxresdefault.jpg"
+  },
+  {
+    "file": "images/modes/events-drift-ae86.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+    "source": "YouTube thumbnail via image-search; page https://mavink.com/post/AC41CEB0FB023B5915EEDA9E9094D8E89FAMF727BE/76A6C1CED99D9AC030C39A90B302DF431AAM207C64",
+    "topic": "drift chase cam AE86",
+    "url": "https://i.ytimg.com/vi/i_UUWDrJvSM/maxresdefault.jpg"
+  },
+  {
+    "file": "images/modes/events-special-events-grid.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and poster; do not redistribute or ship in WEB-AC",
+    "source": "PeakD/Steemit post via image-search; page https://steemit.com/hive-148441/@franz54/mi-top5-de-los-mejores-juegos-de-carreras-my-top5-racing-games-esp-eng",
+    "topic": "special events grid menu",
+    "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png"
+  },
+  {
+    "file": "images/modes/events-special-events-menu.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and poster; do not redistribute or ship in WEB-AC",
+    "source": "Bahamut via image-search; page https://home.gamer.com.tw/artwork.php?sn=4575590",
+    "topic": "special events menu options",
+    "url": "https://truth.bahamut.com.tw/s01/201910/32e05a59a72212eebbbdb3fd09aa9042.JPG"
+  },
+  {
+    "file": "images/modes/events-career-menu.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+    "source": "YouTube thumbnail via image-search; page https://monetyinfo.ru/post/70569474/",
+    "topic": "career menu",
+    "url": "https://i.ytimg.com/vi/nP07oVCUmEw/maxresdefault.jpg"
+  },
+  {
+    "file": "images/modes/events-timeattack-checkpoint.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and site; do not redistribute or ship in WEB-AC",
+    "source": "RomStation via image-search; page https://www.romstation.fr/profile/1295914-drissax/",
+    "topic": "time attack CHECKPOINT HUD overlay",
+    "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg"
+  },
+  {
+    "file": "images/modes/events-hotlap-hud.jpg",
+    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+    "source": "YouTube thumbnail via image-search; page https://minresrus.ru/fashion-video/\u0432\u0441\u0435-\u043e\u0431-\u043e\u0434\u0435\u0436\u0434\u0435-\u0438-\u043c\u043e\u0434\u0435-Imola-Mclaren-650s-GT3-HotLap-SETUP",
+    "topic": "hotlap HUD delta/best lap",
+    "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg"
+  }
+]

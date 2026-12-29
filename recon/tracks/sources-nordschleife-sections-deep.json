@@ -1,0 +1,58 @@
+[
+  {
+    "file": "nord-deep-map.jpg",
+    "license-note": "Unknown; reference only, do not ship",
+    "source": "RINGBOOK corner-names guide",
+    "topic": "31 named sections numbered in lap order, BTG km",
+    "url": "https://ringbook.app/maps/nordschleife-corner-map.png"
+  },
+  {
+    "file": "nord-deep-hatzenbach.jpg",
+    "license-note": "CC BY-SA 4.0 per caption; reference only",
+    "source": "VLN-Fanclub.de / Wikimedia Commons via RacingAge",
+    "topic": "Hatzenbach forest section (snow)",
+    "url": "https://racingage.com/media/2026/10/bb77a37e0bfb63a9df55003de318b5fb-960.jpg"
+  },
+  {
+    "file": "nord-deep-schwedenkreuz.jpg",
+    "license-note": "CC BY-SA 4.0 per caption; reference only",
+    "source": "SunflowerYuri / Wikimedia Commons via RacingAge",
+    "topic": "Schwedenkreuz formation lap",
+    "url": "https://racingage.com/media/2026/10/ee673d7f745851333938defa35962878-960.jpg"
+  },
+  {
+    "file": "nord-deep-wehrseifen.jpg",
+    "license-note": "CC BY-SA 3.0 per caption; reference only",
+    "source": "BedaNo1 / Wikimedia Commons via RacingAge",
+    "topic": "Wehrseifen slowest corner",
+    "url": "https://racingage.com/media/2026/10/3af25ff48bca52e2b92586bd0be5a194-960.jpg"
+  },
+  {
+    "file": "nord-deep-steilstrecke.jpg",
+    "license-note": "CC BY-SA 4.0 per caption; reference only",
+    "source": "VLN-Fanclub.de / Wikimedia Commons via RacingAge",
+    "topic": "Steilstrecke climbing toward Karussell",
+    "url": "https://racingage.com/media/2026/10/f9bf836bfa89f2f483aaf06e76d641ce-960.jpg"
+  },
+  {
+    "file": "nord-deep-karussell.jpg",
+    "license-note": "CC BY-SA 4.0 per caption; reference only",
+    "source": "Sam-4u / Wikimedia Commons via RacingAge",
+    "topic": "Caracciola-Karussell concrete banking, Gumpert Apollo",
+    "url": "https://racingage.com/media/2026/10/a7bbe3fdd563a5d666d037615ba160af-960.jpg"
+  },
+  {
+    "file": "nord-deep-brunnchen.jpg",
+    "license-note": "CC BY-SA 3.0 per caption; reference only",
+    "source": "BedaNo1 / Wikimedia Commons via RacingAge",
+    "topic": "Brünnchen spectator section",
+    "url": "https://racingage.com/media/2026/10/f9a5a75ae163c3fbd1ad74b2b0910fc5-960.jpg"
+  },
+  {
+    "file": "nord-deep-pflanzgarten.jpg",
+    "license-note": "CC BY-SA 3.0 per caption; reference only",
+    "source": "BedaNo1 / Wikimedia Commons via RacingAge",
+    "topic": "Pflanzgarten small jump (large-jump file failed IncompleteRead, substituted)",
+    "url": "https://racingage.com/media/2026/10/c4ffbf8df6b3616ecbdff359b4dfb44e-960.jpg"
+  }
+]

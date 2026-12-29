@@ -552,7 +552,7 @@ export function buildWheel(carDef, front) {
       spokeParts.push({
         geo: unitBox(),
         pos: [s * width * 0.44, Math.cos(a) * spokeLen * 0.48, Math.sin(a) * spokeLen * 0.48],
-        rot: [-a, 0, 0],
+        rot: [a, 0, 0], // local +Y (spoke length) -> radial direction (cos a, sin a) in YZ
         scale: [0.035, spokeLen, R * (cls === 'classic' ? 0.07 : 0.15)],
       });
     }
@@ -717,9 +717,11 @@ function topStripes(ctx, hoodY, roofY, deckY, single) {
   const offsets = single ? [0] : [-0.115, 0.115];
   const w = single ? 0.20 : 0.13;
   for (const x of offsets) {
-    box(group, accentMat, [w, 0.014, L * 0.30], [x, hoodY, -L * 0.315], [-0.10, 0, 0], 'stripeHood');
-    box(group, accentMat, [w, 0.014, L * 0.28], [x, roofY, L * 0.045], null, 'stripeRoof');
-    box(group, accentMat, [w, 0.014, L * 0.19], [x, deckY, L * 0.39], [0.04, 0, 0], 'stripeDeck');
+    box(group, accentMat, [w, 0.014, L * 0.20], [x, hoodY, -L * 0.29], [-0.06, 0, 0], 'stripeHood');
+    box(group, accentMat, [w, 0.014, L * 0.16], [x, roofY, L * 0.04], null, 'stripeRoof');
+    if (deckY !== null) {
+      box(group, accentMat, [w, 0.014, L * 0.14], [x, deckY, L * 0.42], [-0.02, 0, 0], 'stripeDeck');
+    }
   }
 }
 
@@ -762,7 +764,7 @@ function closedBodyStations(ctx) {
   const hatch = /hatch/i.test(String(ctx.carDef.bodyStyle || ctx.carDef.style || ctx.carDef.name || ''));
   if (cls === 'gt3') {
     return {
-      beltY: 0.66, roofY: 1.19, deckY: 0.84, hoodY: 0.665,
+      beltY: 0.66, roofY: 1.205, deckY: 0.83, hoodY: 0.645,
       body: [S(-0.50, 0.78, 0.30, 0.50), S(-0.46, 0.94, 0.24, 0.56), S(-0.38, 1.00, 0.24, 0.63),
         S(-0.30, 1.00, 0.26, 0.65), S(-0.16, 0.97, 0.26, 0.68), S(0, 0.98, 0.26, 0.70),
         S(0.16, 1.00, 0.26, 0.73), S(0.30, 1.02, 0.26, 0.78), S(0.42, 1.00, 0.28, 0.82),
@@ -776,7 +778,7 @@ function closedBodyStations(ctx) {
   }
   if (cls === 'classic') {
     return {
-      beltY: 0.82, roofY: 1.40, deckY: 0.76, hoodY: 0.855,
+      beltY: 0.82, roofY: 1.41, deckY: 0.785, hoodY: 0.835,
       body: [S(-0.50, 0.62, 0.40, 0.68), S(-0.45, 0.80, 0.36, 0.76), S(-0.36, 0.88, 0.36, 0.82),
         S(-0.28, 0.90, 0.38, 0.84), S(-0.14, 0.88, 0.38, 0.85), S(0.02, 0.88, 0.38, 0.85),
         S(0.18, 0.90, 0.38, 0.84), S(0.30, 0.92, 0.38, 0.82), S(0.42, 0.88, 0.40, 0.78),
@@ -790,7 +792,7 @@ function closedBodyStations(ctx) {
   }
   if (cls === 'drift') {
     return {
-      beltY: 0.70, roofY: 1.23, deckY: 0.85, hoodY: 0.675,
+      beltY: 0.70, roofY: 1.245, deckY: 0.84, hoodY: 0.665,
       body: [S(-0.50, 0.74, 0.32, 0.53), S(-0.46, 0.92, 0.27, 0.59), S(-0.38, 0.99, 0.27, 0.65),
         S(-0.30, 1.00, 0.29, 0.67), S(-0.16, 0.96, 0.29, 0.70), S(0, 0.97, 0.29, 0.72),
         S(0.16, 0.99, 0.29, 0.75), S(0.30, 1.02, 0.29, 0.79), S(0.42, 1.00, 0.31, 0.83),
@@ -804,7 +806,7 @@ function closedBodyStations(ctx) {
   }
   // road coupe / hatch
   return {
-    beltY: 0.70, roofY: 1.27, deckY: 0.87, hoodY: 0.695, hatch,
+    beltY: 0.70, roofY: 1.27, deckY: 0.86, hoodY: 0.695, hatch,
     body: [S(-0.50, 0.70, 0.36, 0.55), S(-0.46, 0.89, 0.31, 0.61), S(-0.38, 0.97, 0.30, 0.67),
       S(-0.30, 1.00, 0.32, 0.69), S(-0.18, 0.96, 0.32, 0.72), S(-0.02, 0.97, 0.32, 0.74),
       S(0.16, 0.99, 0.32, 0.77), S(0.30, 1.02, 0.32, 0.81), S(0.42, 0.99, 0.33, 0.85),
@@ -940,19 +942,19 @@ function buildClosedBody(ctx) {
   for (const s of [-1, 1]) {
     if (cls === 'classic') {
       cyl(group, chromeMat(), 0.105, 0.10,
-        [s * (halfW - 0.15), Y(0.82), -halfL + 0.17], 'z', 'headlightBucket');
+        [s * (halfW - 0.16), Y(0.80), -halfL + 0.34], 'z', 'headlightBucket');
       const lens = blob(group, ctx.headMat, [0.175, 0.175, 0.08],
-        [s * (halfW - 0.15), Y(0.82), -halfL + 0.11], null, 'headlight');
+        [s * (halfW - 0.16), Y(0.80), -halfL + 0.28], null, 'headlight');
       lens.castShadow = false;
       ctx.headlights.push(lens);
       blob(group, amberMat(), [0.07, 0.07, 0.05],
-        [s * (halfW - 0.15), Y(0.66), -halfL + 0.10], null, 'indicator');
+        [s * (halfW - 0.16), Y(0.64), -halfL + 0.30], null, 'indicator');
     } else {
       const hy = cls === 'gt3' ? 0.565 : cls === 'drift' ? 0.585 : 0.605;
-      box(group, trimMat(), [0.38, 0.105, 0.08],
-        [s * W * 0.315, Y(hy), -halfL + 0.07], [0.10, s * -0.38, s * 0.07], 'headlightHousing');
-      const lens = box(group, ctx.headMat, [0.34, 0.075, 0.05],
-        [s * W * 0.315, Y(hy), -halfL + 0.045], [0.10, s * -0.38, s * 0.07], 'headlight');
+      box(group, trimMat(), [0.34, 0.105, 0.08],
+        [s * W * 0.29, Y(hy), -halfL + 0.07], [0.10, s * -0.38, s * 0.07], 'headlightHousing');
+      const lens = box(group, ctx.headMat, [0.30, 0.075, 0.05],
+        [s * W * 0.29, Y(hy), -halfL + 0.045], [0.10, s * -0.38, s * 0.07], 'headlight');
       lens.castShadow = false;
       ctx.headlights.push(lens);
       box(group, amberMat(), [0.16, 0.035, 0.04],
@@ -1054,21 +1056,22 @@ function buildClosedBody(ctx) {
       [s * (halfW + 0.002), Y(0.60), -L * 0.20], null, 'sideIndicator');
   }
   if (cls !== 'classic') {
-    box(group, carbon, [0.025, 0.10, 0.22], [0, Y(st.roofY) + 0.03, L * 0.20], [-0.35, 0, 0], 'sharkFinAntenna');
+    box(group, carbon, [0.025, 0.10, 0.22], [0, Y(st.roofY) - 0.02, L * 0.155], [-0.35, 0, 0], 'sharkFinAntenna');
   }
   cyl(group, cls === 'classic' ? chromeMat() : darkMetalMat(), 0.055, 0.02,
     [halfW * 0.86, Y(st.deckY) - 0.06, L * 0.36], 'x', 'fuelCap', true);
 
   // Livery: top stripes + door roundels (+ hood roundel on race classes).
-  topStripes(ctx, Y(st.hoodY) + 0.012, Y(st.roofY) + 0.012, Y(st.deckY) + 0.012, cls === 'classic');
-  const roundelSize = cls === 'gt3' ? 0.68 : cls === 'drift' ? 0.64 : cls === 'classic' ? 0.56 : 0.52;
+  topStripes(ctx, Y(st.hoodY) + 0.012, Y(st.roofY) - 0.004,
+    cls === 'classic' ? null : Y(st.deckY) + 0.010, cls === 'classic');
+  const roundelSize = cls === 'gt3' ? 0.62 : cls === 'drift' ? 0.60 : cls === 'classic' ? 0.54 : 0.50;
   for (const s of [-1, 1]) {
     roundel(group, carDef, colorHex, roundelSize,
-      [s * (halfW + 0.014), Y(0.57), L * 0.015], s * Math.PI / 2, 'doorRoundel');
+      [s * (halfW + 0.014), Y(0.56), L * 0.015], s * Math.PI / 2, 'doorRoundel');
   }
   if (cls === 'gt3' || cls === 'classic') {
-    const hood = roundel(group, carDef, colorHex, 0.58,
-      [0, Y(st.hoodY) + 0.03, -L * 0.315], 0, 'hoodRoundel');
+    const hood = roundel(group, carDef, colorHex, 0.56,
+      [0, Y(st.hoodY) + 0.02, -L * 0.30], 0, 'hoodRoundel');
     if (hood) hood.rotation.set(-Math.PI / 2 + 0.10, 0, 0);
   }
 }
@@ -1207,14 +1210,14 @@ function buildFormulaBody(ctx) {
   ctx.brakeLights.push(rain);
 
   // Livery: nose stripe, sidepod + airbox roundels, nose-top roundel.
-  box(group, accentMat, [0.16, 0.014, L * 0.34], [0, Y(0.545), -L * 0.29], [-0.16, 0, 0], 'noseStripe');
+  box(group, accentMat, [0.16, 0.014, L * 0.28], [0, Y(0.55), -L * 0.27], [-0.12, 0, 0], 'noseStripe');
   for (const s of [-1, 1]) {
     roundel(group, carDef, colorHex, 0.40,
       [s * (halfW * 0.76 + 0.012), Y(0.35), L * 0.17], s * Math.PI / 2, 'sidepodRoundel');
     roundel(group, carDef, colorHex, 0.30,
       [s * (halfW * 0.22 + 0.012), Y(0.93), L * 0.185], s * Math.PI / 2, 'airboxRoundel');
   }
-  const nose = roundel(group, carDef, colorHex, 0.34, [0, Y(0.60), -L * 0.17], 0, 'noseRoundel');
+  const nose = roundel(group, carDef, colorHex, 0.30, [0, Y(0.59), -L * 0.17], 0, 'noseRoundel');
   if (nose) nose.rotation.set(-Math.PI / 2 + 0.22, 0, 0);
 }
 

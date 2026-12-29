@@ -1,0 +1,177 @@
+[
+  {
+    "file": "assists-presets.jpg",
+    "url": "https://tipidpc.com/topics/289509?page=1",
+    "source": "Original diagram by recon worker, preset values from cited sources in assists.md",
+    "license-note": "Original artwork, reference only",
+    "topic": "Gamer/Racer/Pro presets"
+  },
+  {
+    "file": "assists-slip-thresholds.jpg",
+    "url": "https://isrtv.com/two-new-updates-to-assetto-corsa/",
+    "source": "Original diagram, ABS 0.14-0.20 / TC 0.08 slip limits from cited sources",
+    "license-note": "Original artwork, reference only",
+    "topic": "ABS/TC slip-ratio thresholds"
+  },
+  {
+    "file": "assists-ideal-line.jpg",
+    "url": "https://www.overtake.gg/downloads/dynamic-racing-line.89948/",
+    "source": "Original diagram, static green/yellow/red ideal line semantics",
+    "license-note": "Original artwork, reference only",
+    "topic": "Ideal line colours/rendering"
+  },
+  {
+    "file": "assists-intervention-flow.jpg",
+    "url": "https://wiki.acmods.cn/en/car/physics/traction-control.html",
+    "source": "Original diagram, intervention order synthesised from cited sources",
+    "license-note": "Original artwork, reference only",
+    "topic": "Assist intervention order"
+  },
+  {
+    "file": "images/physics/ffb-settings-guide.jpg",
+    "url": "https://solox.gg/images/graphics/assetto-corsa-ffb-settings-by-wheel-type.jpg",
+    "source": "https://solox.gg/assetto-corsa-wheel-ffb-settings/",
+    "license-note": "Reference only; site graphic, no licence stated - do not ship",
+    "topic": "FFB settings by wheel type table"
+  },
+  {
+    "file": "images/physics/ffb-ac-header.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/header.jpg",
+    "source": "https://simrev.com/news/assetto-corsa-force-feedback-settings-guide-2026",
+    "license-note": "Reference only; Steam/Kunos store art, copyrighted - do not ship",
+    "topic": "Assetto Corsa classic key art / identification"
+  },
+  {
+    "file": "images/physics/setup-ac-tyres.jpg",
+    "license-note": "Reference only, copyright Kunos/Steam uploader; do not ship",
+    "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2074708848",
+    "topic": "AC1 Tyres tab compound + 4-corner pressures, Car Status overlay",
+    "url": "https://images.steamusercontent.com/ugc/1001431655189126922/F0A3A7223F278DF2BAECBE3005B89E2FB08F582F/"
+  },
+  {
+    "file": "images/physics/setup-acc-aero.jpg",
+    "license-note": "Reference only, copyright Kunos/Driver61; do not ship",
+    "source": "https://driver61.com/sim-racing/assetto-corsa-competizione-setup-guide/",
+    "topic": "ACC Aero tab, airflow streamlines, ride height/wing/ducts panels",
+    "url": "https://driver61.com/wp-content/uploads/2021/03/Capture-e1615981489639.jpg"
+  },
+  {
+    "file": "images/physics/setup-acc-aero2.jpg",
+    "license-note": "Reference only, copyright Kunos/Traxion; do not ship",
+    "source": "https://traxion.gg/assetto-corsa-competizione-basic-setup-guide/",
+    "topic": "ACC Aero Safe preset, front aero variation readout",
+    "url": "https://traxion.gg/wp-content/uploads/2021/03/5-1024x576.jpg"
+  },
+  {
+    "file": "images/physics/setup-evo-tyres.jpg",
+    "license-note": "Reference only, copyright Kunos/Hrej; do not ship",
+    "source": "https://hrej.cz/article-gallery/assetto-corsa-evo-dojmy-z-hrani-realistickych-zavodu?photo=6",
+    "topic": "AC EVO Tyres tab sliders, last readings, presets bar",
+    "url": "https://hrej.cz/cdn/media/images/pogo55dgwf27t6s678e762a5458f117943480.jpg"
+  },
+  {
+    "file": "images/physics/setup-acc-aero3.jpg",
+    "url": "https://simracingsetup.com/wp-content/uploads/2020/06/ACC-Aero-setup-1024x576.webp",
+    "source": "https://simracingsetup.com/assetto-corsa/acc-beginners-setup-guide/",
+    "license-note": "Reference only, copyright Kunos/site; do not ship",
+    "topic": "ACC Aero Aggressive preset panels + streamlines"
+  },
+  {
+    "file": "images/physics/setup-acc-aero4.jpg",
+    "url": "https://images.steamusercontent.com/ugc/1892093899046538647/11B47B7F8A7E768390ED08C84D6249F97318CD77/",
+    "source": "https://steamsolo.com/guide/acc-easy-startup-guide-for-my-friends-assetto-corsa-competizione/",
+    "license-note": "Reference only, copyright Kunos/Steam uploader; do not ship",
+    "topic": "ACC Aero Safe preset, rear wing 11, ducts 4"
+  },
+  {
+    "file": "images/physics/tyre-01-slip-curves.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart (matplotlib) from AC FRICTION_LIMIT_ANGLE/FALLOFF values and Pacejka B/C/E fit; peak 7-8deg per RaceLoop",
+    "topic": "lateral slip angle and longitudinal slip ratio curves",
+    "url": "https://raceloop.se/en/assetto-corsa-physics"
+  },
+  {
+    "file": "images/physics/tyre-02-load-sensitivity.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart from AC tyres.ini FZ0/LS_EXP examples (DTM, Huayra, F3)",
+    "topic": "load sensitivity mu vs Fz",
+    "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-pc-mods-general-discussion.307899/page-453"
+  },
+  {
+    "file": "images/physics/tyre-03-temp-windows.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart from Aris/Kunos compound optimum temp ranges and ACC 1.9 core window",
+    "topic": "optimal temperature windows per compound",
+    "url": "https://steamcommunity.com/app/244210/discussions/0/558749190563713912/"
+  },
+  {
+    "file": "images/physics/tyre-04-pressure-windows.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart; ACC 1.9 26-27psi plus community family hot-pressure windows",
+    "topic": "hot pressure windows and grip vs pressure",
+    "url": "https://assettocorsa.gg/wp-content/uploads/ACCv19-physics_notes.pdf"
+  },
+  {
+    "file": "images/physics/tyre-05-friction-ellipse.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC chart of friction ellipse for slick/street/wet mu",
+    "topic": "combined slip friction ellipse",
+    "url": "https://datafield.dev/formula-one-analytics/part-01/chapter-05/key-takeaways.html"
+  },
+  {
+    "file": "images/physics/tyre-06-wear-compounds.jpg",
+    "license-note": "Original generated reference chart, no third-party image reused",
+    "source": "Original WEB-AC illustrative chart from Kunos compound wear character descriptions",
+    "topic": "wear shapes soft/medium/hard/semi",
+    "url": "https://www.overtake.gg/threads/assetto-corsa-competizione-blog-post-2-tyres.159095/"
+  },
+  {
+    "file": "images/physics/weather-acc-dawn-headlights.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/ae39ccca56617ec8e3cf9495e84bee15c9a2dce1/ss_ae39ccca56617ec8e3cf9495e84bee15c9a2dce1.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC dawn/dusk headlights, low sun"
+  },
+  {
+    "file": "images/physics/weather-acc-night-headlights.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/b6f40edeb91d14d78b5fb38311af236458dab35f/ss_b6f40edeb91d14d78b5fb38311af236458dab35f.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC night headlight glare"
+  },
+  {
+    "file": "images/physics/weather-acc-night-floodlit.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/c5682efc86c8485ed1fae1d907d7b790bebdc869/ss_c5682efc86c8485ed1fae1d907d7b790bebdc869.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC night floodlit corner"
+  },
+  {
+    "file": "images/physics/weather-acc-wet-dusk-spray.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/f9ad3c3f559162567aae95877859e31cbbb1a51f/ss_f9ad3c3f559162567aae95877859e31cbbb1a51f.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC wet/dusk spray and reflections"
+  },
+  {
+    "file": "images/physics/weather-acc-clear-day.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/a3b80a5ddf444189f0934003c3c69cc99ae4836e/ss_a3b80a5ddf444189f0934003c3c69cc99ae4836e.1920x1080.jpg?t=1793287213",
+    "source": "Steam store screenshot, Assetto Corsa Competizione (app 805550)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "ACC clear day optimum grip baseline"
+  },
+  {
+    "file": "images/physics/weather-ac-overcast.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshot, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "AC vanilla overcast/cloud preset look"
+  },
+  {
+    "file": "images/physics/weather-ac-golden-hour.jpg",
+    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_61a962d326288c0dcd88edcd062a62b89e41d77d.1920x1080.jpg?t=1793288663",
+    "source": "Steam store screenshot, Assetto Corsa (app 244210)",
+    "license-note": "Copyright Kunos Simulazioni / publisher; reference only, do not ship/redistribute",
+    "topic": "AC low sun golden hour (08/18h limit)"
+  }
+]

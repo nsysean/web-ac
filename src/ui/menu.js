@@ -1,89 +1,70 @@
 /**
- * WEB-AC — main menu (B6-1, UI/Menu).
+ * WEB-AC — main menu (exact-clone UI pass F3).
  *
- * DOM only; no three.js import. The 3D scene (owned by the game/coordinator)
- * shows through this transparent overlay.
+ * Layout measured from recon/ui/main-menu-launcher.md (AC PC launcher):
+ * dark teal-grey backdrop #172224 vignetted to near-black, content in a
+ * centred column (~55-65% of width), solid red left icon rail
+ * (#C4000B, bright state #E30613) with thin white line icons and the
+ * active section title in large thin type LEFT of the rail, centre column
+ * with circular avatar + driver name over a stacked translucent row list
+ * (red scrollbar), right column with a Favourites panel over a 16:9 media
+ * panel with a 4px red right-edge bar. Panels rgba(18,22,24,.78), square
+ * corners everywhere (circles only for avatar/rail focus), 1px hairline
+ * top edges, no shadows, no skew/clip-path, light humanist system sans,
+ * transitions <=200ms transform/opacity/background only.
  *
- * API (per CONTRACT.md):
- *   mount(rootEl, game) -> { unmount() }
- *   unmount()
- *
- * Navigation is defensive because the coordinator/game teammate owns the
- * screen state machine. A mode button resolves, in order:
- *   1. game.openSelect(mode)
- *   2. game.uiNavigate('select', { mode })
- *   3. events 'ui:screen' { screen:'select', mode } + game.showSelect(mode)
- *   4. game.startRace({ ...settings.lastConfig, mode })   (last-resort fallback)
- * Settings resolves similarly via openSettings / uiNavigate('settings') /
- * showSettings / an emitted 'ui:screen' event.
- *
- * Styling: shared classes from ui.css (ac-panel, ac-title, ac-btn, primary)
- * plus `acm-` prefixed classes from a <style> element injected here and
- * removed on unmount (ui.css is teammate-owned).
+ * API (unchanged): mount(rootEl, game) -> { unmount() }, unmount().
+ * Navigation: game.openSelect(mode) with canonical mode ids
+ * 'race' | 'timetrial' | 'practice' | 'quali'; game.openSettings().
+ * Defensive fallbacks (uiNavigate / ui:screen event / startRace) kept.
  */
 
 const STYLE_ID = 'acm-menu-style';
 
+/* Thin white line icons (original paths, 24x24, stroke only). */
+const ICONS = {
+  home: '<path d="M4 11 12 4l8 7v9h-6v-6h-4v6H4z"/>',
+  wheel: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/><path d="M3.8 10h5.7M14.5 10h5.7M12 14.6v5.6"/>',
+  flag: '<path d="M6 21V4"/><path d="M6 5h12l-3 3.5L18 12H6"/>',
+  stopwatch: '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9 3h6M12 3v3.5"/>',
+  cone: '<path d="M12 4l6.5 15h-13z"/><path d="M8.8 13.5h6.4M5.5 19h13"/>',
+  calendar: '<rect x="4" y="6" width="16" height="14"/><path d="M4 10.5h16M8.5 3.5V8M15.5 3.5V8"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5.5H5a3 3 0 0 0 3.2 3.9M16 5.5h3a3 3 0 0 1-3.2 3.9M12 13v3.5M8.5 20h7M12 16.5V20"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/>',
+  help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4A2.6 2.6 0 1 1 12 12.4v1.4M12 17h.01"/>',
+  replay: '<path d="M4.5 9a8 8 0 1 1-.6 5"/><path d="M4 4v5h5"/>',
+  star: '<path d="M12 4l2.3 4.9 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 9.6l5.2-.7z"/>',
+};
+
+function icon(name, size = 22) {
+  const s = document.createElement('span');
+  s.className = 'acm-icon';
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" `
+    + `stroke="currentColor" stroke-width="1.5" stroke-linecap="square">${ICONS[name] || ''}</svg>`;
+  return s;
+}
+
 const MENU_ITEMS = [
-  {
-    id: 'quick-race',
-    kind: 'mode',
-    mode: 'quick-race',
-    label: 'Quick Race',
-    sub: 'Grid start against AI — first to the flag',
-    tag: 'RACE',
-    primary: true,
-  },
-  {
-    id: 'time-trial',
-    kind: 'mode',
-    mode: 'time-trial',
-    label: 'Time Trial',
-    sub: 'Hotlap against the clock and your ghost',
-    tag: 'HOTLAP',
-  },
-  {
-    id: 'practice',
-    kind: 'mode',
-    mode: 'practice',
-    label: 'Practice',
-    sub: 'Free running — learn the circuit, no pressure',
-    tag: 'FREE',
-  },
-  {
-    id: 'race-weekend',
-    kind: 'mode',
-    mode: 'race-weekend',
-    label: 'Race Weekend',
-    sub: 'Qualifying session, then the main event',
-    tag: 'QUALI + RACE',
-  },
-  {
-    id: 'settings',
-    kind: 'settings',
-    label: 'Settings',
-    sub: 'Assists, camera, audio and controls',
-    tag: 'SYSTEM',
-    groupBreak: true,
-  },
-  {
-    id: 'how-to-play',
-    kind: 'help',
-    label: 'How to Play',
-    sub: 'Controls and driving basics',
-    tag: 'GUIDE',
-  },
+  { id: 'drive', kind: 'mode', mode: 'race', icon: 'wheel', label: 'Drive', sub: 'Jump straight into a race', primary: true },
+  { id: 'race', kind: 'mode', mode: 'race', icon: 'flag', label: 'Quick Race', sub: 'Grid start against AI' },
+  { id: 'timetrial', kind: 'mode', mode: 'timetrial', icon: 'stopwatch', label: 'Time Trial', sub: 'Hotlap against the clock' },
+  { id: 'practice', kind: 'mode', mode: 'practice', icon: 'cone', label: 'Practice', sub: 'Free running, no pressure' },
+  { id: 'quali', kind: 'mode', mode: 'quali', icon: 'calendar', label: 'Race Weekend', sub: 'Qualifying, then the race' },
+  { id: 'career', kind: 'mode', mode: 'quali', icon: 'trophy', label: 'Career', sub: 'A series of race weekends' },
+  { id: 'settings', kind: 'settings', icon: 'gear', label: 'Settings', sub: 'Assists, camera, audio, controls', groupBreak: true },
+  { id: 'how-to-play', kind: 'help', icon: 'help', label: 'How to Play', sub: 'Controls and driving basics' },
 ];
 
 const TIPS = [
-  'Brake in a straight line, then ease off as you turn in — the tyres only have so much grip to share.',
-  'Apex late on fast corners: a slower entry usually means a much faster exit.',
-  'Watch the delta bar. Green means the lap is coming to you — protect it, don\u2019t chase it.',
-  'Cold tyres are slippery tyres. Give it a lap before you lean on them.',
-  'Kerbs are usable, grass is not. Two wheels on the painted stuff is plenty.',
-  'Short-shift out of slow corners if the rear keeps stepping out under power.',
-  'Time Trial keeps your best ghost — race yourself, corner by corner.',
-  'Rain rewards patience: earlier braking, gentler throttle, wider lines.',
+  'Brake in a straight line, then ease off as you turn in.',
+  'Apex late on fast corners: a slower entry means a faster exit.',
+  'Watch the delta bar. Green means the lap is coming to you.',
+  'Cold tyres are slippery tyres. Give it a lap first.',
+  'Kerbs are usable, grass is not.',
+  'Short-shift out of slow corners if the rear steps out.',
+  'Time Trial keeps your best ghost — race yourself.',
+  'Rain rewards patience: earlier braking, gentler throttle.',
 ];
 
 const CONTROLS = [
@@ -100,182 +81,164 @@ const CONTROLS = [
 ];
 
 const CSS = `
-.acm-root{position:absolute;inset:0;overflow:hidden;pointer-events:none;
-  font-family:"Arial Narrow","Helvetica Neue Condensed",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
-  color:var(--ac-text,#f2f2f2);z-index:10}
-.acm-root *{box-sizing:border-box}
-.acm-vignette{position:absolute;inset:0;pointer-events:none;background:
-  linear-gradient(90deg,rgba(5,5,8,.88) 0%,rgba(5,5,8,.62) 34%,rgba(5,5,8,.08) 62%,rgba(5,5,8,.28) 100%),
-  linear-gradient(0deg,rgba(5,5,8,.82) 0%,rgba(5,5,8,0) 26%),
-  linear-gradient(180deg,rgba(5,5,8,.55) 0%,rgba(5,5,8,0) 22%)}
-.acm-slash{position:absolute;top:-12%;bottom:-12%;width:5px;pointer-events:none;
-  background:linear-gradient(180deg,transparent,var(--ac-red,#e10600) 22%,var(--ac-red,#e10600) 78%,transparent);
-  transform:skewX(-14deg);opacity:.85}
-.acm-slash-a{left:min(560px,58vw)}
-.acm-slash-b{left:calc(min(560px,58vw) + 14px);width:2px;opacity:.45}
-.acm-layout{position:relative;height:100%;display:flex;flex-direction:column;
-  padding:clamp(18px,4.5vh,46px) clamp(18px,4vw,56px) 58px;pointer-events:none}
+.acm-root{position:absolute;inset:0;overflow:hidden;z-index:10;
+  --acm-bg:#172224;--acm-red:#C4000B;--acm-red-bright:#E30613;
+  --acm-panel:rgba(18,22,24,.78);--acm-row:#2A2F31;--acm-row-hi:#3A4043;
+  --acm-text:#F2F2F2;--acm-muted:#9AA3A6;--acm-line:rgba(255,255,255,.08);
+  font-family:system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  font-weight:300;color:var(--acm-text)}
+.acm-root *{box-sizing:border-box;border-radius:0}
+.acm-backdrop{position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(120% 90% at 50% 38%,rgba(23,34,36,0) 0%,rgba(5,8,9,.55) 62%,rgba(2,4,5,.94) 100%),
+  linear-gradient(180deg,rgba(23,34,36,.72) 0%,rgba(23,34,36,.38) 34%,rgba(6,10,11,.82) 100%)}
+.acm-icon{display:inline-flex;flex:none;line-height:0}
 
-/* ---- logo block ---- */
-.acm-head{pointer-events:none;animation:acm-in .55s cubic-bezier(.2,.9,.25,1) both}
-.acm-eyebrow{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:800;
-  letter-spacing:.42em;text-transform:uppercase;color:var(--ac-muted,rgba(242,242,242,.62))}
-.acm-eyebrow::before{content:"";width:34px;height:3px;background:var(--ac-red,#e10600);
-  transform:skewX(-24deg)}
-.acm-logo{margin:2px 0 0;font-size:clamp(56px,10.5vw,124px);line-height:.92;font-weight:900;
-  font-style:italic;letter-spacing:-.015em;text-transform:uppercase;transform:skewX(-6deg);
-  transform-origin:left bottom;text-shadow:0 6px 34px rgba(0,0,0,.65);white-space:nowrap}
-.acm-logo .acm-logo-web{color:#fff}
-.acm-logo .acm-logo-dash{color:var(--ac-red2,#ff2a1f)}
-.acm-logo .acm-logo-ac{color:transparent;-webkit-text-stroke:2.5px #fff}
-@supports not (-webkit-text-stroke:1px #fff){.acm-logo .acm-logo-ac{color:#fff}}
-.acm-redbar{margin-top:12px;height:6px;width:min(430px,72vw);
-  background:linear-gradient(90deg,var(--ac-red,#e10600) 0 62%,rgba(225,6,0,0) 100%);
-  transform:skewX(-24deg);transform-origin:left}
-.acm-tagline{margin:12px 0 0;font-size:clamp(13px,1.5vw,16px);font-style:italic;
-  letter-spacing:.08em;color:var(--ac-muted,rgba(242,242,242,.62));text-transform:uppercase}
-.acm-tagline b{color:#fff}
+/* centred content block: title | rail | centre | right (recon grid) */
+.acm-layout{position:relative;height:100%;margin:0 auto;width:min(1180px,94vw);
+  display:grid;grid-template-columns:190px 56px 340px 1fr;column-gap:14px;
+  padding-top:clamp(64px,13vh,140px);align-content:start}
 
-/* ---- menu column ---- */
-.acm-menu{margin-top:clamp(16px,3.4vh,34px);width:min(440px,88vw);pointer-events:auto;
-  display:flex;flex-direction:column;gap:7px}
-.acm-group-label{margin:2px 0 1px 14px;font-size:10px;font-weight:800;letter-spacing:.4em;
-  text-transform:uppercase;color:rgba(242,242,242,.45);animation:acm-in .5s ease both}
-.acm-group-label.acm-group-gap{margin-top:14px}
-.acm-item{position:relative;display:flex;align-items:center;gap:14px;width:100%;text-align:left;
-  padding:11px 34px 11px 18px;cursor:pointer;pointer-events:auto;
-  background:linear-gradient(90deg,rgba(16,16,20,.92),rgba(16,16,20,.55) 78%,rgba(16,16,20,.18));
-  border:1px solid rgba(255,255,255,.10);border-left:none;color:var(--ac-text,#f2f2f2);
-  clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%);
-  font:inherit;transition:transform .16s ease,background .16s ease,border-color .16s ease;
-  animation:acm-in .5s cubic-bezier(.2,.9,.25,1) both}
-.acm-item::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;
-  background:rgba(255,255,255,.22);transition:width .16s ease,background .16s ease}
-.acm-item:hover,.acm-item:focus-visible{outline:none}
-.acm-item.is-selected{transform:translateX(12px);border-color:rgba(255,255,255,.28);
-  background:linear-gradient(90deg,rgba(225,6,0,.96),rgba(150,4,0,.82) 68%,rgba(120,3,0,.35))}
-.acm-item.is-selected::before{width:7px;background:#fff}
-.acm-item.is-primary:not(.is-selected){background:linear-gradient(90deg,rgba(225,6,0,.55),rgba(90,3,0,.35) 75%,rgba(16,16,20,.15))}
-.acm-item.is-primary:not(.is-selected)::before{background:var(--ac-red,#e10600)}
-.acm-item:active{transform:translateX(12px) scale(.992)}
-.acm-item-index{font-size:11px;font-weight:900;font-style:italic;letter-spacing:.08em;
-  color:rgba(255,255,255,.5);min-width:20px}
-.acm-item.is-selected .acm-item-index{color:rgba(255,255,255,.85)}
+/* ---- wordmark + section title, left of rail ---- */
+.acm-side{text-align:right;padding-top:2px;animation:acm-fade .25s ease both}
+.acm-wordmark{font-size:30px;font-weight:200;letter-spacing:.14em;line-height:1;color:#fff;white-space:nowrap}
+.acm-wordmark b{font-weight:600}
+.acm-wordmark .acm-dash{color:var(--acm-red-bright);font-weight:600}
+.acm-wordmark-sub{margin-top:5px;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:var(--acm-muted)}
+.acm-section{margin-top:clamp(38px,8vh,76px)}
+.acm-section-title{margin:0;font-size:34px;font-weight:200;line-height:1.08;color:#fff}
+.acm-section-sub{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--acm-muted)}
+
+/* ---- solid red icon rail ---- */
+.acm-rail{background:var(--acm-red);height:fit-content;display:flex;flex-direction:column;
+  animation:acm-fade .25s ease both}
+.acm-rail-btn{position:relative;width:56px;height:56px;border:0;padding:0;cursor:pointer;
+  background:transparent;color:rgba(255,255,255,.88);display:grid;place-items:center;
+  transition:background .15s ease,color .15s ease,transform .15s ease}
+.acm-rail-btn:hover{background:rgba(255,255,255,.14);color:#fff}
+.acm-rail-btn:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-rail-btn.is-selected{background:var(--acm-red-bright);color:#fff;transform:translateX(8px)}
+.acm-rail-sep{height:1px;margin:0 10px;background:rgba(255,255,255,.35)}
+
+/* ---- centre column: driver card + mode rows ---- */
+.acm-centre{min-width:0;animation:acm-fade .25s ease .04s both}
+.acm-driver{display:flex;align-items:center;gap:12px;padding:2px 2px 12px}
+.acm-avatar{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;
+  border:2px solid rgba(255,255,255,.85);color:#fff;background:rgba(18,22,24,.55)}
+.acm-driver-name{font-size:17px;font-weight:400;color:#fff;line-height:1.15}
+.acm-driver-status{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:var(--acm-muted)}
+.acm-dot{width:7px;height:7px;border-radius:50%;background:#7ac74f}
+.acm-driver-rows{margin-left:auto;text-align:right;font-size:11px;line-height:1.7;color:var(--acm-muted)}
+.acm-driver-rows b{font-weight:400;color:var(--acm-text)}
+.acm-tabs{display:flex;gap:4px;margin-bottom:4px}
+.acm-tab{width:44px;height:30px;display:grid;place-items:center;background:var(--acm-panel);
+  border-top:1px solid var(--acm-line);color:var(--acm-muted)}
+.acm-tab.is-on{background:var(--acm-row-hi);color:#fff}
+
+.acm-menu{display:flex;flex-direction:column;gap:3px;max-height:min(52vh,470px);overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--acm-red) transparent;padding-right:2px}
+.acm-menu::-webkit-scrollbar{width:5px}
+.acm-menu::-webkit-scrollbar-thumb{background:var(--acm-red)}
+.acm-menu::-webkit-scrollbar-track{background:transparent}
+.acm-group-label{padding:10px 12px 3px;font-size:10px;letter-spacing:.3em;
+  text-transform:uppercase;color:var(--acm-muted)}
+.acm-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;
+  padding:10px 14px 10px 12px;background:var(--acm-panel);border:0;
+  border-top:1px solid var(--acm-line);border-left:4px solid transparent;
+  color:var(--acm-text);font:inherit;transition:background .15s ease,border-color .15s ease}
+.acm-item:hover{background:var(--acm-row)}
+.acm-item:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-item .acm-icon{color:var(--acm-muted);transition:color .15s ease}
 .acm-item-main{flex:1;min-width:0}
-.acm-item-label{display:block;font-size:clamp(19px,2.3vw,24px);font-weight:900;font-style:italic;
-  letter-spacing:.045em;text-transform:uppercase;line-height:1.05;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
-.acm-item-sub{display:block;margin-top:2px;font-size:12px;letter-spacing:.05em;
-  color:var(--ac-muted,rgba(242,242,242,.62));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-item-label{display:block;font-size:16px;font-weight:400;line-height:1.2;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-item-sub{display:block;margin-top:1px;font-size:11.5px;color:var(--acm-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-item.is-selected{background:var(--acm-red);border-left-color:#fff}
+.acm-item.is-selected .acm-icon{color:#fff}
 .acm-item.is-selected .acm-item-sub{color:rgba(255,255,255,.82)}
-.acm-item-tag{flex:none;font-size:9px;font-weight:900;letter-spacing:.22em;padding:4px 7px;
-  border:1px solid rgba(255,255,255,.28);color:rgba(255,255,255,.75);transform:skewX(-12deg)}
-.acm-item.is-selected .acm-item-tag{border-color:rgba(255,255,255,.65);color:#fff}
-.acm-item-chev{position:absolute;right:16px;font-size:18px;font-weight:900;font-style:italic;
-  opacity:0;transform:translateX(-6px);transition:opacity .16s ease,transform .16s ease}
-.acm-item.is-selected .acm-item-chev{opacity:1;transform:translateX(0)}
-.acm-keys-hint{margin:12px 0 0 14px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
-  color:rgba(242,242,242,.42);animation:acm-in .5s ease both}
-.acm-keys-hint kbd{font:inherit;font-weight:800;color:rgba(255,255,255,.75);
-  border:1px solid rgba(255,255,255,.25);border-bottom-width:2px;padding:0 5px;border-radius:3px}
+.acm-keys-hint{margin:12px 2px 0;font-size:11px;color:var(--acm-muted)}
+.acm-keys-hint kbd{font:inherit;color:var(--acm-text);border:1px solid rgba(255,255,255,.28);
+  padding:0 5px}
 
-/* ---- player card (top right) ---- */
-.acm-player{position:absolute;top:clamp(18px,4.5vh,46px);right:clamp(18px,4vw,56px);
-  width:min(300px,80vw);pointer-events:auto;padding:14px 16px 13px;
-  clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
-  animation:acm-in-r .55s cubic-bezier(.2,.9,.25,1) .08s both}
-.acm-player-top{display:flex;align-items:center;gap:12px}
-.acm-avatar{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
-  font-size:17px;font-weight:900;font-style:italic;color:#fff;
-  background:radial-gradient(circle at 32% 28%,#3a3a44,#141418 70%);
-  border:2px solid var(--ac-red,#e10600);box-shadow:0 0 0 3px rgba(225,6,0,.22)}
-.acm-player-name{font-size:21px;line-height:1}
-.acm-player-status{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:10px;
-  font-weight:800;letter-spacing:.26em;text-transform:uppercase;color:var(--ac-muted,rgba(242,242,242,.62))}
-.acm-dot{width:7px;height:7px;border-radius:50%;background:var(--ac-green,#2ee66b);
-  box-shadow:0 0 8px var(--ac-green,#2ee66b);animation:acm-pulse 2.2s ease-in-out infinite}
-.acm-player-rows{margin-top:12px;border-top:1px solid rgba(255,255,255,.12);padding-top:10px;
-  display:flex;flex-direction:column;gap:6px}
-.acm-player-row{display:flex;justify-content:space-between;gap:14px;font-size:11px;
-  letter-spacing:.12em;text-transform:uppercase}
-.acm-player-row span:first-child{color:rgba(242,242,242,.48);font-weight:800}
-.acm-player-row span:last-child{font-weight:800;text-align:right;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
-.acm-player-row .acm-on{color:var(--ac-green,#2ee66b)}
-.acm-player-row .acm-off{color:rgba(242,242,242,.4)}
+/* ---- right column: favourites + media ---- */
+.acm-right{min-width:0;padding-top:56px;animation:acm-fade .25s ease .08s both}
+.acm-panel{background:var(--acm-panel);border-top:1px solid var(--acm-line);padding:14px 16px}
+.acm-panel-title{margin:0 0 8px;font-size:15px;font-weight:300;color:#fff}
+.acm-panel p{margin:0;font-size:12px;line-height:1.55;color:var(--acm-muted)}
+.acm-panel p b{font-weight:400;color:var(--acm-text)}
+.acm-media{margin-top:26px}
+.acm-media-frame{position:relative;aspect-ratio:16/9;overflow:hidden;
+  border-right:4px solid var(--acm-red);
+  background:
+    linear-gradient(180deg,rgba(23,34,36,.05) 40%,rgba(4,7,8,.78) 100%),
+    radial-gradient(90% 130% at 72% 18%,#5a6d6e 0%,#2c3a3c 42%,#141d1f 78%),
+    linear-gradient(115deg,#243335,#10181a)}
+.acm-media-road{position:absolute;left:-10%;right:-10%;bottom:-34%;height:72%;
+  background:linear-gradient(180deg,#3a4043,#191f21);
+  transform:perspective(320px) rotateX(58deg)}
+.acm-media-road::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:5px;margin-left:-2px;
+  background:repeating-linear-gradient(180deg,rgba(255,255,255,.85) 0 26px,transparent 26px 52px)}
+.acm-media-flag{position:absolute;top:0;right:0;width:64px;height:16px;opacity:.9;
+  background:repeating-conic-gradient(#e8e8e8 0 25%,#15181a 0 50%) 0 0/16px 16px}
+.acm-media-go{position:absolute;right:18px;bottom:16px;width:52px;height:52px;border-radius:50%;
+  background:var(--acm-red);border:3px solid #fff;color:#fff;display:grid;place-items:center;
+  font-size:12px;font-weight:600;letter-spacing:.08em}
+.acm-media-caption{background:var(--acm-panel);border-top:1px solid var(--acm-line);
+  padding:9px 12px;font-size:12px;color:var(--acm-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .2s ease}
+.acm-media-caption.is-fading{opacity:0}
+.acm-media-caption b{font-weight:400;color:#fff}
 
-/* ---- footer + ticker ---- */
-.acm-footer{position:absolute;left:clamp(18px,4vw,56px);bottom:52px;pointer-events:auto;
-  font-size:11px;letter-spacing:.1em;color:rgba(242,242,242,.5);text-transform:uppercase;
-  animation:acm-in .5s ease .25s both}
-.acm-footer button{background:none;border:none;padding:0;font:inherit;color:rgba(255,255,255,.78);
-  letter-spacing:.1em;text-transform:uppercase;cursor:pointer;text-decoration:underline;
-  text-underline-offset:3px;text-decoration-color:rgba(225,6,0,.8)}
+/* ---- footer ---- */
+.acm-footer{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;
+  width:min(1180px,94vw);display:flex;justify-content:space-between;gap:16px;
+  font-size:11px;color:var(--acm-muted)}
+.acm-footer button{background:none;border:0;padding:0;font:inherit;color:var(--acm-text);
+  cursor:pointer;text-decoration:underline;text-underline-offset:3px;
+  text-decoration-color:var(--acm-red)}
 .acm-footer button:hover,.acm-footer button:focus-visible{color:#fff;outline:none}
-.acm-ticker{position:absolute;left:0;right:0;bottom:0;height:38px;pointer-events:none;
-  display:flex;align-items:center;gap:16px;padding:0 clamp(18px,4vw,56px);
-  background:linear-gradient(90deg,rgba(8,8,10,.94),rgba(8,8,10,.78) 60%,rgba(8,8,10,.55));
-  border-top:1px solid rgba(255,255,255,.10)}
-.acm-ticker-label{flex:none;font-size:10px;font-weight:900;font-style:italic;letter-spacing:.3em;
-  color:#fff;background:var(--ac-red,#e10600);padding:4px 10px 4px 12px;
-  clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-.acm-ticker-text{font-size:13px;letter-spacing:.04em;color:rgba(242,242,242,.85);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s ease,transform .35s ease}
-.acm-ticker-text.is-fading{opacity:0;transform:translateY(5px)}
-.acm-ticker-dots{margin-left:auto;flex:none;display:flex;gap:5px}
-.acm-ticker-dots i{width:14px;height:3px;background:rgba(255,255,255,.22);transform:skewX(-24deg)}
-.acm-ticker-dots i.is-on{background:var(--ac-red2,#ff2a1f)}
 
-/* ---- overlay (how to play / credits) ---- */
-.acm-overlay{position:absolute;inset:0;pointer-events:auto;display:grid;place-items:center;
-  padding:20px;background:rgba(4,4,6,.66);backdrop-filter:blur(3px);
-  opacity:0;transition:opacity .2s ease;z-index:5}
+/* ---- overlay sheet (how to play / credits) ---- */
+.acm-overlay{position:absolute;inset:0;display:grid;place-items:center;padding:20px;
+  background:rgba(6,10,11,.72);opacity:0;transition:opacity .2s ease;z-index:5}
 .acm-overlay.is-open{opacity:1}
 .acm-overlay[hidden]{display:none}
-.acm-sheet{width:min(560px,94vw);max-height:min(82vh,760px);overflow:auto;padding:26px 28px 24px;
-  clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
-  transform:translateY(14px) skewX(-1deg);transition:transform .22s cubic-bezier(.2,.9,.25,1)}
-.acm-overlay.is-open .acm-sheet{transform:none}
-.acm-sheet-kicker{font-size:10px;font-weight:900;letter-spacing:.4em;text-transform:uppercase;
-  color:var(--ac-red2,#ff2a1f)}
-.acm-sheet-title{margin:4px 0 0;font-size:34px;line-height:1}
-.acm-sheet-bar{margin:12px 0 16px;height:4px;width:150px;background:var(--ac-red,#e10600);
-  transform:skewX(-24deg);transform-origin:left}
-.acm-sheet p{margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ac-muted,rgba(242,242,242,.72))}
+.acm-sheet{width:min(560px,94vw);max-height:min(84vh,760px);overflow:auto;
+  background:rgba(18,22,24,.94);border-top:2px solid var(--acm-red);padding:24px 28px 22px;
+  scrollbar-width:thin;scrollbar-color:var(--acm-red) transparent}
+.acm-sheet-kicker{font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:var(--acm-muted)}
+.acm-sheet-title{margin:5px 0 14px;font-size:30px;font-weight:200;color:#fff}
+.acm-sheet p{margin:0 0 12px;font-size:13.5px;line-height:1.6;color:var(--acm-muted)}
 .acm-controls{width:100%;border-collapse:collapse;margin:2px 0 14px}
-.acm-controls td{padding:7px 6px;border-bottom:1px solid rgba(255,255,255,.08);font-size:13.5px}
+.acm-controls td{padding:7px 6px;border-bottom:1px solid var(--acm-line);font-size:13px;color:var(--acm-text)}
 .acm-controls td:first-child{width:150px;white-space:nowrap}
-.acm-controls kbd{font:inherit;font-size:12px;font-weight:800;letter-spacing:.04em;color:#fff;
-  background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.28);border-bottom-width:3px;
-  border-radius:4px;padding:2px 8px}
-.acm-sheet-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}
+.acm-controls kbd{font:inherit;font-size:12px;color:#fff;background:var(--acm-row);
+  border:1px solid rgba(255,255,255,.25);padding:2px 8px}
+.acm-sheet-actions{display:flex;justify-content:flex-end;margin-top:8px}
+.acm-close{background:var(--acm-red);border:0;color:#fff;font:inherit;font-size:13px;
+  padding:9px 22px;cursor:pointer;transition:background .15s ease}
+.acm-close:hover,.acm-close:focus-visible{background:var(--acm-red-bright);outline:none}
 
-@keyframes acm-in{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
-@keyframes acm-in-r{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
-@keyframes acm-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes acm-fade{from{opacity:0}to{opacity:1}}
 
-/* ---- responsive ---- */
-@media (max-width:900px){
-  .acm-player{display:none}
-  .acm-slash{display:none}
-  .acm-vignette{background:linear-gradient(180deg,rgba(5,5,8,.72),rgba(5,5,8,.28) 42%,rgba(5,5,8,.86))}
+@media (max-width:1020px){
+  .acm-layout{grid-template-columns:150px 56px minmax(280px,380px);justify-content:center}
+  .acm-right{display:none}
 }
-@media (max-width:560px){
-  .acm-layout{padding:18px 14px 52px}
-  .acm-menu{width:100%}
-  .acm-item{padding:10px 30px 10px 14px}
-  .acm-item-tag{display:none}
-  .acm-item-sub{white-space:normal}
+@media (max-width:680px){
+  .acm-layout{grid-template-columns:48px 1fr;column-gap:10px;padding-top:22px;width:94vw}
+  .acm-side{display:none}
+  .acm-rail-btn{width:48px;height:48px}
+  .acm-driver-rows{display:none}
   .acm-footer{display:none}
-  .acm-ticker-dots{display:none}
-  .acm-controls td:first-child{width:112px}
 }
 @media (max-height:640px){
-  .acm-logo{font-size:clamp(42px,8vh,64px)}
-  .acm-tagline{display:none}
-  .acm-menu{margin-top:12px;gap:5px}
-  .acm-item{padding-top:8px;padding-bottom:8px}
+  .acm-layout{padding-top:26px}
+  .acm-section{margin-top:26px}
+  .acm-rail-btn{height:44px}
+  .acm-item{padding-top:7px;padding-bottom:7px}
   .acm-item-sub{display:none}
+  .acm-right{padding-top:8px}
   .acm-keys-hint{display:none}
 }
 @media (prefers-reduced-motion:reduce){
@@ -284,7 +247,7 @@ const CSS = `
 }
 `;
 
-let current = null; // active mount handle, for the module-level unmount()
+let current = null;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -300,42 +263,28 @@ function emit(game, name, payload) {
     if (typeof bus.emit === 'function') bus.emit(name, payload);
     else if (typeof bus.dispatch === 'function') bus.dispatch(name, payload);
     else if (typeof bus.publish === 'function') bus.publish(name, payload);
-  } catch (_) {
-    /* a broken listener must never break menu navigation */
-  }
+  } catch (_) { /* never break navigation */ }
 }
 
 function titleCase(value) {
-  return String(value)
-    .replace(/[-_]+/g, ' ')
+  return String(value).replace(/[-_]+/g, ' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function onOff(value) {
-  if (value == null) return null;
-  return value ? 'ON' : 'OFF';
-}
+function onOff(v) { return v == null ? null : (v ? 'ON' : 'OFF'); }
 
-/** Defensive read of whatever shape settings.js settled on. */
 function settingsSummary(game) {
   const s = (game && game.settings) || {};
   const a = s.assists || {};
   const pick = (...vals) => vals.find((v) => v !== undefined && v !== null);
-
   const abs = onOff(pick(a.abs, s.abs, s.ABS));
   const tc = onOff(pick(a.tc, a.tractionControl, s.tc, s.tractionControl));
   const auto = onOff(pick(a.autoGear, a.automatic, s.autoGear, s.automaticGearbox));
-  const assists = [
-    abs && `ABS ${abs}`,
-    tc && `TC ${tc}`,
-    auto && `AUTO ${auto}`,
-  ].filter(Boolean).join('  ·  ') || 'DEFAULT';
-
+  const assists = [abs && `ABS ${abs}`, tc && `TC ${tc}`, auto && `AUTO ${auto}`]
+    .filter(Boolean).join(' · ') || 'Default';
   const cameraRaw = pick(s.cameraMode, s.camera, s.view, s.defaultCamera);
-  const qualityRaw = pick(s.quality, s.graphicsQuality, s.preset);
   const last = s.lastConfig || (game && game.lastConfig) || null;
-
   let lastText = null;
   if (last && typeof last === 'object') {
     const bits = [
@@ -344,15 +293,9 @@ function settingsSummary(game) {
       last.opponents != null && `${last.opponents} rivals`,
       last.weather && titleCase(last.weather),
     ].filter(Boolean);
-    if (bits.length) lastText = bits.join('  ·  ');
+    if (bits.length) lastText = bits.join(' · ');
   }
-
-  return {
-    assists,
-    camera: cameraRaw ? titleCase(cameraRaw) : 'CHASE',
-    quality: qualityRaw ? titleCase(qualityRaw) : null,
-    last: lastText,
-  };
+  return { assists, camera: cameraRaw ? titleCase(cameraRaw) : 'Chase', last: lastText };
 }
 
 export function mount(rootEl, game = {}) {
@@ -361,7 +304,6 @@ export function mount(rootEl, game = {}) {
   }
   if (current) current.unmount();
 
-  /* ---- injected stylesheet (removed on unmount) ---- */
   let styleEl = document.getElementById(STYLE_ID);
   const ownsStyle = !styleEl;
   if (!styleEl) {
@@ -371,143 +313,146 @@ export function mount(rootEl, game = {}) {
     document.head.appendChild(styleEl);
   }
 
-  /* ---- DOM ---- */
   const root = el('div', 'acm-root');
-  root.setAttribute('role', 'presentation');
-  root.appendChild(el('div', 'acm-vignette'));
-  root.appendChild(el('div', 'acm-slash acm-slash-a'));
-  root.appendChild(el('div', 'acm-slash acm-slash-b'));
-
+  root.appendChild(el('div', 'acm-backdrop'));
   const layout = el('div', 'acm-layout');
 
-  // Logo block
-  const head = el('header', 'acm-head');
-  head.appendChild(el('div', 'acm-eyebrow', 'Browser Racing Simulator'));
-  const logo = el('h1', 'acm-logo ac-title');
-  logo.setAttribute('aria-label', 'WEB-AC');
-  logo.append(
-    el('span', 'acm-logo-web', 'WEB'),
-    el('span', 'acm-logo-dash', '-'),
-    el('span', 'acm-logo-ac', 'AC'),
-  );
-  head.appendChild(logo);
-  head.appendChild(el('div', 'acm-redbar'));
-  const tagline = el('p', 'acm-tagline');
-  tagline.append('Pick a mode. ', Object.assign(el('b'), { textContent: 'Chase the apex.' }));
-  head.appendChild(tagline);
-  layout.appendChild(head);
+  /* Wordmark + active section title, left of the rail. */
+  const side = el('div', 'acm-side');
+  const wordmark = el('div', 'acm-wordmark');
+  wordmark.setAttribute('aria-label', 'WEB-AC');
+  wordmark.append(el('b', null, 'WEB'), el('span', 'acm-dash', '-'), document.createTextNode('AC'));
+  const section = el('div', 'acm-section');
+  const sectionTitle = el('h1', 'acm-section-title', MENU_ITEMS[0].label);
+  const sectionSub = el('p', 'acm-section-sub', MENU_ITEMS[0].sub);
+  section.append(sectionTitle, sectionSub);
+  side.append(wordmark, el('div', 'acm-wordmark-sub', 'Racing Simulator'), section);
+  layout.appendChild(side);
 
-  // Menu column
+  /* Solid red rail: one white line icon per menu item. */
+  const rail = el('nav', 'acm-rail');
+  rail.setAttribute('aria-label', 'Sections');
+  const railBtns = MENU_ITEMS.map((item, i) => {
+    if (item.groupBreak) rail.appendChild(el('div', 'acm-rail-sep'));
+    const btn = el('button', 'acm-rail-btn');
+    btn.type = 'button';
+    btn.tabIndex = -1;
+    btn.title = item.label;
+    btn.setAttribute('aria-label', item.label);
+    btn.appendChild(icon(item.icon, 23));
+    rail.appendChild(btn);
+    return btn;
+  });
+  layout.appendChild(rail);
+
+  /* Centre: driver card, icon tabs, mode rows. */
+  const centre = el('div', 'acm-centre');
+  const driver = el('div', 'acm-driver');
+  driver.setAttribute('aria-label', 'Driver profile and current settings');
+  const avatar = el('div', 'acm-avatar');
+  avatar.appendChild(icon('home', 24));
+  const driverMeta = el('div');
+  const status = el('div', 'acm-driver-status');
+  status.append(el('span', 'acm-dot'), el('span', null, 'Ready to drive'));
+  driverMeta.append(el('div', 'acm-driver-name', 'Driver'), status);
+  const driverRows = el('div', 'acm-driver-rows');
+  driver.append(avatar, driverMeta, driverRows);
+  centre.appendChild(driver);
+
+  const tabs = el('div', 'acm-tabs');
+  tabs.setAttribute('aria-hidden', 'true');
+  ['wheel', 'trophy', 'replay', 'star'].forEach((name, i) => {
+    const tab = el('div', `acm-tab${i === 0 ? ' is-on' : ''}`);
+    tab.appendChild(icon(name, 17));
+    tabs.appendChild(tab);
+  });
+  centre.appendChild(tabs);
+
   const nav = el('nav', 'acm-menu');
   nav.setAttribute('aria-label', 'Main menu');
-  nav.appendChild(el('div', 'acm-group-label', 'Drive'));
-
   const buttons = [];
-  MENU_ITEMS.forEach((item, i) => {
-    if (item.groupBreak) {
-      const label = el('div', 'acm-group-label acm-group-gap', 'Garage');
-      label.style.animationDelay = `${0.1 + i * 0.055}s`;
-      nav.appendChild(label);
-    }
-    const btn = el('button', `acm-item${item.primary ? ' is-primary primary' : ''}`);
+  MENU_ITEMS.forEach((item) => {
+    if (item.groupBreak) nav.appendChild(el('div', 'acm-group-label', 'Garage'));
+    const btn = el('button', 'acm-item');
     btn.type = 'button';
     btn.dataset.itemId = item.id;
-    btn.style.animationDelay = `${0.12 + i * 0.055}s`;
+    if (item.mode) btn.dataset.mode = item.mode;
     btn.setAttribute('aria-label', `${item.label} — ${item.sub}`);
-
     const main = el('span', 'acm-item-main');
-    main.append(
-      el('span', 'acm-item-label', item.label),
-      el('span', 'acm-item-sub', item.sub),
-    );
-    btn.append(
-      el('span', 'acm-item-index', String(i + 1).padStart(2, '0')),
-      main,
-      el('span', 'acm-item-tag', item.tag),
-      el('span', 'acm-item-chev', '\u203A'),
-    );
+    main.append(el('span', 'acm-item-label', item.label), el('span', 'acm-item-sub', item.sub));
+    btn.append(icon(item.icon, 20), main);
     nav.appendChild(btn);
     buttons.push(btn);
   });
+  centre.appendChild(nav);
 
   const hint = el('div', 'acm-keys-hint');
-  hint.style.animationDelay = '0.5s';
-  const kbd = (t) => el('kbd', null, t);
-  hint.append(kbd('\u2191'), ' ', kbd('\u2193'), ' navigate   ', kbd('Enter'), ' select');
-  nav.appendChild(hint);
-  layout.appendChild(nav);
-  root.appendChild(layout);
+  hint.append(el('kbd', null, '\u2191'), ' ', el('kbd', null, '\u2193'),
+    ' navigate   ', el('kbd', null, 'Enter'), ' select');
+  centre.appendChild(hint);
+  layout.appendChild(centre);
 
-  // Player card
-  const player = el('aside', 'acm-player ac-panel');
-  player.setAttribute('aria-label', 'Driver profile and current settings');
-  const playerTop = el('div', 'acm-player-top');
-  const playerMeta = el('div');
-  playerMeta.appendChild(el('div', 'acm-player-name ac-title', 'Driver'));
-  const status = el('div', 'acm-player-status');
-  status.append(el('span', 'acm-dot'), el('span', null, 'Ready to drive'));
-  playerMeta.appendChild(status);
-  playerTop.append(el('div', 'acm-avatar', 'DR'), playerMeta);
-  const playerRows = el('div', 'acm-player-rows');
-  player.append(playerTop, playerRows);
-  root.appendChild(player);
+  /* Right: Favourites panel + 16:9 media panel (red right edge). */
+  const right = el('div', 'acm-right');
+  const fav = el('section', 'acm-panel');
+  const favBody = el('p');
+  fav.append(el('h2', 'acm-panel-title', 'Favourites'), favBody);
+  const media = el('div', 'acm-media');
+  const frame = el('div', 'acm-media-frame');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.append(el('div', 'acm-media-road'), el('div', 'acm-media-flag'),
+    el('div', 'acm-media-go', 'GO'));
+  const caption = el('div', 'acm-media-caption');
+  const captionText = el('span', null, TIPS[0]);
+  caption.append(el('b', null, 'WEB-AC Channel  ·  '), captionText);
+  media.append(frame, caption);
+  right.append(fav, media);
+  layout.appendChild(right);
+  root.appendChild(layout);
 
   function refreshPlayerCard() {
     const sum = settingsSummary(game);
-    const rows = [
-      ['Assists', sum.assists],
-      ['Camera', sum.camera],
-    ];
-    if (sum.quality) rows.push(['Quality', sum.quality]);
-    if (sum.last) rows.push(['Last session', sum.last]);
-    playerRows.replaceChildren(...rows.map(([k, v]) => {
-      const row = el('div', 'acm-player-row');
-      row.append(el('span', null, k), el('span', null, v));
-      return row;
-    }));
+    driverRows.replaceChildren();
+    const line = (k, v) => {
+      const d = el('div');
+      d.append(document.createTextNode(`${k} `), el('b', null, v));
+      return d;
+    };
+    driverRows.append(line('Assists', sum.assists), line('Camera', sum.camera));
+    favBody.replaceChildren();
+    if (sum.last) {
+      favBody.append(document.createTextNode('Last session  '), el('b', null, sum.last));
+    } else {
+      favBody.textContent = 'No favourites have been recorded yet.';
+    }
   }
   refreshPlayerCard();
 
-  // Footer / credits
-  const footer = el('footer', 'acm-footer');
   const version = (game && (game.version || game.buildVersion)) || 'v1.0';
-  footer.append(el('span', null, `WEB-AC ${version}  ·  Original procedural sim  ·  `));
+  const footer = el('footer', 'acm-footer');
   const creditsBtn = el('button', null, 'Credits');
   creditsBtn.type = 'button';
-  footer.appendChild(creditsBtn);
+  const footRight = el('span');
+  footRight.append(document.createTextNode('Original procedural sim  ·  '), creditsBtn);
+  footer.append(el('span', null, `WEB-AC ${version}`), footRight);
   root.appendChild(footer);
 
-  // Tips ticker
-  const ticker = el('div', 'acm-ticker');
-  ticker.setAttribute('aria-hidden', 'true');
-  const tickerText = el('div', 'acm-ticker-text', TIPS[0]);
-  const tickerDots = el('div', 'acm-ticker-dots');
-  const dots = TIPS.map((_, i) => {
-    const d = el('i', i === 0 ? 'is-on' : null);
-    tickerDots.appendChild(d);
-    return d;
-  });
-  ticker.append(el('div', 'acm-ticker-label', 'Tip'), tickerText, tickerDots);
-  root.appendChild(ticker);
-
-  // Overlay sheet (How to Play / Credits share it)
+  /* Overlay sheet (How to Play / Credits). */
   const overlay = el('div', 'acm-overlay');
   overlay.hidden = true;
-  const sheet = el('section', 'acm-sheet ac-panel');
+  const sheet = el('section', 'acm-sheet');
   sheet.setAttribute('role', 'dialog');
   sheet.setAttribute('aria-modal', 'true');
   const sheetKicker = el('div', 'acm-sheet-kicker');
-  const sheetTitle = el('h2', 'acm-sheet-title ac-title');
-  sheet.setAttribute('aria-label', 'Information');
-  const sheetBody = el('div', 'acm-sheet-body');
+  const sheetTitle = el('h2', 'acm-sheet-title');
+  const sheetBody = el('div');
   const sheetActions = el('div', 'acm-sheet-actions');
-  const closeBtn = el('button', 'ac-btn primary', 'Back to menu');
+  const closeBtn = el('button', 'acm-close', 'Back');
   closeBtn.type = 'button';
   sheetActions.appendChild(closeBtn);
-  sheet.append(sheetKicker, sheetTitle, el('div', 'acm-sheet-bar'), sheetBody, sheetActions);
+  sheet.append(sheetKicker, sheetTitle, sheetBody, sheetActions);
   overlay.appendChild(sheet);
   root.appendChild(overlay);
-
   rootEl.appendChild(root);
 
   /* ---- state + behaviour ---- */
@@ -519,11 +464,10 @@ export function mount(rootEl, game = {}) {
   let tipFadeTimer = null;
   let destroyed = false;
   const cleanups = [];
-
-  function listen(target, type, fn, opts) {
+  const listen = (target, type, fn, opts) => {
     target.addEventListener(type, fn, opts);
     cleanups.push(() => target.removeEventListener(type, fn, opts));
-  }
+  };
 
   function setSelected(index, { focus = false } = {}) {
     selected = ((index % buttons.length) + buttons.length) % buttons.length;
@@ -532,6 +476,9 @@ export function mount(rootEl, game = {}) {
       if (i === selected) btn.setAttribute('aria-current', 'true');
       else btn.removeAttribute('aria-current');
     });
+    railBtns.forEach((btn, i) => btn.classList.toggle('is-selected', i === selected));
+    sectionTitle.textContent = MENU_ITEMS[selected].label;
+    sectionSub.textContent = MENU_ITEMS[selected].sub;
     if (focus) buttons[selected].focus({ preventScroll: true });
   }
 
@@ -547,7 +494,6 @@ export function mount(rootEl, game = {}) {
         return game.startRace({ ...last, mode });
       }
     } catch (err) {
-      // Surface, don't swallow silently — but never leave the menu dead.
       console.error('[web-ac menu] navigation failed for mode', mode, err);
     }
     return undefined;
@@ -575,7 +521,7 @@ export function mount(rootEl, game = {}) {
       sheet.setAttribute('aria-label', 'Credits');
       sheetBody.append(
         el('p', null, 'An original browser racing simulator: procedural cars, circuits, liveries and sound, built with Three.js and vanilla JavaScript. No downloads — just drive.'),
-        el('p', null, 'Every car, track and menu in WEB-AC is fictional and made for this game. Any resemblance to real machinery is the point of the genre, not the badge on the nose.'),
+        el('p', null, 'Every car, track and menu in WEB-AC is fictional and made for this game.'),
         el('p', null, `Build ${version}. Thanks for playing — see you at the apex.`),
       );
     } else {
@@ -583,10 +529,9 @@ export function mount(rootEl, game = {}) {
       sheetTitle.textContent = 'How to Play';
       sheet.setAttribute('aria-label', 'How to play');
       sheetBody.appendChild(el('p', null,
-        'Pick a mode, choose your car and circuit, then drive. '
-        + 'Brake before the corner, turn in smoothly, and feed the throttle back '
-        + 'as the wheel unwinds. Assists (ABS, traction control, automatic gears) '
-        + 'can be tuned any time in Settings.'));
+        'Pick a mode, choose your car and circuit, then drive. Brake before '
+        + 'the corner, turn in smoothly, and feed the throttle back as the '
+        + 'wheel unwinds. Assists can be tuned any time in Settings.'));
       const table = el('table', 'acm-controls');
       for (const [keys, action] of CONTROLS) {
         const tr = el('tr');
@@ -595,14 +540,12 @@ export function mount(rootEl, game = {}) {
         tr.append(keyCell, el('td', null, action));
         table.appendChild(tr);
       }
-      sheetBody.append(
-        table,
-        el('p', null, 'Gamepad and touch controls are supported too — steer, throttle and brake map to the usual sticks, triggers and on-screen pedals. Key bindings can be changed in Settings.'),
-      );
+      sheetBody.append(table, el('p', null,
+        'Gamepad and touch controls are supported too — sticks, triggers and '
+        + 'on-screen pedals. Key bindings can be changed in Settings.'));
     }
     overlay.hidden = false;
     overlayOpen = true;
-    // Next frame so the CSS transition runs from the hidden state.
     requestAnimationFrame(() => { if (!destroyed) overlay.classList.add('is-open'); });
     closeBtn.focus({ preventScroll: true });
     emit(game, 'ui:overlay', { overlay: kind, open: true });
@@ -632,6 +575,10 @@ export function mount(rootEl, game = {}) {
     listen(btn, 'focus', () => setSelected(i));
     listen(btn, 'click', () => activate(i));
   });
+  railBtns.forEach((btn, i) => {
+    listen(btn, 'mouseenter', () => { if (!overlayOpen) setSelected(i); });
+    listen(btn, 'click', () => activate(i));
+  });
   listen(creditsBtn, 'click', () => openSheet('credits'));
   listen(closeBtn, 'click', closeSheet);
   listen(overlay, 'click', (e) => { if (e.target === overlay) closeSheet(); });
@@ -642,53 +589,32 @@ export function mount(rootEl, game = {}) {
       if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
       return;
     }
-    // Only steer the menu when focus is in it (or nowhere specific), so we
-    // never fight another screen that happens to share the document.
     const active = document.activeElement;
     const focusInMenu = !active || active === document.body || root.contains(active);
     if (!focusInMenu) return;
-
     switch (e.key) {
-      case 'ArrowDown':
-      case 's':
-      case 'S':
-        e.preventDefault();
-        setSelected(selected + 1, { focus: true });
-        break;
-      case 'ArrowUp':
-      case 'w':
-      case 'W':
-        e.preventDefault();
-        setSelected(selected - 1, { focus: true });
-        break;
+      case 'ArrowDown': case 's': case 'S':
+        e.preventDefault(); setSelected(selected + 1, { focus: true }); break;
+      case 'ArrowUp': case 'w': case 'W':
+        e.preventDefault(); setSelected(selected - 1, { focus: true }); break;
       case 'Home':
-        e.preventDefault();
-        setSelected(0, { focus: true });
-        break;
+        e.preventDefault(); setSelected(0, { focus: true }); break;
       case 'End':
-        e.preventDefault();
-        setSelected(buttons.length - 1, { focus: true });
-        break;
-      case 'Enter':
-      case ' ':
-        // A focused button fires its own click; only handle the
-        // focus-nowhere case ourselves, so activation happens once.
-        if (!buttons.includes(active)) {
-          e.preventDefault();
-          activate(selected);
+        e.preventDefault(); setSelected(buttons.length - 1, { focus: true }); break;
+      case 'Enter': case ' ':
+        if (!buttons.includes(active) && !railBtns.includes(active)) {
+          e.preventDefault(); activate(selected);
         }
         break;
       default: {
         const n = Number.parseInt(e.key, 10);
         if (n >= 1 && n <= buttons.length) {
-          e.preventDefault();
-          setSelected(n - 1, { focus: true });
+          e.preventDefault(); setSelected(n - 1, { focus: true });
         }
       }
     }
   });
 
-  // Keep the driver card honest if settings change under us.
   const bus = game && game.events;
   if (bus && typeof bus.on === 'function') {
     for (const name of ['settings:changed', 'settings', 'ui:settings']) {
@@ -703,22 +629,18 @@ export function mount(rootEl, game = {}) {
     }
   }
 
-  // Rotating tips.
   tipTimer = setInterval(() => {
     if (destroyed || document.hidden) return;
-    tickerText.classList.add('is-fading');
+    caption.classList.add('is-fading');
     tipFadeTimer = setTimeout(() => {
       if (destroyed) return;
       tipIndex = (tipIndex + 1) % TIPS.length;
-      tickerText.textContent = TIPS[tipIndex];
-      dots.forEach((d, i) => d.classList.toggle('is-on', i === tipIndex));
-      tickerText.classList.remove('is-fading');
-    }, 360);
+      captionText.textContent = TIPS[tipIndex];
+      caption.classList.remove('is-fading');
+    }, 210);
   }, 6000);
 
   setSelected(0);
-  // Focus the first item so keyboard navigation works immediately, without
-  // scrolling the page or stealing focus from an overlay another screen owns.
   if (!document.activeElement || document.activeElement === document.body) {
     buttons[0].focus({ preventScroll: true });
   }

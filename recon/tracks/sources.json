@@ -1,0 +1,289 @@
+[
+  {
+    "file": "images/tracks/roster-spa.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/spa-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Spa-Francorchamps 7.004km"
+  },
+  {
+    "file": "images/tracks/roster-monza.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/monza-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Monza GP 5.793km"
+  },
+  {
+    "file": "images/tracks/roster-nordschleife.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/nordschleife-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Nordschleife 20.832km Dream Pack 1"
+  },
+  {
+    "file": "images/tracks/roster-brands-hatch-gp.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/brands-hatch--gp-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Brands Hatch GP 3.908km Dream Pack 3"
+  },
+  {
+    "file": "images/tracks/roster-silverstone-gp.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/silverstone-gp-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Silverstone GP 5.901km"
+  },
+  {
+    "file": "images/tracks/roster-mugello.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/mugello-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Mugello 5.245km"
+  },
+  {
+    "file": "images/tracks/roster-laguna-seca.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/laguna-seca-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Laguna Seca 3.602km"
+  },
+  {
+    "file": "images/tracks/roster-highlands.jpg",
+    "url": "https://assets.altarofgaming.com/wp-content/uploads/2026/12/highlands-artwork-assetto-corsa-altar-of-gaming.jpg",
+    "source": "Altar of Gaming AC tracks page artwork",
+    "license-note": "Copyright Kunos/505, reference only, do not ship",
+    "topic": "Highlands fictional 8.152km"
+  },
+  {
+    "file": "tracks/circuit-roster-layouts.md",
+    "url": "https://altarofgaming.com/game/assetto-corsa/tracks/",
+    "source": "Altar of Gaming",
+    "license-note": "Data reference, lengths/widths/pits/DLC",
+    "topic": "45 layouts full roster"
+  },
+  {
+    "file": "tracks/circuit-roster-layouts.md",
+    "url": "https://Wikipedia.co.uk/wiki/Assetto_Corsa",
+    "source": "Wikipedia",
+    "license-note": "CC BY-SA data reference",
+    "topic": "venue/layout grouping cross-check"
+  },
+  {
+    "file": "tracks/circuit-roster-layouts.md",
+    "url": "https://bloxodes.com/wiki/assetto-corsa/tracks",
+    "source": "Bloxodes",
+    "license-note": "Data reference",
+    "topic": "free-update provenance Highlands/Black Cat/Zandvoort/Laguna"
+  },
+  {
+    "file": "images/tracks/monza-01-layout-map.jpg",
+    "license-note": "Reference only, rights reserved by circuit; fictionalise in game, do not ship asset",
+    "source": "Autodromo Nazionale Monza official site (monzanet.it/en/circuit/)",
+    "topic": "track map layout corner sequence",
+    "url": "https://www.monzanet.it/wp-content/uploads/2021/07/autodromo-monza-home-static-map-alboreto.png"
+  },
+  {
+    "file": "images/tracks/monza-02-aerial-park.jpg",
+    "license-note": "Reference only, rights reserved by circuit; fictionalise in game, do not ship asset",
+    "source": "Autodromo Nazionale Monza official site (monzanet.it/en/circuit/)",
+    "topic": "aerial scenery park trees grandstands",
+    "url": "https://www.monzanet.it/wp-content/uploads/2021/07/autodromo-aerial-photo.jpg"
+  },
+  {
+    "file": "images/tracks/monza-03-parabolica.jpg",
+    "license-note": "Reference only, rights reserved by circuit; fictionalise in game, do not ship asset",
+    "source": "Autodromo Nazionale Monza official site (monzanet.it/en/circuit/)",
+    "topic": "Parabolica Alboreto final corner kerbs runoff",
+    "url": "https://www.monzanet.it/wp-content/uploads/2021/08/Monza_parabolica.jpg"
+  },
+  {
+    "file": "images/tracks/monza-04-main-straight.jpg",
+    "license-note": "Reference only, rights reserved by circuit; fictionalise in game, do not ship asset",
+    "source": "Autodromo Nazionale Monza official site (monzanet.it/en/circuit/)",
+    "topic": "main straight pit building grandstand",
+    "url": "https://www.monzanet.it/wp-content/uploads/2021/08/autodromo-monza-JEKc3lg5S0dp-Bf.jpg"
+  },
+  {
+    "file": "images/tracks/monza-05-track-action.jpg",
+    "license-note": "Reference only, rights reserved by circuit/photographer; fictionalise in game, do not ship asset",
+    "source": "Autodromo Nazionale Monza official site (monzanet.it/en/circuit/)",
+    "topic": "on-track kerbs trees fencing",
+    "url": "https://www.monzanet.it/wp-content/uploads/2022/02/21gtwc_monza_invio3_00002.jpg"
+  },
+  {
+    "file": "images/tracks/monza-06-layouts-overview.jpg",
+    "license-note": "Reference only, rights reserved by circuit; fictionalise in game, do not ship asset",
+    "source": "Autodromo Nazionale Monza official site (monzanet.it/en/circuit/)",
+    "topic": "layouts overview GP oval junior",
+    "url": "https://www.monzanet.it/wp-content/uploads/2021/08/Monza_Percorsi_Reali.jpg"
+  },
+  {
+    "file": "nord-karussell.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Niki%20Lauda%20BMW%20im%20Karussell%20%281973-07-06%20Sp%29.jpg",
+    "source": "Wikimedia Commons",
+    "license-note": "CC BY-SA 2.0 de; reference only, attribute/share-alike if reused",
+    "topic": "Nordschleife Karussell concrete banking"
+  },
+  {
+    "file": "nord-steilstrecke.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Steilstreckenkurve%20auf%20der%20N%C3%BCrburgring%20Nordschleife.jpg",
+    "source": "Wikimedia Commons",
+    "license-note": "CC BY-SA 4.0; reference only",
+    "topic": "Nordschleife banked Steilstrecke/forest"
+  },
+  {
+    "file": "nord-aerial-1927.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:N%C3%BCrburgring%2C%20Vogelschauansicht%2C%20Eugen%20Felle%2C%201927.jpg",
+    "source": "Wikimedia Commons",
+    "license-note": "Public domain; reference only",
+    "topic": "Nordschleife aerial layout 1927"
+  },
+  {
+    "file": "nord-trento-gto.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:1962-07-08%20Trento-Bondone%20Ferrari%20250%20GTO%203413GT%20Lualdi.jpg",
+    "source": "Wikimedia Commons",
+    "license-note": "Public domain; reference only",
+    "topic": "Trento-Bondone hillclimb car/road"
+  },
+  {
+    "file": "nord-trento-start.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Start%20Trent%20Bondone.jpg",
+    "source": "Wikimedia Commons",
+    "license-note": "CC BY-SA 3.0; reference only",
+    "topic": "Trento-Bondone start"
+  },
+  {
+    "file": "nord-vason.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Dolomiti%20del%20brenta%20da%20Vason%20%28Monte%20Bondone%29.JPG",
+    "source": "Wikimedia Commons",
+    "license-note": "CC BY-SA 3.0; reference only",
+    "topic": "Monte Bondone Vason finish scenery/Dolomites"
+  },
+  {
+    "file": "nord-ebisu-drift.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:DSC%200005%20ebisu%20drifting.jpg",
+    "source": "Wikimedia Commons",
+    "license-note": "CC BY 2.0; reference only",
+    "topic": "Ebisu drifting"
+  },
+  {
+    "file": "nord-ebisu-aerial.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Ebisu%20Circuit%20Aerial%20photograph.2023.jpg",
+    "source": "Wikimedia Commons",
+    "license-note": "Attribution (as listed on Commons); reference only, check file page before reuse",
+    "topic": "Ebisu complex aerial/layouts"
+  },
+  {
+    "file": "images/tracks/spa-01-aerial-layout.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3ACircuit_de_Spa-Francorchamps%2C_April_22%2C_2018_SkySat_%28cropped%29.jpg",
+    "source": "Wikimedia Commons: File:Circuit de Spa-Francorchamps, April 22, 2018 SkySat (cropped).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "aerial layout Ardennes forest"
+  },
+  {
+    "file": "images/tracks/spa-02-track-diagram.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3ASpa_Francorchamps_2007.jpg",
+    "source": "Wikimedia Commons: File:Spa Francorchamps 2007.jpg",
+    "license-note": "Public domain; reference only, resized/compressed",
+    "topic": "layout diagram corners"
+  },
+  {
+    "file": "images/tracks/spa-03-eau-rouge.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3AEau_Rouge_at_Spa_Francorchamps.jpg",
+    "source": "Wikimedia Commons: File:Eau Rouge at Spa Francorchamps.jpg",
+    "license-note": "CC0; reference only, resized/compressed",
+    "topic": "Eau Rouge"
+  },
+  {
+    "file": "images/tracks/spa-04-raidillon.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3AFrancorchamps01.jpg",
+    "source": "Wikimedia Commons: File:Francorchamps01.jpg",
+    "license-note": "Public domain; reference only, resized/compressed",
+    "topic": "Raidillon climb valley"
+  },
+  {
+    "file": "images/tracks/spa-05-eau-rouge-snow-kerbs.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3AEauRougeInTheSnow.jpg",
+    "source": "Wikimedia Commons: File:EauRougeInTheSnow.jpg",
+    "license-note": "CC BY-SA 3.0; reference only, resized/compressed",
+    "topic": "Eau Rouge elevation kerbs runoff"
+  },
+  {
+    "file": "images/tracks/spa-06-race-forest-1.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3A2023_6_Hours_of_Spa-Francorchamps_%28DSC08060%29.jpg",
+    "source": "Wikimedia Commons: File:2023 6 Hours of Spa-Francorchamps (DSC08060).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "race cars forest kerbs"
+  },
+  {
+    "file": "images/tracks/spa-07-race-forest-2.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3A2023_6_Hours_of_Spa-Francorchamps_%28DSC08385%29.jpg",
+    "source": "Wikimedia Commons: File:2023 6 Hours of Spa-Francorchamps (DSC08385).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "race cars circuit scenery"
+  },
+  {
+    "file": "images/tracks/spa-08-race-forest-3.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File%3A2023_6_Hours_of_Spa-Francorchamps_%28DSC08643%29.jpg",
+    "source": "Wikimedia Commons: File:2023 6 Hours of Spa-Francorchamps (DSC08643).jpg",
+    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+    "topic": "race cars circuit scenery"
+  },
+  {
+    "file": "techgp-01-silverstone-becketts-grandstand.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Becketts_Stand_at_Becketts_Corner%2C_Silverstone_-_geograph.org.uk_-_4588294.jpg",
+    "source": "Wikimedia Commons: Becketts Stand at Becketts Corner, Silverstone - geograph.org.uk - 4588294.jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Silverstone Becketts grandstand"
+  },
+  {
+    "file": "techgp-02-silverstone-copse.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Formula_1_-_Silverstone_2013_-_Copse_B_-_panoramio.jpg",
+    "source": "Wikimedia Commons: Formula 1 - Silverstone 2013 - Copse B - panoramio.jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Silverstone Copse"
+  },
+  {
+    "file": "techgp-03-silverstone-maggotts.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:MotoGP_2013_Silverstone_Stefan_Bradl_Maggotts_Corner_-_panoramio.jpg",
+    "source": "Wikimedia Commons: MotoGP 2013 Silverstone Stefan Bradl Maggotts Corner - panoramio.jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Silverstone Maggotts"
+  },
+  {
+    "file": "techgp-04-silverstone-pit-straight.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Silverstone_Sbk_2013_-_National_Pit_Straight_-_panoramio.jpg",
+    "source": "Wikimedia Commons: Silverstone Sbk 2013 - National Pit Straight - panoramio.jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Silverstone pit straight"
+  },
+  {
+    "file": "techgp-05-silverstone-abbey-grandstand-back.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Back_of_the_Abbey_grandstand_-_geograph.org.uk_-_3561047.jpg",
+    "source": "Wikimedia Commons: Back of the Abbey grandstand - geograph.org.uk - 3561047.jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Silverstone Abbey grandstand scaffold back"
+  },
+  {
+    "file": "techgp-06-imola-grandstand.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Imola_Circuit%2C_1998_-_Grandstand.jpg",
+    "source": "Wikimedia Commons: Imola Circuit, 1998 - Grandstand.jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Imola grandstand"
+  },
+  {
+    "file": "techgp-07-silverstone-becketts-panorama.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Becketts_Grandstand_Panorama_%2814607924855%29.jpg",
+    "source": "Wikimedia Commons: Becketts Grandstand Panorama (14607924855).jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Silverstone Becketts panorama"
+  },
+  {
+    "file": "techgp-08-silverstone-paddock-transporters.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:F1_Transporters_behind_the_pits_%2814427999380%29.jpg",
+    "source": "Wikimedia Commons: F1 Transporters behind the pits (14427999380).jpg",
+    "license-note": "See Commons file page for author/license (CC BY/BY-SA typical); reference only, do not ship",
+    "topic": "Silverstone paddock behind pits"
+  }
+]

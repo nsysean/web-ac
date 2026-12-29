@@ -1,0 +1,20 @@
+[
+ {"file":"cars/dlc-packs-deep.md","url":"https://bloxodes.com/wiki/assetto-corsa/cars","source":"Bloxodes 178-car index p1","license-note":"Facts cited; reference only; pack misassignment flagged in md","topic":"hp/kg/class base+some DLC"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://bloxodes.com/wiki/assetto-corsa/cars/page/2","source":"Bloxodes p2","license-note":"Facts cited; reference only","topic":"Dream/Japanese/Red/Tripl3 specs, Porsche/Ready/Ferrari class-only"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://www.gamebillet.com/assetto-corsa-porsche-pack-i","source":"Steam pack text via GameBillet","license-note":"Facts cited; reference only","topic":"Porsche I hp/kg"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://en.wikipedia.org/wiki/Porsche_919_Hybrid","source":"Wikipedia","license-note":"Facts cited","topic":"919 900hp/875kg"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://www.fanatical.com/en/dlc/assetto-corsa-porsche-pack-ii","source":"Steam pack text via Fanatical","license-note":"Facts cited; reference only","topic":"Porsche II list/hp"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://store.steampowered.com/app/619680","source":"Steam/Kunos Ready To Race","license-note":"Facts cited; reference only","topic":"Ready list, TT Cup/3-Eleven/570S specs"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://store.steampowered.com/app/675590","source":"Steam/Kunos Ferrari 70th","license-note":"Facts cited; reference only","topic":"Ferrari list/vote/F2004 865"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://store.steampowered.com/app/540711?l=hungarian","source":"Steam/Kunos Porsche III","license-note":"Facts cited; reference only","topic":"Porsche III 8 names, RSR/Cup/GT3R/R/Turbo S hp"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://store.steampowered.com/bundle/6998/","source":"Steam Ultimate bundle","license-note":"Facts cited; reference only","topic":"bundle/list prices"},
+ {"file":"cars/dlc-packs-deep.md","url":"https://www.mneurix.quest/news/assetto-corsa-11-dlc-packs-15-dollar-bundle/","source":"mneurix price audit 29Dec2026","license-note":"Facts cited","topic":"list vs sale prices"},
+ {"file":"images/cars/dlc-deep-dream-pack1.jpg","url":"local copy/resize of images/cars/roster-dream-pack1-lineup.jpg (see sources-roster-classes-dlc.json)","source":"Solox/Kunos via prior recon","license-note":"Reference only, copyright Kunos/505; do not ship","topic":"Dream Pack 1 lineup"},
+ {"file":"images/cars/dlc-deep-nordschleife.jpg","url":"local copy/resize of images/modes/replay-dreampack1-nordschleife.jpg (see modes/sources-replay-photo-dlc.json)","source":"Steam via prior recon","license-note":"Reference only; do not ship","topic":"Nordschleife"},
+ {"file":"images/cars/dlc-deep-japanese-pack.jpg","url":"local copy/resize of images/cars/roster-japanese-pack-mx5.jpg","source":"Solox/Kunos via prior recon","license-note":"Reference only; do not ship","topic":"Japanese Pack MX-5"},
+ {"file":"images/cars/dlc-deep-red-pack.jpg","url":"local copy/resize of images/modes/replay-red-pack.jpg","source":"Steam via prior recon","license-note":"Reference only; do not ship","topic":"Red Pack"},
+ {"file":"images/cars/dlc-deep-porsche-pack1.jpg","url":"local copy/resize of images/cars/roster-porsche-pack1-lineup.jpg","source":"Solox/Kunos via prior recon","license-note":"Reference only; do not ship","topic":"Porsche Pack I"},
+ {"file":"images/cars/dlc-deep-porsche-pack2.jpg","url":"local copy/resize of images/modes/replay-porsche-pack2.jpg","source":"Steam via prior recon","license-note":"Reference only; do not ship","topic":"Porsche Pack II"},
+ {"file":"images/cars/dlc-deep-ready-to-race.jpg","url":"local copy/resize of images/modes/replay-ready-to-race.jpg","source":"Steam via prior recon","license-note":"Reference only; do not ship","topic":"Ready To Race"},
+ {"file":"images/cars/dlc-deep-ferrari70.jpg","url":"local copy/resize of images/cars/roster-ferrari70-lineup.jpg","source":"Solox/Kunos via prior recon","license-note":"Reference only; do not ship","topic":"Ferrari 70th"}
+]
