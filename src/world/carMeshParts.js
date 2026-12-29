@@ -222,21 +222,71 @@ function cachedMat(key, make) {
   return m;
 }
 const std = (opts) => new THREE.MeshStandardMaterial(opts);
-const trimMat = () => cachedMat('trim', () => std({ color: 0x101214, roughness: 0.85, metalness: 0.1 }));
-const intakeMat = () => cachedMat('intake', () => std({ color: 0x050607, roughness: 0.95, metalness: 0.0 }));
+const PHYSICAL_ONLY = [
+  'clearcoat', 'clearcoatRoughness', 'clearcoatNormalScale', 'clearcoatNormalMap',
+  'ior', 'specularIntensity', 'specularColor', 'specularIntensityMap', 'specularColorMap',
+  'sheen', 'sheenColor', 'sheenRoughness', 'sheenColorMap', 'sheenRoughnessMap',
+  'anisotropy', 'anisotropyRotation', 'anisotropyMap',
+];
+/** MeshPhysicalMaterial with a standard-material fallback for safe degradation. */
+function physical(opts) {
+  try { return new THREE.MeshPhysicalMaterial(opts); }
+  catch {
+    const o = { ...opts };
+    for (const k of PHYSICAL_ONLY) delete o[k];
+    return std(o);
+  }
+}
+
+// envMapIntensity takes effect automatically once scene.environment is set by
+// Environment; no explicit envMap is assigned to any car material.
+const trimMat = () => cachedMat('trim', () => std({
+  color: 0x101214, roughness: 0.8, metalness: 0.1, envMapIntensity: 0.5,
+}));
+const intakeMat = () => cachedMat('intake', () => std({
+  color: 0x050607, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.2,
+}));
 const archMat = () => cachedMat('arch', () => std({
-  color: 0x0a0b0c, roughness: 1.0, metalness: 0.0, side: THREE.DoubleSide,
+  color: 0x0a0b0c, roughness: 1.0, metalness: 0.0, side: THREE.DoubleSide, envMapIntensity: 0.15,
 }));
-const chromeMat = () => cachedMat('chrome', () => std({ color: 0xdfe6ea, roughness: 0.16, metalness: 1.0 }));
-const steelMat = () => cachedMat('steel', () => std({ color: 0x9aa1a6, roughness: 0.38, metalness: 0.9 }));
-const darkMetalMat = () => cachedMat('darkMetal', () => std({ color: 0x2b2e33, roughness: 0.45, metalness: 0.8 }));
-const interiorMat = () => cachedMat('interior', () => std({ color: 0x17181c, roughness: 0.95, metalness: 0.0 }));
-const seatMat = () => cachedMat('seat', () => std({ color: 0x23242e, roughness: 0.9, metalness: 0.0 }));
-const redTrimMat = () => cachedMat('redTrim', () => std({ color: 0xc01818, roughness: 0.6, metalness: 0.1 }));
-const amberMat = () => cachedMat('amber', () => std({
-  color: 0xcc7711, emissive: 0xcc6600, emissiveIntensity: 0.55, roughness: 0.4,
+// Brushed / polished metals use slight anisotropy so highlights stretch
+// along the part like spun or grained metal instead of reading as plastic.
+const chromeMat = () => cachedMat('chrome', () => physical({
+  color: 0xdfe6ea, roughness: 0.13, metalness: 1.0,
+  anisotropy: 0.35, anisotropyRotation: 0.0, envMapIntensity: 1.45,
 }));
-const mirrorMat = () => cachedMat('mirror', () => std({ color: 0xcfe0e8, roughness: 0.05, metalness: 1.0 }));
+const steelMat = () => cachedMat('steel', () => physical({
+  color: 0x9aa1a6, roughness: 0.36, metalness: 0.92,
+  anisotropy: 0.45, anisotropyRotation: 0.0, envMapIntensity: 1.25,
+}));
+const darkMetalMat = () => cachedMat('darkMetal', () => physical({
+  color: 0x2b2e33, roughness: 0.42, metalness: 0.85,
+  anisotropy: 0.4, anisotropyRotation: 0.0, envMapIntensity: 1.15,
+}));
+const interiorMat = () => cachedMat('interior', () => physical({
+  color: 0x17181c, roughness: 0.92, metalness: 0.0,
+  sheen: 0.25, sheenRoughness: 0.85, sheenColor: new THREE.Color(0x3a3d44),
+  envMapIntensity: 0.45,
+}));
+const seatMat = () => cachedMat('seat', () => physical({
+  color: 0x23242e, roughness: 0.86, metalness: 0.0,
+  sheen: 0.55, sheenRoughness: 0.65, sheenColor: new THREE.Color(0x4c5060),
+  envMapIntensity: 0.55,
+}));
+const redTrimMat = () => cachedMat('redTrim', () => physical({
+  color: 0xc01818, roughness: 0.38, metalness: 0.15,
+  clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 1.2,
+}));
+// Amber lens: glossy clearcoat + IOR/specular approximates a backlit plastic
+// lens without paying for transmission; emissive keeps the indicator glowing.
+const amberMat = () => cachedMat('amber', () => physical({
+  color: 0xcc7711, emissive: 0xcc6600, emissiveIntensity: 0.55,
+  roughness: 0.18, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.05,
+  ior: 1.5, specularIntensity: 1.0, envMapIntensity: 1.25,
+}));
+const mirrorMat = () => cachedMat('mirror', () => physical({
+  color: 0xcfe0e8, roughness: 0.03, metalness: 1.0, envMapIntensity: 1.6,
+}));
 
 function carbonTexture() {
   return cachedMat('carbonTex', () => {
@@ -261,24 +311,43 @@ function carbonTexture() {
 }
 
 function makePaintMaterial(color) {
+  let lum = 0.5;
+  try {
+    const c = color && color.isColor ? color : new THREE.Color(color);
+    lum = clamp(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, 0, 1);
+  } catch { /* keep neutral luminance */ }
+  // Dark paint reads slightly deeper (a hair smoother); light metallics get
+  // a touch more roughness so highlights stay broad instead of mirror-like.
   const opts = {
-    color, metalness: 0.15, roughness: 0.32,
-    clearcoat: 0.7, clearcoatRoughness: 0.25, envMapIntensity: 1.0,
+    color, metalness: 0.30 - (1 - lum) * 0.06, roughness: 0.24 + lum * 0.04,
+    clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.35,
+    ior: 1.5, specularIntensity: 1.0,
   };
   try { return new THREE.MeshPhysicalMaterial(opts); }
-  catch { return std({ color, metalness: 0.1, roughness: 0.35 }); }
+  catch { return std({ color, metalness: 0.15, roughness: 0.32 }); }
 }
 function makeGlassMaterial() {
   const opts = {
-    color: 0x101820, metalness: 0.0, roughness: 0.08,
-    transparent: true, opacity: 0.80, envMapIntensity: 1.2,
+    color: 0x0c141c, metalness: 0.0, roughness: 0.04,
+    transparent: true, opacity: 0.82, envMapIntensity: 1.6,
+    clearcoat: 1.0, clearcoatRoughness: 0.02, ior: 1.5, specularIntensity: 1.0,
   };
   try { return new THREE.MeshPhysicalMaterial(opts); }
-  catch { return std(opts); }
+  catch {
+    return std({
+      color: 0x0c141c, metalness: 0.0, roughness: 0.06,
+      transparent: true, opacity: 0.82,
+    });
+  }
 }
 function makeCarbonMaterial() {
   const map = carbonTexture();
-  return std({ color: 0xffffff, map: map || undefined, roughness: 0.55, metalness: 0.35 });
+  const opts = {
+    color: map ? 0xffffff : 0x1a1c20, roughness: 0.36, metalness: 0.35,
+    clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.3,
+  };
+  if (map) opts.map = map;
+  return physical(opts);
 }
 
 /* ------------------------------------------------------- mesh constructors */
@@ -555,9 +624,10 @@ export function makeLiveryTexture(carDef, colorHex, number) {
 function roundel(parent, carDef, colorHex, size, pos, rotY, name) {
   const tex = makeLiveryTexture(carDef, colorHex);
   if (!tex) return null;
-  const mat = cachedMat('roundel:' + tex.uuid, () => std({
+  const mat = cachedMat('roundel:' + tex.uuid, () => physical({
     map: tex, transparent: true, alphaTest: 0.04, depthWrite: false,
-    roughness: 0.5, metalness: 0.0,
+    roughness: 0.32, metalness: 0.15,
+    clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 1.1,
     polygonOffset: true, polygonOffsetFactor: -2,
   }));
   const m = new THREE.Mesh(unitPlane(), mat);
@@ -634,15 +704,18 @@ function treadTexture() {
 
 const tyreTreadMat = () => cachedMat('tyreTread', () => std({
   color: 0xffffff, map: treadTexture() || undefined, roughness: 0.96, metalness: 0.0,
+  envMapIntensity: 0.35,
 }));
 const tyreSideMat = () => cachedMat('tyreSide', () => std({
-  color: 0x1c1d1f, roughness: 0.92, metalness: 0.0,
+  color: 0x1c1d1f, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.35,
 }));
-const discMat = () => cachedMat('brakeDisc', () => std({
-  color: 0xb9bec4, roughness: 0.32, metalness: 0.95,
+const discMat = () => cachedMat('brakeDisc', () => physical({
+  color: 0xb9bec4, roughness: 0.30, metalness: 0.95,
+  anisotropy: 0.5, anisotropyRotation: 0.0, envMapIntensity: 1.3,
 }));
-const caliperMat = () => cachedMat('caliper', () => std({
-  color: 0xd8a012, roughness: 0.45, metalness: 0.3,
+const caliperMat = () => cachedMat('caliper', () => physical({
+  color: 0xd8a012, roughness: 0.4, metalness: 0.3,
+  clearcoat: 0.6, clearcoatRoughness: 0.1, envMapIntensity: 1.1,
 }));
 function rimMaterial(cls, carDef) {
   const colors = {
@@ -651,9 +724,14 @@ function rimMaterial(cls, carDef) {
   };
   const cue = carDef ? modelOf(carDef).wheel : null;
   const color = cue && cue.rim !== undefined ? cue.rim : colors[cls];
-  return cachedMat('rim:' + color, () => std({
-    color, roughness: cls === 'classic' ? 0.3 : 0.35,
-    metalness: cls === 'drift' || color === 0xf0eee8 ? 0.25 : 0.9,
+  const painted = cls === 'drift' || color === 0xf0eee8 || color === 0xe8e6e0;
+  return cachedMat('rim:' + cls + ':' + color, () => physical({
+    color,
+    roughness: cls === 'classic' ? 0.16 : painted ? 0.34 : 0.32,
+    metalness: painted ? 0.3 : 0.92,
+    anisotropy: painted ? 0.2 : 0.45, anisotropyRotation: 0.0,
+    clearcoat: painted ? 0.8 : 0.0, clearcoatRoughness: 0.08,
+    envMapIntensity: painted ? 1.15 : 1.35,
   }));
 }
 const slickMat = () => cachedMat('tyreSlick', () => std({
@@ -699,7 +777,7 @@ export function buildWheel(carDef, front) {
       : cls === 'formula' ? 0xd8232a : 0x2c2e30;
     if (ringColor !== null) {
       const ringMat = cachedMat('tyreRing:' + ringColor,
-        () => std({ color: ringColor, roughness: 0.7 }));
+        () => std({ color: ringColor, roughness: 0.7, envMapIntensity: 0.35 }));
       const ring = new THREE.Mesh(
         torusGeo(R * 0.80, slick ? 0.014 : 0.008), ringMat);
       ring.rotation.y = Math.PI / 2;
@@ -709,7 +787,7 @@ export function buildWheel(carDef, front) {
     if (cls === 'classic' && !slick) { // whitewall (generic classic only)
       const ww = new THREE.Mesh(
         torusGeo(R * 0.80, R * 0.075),
-        cachedMat('whitewall', () => std({ color: 0xe9e6da, roughness: 0.85 })));
+        cachedMat('whitewall', () => std({ color: 0xe9e6da, roughness: 0.85, envMapIntensity: 0.35 })));
       ww.rotation.y = Math.PI / 2;
       ww.position.x = s * (width / 2 - 0.004);
       ww.scale.x = 0.35;
@@ -1387,8 +1465,10 @@ function buildClosedBody(ctx) {
     exhaustTip(ctx, W * 0.30, exY, halfL - 0.04, 0.042);
   }
   if (cls !== 'gt3') {
-    box(group, cachedMat('plate', () => std({ color: 0xeceee8, roughness: 0.6 })),
-      [0.46, 0.12, 0.02], [0, Y(0.52), halfL + 0.008], null, 'numberPlate');
+    box(group, cachedMat('plate', () => physical({
+      color: 0xeceee8, roughness: 0.8, metalness: 0.0,
+      clearcoat: 0.4, clearcoatRoughness: 0.2, envMapIntensity: 0.5,
+    })), [0.46, 0.12, 0.02], [0, Y(0.52), halfL + 0.008], null, 'numberPlate');
   }
   brandPlate(group, carDef, 0.62, [0, Y(st.deckY - 0.05), halfL + 0.012], [0, 0, 0], 'rearBrandPlate');
 
@@ -1899,12 +1979,21 @@ export function buildBody(carDef, colorHex) {
   const paint = makePaintMaterial(paintColor);
   const glass = makeGlassMaterial();
   const carbon = makeCarbonMaterial();
-  const accentMat = std({ color: accent, roughness: 0.42, metalness: 0.10 });
-  const brakeMat = std({
-    color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.6, roughness: 0.35,
+  const accentMat = physical({
+    color: accent, roughness: 0.30, metalness: 0.25,
+    clearcoat: 0.85, clearcoatRoughness: 0.06, envMapIntensity: 1.25,
   });
-  const headMat = std({
-    color: 0xf5ecd2, emissive: 0xfff0c8, emissiveIntensity: 1.0, roughness: 0.25,
+  // Lamp lenses: glossy clearcoat + IOR/specular give a glassy, slightly
+  // backlit look; emissive stays the per-car flash hook the caller drives.
+  const brakeMat = physical({
+    color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.6,
+    roughness: 0.12, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.04,
+    ior: 1.52, specularIntensity: 1.0, envMapIntensity: 1.5,
+  });
+  const headMat = physical({
+    color: 0xf5ecd2, emissive: 0xfff0c8, emissiveIntensity: 1.0,
+    roughness: 0.10, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.04,
+    ior: 1.52, specularIntensity: 1.0, envMapIntensity: 1.6,
   });
 
   const group = new THREE.Group();

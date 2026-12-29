@@ -541,7 +541,12 @@ function normaliseQuality(q) {
  * buildTrack(trackDef, scene, opts={quality:'low'|'medium'|'high'|0|1|2})
  * -> { group, sampleSurface(x,z), racingLine, checkpoints, gridSlots(n),
  *      pitBox, startPose, pointAt(progress,lateral?), width, barrierLateral,
- *      lengthM, trackDef, samples, dispose() }
+ *      lengthM, trackDef, samples, dispose(),
+ *      materials: { asphalt }, roadMeshes }
+ * materials.asphalt is the shared asphalt MeshStandardMaterial (name
+ * 'trackAsphalt', userData.isRoad = true); roadMeshes are the asphalt ribbons
+ * (main track + pit lane), each tagged userData.isRoad = true. Both are empty
+ * when opts.geometry === false.
  * group.userData.startLights = [lamp meshes] (see setStartLights).
  * Pass opts.geometry === false to skip meshes (sampler/logic only).
  */
@@ -667,6 +672,8 @@ export function buildTrack(trackDef, scene, opts = {}) {
   group.name = `track:${trackDef.id || trackDef.name || 'circuit'}`;
   group.userData.startLights = [];
   let disposed = false;
+  const materials = {};
+  const roadMeshes = [];
 
   if (opts.geometry !== false) buildGeometry();
 
@@ -677,7 +684,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
     const flat = (params) => new THREE.MeshStandardMaterial({
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...params,
     });
-    const matAsphalt = flat({ map: tex.asphalt, color: tex.asphalt ? 0xffffff : 0x333336, roughness: 0.94 });
+    const matAsphalt = flat({ map: tex.asphalt, color: tex.asphalt ? 0xffffff : 0x333336, roughness: 0.94, name: 'trackAsphalt' });
+    matAsphalt.userData.isRoad = true;
+    materials.asphalt = matAsphalt;
     const matKerb = flat({ map: tex.kerb, color: tex.kerb ? 0xffffff : 0xc0272d, roughness: 0.85 });
     const matApron = flat({ map: tex.apron, color: tex.apron ? 0xffffff : 0x1e7a46, roughness: 0.92 });
     const matPit = flat({ map: tex.concrete, color: tex.concrete ? 0xffffff : 0xa9a9a2, roughness: 0.95 });
@@ -695,6 +704,12 @@ export function buildTrack(trackDef, scene, opts = {}) {
       mesh.receiveShadow = receive;
       mesh.castShadow = cast;
       group.add(mesh);
+      return mesh;
+    };
+    const addRoadMesh = (geo, { y }) => {
+      const mesh = addMesh(geo, matAsphalt, { y });
+      mesh.userData.isRoad = true;
+      roadMeshes.push(mesh);
       return mesh;
     };
     // Edge points of a ribbon at lateral offsets [latL, latR] for sample i.
@@ -717,9 +732,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
 
     // Asphalt ribbon (closed; v repeats every 12 m).
-    addMesh(
+    addRoadMesh(
       ribbonGeometry(samples.map((s, i) => edge(s, -halfWidth, halfWidth, (i * spacing) / 12)), 0.02, true),
-      matAsphalt,
+      { y: 0 },
     );
 
     // Kerbs + gravel traps: segmented quads only where the flags say so.
@@ -1178,7 +1193,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
   return {
     group, sampleSurface, racingLine, checkpoints, gridSlots,
     pitBox, startPose, pointAt, width, barrierLateral, lengthM,
-    trackDef, samples, dispose,
+    trackDef, samples, materials, roadMeshes, dispose,
   };
 }
 

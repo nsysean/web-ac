@@ -128,8 +128,9 @@ function setShadows(root, cast) {
 
 function paintMaterial(colorHex) {
   return new THREE.MeshPhysicalMaterial({
-    color: colorHex, metalness: 0.15, roughness: 0.32,
-    clearcoat: 0.7, clearcoatRoughness: 0.25,
+    color: colorHex, metalness: 0.3, roughness: 0.26,
+    clearcoat: 1.0, clearcoatRoughness: 0.04,
+    ior: 1.5, specularIntensity: 1.0, envMapIntensity: 1.35,
   });
 }
 
@@ -144,17 +145,27 @@ function fallbackBody(carDef, colorHex, dims) {
   const { lengthM: L, widthM: W, wheelRadius: r } = dims;
   const group = new THREE.Group();
   const paint = paintMaterial(colorHex);
-  const dark = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.7, metalness: 0.2 });
-  const carbon = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.45, metalness: 0.4 });
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x14161a, roughness: 0.7, metalness: 0.2, envMapIntensity: 0.6,
+  });
+  const carbon = new THREE.MeshPhysicalMaterial({
+    color: 0x1c1e22, roughness: 0.36, metalness: 0.4,
+    clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.3,
+  });
   const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x10151c, roughness: 0.08, metalness: 0.1,
-    transparent: true, opacity: 0.82,
+    color: 0x0c141c, roughness: 0.04, metalness: 0.0,
+    transparent: true, opacity: 0.82, clearcoat: 1.0, clearcoatRoughness: 0.02,
+    ior: 1.5, specularIntensity: 1.0, envMapIntensity: 1.6,
   });
-  const brakeMat = new THREE.MeshStandardMaterial({
-    color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.25, roughness: 0.3,
+  const brakeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: 0.25,
+    roughness: 0.12, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.04,
+    ior: 1.52, specularIntensity: 1.0, envMapIntensity: 1.5,
   });
-  const headMat = new THREE.MeshStandardMaterial({
-    color: 0xdfe8f2, emissive: 0xcfe4ff, emissiveIntensity: 0.15, roughness: 0.2,
+  const headMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdfe8f2, emissive: 0xcfe4ff, emissiveIntensity: 0.15,
+    roughness: 0.1, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.04,
+    ior: 1.52, specularIntensity: 1.0, envMapIntensity: 1.6,
   });
   const brakeLights = [];
   const headlights = [];
@@ -235,7 +246,10 @@ function fallbackBody(carDef, colorHex, dims) {
     group.add(box(0.06, 0.14, L * 0.5, carbon, s * (W / 2 - 0.03), 0.16, 0));
     group.add(box(0.16, 0.09, 0.05, paint, s * (W / 2 + 0.02), beltY + 0.16, -L * 0.14));
     const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 10),
-      new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.9, roughness: 0.3 }));
+      new THREE.MeshPhysicalMaterial({
+        color: 0x9aa0a8, metalness: 0.92, roughness: 0.3,
+        anisotropy: 0.45, envMapIntensity: 1.25,
+      }));
     ex.rotation.x = Math.PI / 2;
     ex.position.set(s * W * 0.28, 0.2, hl + 0.02);
     group.add(ex);
@@ -257,7 +271,10 @@ function fallbackBody(carDef, colorHex, dims) {
   }
   if (cls === 'classic') {
     // Chrome bumpers + round lamps read instantly as classic.
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.95, roughness: 0.15 });
+    const chrome = new THREE.MeshPhysicalMaterial({
+      color: 0xd8dde2, metalness: 1.0, roughness: 0.13,
+      anisotropy: 0.35, envMapIntensity: 1.45,
+    });
     group.add(box(W - 0.06, 0.09, 0.1, chrome, 0, 0.3, -hl - 0.03));
     group.add(box(W - 0.06, 0.09, 0.1, chrome, 0, 0.32, hl + 0.03));
     for (const s of [-1, 1]) {
@@ -289,16 +306,21 @@ function fallbackWheel(carDef, front, dims) {
   const g = new THREE.Group(); // origin at hub, spins around X
   const tyre = new THREE.Mesh(
     new THREE.CylinderGeometry(r, r, width, 28),
-    new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.92 }));
+    new THREE.MeshStandardMaterial({
+      color: 0x15161a, roughness: 0.92, envMapIntensity: 0.35,
+    }));
   tyre.rotation.z = Math.PI / 2; // cylinder axis Y -> X
   g.add(tyre);
-  const rimMat = new THREE.MeshStandardMaterial({
-    color: cls === 'classic' ? 0xd8dde2 : 0xb9bec6, metalness: 0.85, roughness: 0.3,
+  const rimMat = new THREE.MeshPhysicalMaterial({
+    color: cls === 'classic' ? 0xd8dde2 : 0xb9bec6, metalness: 0.92, roughness: 0.3,
+    anisotropy: 0.45, envMapIntensity: 1.35,
   });
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.58, r * 0.58, width + 0.012, 20), rimMat);
   rim.rotation.z = Math.PI / 2;
   g.add(rim);
-  const spokeMat = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.6, roughness: 0.4 });
+  const spokeMat = new THREE.MeshStandardMaterial({
+    color: 0x2a2d33, metalness: 0.85, roughness: 0.42, envMapIntensity: 1.15,
+  });
   for (let i = 0; i < 5; i++) {
     const spoke = box(width + 0.02, r * 0.16, r * 0.95, spokeMat);
     spoke.rotation.x = (i / 5) * Math.PI * 2;
@@ -315,8 +337,14 @@ function fallbackWheel(carDef, front, dims) {
 function fallbackCockpit(carDef, colorHex) {
   const cls = carDef?.class || 'road';
   const group = new THREE.Group();
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.85 });
-  const trim = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.5 });
+  const dark = new THREE.MeshPhysicalMaterial({
+    color: 0x1a1c20, roughness: 0.85, sheen: 0.45, sheenRoughness: 0.7,
+    sheenColor: new THREE.Color(0x40444e), envMapIntensity: 0.55,
+  });
+  const trim = new THREE.MeshPhysicalMaterial({
+    color: colorHex, roughness: 0.3, metalness: 0.25,
+    clearcoat: 0.85, clearcoatRoughness: 0.06, envMapIntensity: 1.25,
+  });
   group.add(box(1.5, 0.22, 0.45, dark, 0.36, -0.28, -0.55));      // dash (rel. eye)
   group.add(box(0.34, 0.5, 0.9, dark, 0.36, -0.55, 0.15));        // console
   group.add(box(0.55, 0.75, 0.16, dark, 0, -0.45, 0.42));         // seat back

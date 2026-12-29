@@ -64,6 +64,49 @@ function toColor(v, fallback) {
   try { return new THREE.Color(v); } catch { return new THREE.Color(fallback); }
 }
 
+/* ------------------------------------------------- foliage translucency */
+// Cheap backlit/wrap SSS for foliage (canopies, bushes, hedges, tufts).
+// Injected after <lights_fragment_end> in MeshStandardMaterial: directional
+// light direction is view-space in three r188 and the scatter term uses the
+// existing diffuseColor (already tinted by per-instance colour), the light
+// colour and geometryViewDir / geometryNormal from <lights_fragment_begin>.
+const FOLIAGE_MARK = 'webacFoliageScatter';
+const FOLIAGE_LIGHTS_ANCHOR = '#include <lights_fragment_end>';
+const FOLIAGE_OUTGOING_ANCHOR = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
+const FOLIAGE_PROGRAM_KEY = 'webac-foliage-sss-v1';
+const FOLIAGE_SCATTER_GLSL = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+	vec3 webacFoliageScatter = vec3( 0.0 );
+	{
+		vec3 webacFoliageLightDir = normalize( directionalLights[ 0 ].direction );
+		// Light from behind the leaf seen through it (view ray vs. light dir).
+		float webacFoliageTrans = pow( saturate( dot( - geometryViewDir, webacFoliageLightDir ) ), 2.5 ) * 0.45;
+		// Subtle rim on silhouettes so canopy edges catch the sun.
+		float webacFoliageRim = pow( saturate( 1.0 - dot( geometryNormal, geometryViewDir ) ), 3.0 ) * 0.12;
+		webacFoliageScatter = diffuseColor.rgb * directionalLights[ 0 ].color * ( webacFoliageTrans + webacFoliageRim );
+	}
+#endif
+`;
+
+// Install the foliage shader patch on a MeshStandardMaterial. Idempotent;
+// leaves the material untouched if the anchors are not where we expect them.
+function applyFoliageScatter(material) {
+  if (!material || material.userData?.webacFoliageScatter) return material;
+  material.onBeforeCompile = (shader) => {
+    if (!shader || typeof shader.fragmentShader !== 'string') return;
+    const src = shader.fragmentShader;
+    if (src.indexOf(FOLIAGE_MARK) >= 0) return; // never inject twice
+    if (src.indexOf(FOLIAGE_LIGHTS_ANCHOR) < 0 || src.indexOf(FOLIAGE_OUTGOING_ANCHOR) < 0) return;
+    shader.fragmentShader = src
+      .replace(FOLIAGE_LIGHTS_ANCHOR, `${FOLIAGE_LIGHTS_ANCHOR}\n${FOLIAGE_SCATTER_GLSL}`)
+      .replace(FOLIAGE_OUTGOING_ANCHOR,
+        `${FOLIAGE_OUTGOING_ANCHOR}\n\t#if NUM_DIR_LIGHTS > 0\n\t\toutgoingLight += webacFoliageScatter;\n\t#endif`);
+  };
+  material.customProgramCacheKey = () => FOLIAGE_PROGRAM_KEY;
+  if (material.userData) material.userData.webacFoliageScatter = true;
+  return material;
+}
+
 /* ------------------------------------------------------------------ theme */
 
 const THEMES = {
@@ -480,10 +523,13 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
     disc: track(new THREE.CircleGeometry(0.5, 28)),
   };
   const matCache = new Map();
+  // o.foliage marks leaf/foliage materials (canopies, bushes, hedges, tufts):
+  // they get the backlit SSS term via onBeforeCompile. The flag only extends
+  // the cache key when set, so non-foliage keys stay exactly as before.
   function mat(color, o = {}) {
-    const key = `${color}|${o.rough ?? 0.92}|${o.metal ?? 0}|${o.flat ? 1 : 0}|${o.emissive ?? ''}|${o.ei ?? 0}|${o.side ?? ''}|${o.map ? o.map.uuid : ''}|${o.opacity ?? 1}`;
+    const key = `${color}|${o.rough ?? 0.92}|${o.metal ?? 0}|${o.flat ? 1 : 0}|${o.emissive ?? ''}|${o.ei ?? 0}|${o.side ?? ''}|${o.map ? o.map.uuid : ''}|${o.opacity ?? 1}${o.foliage ? '|f' : ''}`;
     if (!matCache.has(key)) {
-      matCache.set(key, track(new THREE.MeshStandardMaterial({
+      const material = track(new THREE.MeshStandardMaterial({
         color: toColor(color, 0xffffff), roughness: o.rough ?? 0.92, metalness: o.metal ?? 0,
         flatShading: !!o.flat, map: o.map || null,
         emissive: o.emissive != null ? toColor(o.emissive, 0x000000) : 0x000000,
@@ -491,7 +537,9 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
         side: o.side ?? THREE.FrontSide,
         transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1,
         depthWrite: (o.opacity ?? 1) >= 1,
-      })));
+      }));
+      if (o.foliage) applyFoliageScatter(material);
+      matCache.set(key, material);
     }
     return matCache.get(key);
   }
@@ -646,12 +694,13 @@ function buildTrees(ctx, group, countOverride) {
   }
   const white = 0xffffff;
   instanced(group, GEO.cyl6, mat(white, { flat: true }), trunks);
-  instanced(group, GEO.cone, mat(white, { flat: true }), pineLow);
-  instanced(group, GEO.cone, mat(white, { flat: true }), pineMid);
-  instanced(group, GEO.cone, mat(white, { flat: true }), pineTop);
-  instanced(group, GEO.blob, mat(white, { flat: true }), blobA);
-  instanced(group, GEO.blob, mat(white, { flat: true }), blobB);
-  instanced(group, GEO.sphere, mat(white, { flat: true }), round);
+  const leaf = mat(white, { flat: true, foliage: true });
+  instanced(group, GEO.cone, leaf, pineLow);
+  instanced(group, GEO.cone, leaf, pineMid);
+  instanced(group, GEO.cone, leaf, pineTop);
+  instanced(group, GEO.blob, leaf, blobA);
+  instanced(group, GEO.blob, leaf, blobB);
+  instanced(group, GEO.sphere, leaf, round);
   return spots.length;
 }
 
@@ -666,7 +715,8 @@ function buildGroundCover(ctx, group) {
     const r = rng.range(0.7, 1.7);
     return { x: p.x, y: p.y + r * 0.42, z: p.z, ry: rng() * 6.28, sx: r * 2, sy: r * 1.05, sz: r * 2, color: tint(theme.bush, 0.2) };
   });
-  instanced(group, GEO.blob, mat(0xffffff, { flat: true }), bushes);
+  const leaf = mat(0xffffff, { flat: true, foliage: true });
+  instanced(group, GEO.blob, leaf, bushes);
   stats.bushes = bushes.length;
 
   // Hedge runs hugging the outside of the barrier on some straights.
@@ -681,14 +731,14 @@ function buildGroundCover(ctx, group) {
       hedges.push({ x: p.x, y: p.y + 0.55, z: p.z, ry: p.yawAlong, sx: 2.9, sy: 1.15, sz: 1.5, color: tint(theme.bush, 0.12) });
     }
   }
-  instanced(group, GEO.blob, mat(0xffffff, { flat: true }), hedges);
+  instanced(group, GEO.blob, leaf, hedges);
   stats.hedges = hedges.length;
 
   const tufts = scatterPoints(ctx, ctx.count(520 * gMul), 4.5, 30, { bias: 2 }).map((p) => {
     const s = rng.range(0.5, 1.15);
     return { x: p.x, y: p.y + s * 0.32, z: p.z, ry: rng() * 6.28, sx: s, sy: s * 0.75, sz: s, color: tint(theme.tuft, 0.22) };
   });
-  instanced(group, GEO.cone, mat(0xffffff, { flat: true }), tufts);
+  instanced(group, GEO.cone, leaf, tufts);
   stats.tufts = tufts.length;
 
   // Flower patches: bright flecks clustered near the barrier.
@@ -804,7 +854,7 @@ function buildHorizon(ctx, group) {
     const h = rng.range(9, 17) * (ctx.profile.treeH ?? 1);
     line.push({ x, y: h / 2 - 1, z, ry: rng() * 6.28, sx: h * 0.62, sy: h, sz: h * 0.62, color: tint(theme.pine, 0.18) });
   }
-  instanced(group, GEO.cone, mat(0xffffff, { flat: true }), line);
+  instanced(group, GEO.cone, mat(0xffffff, { flat: true, foliage: true }), line);
   return { hills, mountains, treeline: line.length };
 }
 

@@ -290,6 +290,90 @@ function discTexture() {
   return tex;
 }
 
+// Build an equirectangular canvas of the current sky/weather/sun for IBL.
+// Returns a CanvasTexture, or null when there is no DOM (node tests).
+function buildEnvTexture(c) {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  try {
+    const W = 512, H = 256;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    if (!g) return null;
+    // THREE.Color components are linear working space; canvases are sRGB.
+    const enc = (v) => {
+      v = clamp(v, 0, 1);
+      return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    };
+    const css = (col, a = 1) => {
+      const r = Math.round(enc(col.r) * 255);
+      const gr = Math.round(enc(col.g) * 255);
+      const b = Math.round(enc(col.b) * 255);
+      return `rgba(${r},${gr},${b},${a})`;
+    };
+
+    // Vertical gradient: zenith -> horizon (uplit, slightly hotter) -> nadir.
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, css(c.top));
+    grad.addColorStop(0.40, css(c.top.clone().lerp(c.horizon, 0.72)));
+    grad.addColorStop(0.47, css(c.horizon.clone().multiplyScalar(1.25)));
+    grad.addColorStop(0.505, css(c.horizon));
+    grad.addColorStop(0.545, css(c.bottom));
+    grad.addColorStop(1, css(c.bottom.clone().multiplyScalar(0.55)));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+
+    // Soft cloud / haze bands in the upper hemisphere for reflections.
+    const rng = mulberry32(0x9e3779b9);
+    const cloudN = Math.round(14 + c.cloud * 54);
+    for (let i = 0; i < cloudN; i++) {
+      const x = rng() * W;
+      const y = (0.08 + rng() * 0.34) * H;
+      const rx = 22 + rng() * 78;
+      const ry = 4 + rng() * 11;
+      const alpha = (0.08 + rng() * 0.18) * (0.35 + c.cloudOp * 0.65);
+      g.save();
+      g.translate(x, y);
+      g.scale(1, ry / rx);
+      const rg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+      rg.addColorStop(0, css(c.cloudCol, alpha));
+      rg.addColorStop(1, css(c.cloudCol, 0));
+      g.fillStyle = rg;
+      g.beginPath();
+      g.arc(0, 0, rx, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    // Sun / moon glow near its actual direction so glossy paint catches it.
+    const sd = c.sunDir;
+    const u = Math.atan2(sd.z, sd.x) / (Math.PI * 2) + 0.5;
+    const yc = (0.5 - Math.asin(clamp(sd.y, -1, 1)) / Math.PI) * H;
+    const sx = u * W;
+    g.globalCompositeOperation = 'lighter';
+    const glow = g.createRadialGradient(sx, yc, 0, sx, yc, 96);
+    glow.addColorStop(0, css(c.sun, 0.55 * c.discOp + 0.12));
+    glow.addColorStop(0.35, css(c.sun, 0.18 * c.discOp + 0.04));
+    glow.addColorStop(1, css(c.sun, 0));
+    g.fillStyle = glow;
+    g.fillRect(sx - 96, yc - 96, 192, 192);
+    const core = g.createRadialGradient(sx, yc, 0, sx, yc, 15);
+    core.addColorStop(0, css(new THREE.Color(0xffffff), 0.95 * c.discOp));
+    core.addColorStop(0.45, css(c.sun, 0.75 * c.discOp));
+    core.addColorStop(1, css(c.sun, 0));
+    g.fillStyle = core;
+    g.fillRect(sx - 16, yc - 16, 32, 32);
+    g.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
 export class Environment {
   constructor(scene, opts = {}) {
     if (!scene || typeof scene.add !== 'function') {
@@ -301,6 +385,10 @@ export class Environment {
     this.quality = parseQuality(opts.quality);
     const q = QUALITY[this.quality];
     this._q = q;
+    this._renderer = opts.renderer || null;
+    this._pmrem = null;
+    this._envRT = null;
+    this._envTex = null;
     this._disposed = false;
     this._time = 0;
     this._focus = new THREE.Vector3();
@@ -323,7 +411,7 @@ export class Environment {
 
     if (opts.renderer && opts.renderer.shadowMap) {
       opts.renderer.shadowMap.enabled = q.shadow > 0;
-      opts.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      opts.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
 
     this.group = new THREE.Group();
@@ -522,6 +610,27 @@ export class Environment {
     this._apply();
     this._placeSkyAndSun();
     this._updateClouds(0);
+    this._buildEnvMap();
+  }
+
+  // ---- image-based lighting (PMREM from a procedural sky equirect) ---------
+  _buildEnvMap() {
+    if (!this._renderer || this._disposed) return;
+    try {
+      const tex = buildEnvTexture(this._target);
+      if (!tex) return;
+      if (!this._pmrem) this._pmrem = new THREE.PMREMGenerator(this._renderer);
+      const rt = this._pmrem.fromEquirectangular(tex);
+      if (this._envRT) this._envRT.dispose();
+      if (this._envTex) this._envTex.dispose();
+      this._envTex = tex;
+      this._envRT = rt;
+      this.scene.environment = rt.texture;
+      this.scene.environmentIntensity = this._cur ? this._cur.envI : this._target.envI;
+    } catch (e) {
+      // IBL is an enhancement; direct lights keep the scene lit without it.
+      this._envRT = null;
+    }
   }
 
   // -- preset maths -----------------------------------------------------------
@@ -663,6 +772,9 @@ export class Environment {
     u.uSunDir.value.copy(c.sunDir);
     u.uGlow.value = clamp(c.discOp, 0, 1) * (this.timeOfDay === 'night' ? 0.25 : 1);
 
+    if (!this.fogColor) this.fogColor = new THREE.Color();
+    this.fogColor.copy(c.fog);
+    this.fogDensity = c.fogDensity;
     if (this.scene.fog) {
       this.scene.fog.color.copy(c.fog);
       this.scene.fog.density = c.fogDensity;
@@ -810,9 +922,14 @@ export class Environment {
 
   set(timeOfDay, weather, opts = {}) {
     if (this._disposed) return this;
+    const prevTime = this.timeOfDay, prevWeather = this.weather;
+    const prevClock = this.clockHour, prevPreset = this.weatherPreset;
     this._select(timeOfDay, weather, opts);
     this._target = this._compute();
+    const changed = this.timeOfDay !== prevTime || this.weather !== prevWeather
+      || this.clockHour !== prevClock || this.weatherPreset !== prevPreset;
     this._publishGameplay();
+    if (changed) this._buildEnvMap();
     if (opts && opts.instant) {
       this._cur = this._compute();
       this._apply();
@@ -871,6 +988,12 @@ export class Environment {
     this.scene.remove(this.sun, this.sun.target, this.hemi, this.ambient, this.group);
     if (this.scene.fog && this.scene.fog.isFogExp2) this.scene.fog = null;
     if (this.scene.background === this._bg) this.scene.background = null;
+    if (this._envRT && this.scene.environment === this._envRT.texture) {
+      this.scene.environment = null;
+    }
+    if (this._envRT) { this._envRT.dispose(); this._envRT = null; }
+    if (this._envTex) { this._envTex.dispose(); this._envTex = null; }
+    if (this._pmrem) { this._pmrem.dispose(); this._pmrem = null; }
     this.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);

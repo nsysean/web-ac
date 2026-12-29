@@ -225,6 +225,17 @@ function makeRadialTexture(hard) {
   return finishTexture(tex);
 }
 
+// 1x1 opaque white map used only if a pool was handed no texture, so uMap
+// is never an undefined sampler.
+let _fallbackMap = null;
+function fallbackMap() {
+  if (!_fallbackMap) {
+    _fallbackMap = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    _fallbackMap.needsUpdate = true;
+  }
+  return _fallbackMap;
+}
+
 // ---------------------------------------------------------------------------
 // Shader: per-point world size + RGBA + rotation seed, size attenuation,
 // scene fog, near-camera and ground-intersection fades.
@@ -277,12 +288,18 @@ const FRAG = /* glsl */ `
     float ca = cos(ang);
     float sa = sin(ang);
     vec2 uv = vec2(ca * pc.x - sa * pc.y, sa * pc.x + ca * pc.y) + 0.5;
-    float a = vColor.a * texture2D(uMap, uv).a * vNear;
+    // The sprite map is white with a soft radial alpha falloff.
+    float sprite = texture2D(uMap, uv).a;
+    float a = vColor.a * sprite * vNear;
     // Soften where the sprite would slice into the ground plane.
     float fragY = vCenterY + (0.5 - gl_PointCoord.y) * vSize;
     a *= mix(1.0, smoothstep(-0.4 * vSize, 0.02, fragY), uGroundFade);
     if (a < 0.003) discard;
-    gl_FragColor = vec4(vColor.rgb, a);
+    // Brighter, denser core while the texture keeps the soft edge falloff.
+    // Output stays linear; values above 1.0 are kept by the HDR buffer and
+    // tonemapped by the renderer / post chain.
+    float core = sprite * sprite;
+    gl_FragColor = vec4(vColor.rgb * (1.0 + 0.35 * core), a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -368,7 +385,7 @@ class Pool {
       vertexShader: VERT,
       fragmentShader: FRAG,
       uniforms: {
-        uMap: { value: texture },
+        uMap: { value: texture || fallbackMap() },
         uScale: { value: 800 },
         uMaxPx: { value: 512 },
         uTime: { value: 0 },
