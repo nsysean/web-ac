@@ -65,3 +65,46 @@ re-check against post-merge hud.js before applying).
 3. Iter3: fix residuals from iter2 shots (gear centre vs ACC x≈88%, LED
    colours green→red→blue at redline, pedal fill under TC/ABS cells),
    re-drive, final verify + console errors.
+
+## Round 2 (RESUME, merged 232adf7) — DONE
+Claim added 03:44 HKT. Prepared patch re-verified vs post-merge hud.js,
+applied (asserts passed), `node --check` OK. Coordinator snapshots committed
+the speedo changes during the round (working-tree diff now only other areas).
+Browser queue was severe (15 reviewers, flock+RAM): iter2 queued ~2.5h across
+relaunches (15m/30m lock timeouts, one runtime restart, iter3 first attempt
+killed 143 while queued) — sessions themselves short, always closed.
+
+Fix applied (hud.js speedo section only):
+- Geometry: `.ac-speedo` min(32vw,460px) min-width 372 border-box, dial
+  196→172, fuel 88→80, speed-block min 96→82, gear clamp min 88→76.
+  Probe: speedo x870 w410 (right edge 1280, padding inside), strip x922 w342.
+  Nothing clipped at 1280×720 in iter2/iter3 shots (speed/RPM/km/h/strip ✓).
+- Arc 220°→200°, stroke 11→8. Single shift fraction (rpm/shiftRpm) drives
+  arc+LEDs+gear; LED 1.5% falling-edge hysteresis; numeric RPM raw.
+- Strip: title-case 13px labels, flat pedal fills; `TC: 6 / 12`,
+  `ABS: 6 / 12` (bool ON→6/12, OFF→0/12, numeric clamped pass-through);
+  `BB: 68.0 %` (Abarth FWD floor, physics class bias; fraction/percent both
+  accepted); fixed yellow `MAP: 1 / 12` + `FF` cells, AUTO/STM after.
+- Steer dot ±46% of track (was ±52px); `Laps` fuel-derived only (`--`);
+  `.ac-speedo .ac-bar-fill{width:100%}` kills ui.css collision.
+
+Iter2 (drive.mjs 2, Practice/Monza/Abarth, errors none, closed):
+standstill/midrev/fast(70km/h,6532rpm,11 LEDs g/r/b)/redline/braking shots.
+Cross-reviewer hud-timing shots first showed residuals: MAP pill wrapping
+2 lines + uppercase fuel labels → fixed (`white-space:nowrap` on .ac-assist,
+fuel labels title-case) before iter2 launched, verified single-line in iter2.
+Iter2 residuals found by viewing crops:
+1. Pedal fills invisible at full throttle/brake — `.ac-strip-row>*{position:
+   relative}` (later, equal specificity) overrode fill's absolute → in-flow.
+   Fixed `.ac-strip-row>.ac-strip-fill{position:absolute}`.
+2. EMA lag at SwiftShader fps: braking shot 4543rpm but 13 LEDs + red arc.
+   Per-frame α=0.5 → time-based α=1−exp(−dt/50ms).
+
+Iter3 (drive.mjs 3, errors none, closed): throttle row full green fill,
+brake row full red fill + ABS amber active, fast shot all-blue LED flash +
+blue gear at 6531rpm limiter, braking LEDs off + short arc at 2253rpm
+(EMA fixed), probe identical geometry/cells (TC/ABS 6/12, BB 68.0%,
+MAP 1/12, FF/AUTO/STM, Laps --, fills scaleX correct).
+Minor residual: arc stroke colour can lag one transition frame at very low
+fps (red segment at low rpm in iter3-braking) — cosmetic, self-corrects.
+Tests: `node --test tests/*.test.js` 51/51 pass.

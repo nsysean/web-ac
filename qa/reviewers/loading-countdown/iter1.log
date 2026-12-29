@@ -1,1 +1,11 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[38.90s] booted=true state={"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+[40.76s] click Quick Race -> Quick RaceGrid start against AI
+[44.80s] select probe {"state":"select","countdownT":0,"dirLights":null,"hold":null,"speedKmh":null,"rpm":null,"entries":0,"loading":false,"housingShown":null,"hudLights":[],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":null}
+[112.92s] shot loading ok
+[113.12s] loading probe {"state":"countdown","countdownT":4.13,"phase":"countdown","dirLights":{"lit":1,"total":5,"state":"red"},"hold":0.65,"speedKmh":0,"gear":1,"rpm":900,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[113.12s] click Go! -> Go!
+[158.00s] shot grid ok
+[158.01s] grid {"state":"countdown","countdownT":4.13,"phase":"countdown","dirLights":{"lit":1,"total":5,"state":"red"},"hold":0.65,"speedKmh":0,"gear":1,"rpm":900,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[158.01s] lights red=1 green=0 {"state":"countdown","countdownT":4.13,"phase":"countdown","dirLights":{"lit":1,"total":5,"state":"red"},"hold":0.65,"speedKmh":0,"gear":1,"rpm":900,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[158.41s] lights red=4 green=0 {"state":"countdown","countdownT":1.33,"phase":"countdown","dirLights":{"lit":4,"total":5,"state":"red"},"hold":0.65,"speedKmh":2,"gear":1,"rpm":3900,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","ac-red","ac-red","ac-red","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","ff2213","ff2213","ff2213","000000"],"flagBanner":"ac-flag-banner"}
