@@ -628,6 +628,8 @@
   .sel-foot{position:sticky;bottom:0;z-index:6}
 }
 @media (pointer:coarse){
-  .sel-back{width:40px;height:40px}
-  .sel-head-btn,.sel-group-tab{min-height:36px}
+  /* !important: select.js injects its sheet after ui.css (iter3: back stayed 28px) */
+  .sel-back{width:40px !important;height:40px !important}
+  .sel-head-btn,.sel-group-tab{min-height:36px !important}
+  .sel-swatch{width:40px !important;height:40px !important}
 }

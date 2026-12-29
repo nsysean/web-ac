@@ -404,19 +404,6 @@ function buildTextures(quality, trackName, palette) {
   }, aniso);
   if (tex.banner) { tex.banner.wrapS = tex.banner.wrapT = THREE.ClampToEdgeWrapping; }
 
-  // Pit building: glass band above, garage doors below (one bay per 42 px).
-  tex.pitBuilding = makeTexture([512, 128], (ctx, w, h) => {
-    ctx.fillStyle = '#d8d5cf'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#2b3542'; ctx.fillRect(0, 12, w, 36); // glass band
-    ctx.fillStyle = 'rgba(160,210,255,0.35)'; ctx.fillRect(0, 12, w, 10);
-    ctx.fillStyle = '#c0272d'; ctx.fillRect(0, 52, w, 6);
-    for (let x = 8; x < w - 30; x += 42) { // garage doors + team panel
-      ctx.fillStyle = '#3a3f46'; ctx.fillRect(x, 66, 32, 58);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      for (let y = 74; y < 120; y += 9) ctx.fillRect(x, y, 32, 2);
-    }
-  }, aniso);
-  if (tex.pitBuilding) tex.pitBuilding.repeat.set(3, 1);
 
   tex.board = {};
   for (const label of ['50', '100', '150', '200', '60']) {
@@ -1086,7 +1073,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
     }
 
     buildGantry(tex, matDark, matSteel);
-    if (quality > 0) buildPitBuilding(tex, matDark);
+    // No pit building here: scenery.js buildPitBuilding (profile length,
+    // garages + pit kit) is the single pit complex on the pit-lane side.
+    // Building both overlapped two blocks at ds~10/ds~26 (dedup, rev12).
     if (quality > 0) buildDistanceBoards(tex, matSteel);
   }
 
@@ -1153,28 +1142,6 @@ export function buildTrack(trackDef, scene, opts = {}) {
     group.userData.gantry = gantry;
   }
 
-  function buildPitBuilding(tex, matDark) {
-    const anchor = pointAt(10 / lengthM, pitLat1 + 9.5);
-    const b = new THREE.Group();
-    b.position.set(anchor.x, 0, anchor.z);
-    b.rotation.y = -anchor.heading; // local Z runs along the track
-    const matWall = new THREE.MeshStandardMaterial({
-      map: tex.pitBuilding, color: tex.pitBuilding ? 0xffffff : 0xd8d5cf, roughness: 0.9,
-    });
-    const main = new THREE.Mesh(new THREE.BoxGeometry(13, 11, 96), matWall);
-    main.position.y = 5.5;
-    main.castShadow = true; main.receiveShadow = true;
-    b.add(main);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.7, 98), matDark);
-    roof.position.y = 11.35;
-    roof.castShadow = true;
-    b.add(roof);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(10, 17, 12), matWall);
-    tower.position.set(0, 8.5, -38);
-    tower.castShadow = true;
-    b.add(tower);
-    group.add(b);
-  }
 
   // Braking boards before real braking zones (racing-line speed actually
   // drops), 200/150/100/50 for heavy stops, else 150/100/50. Marshal hut

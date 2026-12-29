@@ -881,7 +881,9 @@ export class Game {
       const cfg = exactConditions ? (this.config || {}) : {};
       this.environment.set(timeOfDay, weather,
         { timeClock: cfg.timeClock, weatherPreset: cfg.weatherPreset,
-          gripPreset: cfg.gripPreset, ambientC: cfg.ambientC });
+          gripPreset: cfg.gripPreset, ambientC: cfg.ambientC,
+          windMs: cfg.windKmh !== undefined ? cfg.windKmh / 3.6 : undefined,
+          windDirDeg: cfg.windDirDeg });
       this._sceneFog = this.scene.fog || null;
       this._syncFogForPost();
     } catch (e) {
@@ -1080,6 +1082,14 @@ export class Game {
     const aiStrength = pct(config.aiStrength ?? config.strength, 94, 70, 105);
     const aiAggression = pct(config.aiAggression ?? config.aggression, 50, 0, 100);
     const aiVariation = pct(config.aiVariation ?? config.variation, 5, 0, 15);
+    const aiAggressionVariation = pct(config.aiAggressionVariation, 10, 0, 25);
+    const startRule = ['locked', 'driveThrough', 'time5', 'teleport'].includes(config.startRule)
+      ? config.startRule : 'driveThrough';
+    const windNum = Number(config.windKmh);
+    const windKmh = Number.isFinite(windNum) ? clamp(windNum, 0, 40) : 16;
+    const windDirNum = Number(config.windDirDeg);
+    const windDirDeg = Number.isFinite(windDirNum)
+      ? ((Math.round(windDirNum / 45) * 45) % 360 + 360) % 360 : 225;
     // Exact Quick Drive conditions: without these the coarse enums below
     // collapse Heavy Fog ≡ Light Fog and 16:30 ≡ 18:00 in the race
     // (environment.set reads timeClock/weatherPreset/gripPreset/ambientC;
@@ -1105,7 +1115,8 @@ export class Game {
     const qualiMinutes = Number.isFinite(qualiNum) && qualiNum > 0
       ? clamp(Math.round(qualiNum), 1, 60) : 10;
     return {
-      aiStrength, aiAggression, aiVariation,
+      aiStrength, aiAggression, aiVariation, aiAggressionVariation,
+      startRule, windKmh, windDirDeg,
       timeClock, weatherPreset, gripPreset, ambientC,
       penalties, gridType, qualiMinutes,
       startPos: ['last', 'random', 'pole'].includes(config.startPos)
@@ -1230,7 +1241,13 @@ export class Game {
       stability: (this.settings.assists && typeof this.settings.assists.stability === 'number')
         ? this.settings.assists.stability : 0,
     };
-    const headlightsOn = cfg.timeOfDay === 'night' || cfg.timeOfDay === 'dusk' || cfg.weather === 'rain' || cfg.weather === 'fog';
+    // Environment owns the exact decision (clock sun elevation + preset
+    // rain/fog murk, set in _newScene above); coarse cfg is only a fallback
+    // if environment construction failed. Fixes e.g. clear 18:00 (low sun)
+    // and heavy-fog presets leaving lamps off.
+    const headlightsOn = this.environment && typeof this.environment.headlightsNeeded === 'boolean'
+      ? this.environment.headlightsNeeded
+      : (cfg.timeOfDay === 'night' || cfg.timeOfDay === 'dusk' || cfg.weather === 'rain' || cfg.weather === 'fog');
     const racingLine = Array.isArray(this.track.racingLine) ? this.track.racingLine : [];
 
     this.entries = [];
@@ -1261,8 +1278,11 @@ export class Game {
         try {
           ai = new AIController(skill, racingLine, {
             carDef: def, seed: 1000 + i * 7919,
-            // Sean's aggressive grid as floor; setup slider can push higher.
-            aggression: clamp(Math.max(cfg.aiAggression / 100, 0.8 + Math.random() * 0.2), 0, 1),
+            // CM exact: aggression ± variation per driver (20±15% in the
+            // recon shot). No hidden floor — the setup slider must mean
+            // what it says; pace hardness lives in skill, not aggression.
+            aggression: clamp((cfg.aiAggression
+              + (Math.random() * 2 - 1) * cfg.aiAggressionVariation) / 100, 0, 1),
           });
         } catch (e) { console.warn('[web-ac] AI init failed', e); }
       }

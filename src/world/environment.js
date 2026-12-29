@@ -36,7 +36,7 @@
 // headlightsNeeded/headlightFactor here for the on/off + strength decision.
 
 import * as THREE from 'three';
-import { getHDRI } from './assetLoader.js';
+import { getHDRI, ensureHDRI } from './assetLoader.js';
 
 export const TIMES = ['dawn', 'morning', 'noon', 'afternoon', 'sunset', 'dusk', 'night', 'midnight'];
 // AC vanilla preset ids (UI select.js spelling) + rain extension tiers.
@@ -649,6 +649,14 @@ export class Environment {
     const key = this._pickHDRIKey();
     let hdri = null;
     try { hdri = getHDRI(key); } catch { hdri = null; }
+    if (!hdri) {
+      // Lazy sky: procedural fallback now, swap in the HDRI when it lands.
+      try {
+        ensureHDRI(key).then((tex) => {
+          if (tex && !this._disposed && this._pickHDRIKey() === key) this._buildEnvMap();
+        });
+      } catch { /* fallback stays */ }
+    }
     if (hdri && hdri.isTexture && this._renderer) {
       if (this._envKey !== key || !this._envIsHDRI || this._hdriTex !== hdri) {
         try {

@@ -29,6 +29,7 @@ const CAR_MODEL_URL = 'assets/models/ferrari.glb';
 const DRACO_PATH = 'vendor/draco/';
 
 const _hdrs = new Map();
+const _hdrPromises = new Map();
 const _texSets = new Map();
 let _carGltf = null;
 let _carStatus = 'idle'; // idle | loading | ok | failed
@@ -103,9 +104,10 @@ export function preloadAssets(onProgress) {
     }
   };
   const jobs = [];
-  for (const [name, url] of Object.entries(HDR_URLS)) {
-    jobs.push({ label: `sky ${name}`, run: () => loadHDRI(name, url) });
-  }
+  // Perf: only the menu (dusk/sunset) sky preloads. The other three HDRs
+  // (~16MB) load on demand via ensureHDRI() when a race picks them —
+  // preloading all four made boot 29.7MB / ~4.9s.
+  jobs.push({ label: 'sky sunset', run: () => ensureHDRI('sunset') });
   for (const [name, urls] of Object.entries(TEX_URLS)) {
     jobs.push({ label: `${name} textures`, run: () => loadTextureSet(name, urls) });
   }
@@ -126,6 +128,20 @@ export function preloadAssets(onProgress) {
     return true;
   });
   return _promise;
+}
+
+/** Load one HDRI on demand (deduped). Resolves to texture or null. */
+export function ensureHDRI(name) {
+  if (_hdrs.has(name)) return Promise.resolve(_hdrs.get(name));
+  if (_hdrPromises.has(name)) return _hdrPromises.get(name);
+  const url = HDR_URLS[name];
+  if (!url || !canLoad()) return Promise.resolve(null);
+  const pr = loadHDRI(name, url).catch((err) => {
+    console.warn(`[web-ac] sky "${name}" failed`, err);
+    return null;
+  });
+  _hdrPromises.set(name, pr);
+  return pr;
 }
 
 export function areAssetsReady() { return _ready; }

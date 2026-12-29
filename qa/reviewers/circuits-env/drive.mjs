@@ -38,9 +38,9 @@ async function dump(page, label) {
 }
 
 async function drive(page, label, steerKey = 'KeyD') {
-  await holdKeys(page, ['KeyW'], 5000);
+  await holdKeys(page, ['KeyW'], 4000);
   await shot(page, `${dir}/iter${iter}-${label}-drive.png`);
-  await holdKeys(page, ['KeyW', steerKey], 2500);
+  await holdKeys(page, ['KeyW', steerKey], 2000);
   await shot(page, `${dir}/iter${iter}-${label}-corner.png`);
   await dump(page, label.toUpperCase());
 }
@@ -64,20 +64,19 @@ try {
   console.log('UI pick', JSON.stringify(picked));
   await shot(s.page, `${dir}/iter${iter}-setup-spa-fog.png`);
   console.log('click Go ->', await clickText(s.page, 'Go!'));
-  await sleep(7000);
+  await sleep(5000);
   await shot(s.page, `${dir}/iter${iter}-spa-fog-grid.png`);
   await dump(s.page, 'SPA-FOG-UI');
   await drive(s.page, 'spa-fog');
 
   const variants = [
-    ['spa-clear', { trackId: 'spa-francorchamps', mode: 'practice', opponents: 0, timeOfDay: 'noon', weather: 'clear', weatherPreset: 'clear', timeClock: 13 }],
     ['brands-clear', { trackId: 'brands-hatch-indy', mode: 'practice', opponents: 0, timeOfDay: 'noon', weather: 'clear', weatherPreset: 'clear', timeClock: 13 }],
     ['brands-dusk-clear', { trackId: 'brands-hatch-indy', mode: 'practice', opponents: 0, timeOfDay: 'noon', weather: 'clear', weatherPreset: 'clear', timeClock: 18 }],
     ['brands-rain-night', { trackId: 'brands-hatch-indy', mode: 'practice', opponents: 0, timeOfDay: 'night', weather: 'rain', weatherPreset: 'rain', timeClock: 22 }],
   ];
   for (const [label, cfg] of variants) {
     await s.page.evaluate((c) => window.__webac.startRace(c), cfg);
-    await sleep(7000);
+    await sleep(5000);
     await shot(s.page, `${dir}/iter${iter}-${label}-grid.png`);
     await dump(s.page, label.toUpperCase() + '-GRID');
     if (label === 'brands-clear') {

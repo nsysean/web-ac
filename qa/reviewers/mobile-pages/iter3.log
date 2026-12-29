@@ -87,3 +87,177 @@ METRICS menu-portrait {
 }
 fps mobile menu 2s 4
 tap target Quick Race {"x":269.41998291015625,"y":265.14906311035156,"w":198,"h":43,"label":"Quick RaceGrid start against AI"}
+after QuickRace {"booted":true,"state":"select","phase":null,"entries":0,"player":null,"config":null}
+METRICS select-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [],
+ "smallTargets": [
+  {
+   "t": "←",
+   "w": 28,
+   "h": 28
+  },
+  {
+   "t": "",
+   "w": 16,
+   "h": 24
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "Brands",
+   "w": 54,
+   "h": 36
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 874,
+   "starting": 3770,
+   "ready": 4895
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 73,
+  "domContentLoaded": 1113,
+  "load": 1113,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 67,
+  "transferKB": 29685,
+  "slowest": [
+   "sky/night.hdr 786ms 6678KB",
+   "sky/day.hdr 414ms 5433KB",
+   "sky/overcast.hdr 381ms 4234KB",
+   "sky/sunset.hdr 299ms 4457KB",
+   "tex/gravel_arm.jpg 285ms 283KB"
+  ]
+ },
+ "canvas": [
+  292,
+  633,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "←",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "★",
+  "★",
+  "★",
+  "★",
+  "★",
+  "Brands",
+  "Countries",
+  "Categories",
+  "DLCs",
+  "Tags",
+  "Ratings & Favourites",
+  "All",
+  "View: Grid · 2 ▾",
+  "Sort: Name ↑",
+  "Close",
+  "Practice",
+  "Hotlap",
+  "Race",
+  "Weekend",
+  "Penalties",
+  "ABS",
+  "Traction control"
+ ]
+}
+SHOT FAILED qa/reviewers/mobile-pages/iter3-mobile-select.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a hi
+select scrollTop after swipe 285
+SHOT FAILED qa/reviewers/mobile-pages/iter3-mobile-select-scrolled.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a hi
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108
+    #error = new ProtocolError();
+             ^
+
+ProtocolError: Runtime.callFunctionOn timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+    at <instance_members_initializer> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+    at new Callback (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+    at CallbackRegistry.create (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+    at Connection._rawSend (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+    at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:72:14)
+    at #evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:388:50)
+    at ExecutionContext.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:302:36)
+    at IsolatedWorld.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/IsolatedWorld.js:103:30)
+    at CdpFrame.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:364:43)
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:101:27)
+
+Node.js v24.22.1

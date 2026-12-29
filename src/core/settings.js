@@ -31,6 +31,12 @@ export const WEATHER_PRESETS = Object.freeze([
 export const GRIP_PRESETS = Object.freeze([
   'dusty', 'old', 'slow', 'green', 'fast', 'optimum',
 ]);
+// AC assists tri-state: Off / Factory (only if the real car is fitted) / On
+// (forced). The legacy booleans assists.abs/tc stay in sync (mode !== 'off')
+// because game.js/physics read those.
+export const ASSIST_MODES = Object.freeze(['off', 'factory', 'on']);
+export const LANGUAGES = Object.freeze(['en', 'de', 'fr', 'it', 'es']);
+export const INPUT_METHODS = Object.freeze(['wheel', 'gamepad', 'keyboard']);
 
 function deepFreeze(obj) {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
@@ -41,11 +47,53 @@ function deepFreeze(obj) {
 }
 
 export const DEFAULT_SETTINGS = deepFreeze({
-  assists: { abs: true, tc: true, autoGear: true, stability: 0.5 },
+  // Default = AC "Racer" preset (recon settings-deep.md SS4): ABS/TC Factory,
+  // manual gearbox, auto clutch/blip, 50% stability, no ideal line.
+  assists: {
+    abs: true, tc: true, absMode: 'factory', tcMode: 'factory',
+    autoGear: false, autoClutch: true, autoBlip: true, idealLine: false,
+    stability: 0.5, damage: 0.5, fuelConsumption: true, tyreWear: 1,
+    tyreBlankets: true, slipstream: 1, penalties: true,
+  },
   camera: 'chase',
-  fov: 70,
-  volume: 0.8,
-  musicVolume: 0.4,
+  // AC vertical FOV: stock ~54-56 deg, slider 10-120 step 1 (settings-deep SS1.3).
+  fov: 56,
+  // AC audio defaults (settings-deep SS2): master/engine 1, tyres 0.8,
+  // surfaces 0.9, wind 0.5, opponents 0.8, UI music 0.5, UI sounds 0.7.
+  // engine/sfx/ambient/music keys are read by game.js _volume(kind).
+  volume: 1,
+  musicVolume: 0.5,
+  engineVolume: 1,
+  sfxVolume: 0.8,
+  ambientVolume: 0.5,
+  surfacesVolume: 0.9,
+  opponentsVolume: 0.8,
+  uiVolume: 0.7,
+  tyreSkidOnset: 133,
+  video: {
+    resolution: 'native', renderingMode: 'single', fullscreen: true,
+    vsync: false, framerateLimit: 0, anisotropic: 8, msaa: 2,
+    // worldDetail medium = perf default quality (AC shot shows Maximum)
+    worldDetail: 'medium', shadowResolution: 'ultra',
+    smoke: 'medium', smokeInMirrors: false, postProcessing: true,
+    effectPreset: 'default', overallQuality: 'high', glareQuality: 'high',
+    dofQuality: 'off', saturation: 100, motionBlur: 0,
+    crepuscularRays: true, heatShimmering: false, fxaa: false,
+    mirrorResolution: '256x1024', highQualityMirror: true,
+    reflectionResolution: 512, renderingFrequency: 6, renderingDistance: 500,
+    glanceSpeed: 0.5, gForceLateral: 1.4, gForceVertical: 1.4,
+    gForceLongitudinal: 1.4, cameraShake: 1, appOverlapping: false,
+    timeGap: true, lockHorizon: false, hideArms: false,
+    lockVirtualWheel: false, hideVirtualWheel: false, virtualWheelLimit: 270,
+  },
+  profile: { name: '', nationality: '', team: '' },
+  general: { language: 'en', ignoreDisplayScaling: false },
+  // input.js honours steerRate/steerSensitivity/steerExpo/gamepadDeadzone/
+  // rumble under settings.input (see _optionAny).
+  input: {
+    method: 'keyboard', steerRate: 1, steerSensitivity: 1, steerExpo: 0.6,
+    gamepadDeadzone: 0.12, rumble: 1, mouseSteering: false, mouseSpeed: 0.1,
+  },
   quality: 'medium', // perf: high (SSGI/4K shadows/god rays) is opt-in
   timeOfDay: 'noon',
   weather: 'clear',
@@ -65,6 +113,23 @@ export const DEFAULT_SETTINGS = deepFreeze({
     camera: 'KeyC',
     reset: 'KeyR',
     photo: 'F8',
+    // AC Main/Shifters/Secondary slots (settings-deep SS3.1-3.3). Persisted
+    // and rebindable; input.js does not consume these yet.
+    lookLeft: 'ArrowLeft',
+    lookRight: 'ArrowRight',
+    headlights: 'KeyL',
+    horn: 'KeyH',
+    gear1: 'Digit1', gear2: 'Digit2', gear3: 'Digit3', gear4: 'Digit4',
+    gear5: 'Digit5', gear6: 'Digit6', gear7: 'Digit7', reverse: 'Digit0',
+    pitLimiter: 'KeyP', kers: 'KeyK', drs: 'KeyJ',
+    brakeBalanceFront: 'BracketLeft', brakeBalanceRear: 'BracketRight',
+    turboUp: 'Equal', turboDown: 'Minus',
+    absUp: 'Semicolon', absDown: 'Quote',
+    tcUp: 'Comma', tcDown: 'Period',
+    engineBrakeUp: 'Slash', engineBrakeDown: 'Backslash',
+    mgukRecoveryUp: 'Numpad7', mgukRecoveryDown: 'Numpad4',
+    mgukDeliveryUp: 'Numpad8', mgukDeliveryDown: 'Numpad5',
+    mguhUp: 'Numpad9', mguhDown: 'Numpad6',
   },
   lastConfig: {
     mode: 'race',
@@ -88,6 +153,10 @@ export const DEFAULT_SETTINGS = deepFreeze({
     aiStrength: 90,
     aiVariation: 5,
     aiAggression: 50,
+    aiAggressionVariation: 10,
+    startRule: 'driveThrough',
+    windKmh: 16,
+    windDirDeg: 225,
     gridType: 'sameCar',
     penalties: 'casual',
     qualiMinutes: 10,
@@ -255,16 +324,111 @@ export function validateSettings(input) {
     const d = DEFAULT_SETTINGS;
 
     if (isPlainObject(input.assists)) {
-      out.assists.abs = boolOr(input.assists.abs, d.assists.abs);
-      out.assists.tc = boolOr(input.assists.tc, d.assists.tc);
-      out.assists.autoGear = boolOr(input.assists.autoGear, d.assists.autoGear);
-      out.assists.stability = clampNumber(input.assists.stability, 0, 1, d.assists.stability);
+      const a = input.assists;
+      // Tri-state wins when present; legacy boolean-only saves (and
+      // select.js's 4-field assists object) derive the mode from the bool.
+      for (const [modeKey, boolKey] of [['absMode', 'abs'], ['tcMode', 'tc']]) {
+        const mode = enumOr(a[modeKey], ASSIST_MODES, null);
+        if (mode !== null) {
+          out.assists[modeKey] = mode;
+          out.assists[boolKey] = mode !== 'off';
+        } else if (typeof a[boolKey] === 'boolean') {
+          out.assists[boolKey] = a[boolKey];
+          out.assists[modeKey] = a[boolKey] ? 'on' : 'off';
+        }
+      }
+      out.assists.autoGear = boolOr(a.autoGear, d.assists.autoGear);
+      out.assists.autoClutch = boolOr(a.autoClutch, d.assists.autoClutch);
+      out.assists.autoBlip = boolOr(a.autoBlip, d.assists.autoBlip);
+      out.assists.idealLine = boolOr(a.idealLine, d.assists.idealLine);
+      out.assists.stability = clampNumber(a.stability, 0, 1, d.assists.stability);
+      out.assists.damage = clampNumber(a.damage, 0, 1, d.assists.damage);
+      out.assists.fuelConsumption = boolOr(a.fuelConsumption, d.assists.fuelConsumption);
+      out.assists.tyreWear = clampInt(a.tyreWear, 0, 3, d.assists.tyreWear);
+      out.assists.tyreBlankets = boolOr(a.tyreBlankets, d.assists.tyreBlankets);
+      out.assists.slipstream = clampInt(a.slipstream, 1, 5, d.assists.slipstream);
+      out.assists.penalties = boolOr(a.penalties, d.assists.penalties);
     }
 
     out.camera = enumOr(input.camera, CAMERA_MODES, d.camera);
-    out.fov = clampNumber(input.fov, 40, 120, d.fov);
+    out.fov = clampNumber(input.fov, 10, 120, d.fov);
     out.volume = clampNumber(input.volume, 0, 1, d.volume);
     out.musicVolume = clampNumber(input.musicVolume, 0, 1, d.musicVolume);
+    out.engineVolume = clampNumber(input.engineVolume, 0, 1, d.engineVolume);
+    out.sfxVolume = clampNumber(input.sfxVolume, 0, 1, d.sfxVolume);
+    out.ambientVolume = clampNumber(input.ambientVolume, 0, 1, d.ambientVolume);
+    out.surfacesVolume = clampNumber(input.surfacesVolume, 0, 1, d.surfacesVolume);
+    out.opponentsVolume = clampNumber(input.opponentsVolume, 0, 1, d.opponentsVolume);
+    out.uiVolume = clampNumber(input.uiVolume, 0, 1, d.uiVolume);
+    out.tyreSkidOnset = clampNumber(input.tyreSkidOnset, 0, 200, d.tyreSkidOnset);
+
+    if (isPlainObject(input.video)) {
+      const v = input.video; const dv = d.video; const ov = out.video;
+      ov.resolution = enumOr(v.resolution,
+        ['native', '1280x720', '1366x768', '1600x900', '1920x1080', '2560x1440', '3440x1440'],
+        dv.resolution);
+      ov.renderingMode = enumOr(v.renderingMode, ['single', 'triple', 'oculus', 'openvr'], dv.renderingMode);
+      ov.fullscreen = boolOr(v.fullscreen, dv.fullscreen);
+      ov.vsync = boolOr(v.vsync, dv.vsync);
+      ov.framerateLimit = clampInt(v.framerateLimit, 0, 240, dv.framerateLimit);
+      ov.anisotropic = [0, 2, 4, 8, 16].includes(v.anisotropic) ? v.anisotropic : dv.anisotropic;
+      ov.msaa = [0, 2, 4, 8].includes(v.msaa) ? v.msaa : dv.msaa;
+      ov.worldDetail = enumOr(v.worldDetail, ['minimum', 'low', 'medium', 'high', 'maximum'], dv.worldDetail);
+      ov.shadowResolution = enumOr(v.shadowResolution, ['low', 'medium', 'high', 'ultra'], dv.shadowResolution);
+      ov.smoke = enumOr(v.smoke, ['off', 'low', 'medium', 'high', 'maximum'], dv.smoke);
+      ov.smokeInMirrors = boolOr(v.smokeInMirrors, dv.smokeInMirrors);
+      ov.postProcessing = boolOr(v.postProcessing, dv.postProcessing);
+      ov.effectPreset = enumOr(v.effectPreset, ['default', 'photographic', 'natural', 'sepia'], dv.effectPreset);
+      ov.overallQuality = enumOr(v.overallQuality, ['low', 'medium', 'high', 'veryHigh', 'ultra'], dv.overallQuality);
+      ov.glareQuality = enumOr(v.glareQuality, ['off', 'low', 'medium', 'high', 'veryHigh'], dv.glareQuality);
+      ov.dofQuality = enumOr(v.dofQuality, ['off', 'low', 'medium', 'high', 'veryHigh'], dv.dofQuality);
+      ov.saturation = clampNumber(v.saturation, 0, 200, dv.saturation);
+      ov.motionBlur = clampNumber(v.motionBlur, 0, 1, dv.motionBlur);
+      ov.crepuscularRays = boolOr(v.crepuscularRays, dv.crepuscularRays);
+      ov.heatShimmering = boolOr(v.heatShimmering, dv.heatShimmering);
+      ov.fxaa = boolOr(v.fxaa, dv.fxaa);
+      ov.mirrorResolution = enumOr(v.mirrorResolution, ['128x512', '256x1024', '512x2048'], dv.mirrorResolution);
+      ov.highQualityMirror = boolOr(v.highQualityMirror, dv.highQualityMirror);
+      ov.reflectionResolution = [256, 512, 1024, 2048].includes(v.reflectionResolution)
+        ? v.reflectionResolution : dv.reflectionResolution;
+      ov.renderingFrequency = clampInt(v.renderingFrequency, 1, 6, dv.renderingFrequency);
+      ov.renderingDistance = clampNumber(v.renderingDistance, 50, 2000, dv.renderingDistance);
+      ov.glanceSpeed = clampNumber(v.glanceSpeed, 0, 1, dv.glanceSpeed);
+      ov.gForceLateral = clampNumber(v.gForceLateral, 0, 3, dv.gForceLateral);
+      ov.gForceVertical = clampNumber(v.gForceVertical, 0, 3, dv.gForceVertical);
+      ov.gForceLongitudinal = clampNumber(v.gForceLongitudinal, 0, 3, dv.gForceLongitudinal);
+      ov.cameraShake = clampNumber(v.cameraShake, 0, 3, dv.cameraShake);
+      ov.appOverlapping = boolOr(v.appOverlapping, dv.appOverlapping);
+      ov.timeGap = boolOr(v.timeGap, dv.timeGap);
+      ov.lockHorizon = boolOr(v.lockHorizon, dv.lockHorizon);
+      ov.hideArms = boolOr(v.hideArms, dv.hideArms);
+      ov.lockVirtualWheel = boolOr(v.lockVirtualWheel, dv.lockVirtualWheel);
+      ov.hideVirtualWheel = boolOr(v.hideVirtualWheel, dv.hideVirtualWheel);
+      ov.virtualWheelLimit = clampNumber(v.virtualWheelLimit, 0, 900, dv.virtualWheelLimit);
+    }
+
+    if (isPlainObject(input.profile)) {
+      const str = (v) => (typeof v === 'string' ? v.trim().slice(0, 64) : '');
+      out.profile.name = str(input.profile.name);
+      out.profile.nationality = str(input.profile.nationality);
+      out.profile.team = str(input.profile.team);
+    }
+    if (isPlainObject(input.general)) {
+      out.general.language = enumOr(input.general.language, LANGUAGES, d.general.language);
+      out.general.ignoreDisplayScaling = boolOr(
+        input.general.ignoreDisplayScaling, d.general.ignoreDisplayScaling);
+    }
+    if (isPlainObject(input.input)) {
+      const i = input.input; const di = d.input;
+      out.input.method = enumOr(i.method, INPUT_METHODS, di.method);
+      out.input.steerRate = clampNumber(i.steerRate, 0.5, 1.8, di.steerRate);
+      out.input.steerSensitivity = clampNumber(i.steerSensitivity, 0.2, 2, di.steerSensitivity);
+      out.input.steerExpo = clampNumber(i.steerExpo, 0, 1, di.steerExpo);
+      out.input.gamepadDeadzone = clampNumber(i.gamepadDeadzone, 0, 0.5, di.gamepadDeadzone);
+      out.input.rumble = clampNumber(i.rumble, 0, 1, di.rumble);
+      out.input.mouseSteering = boolOr(i.mouseSteering, di.mouseSteering);
+      out.input.mouseSpeed = clampNumber(i.mouseSpeed, 0.01, 1, di.mouseSpeed);
+    }
     out.quality = enumOr(input.quality, QUALITY_LEVELS, d.quality, QUALITY_ALIASES);
     out.timeOfDay = enumOr(input.timeOfDay, TIMES_OF_DAY, d.timeOfDay);
     out.weather = enumOr(input.weather, WEATHERS, d.weather);
@@ -330,6 +494,10 @@ export function validateSettings(input) {
       out.lastConfig.aiStrength = clampNumber(c.aiStrength, 80, 100, dc.aiStrength);
       out.lastConfig.aiVariation = clampNumber(c.aiVariation, 0, 15, dc.aiVariation);
       out.lastConfig.aiAggression = clampNumber(c.aiAggression, 0, 100, dc.aiAggression);
+      out.lastConfig.aiAggressionVariation = clampNumber(c.aiAggressionVariation, 0, 25, dc.aiAggressionVariation);
+      out.lastConfig.startRule = enumOr(c.startRule, ['locked', 'driveThrough', 'time5', 'teleport'], dc.startRule);
+      out.lastConfig.windKmh = clampNumber(c.windKmh, 0, 40, dc.windKmh);
+      out.lastConfig.windDirDeg = clampNumber(c.windDirDeg, 0, 315, dc.windDirDeg);
       out.lastConfig.gridType = enumOr(c.gridType, ['sameCar', 'sameClass'], dc.gridType);
       out.lastConfig.penalties = c.penalties === false
         ? 'off' : enumOr(c.penalties, ['off', 'casual', 'strict'], dc.penalties);

@@ -87,5 +87,40 @@ landscape speedo scale .72→.5, `touch-action:pan-y` on UI scrollers
 (Go! reachable without 3.4k px scroll), coarse-pointer select targets
 (back 40², head/group tabs ≥36px).
 
-## Iter3
-(pending — see iter3.log)
+## Iter3 (merged tree 232adf7, postfx/GLB/HDR) — partial, renderer hung
+
+- Menu portrait ✓ shot viewed: rows 198×43, readable, no overlap
+  (`iter3-mobile-menu.png`); only Credits 35×15 sub-40. fps menu 4 (floor).
+- Select portrait: overflow [], Quick Race tap → `select` ✓, **swipe
+  scroll works** (`.sel-root` scrollTop 285 — pan-y fix verified).
+  Small targets remain: back 28² (iter3 coarse rule lost to select.js's
+  later-injected sheet — fixed now with `!important`, + swatches 34→40;
+  verify in iter4), stars 13×17 (rating, minor), tabs 36 ✓.
+- **Renderer then hung**: select screenshots + Go-probe evaluate hit
+  puppeteer protocol timeouts (SwiftShader main-thread saturation under
+  multi-reviewer contention); drive exited 1 before HUD/Pages/desktop.
+  `drive.mjs` shots now non-fatal (`safeShot`) so a hung shot can't kill
+  the run. HUD iter3 tweaks (timing 238, delta 252, landscape speedo .5,
+  sticky Go!) remain **unverified visually** — iter4 (already queued)
+  is the verification run.
+- **Perf regression from merge (real, not just floor):** boot ready
+  4895ms (was ~1700), resources 67 / **29.7MB raw** (was 41 / 3.5MB):
+  all four sky HDRs load up front (day 5.4 + night 6.7 + overcast 4.2 +
+  sunset 4.5MB) + ferrari.glb 1.7MB. On mobile data/Pages this is the
+  headline cost — lazy-load non-selected sky, compress HDR. Owners:
+  env/sky + loading.
+- Live Pages: VM Chrome egress still blocked; independent fetch
+  19:49 UTC returns current boot page (title/loading/touch line) ✓.
+  Live JS boot still unverified from VM.
+- Gear −1 start: not re-observed iter3 (hung before race); iter1+2 both
+  showed it — still flagged to physics/input/director.
+
+## Final verdict (round 2)
+
+Mobile menu/select/touch flow usable and verified (iter2 full + iter3
+menu/scroll); HUD portrait/landscape fixes verified iter2, iter3
+refinements pending iter4 shot. Blockers remaining are not mobile-UI:
+(1) 29.7MB up-front payload (4 HDR skies), (2) SwiftShader-floor fps
+0–4 driving — real-device fps unknown, draw calls 391/680k tris at low,
+(3) gear −1 reverse start, (4) live Pages boot unverifiable from VM
+(index fetch ✓, Pages 200 per coordinator).

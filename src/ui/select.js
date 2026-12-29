@@ -230,6 +230,11 @@ export function mount(rootEl, game, opts = {}) {
     aiStrength: clamp(num(opts.aiStrength ?? last.aiStrength, 90), 80, 100),
     aiVariation: clamp(num(opts.aiVariation ?? last.aiVariation, 5), 0, 15),
     aiAggression: clamp(num(opts.aiAggression ?? last.aiAggression, 50), 0, 100),
+    aiAggressionVariation: clamp(num(opts.aiAggressionVariation ?? last.aiAggressionVariation, 10), 0, 25),
+    startRule: ['locked', 'driveThrough', 'time5', 'teleport'].includes(opts.startRule ?? last.startRule)
+      ? (opts.startRule ?? last.startRule) : 'driveThrough',
+    windKmh: clamp(num(opts.windKmh ?? last.windKmh, 16), 0, 40),
+    windDirDeg: clamp(Math.round(num(opts.windDirDeg ?? last.windDirDeg, 225) / 45) * 45, 0, 315),
     gridType: ['sameCar', 'sameClass'].includes(opts.gridType ?? last.gridType)
       ? (opts.gridType ?? last.gridType) : 'sameCar',
     penalties: (opts.penalties ?? last.penalties) === 'off'
@@ -275,7 +280,9 @@ export function mount(rootEl, game, opts = {}) {
       timeClock: clockLabel(state.timeClock), weatherPreset: state.weatherPreset,
       startPos: state.startPos,
       aiStrength: state.aiStrength, aiVariation: state.aiVariation,
-      aiAggression: state.aiAggression, gridType: state.gridType,
+      aiAggression: state.aiAggression, aiAggressionVariation: state.aiAggressionVariation,
+      startRule: state.startRule, windKmh: state.windKmh, windDirDeg: state.windDirDeg,
+      gridType: state.gridType,
       penalties: state.penalties, qualiMinutes: state.qualiMinutes,
       gripPreset: state.gripPreset, ambientC: state.ambientC,
     };
@@ -409,10 +416,26 @@ export function mount(rootEl, game, opts = {}) {
                 <option value="pole">Pole position</option>
               </select>
             </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-ai-agg-var"
+                data-role="ai-aggression-variation-label">Aggression variation: &plusmn;10%</label>
+              <input id="sel-ai-agg-var" class="sel-range" type="range" min="0" max="25" step="1"
+                data-role="ai-aggression-variation" aria-label="Opponents aggression variation percent">
+            </div>
             <button type="button" class="sel-toggle" data-penalties aria-pressed="true">
               <span class="sel-check" aria-hidden="true"></span>
               <span>Penalties</span>
             </button>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-jumpstart">Penalty for jump start</label>
+              <select id="sel-jumpstart" class="sel-select" data-role="jump-start"
+                aria-label="Penalty for jump start">
+                <option value="locked">Disabled</option>
+                <option value="driveThrough">Drive-through</option>
+                <option value="time5">+5 seconds</option>
+                <option value="teleport">Teleport to pits</option>
+              </select>
+            </div>
           </div>
           <p class="sel-solo-note" data-role="solo-note" hidden>
             Solo session — open running, no grid. Quit from the pause menu when done.</p>
@@ -446,6 +469,20 @@ export function mount(rootEl, game, opts = {}) {
                 data-role="air-temp-label">Temperature: 22.0 &deg;C</label>
               <input id="sel-air-temp" class="sel-range" type="range" min="10" max="36" step="0.5"
                 data-role="air-temp" aria-label="Air temperature in degrees Celsius">
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-wind"
+                data-role="wind-label">Wind: 16.0 km/h SW</label>
+              <input id="sel-wind" class="sel-range" type="range" min="0" max="40" step="0.5"
+                data-role="wind" aria-label="Wind speed in kilometres per hour">
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-wind-dir">Wind direction:</label>
+              <select id="sel-wind-dir" class="sel-select" data-role="wind-dir"
+                aria-label="Wind direction">
+                ${['N','NE','E','SE','S','SW','W','NW'].map((d, i) =>
+                  `<option value="${i * 45}">${d}</option>`).join('')}
+              </select>
             </div>
           </div>
 
@@ -738,7 +775,11 @@ export function mount(rootEl, game, opts = {}) {
       `Strength variation: ±${state.aiVariation.toFixed(1)}%`;
     q('[data-role="ai-aggression"]').value = String(state.aiAggression);
     q('[data-role="ai-aggression-label"]').textContent =
-      `Opponents aggression: ${Math.round(state.aiAggression)}%`;
+      `Opponents aggression: ${Math.round(state.aiAggression)}±${Math.round(state.aiAggressionVariation)}%`;
+    q('[data-role="ai-aggression-variation"]').value = String(state.aiAggressionVariation);
+    q('[data-role="ai-aggression-variation-label"]').textContent =
+      `Aggression variation: ±${Math.round(state.aiAggressionVariation)}%`;
+    q('[data-role="jump-start"]').value = state.startRule;
     q('[data-role="grid-type"]').value = state.gridType;
     q('[data-role="startpos"]').value = state.startPos;
     const pen = q('[data-penalties]');
@@ -752,6 +793,10 @@ export function mount(rootEl, game, opts = {}) {
     q('[data-role="air-temp"]').value = String(state.ambientC);
     q('[data-role="air-temp-label"]').textContent =
       `Temperature: ${state.ambientC.toFixed(1)} °C`;
+    q('[data-role="wind"]').value = String(state.windKmh);
+    q('[data-role="wind-label"]').textContent =
+      `Wind: ${state.windKmh.toFixed(1)} km/h ${['N','NE','E','SE','S','SW','W','NW'][Math.round(state.windDirDeg / 45) % 8]}`;
+    q('[data-role="wind-dir"]').value = String(state.windDirDeg);
 
     q('[data-role="assist-preset"]').value = presetForAssists(settings.assists);
     qa('[data-assist]').forEach((b) => {
@@ -912,6 +957,10 @@ export function mount(rootEl, game, opts = {}) {
       ? showroomEl?.querySelector('[data-role="showroom-stage"]')
       : q('[data-role="hero-void"]');
     if (host && st.canvas.parentElement !== host) host.prepend(st.canvas);
+    // Alpha canvas over the SVG fallback would double-draw the car; hide the
+    // silhouette only once a real mesh is mounted (keep it if WebGL/mesh fails).
+    const svg = q('[data-role="hero-void"] .sel-hero-svg');
+    if (svg) svg.style.display = st.mesh ? 'none' : '';
     applyEnv();
     st.dirty = true;
   }
@@ -1047,6 +1096,9 @@ export function mount(rootEl, game, opts = {}) {
       aiStrength: state.aiStrength,
       aiVariation: state.aiVariation,
       aiAggression: state.aiAggression,
+      aiAggressionVariation: state.aiAggressionVariation,
+      startRule: state.startRule,
+      windKmh: state.windKmh, windDirDeg: state.windDirDeg,
       gridType: state.gridType,
       penalties: state.penalties,
       qualiMinutes: state.qualiMinutes,
@@ -1157,6 +1209,18 @@ export function mount(rootEl, game, opts = {}) {
       renderSetup(); persist();
     } else if (role === 'ai-aggression') {
       state.aiAggression = clamp(Math.round(+e.target.value), 0, 100);
+      renderSetup(); persist();
+    } else if (role === 'ai-aggression-variation') {
+      state.aiAggressionVariation = clamp(Math.round(+e.target.value), 0, 25);
+      renderSetup(); persist();
+    } else if (role === 'jump-start') {
+      state.startRule = e.target.value;
+      renderSetup(); persist();
+    } else if (role === 'wind') {
+      state.windKmh = clamp(+e.target.value, 0, 40);
+      renderSetup(); persist();
+    } else if (role === 'wind-dir') {
+      state.windDirDeg = clamp(Math.round(+e.target.value), 0, 315);
       renderSetup(); persist();
     } else if (role === 'quali-minutes') {
       state.qualiMinutes = clamp(Math.round(+e.target.value), 1, 60);
