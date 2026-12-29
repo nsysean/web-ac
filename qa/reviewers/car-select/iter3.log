@@ -1,1 +1,143 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+clicked {"x":541.5294036865234,"y":297.0220489501953,"label":"Quick RaceGrid start against AI","cls":"acm-item"}
+METRICS {
+ "hero": {
+  "x": 14,
+  "y": 55,
+  "w": 605,
+  "h": 376,
+  "font": "13px",
+  "bg": "rgba(0, 0, 0, 0)",
+  "text": "A\n        Abarth 500 Assetto Corse\n        \n      \n      \n      \n      \n      \n      \n      \n        \n    \n    \n    \n  \n"
+ },
+ "void": {
+  "x": 14,
+  "y": 148,
+  "w": 349,
+  "h": 187,
+  "font": "13px",
+  "bg": "rgb(0, 0, 0)",
+  "text": ""
+ },
+ "svg": {
+  "x": 0,
+  "y": 0,
+  "w": 0,
+  "h": 0,
+  "font": "13px",
+  "bg": "rgba(0, 0, 0, 0)",
+  "text": ""
+ },
+ "name": {
+  "x": 58,
+  "y": 55,
+  "w": 363,
+  "h": 43,
+  "font": "30.72px",
+  "bg": "rgba(0, 0, 0, 0)",
+  "text": "Abarth 500 Assetto Corse"
+ },
+ "main": {
+  "x": 0,
+  "y": 43,
+  "w": 1280,
+  "h": 616,
+  "font": "13px",
+  "bg": "rgba(0, 0, 0, 0)",
+  "text": "A\n        Abarth 500 Assetto Corse\n        \n      \n      \n      \n      \n      \n      \n      \n        \n    \n    \n    \n  \n"
+ },
+ "carsCol": {
+  "x": 0,
+  "y": 43,
+  "w": 634,
+  "h": 616,
+  "font": "13px",
+  "bg": "rgb(37, 37, 37)",
+  "text": "A\n        Abarth 500 Assetto Corse\n        \n      \n      \n      \n      \n      \n      \n      \n        \n    \n    \n    \n  \n"
+ },
+ "tracksCol": {
+  "x": 634,
+  "y": 43,
+  "w": 346,
+  "h": 616,
+  "font": "13px",
+  "bg": "rgb(15, 16, 18)",
+  "text": "Choose a track\n          \n          3 layouts\n          View: Grid · 2 ▾\n          Sort: Name ↑\n          Close\n        "
+ },
+ "setup": {
+  "x": 980,
+  "y": 43,
+  "w": 300,
+  "h": 616,
+  "font": "13px",
+  "bg": "rgb(30, 30, 28)",
+  "text": "Quick Drive\n        \n          \n            Practice\n            Hotlap\n            Race\n            Weekend\n        \n  "
+ },
+ "carList": {
+  "x": 14,
+  "y": 479,
+  "w": 605,
+  "h": 143,
+  "font": "13px",
+  "bg": "rgba(0, 0, 0, 0)",
+  "text": "Street\n    \n      Abarth 500 Assetto Corse\n      \n      \n      \n    \n    \n      BMW M3 E92\n      \n      \n      \n    \n   "
+ },
+ "selected": {
+  "x": 14,
+  "y": 510,
+  "w": 601,
+  "h": 31,
+  "font": "13px",
+  "bg": "rgb(58, 140, 188)",
+  "text": "Abarth 500 Assetto Corse"
+ },
+ "swatch": {
+  "x": 14,
+  "y": 106,
+  "w": 34,
+  "h": 34,
+  "font": "13px",
+  "bg": "rgb(242, 242, 242)",
+  "text": ""
+ },
+ "swatches": 4,
+ "rows": 12,
+ "chips": [],
+ "tags": [
+  "#Street",
+  "fwd",
+  "manual",
+  "italy"
+ ],
+ "spec": "Specs:195bhp, 300Nm, 930kg, 0.21 hp/kg, 221km/h, 6.0s 0-100",
+ "kvs": [
+  "Brand:Abarth",
+  "Country:Italy",
+  "Class:street",
+  "Year:2014",
+  "Parent:None",
+  "Author:WEB-AC"
+ ],
+ "bodyScrollW": 1280,
+ "innerW": 1280,
+ "innerH": 720,
+ "showroomBtns": [],
+ "heroCanvas": {
+  "w": 349,
+  "h": 187
+ },
+ "svgVisible": false,
+ "groupTabs": [
+  "Brands",
+  "Countries",
+  "Categories",
+  "DLCs",
+  "Tags",
+  "Ratings & Favourites",
+  "All"
+ ],
+ "visibleRows": 6
+}
+CLICK MISS GT3
+clicked {"x":39.65625,"y":457.484375,"label":"Brands","cls":"sel-group-tab"}

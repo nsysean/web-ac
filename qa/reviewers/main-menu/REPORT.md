@@ -78,7 +78,14 @@ no title, no focus box.
 - Removed mount autofocus (white focus box); keyboard nav unchanged
   (handler accepts body focus, arrows focus the row).
 - 'No favourites…' -> 'No favorites…' (matches Favorites heading).
-<!-- ITER3-VERIFY -->
+Verified `iter3.png` (after 4 queue-starved attempts 20/30/25/45 min +
+runtime restart; RAM gate 141-340MiB): booted state=menu, geo popped=0,
+sectionVis=hidden, active=BODY — straight red rail, no left title, no
+focus box, Drive row dark+red bar. Hover/keys/help/replays steps then died
+(Target closed during hover screenshot at session timeout); hover pop/title
+already verified iter2, idle-clear shares that mouseenter path. Console
+errors: none captured before browser death in iter2/iter3 (errors line not
+reached).
 ## Remaining gaps ranked
 1. Start screen 2×2 tiles (316×164, 6px gutter, corner labels Main Menu/
    Career/Special Events/Custom Championships, badge on cross gutter) +

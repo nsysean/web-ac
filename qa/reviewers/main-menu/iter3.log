@@ -27,3 +27,16 @@
 booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
 shot qa/reviewers/main-menu/iter3.png
 geo {"layout":[286,36,768,625],"rail":[286,122,70,353],"wordmark":[286,77,70,23],"centre":[440,124,204,476],"right":[660,134,394,527],"media":[660,467,394,150],"section":[30,205,245,49],"title":"Drive","selected":"Drive","popped":0,"sectionVis":"hidden","active":"BODY"}
+shot retry qa/reviewers/main-menu/iter3-hover.png TargetCloseError: Protocol error (Page.captureScreenshot): Target closed
+shot retry qa/reviewers/main-menu/iter3-hover.png TargetCloseError: Protocol error (Page.captureScreenshot): Session closed. Most 
+shot FAILED qa/reviewers/main-menu/iter3-hover.png
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99
+                throw new Error(message(this));
+                      ^
+
+Error: Attempted to use detached Frame 'C8D113A0A7C2BD1D8EC8F905B6F0A2A7'.
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99:23)
+    at CdpPage.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:809:39)
+    at file:///home/hatch/workspace/web-ac/qa/reviewers/main-menu/drive.mjs:37:18
+
+Node.js v24.22.1

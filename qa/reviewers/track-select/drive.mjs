@@ -1,6 +1,7 @@
 // Reviewer 3 (track select) driver. Real mouse clicks only; __webac read-only state check.
 // Usage: node qa/reviewers/track-select/drive.mjs <iterN>
-import { launchGame, shot, sleep, gameState } from '../harness.mjs';
+import { launchGame, shot as rawShot, sleep, gameState } from '../harness.mjs';
+async function shot(page,path){for(let i=0;i<3;i++){try{return await rawShot(page,path)}catch(e){console.log('shot retry',path,e.message);await sleep(1500)}}console.log('SHOT FAILED',path)}
 
 const iter = process.argv[2] || 'iter1';
 const dir = 'qa/reviewers/track-select';
