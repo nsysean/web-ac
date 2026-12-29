@@ -1,2 +1,12 @@
 [harness] RAM gate: 193MiB available < 350MiB, waiting…
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+file:///home/hatch/workspace/web-ac/qa/reviewers/harness.mjs:64
+    if (Date.now() - t0 > timeoutMs) throw new Error('browser lock timeout (30m) — another reviewer session is stuck?');
+                                           ^
+
+Error: browser lock timeout (30m) — another reviewer session is stuck?
+    at acquireLock (file:///home/hatch/workspace/web-ac/qa/reviewers/harness.mjs:64:44)
+    at async launchGame (file:///home/hatch/workspace/web-ac/qa/reviewers/harness.mjs:107:18)
+    at async file:///home/hatch/workspace/web-ac/qa/reviewers/circuits-env/drive.mjs:48:11
+
+Node.js v24.22.1

@@ -252,3 +252,28 @@ if (mode === 'all') {
   } finally { await s.close(); }
   console.log('closed totalWallMs', Date.now() - t0);
 }
+
+// mode 'hud': shortest possible lock hold — verify HUD refinements only.
+if (mode === 'hud') {
+  const s = await launchGame({ width: 390, height: 844, mobile: true });
+  try {
+    console.log('HUDRUN booted', s.booted, JSON.stringify(await gameState(s.page)));
+    await s.page.evaluate(() => window.__webac.startRace({ mode: 'practice', opponents: 0 }));
+    await sleep(3000);
+    for (let i = 0; i < 8; i++) { const g = await gameState(s.page); if (g.state === 'race') break; await sleep(1000); }
+    console.log('TOUCH', JSON.stringify(await s.page.evaluate(() => {
+      const rect = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
+      return { speedo: rect('.ac-speedo'), timing: rect('.ac-timing'), delta: rect('.ac-delta-slot'),
+        minimap: rect('.ac-minimap-slot'), touchHidden: document.querySelector('.wtc')?.hidden ?? null,
+        gear: window.__webac?.playerState?.gear ?? null };
+    })));
+    try { await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-hud.png`); } catch (e) { console.log('shot fail', String(e).slice(0,120)); }
+    console.log('fps mobile driving 2s', await fps(s.page, 2000));
+    await s.page.setViewport({ width: 844, height: 390, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    await sleep(1000);
+    try { await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-landscape.png`); } catch (e) { console.log('shot fail', String(e).slice(0,120)); }
+    console.log('state', JSON.stringify(await gameState(s.page)));
+    console.log('errors', s.errors.length ? s.errors : 'none');
+  } finally { await s.close(); }
+  console.log('closed totalWallMs', Date.now() - t0);
+}

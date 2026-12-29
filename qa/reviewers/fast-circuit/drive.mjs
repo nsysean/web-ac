@@ -12,16 +12,20 @@ const dir = 'qa/reviewers/fast-circuit';
 const s = await launchGame();
 const page = s.page;
 const held = new Set();
+// Screenshot timeouts under RAM starvation must not kill the lap.
+async function safeShot(page, path) {
+  try { await safeShot(page, path); } catch (e) { console.log('shot failed', path, String(e).slice(0, 80)); }
+}
 async function setKeys(want) {
   for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
   for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
 }
 try {
   console.log('booted', s.booted, JSON.stringify(await gameState(page)));
-  await shot(page, `${dir}/${iter}-menu.png`);
+  await safeShot(page, `${dir}/${iter}-menu.png`);
   console.log('click Drive:', await clickText(page, 'Drive'));
   await sleep(900);
-  await shot(page, `${dir}/${iter}-select.png`);
+  await safeShot(page, `${dir}/${iter}-select.png`);
   // Monza card (real click)
   const card = await page.evaluate(() => {
     const e = document.querySelector('[data-track-card="monza"]');
@@ -50,7 +54,7 @@ try {
     await sleep(3000);
   }
   console.log('race state', JSON.stringify(await gameState(page)));
-  await shot(page, `${dir}/${iter}-grid.png`);
+  await safeShot(page, `${dir}/${iter}-grid.png`);
   // Wait out countdown / loading: poll phase
   for (let i = 0; i < 40; i++) {
     const st = await gameState(page);
@@ -124,7 +128,7 @@ try {
     if (mi < milestones.length && info.progress >= milestones[mi][0] && laps === 0) {
       const [mp, name] = milestones[mi++];
       console.log(`shot ${name} progress=${info.progress.toFixed(3)} speed=${Math.round(info.speedKmh)} lat=${info.lateral.toFixed(1)} surf=${info.surface}`);
-      await shot(page, `${dir}/${iter}-${name}.png`);
+      await safeShot(page, `${dir}/${iter}-${name}.png`);
     }
     if (mi >= milestones.length && laps >= 1) break;
     if (samples % 40 === 0) console.log(`t=${Math.round((Date.now()-t0)/1000)}s progress=${info.progress.toFixed(3)} speed=${Math.round(info.speedKmh)} lat=${info.lateral.toFixed(1)} phase=${info.phase}`);

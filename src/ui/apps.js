@@ -372,6 +372,11 @@ export function createApps(opts = {}) {
   // ---- visibility / collapse state --------------------------------------
   const visible = {};
   const collapsed = {};
+  // Tower window cap: hud shrinks it on short viewports so the relative
+  // widget below/above it stays on screen (12-row tower + 8-row relative
+  // cannot both fit under the timing panel at 720p).
+  const maxStandingRows = Math.min(MAX_STANDING_ROWS,
+    Math.max(5, Math.round(num(options.maxStandingRows, MAX_STANDING_ROWS))));
   const visibleOpt = options.visible;
   for (const id of APP_IDS) {
     visible[id] = Array.isArray(visibleOpt)
@@ -737,17 +742,17 @@ export function createApps(opts = {}) {
     // window around the player (or the next rows when no player is known).
     let indices;
     let showSep = false;
-    if (entries.length <= MAX_STANDING_ROWS) {
+    if (entries.length <= maxStandingRows) {
       indices = entries.map((_, i) => i);
-    } else if (playerAt >= MAX_STANDING_ROWS) {
-      const tailCount = MAX_STANDING_ROWS - 3;
+    } else if (playerAt >= maxStandingRows) {
+      const tailCount = maxStandingRows - 3;
       let start = clamp(playerAt - Math.floor(tailCount / 2), 3,
         entries.length - tailCount);
       indices = [0, 1, 2];
       for (let i = start; i < start + tailCount; i++) indices.push(i);
       showSep = start > 3;
     } else {
-      indices = Array.from({ length: MAX_STANDING_ROWS }, (_, i) => i);
+      indices = Array.from({ length: maxStandingRows }, (_, i) => i);
     }
     if (standingsSep.hidden === showSep) standingsSep.hidden = !showSep;
 

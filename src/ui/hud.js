@@ -119,7 +119,7 @@ const CSS = `
 .ac-time-row.ac-pred .ac-val.ac-invalid{color:#5c6672}
 .ac-toast.ac-toast-best{border-left-color:#b400ff;color:#e6c2ff}
 /* Flag banner (MET recon: big flag + title in flag colour, top-centre) */
-.ac-flag-banner{display:none;margin:0 auto 10px;width:max-content;max-width:92vw;
+.ac-flag-banner{display:none;margin:10px auto 0;width:max-content;max-width:92vw;
   align-items:center;gap:14px;padding:10px 26px 10px 18px;border-radius:6px;
   font-size:30px;font-weight:900;font-style:italic;letter-spacing:.08em;text-transform:uppercase;
   box-shadow:0 10px 34px rgba(0,0,0,.55)}
@@ -159,6 +159,12 @@ const CSS = `
 /* gold P1 is class-driven (.wa-p1 in apps.js), not first-child */
 .ac-hud .ac-apps-slot .wa-gap{color:#ff8c1a;font-weight:700} /* GAP orange */
 .ac-hud .ac-apps-slot .wa-name{font-weight:700}
+/* Relative first (driver-critical), then tower; stack scrolls and section
+   heads are clickable (apps root is pointer-events:none by default). */
+.ac-hud .ac-apps-slot>*{pointer-events:auto;scrollbar-width:thin}
+.ac-hud .ac-apps-slot .wa-apps-bar{order:-2}
+.ac-hud .ac-apps-slot .wa-app[data-app="relative"]{order:-1}
+.ac-hud .ac-apps-slot .wa-row{min-height:19px;padding:1px 3px}
 
 /* ---- bottom-right ACC cluster: huge gear, speed right, RPM arc + LEDs ---- */
 .ac-speedo{position:absolute;right:0;bottom:0;width:min(32vw,460px);min-width:372px;
@@ -539,14 +545,16 @@ class Hud {
       </section>
 
       <div class="ac-centre">
-        <div class="ac-flag-banner" data-r="flagBanner" role="status"><span class="ac-flag-glyph"></span><span class="ac-flag-title" data-r="flagTitle"></span></div>
-        <div class="ac-warning" data-r="warning"><header>Warning</header><div class="ac-warn-body" data-r="warnBody"></div></div>
-        <div class="ac-wrongway" data-r="wrongWay">! Wrong Way !</div>
-        <div class="ac-paused" data-r="paused">Paused</div>
+        <!-- Lights first: a flag/warning appearing at lights-out must not
+             shove the housing down (recon: lights above banner stack). -->
         <div class="ac-lights" data-r="lights" aria-hidden="true">
           ${'<div class="ac-light"></div>'.repeat(5)}
         </div>
         <div class="ac-go" data-r="go">GO!</div>
+        <div class="ac-flag-banner" data-r="flagBanner" role="status"><span class="ac-flag-glyph"></span><span class="ac-flag-title" data-r="flagTitle"></span></div>
+        <div class="ac-warning" data-r="warning"><header>Warning</header><div class="ac-warn-body" data-r="warnBody"></div></div>
+        <div class="ac-wrongway" data-r="wrongWay">! Wrong Way !</div>
+        <div class="ac-paused" data-r="paused">Paused</div>
         <div class="ac-finish-strip" data-r="finishStrip"></div>
         <div class="ac-toast" data-r="toast" role="status" aria-live="polite"></div>
       </div>
@@ -583,7 +591,15 @@ class Hud {
     if (this.destroyed) return;
     this.MinimapClass = mm?.Minimap || FallbackMinimap;
     try {
-      this.apps = apps?.createApps ? apps.createApps({ visible: ['standings', 'relative', 'tyres', 'damage'] }) : fallbackApps();
+      // Short viewports: cap tower window + collapse tyres/damage so the
+      // relative widget and tower both stay on screen at 720p (full stack
+      // is ~900px; slot under timing panel is ~396px at 720p).
+      const vh = window.innerHeight || 720;
+      this.apps = apps?.createApps ? apps.createApps({
+        visible: ['standings', 'relative', 'tyres', 'damage'],
+        collapsed: { tyres: vh < 900, damage: vh < 900 },
+        maxStandingRows: vh <= 800 ? 7 : vh <= 1000 ? 10 : 16,
+      }) : fallbackApps();
       if (this.apps?.element) this.r.appsSlot.appendChild(this.apps.element);
     } catch { this.apps = fallbackApps(); this.r.appsSlot.appendChild(this.apps.element); }
     try {

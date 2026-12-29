@@ -67,7 +67,7 @@ const MENU_AMBIENT_STATE = Object.freeze({ speedKmh: 0 });
 // Per-quality render caps. Shadow-map size / rain / cloud counts live in
 // environment.js and are selected by passing quality through (see _newScene).
 const QUALITY_CAPS = {
-  low: { pixelRatio: 0.75, shadows: false },
+  low: { pixelRatio: 0.6, shadows: false },
   medium: { pixelRatio: 1, shadows: true },
   high: { pixelRatio: 1.5, shadows: true },
   ultra: { pixelRatio: 2, shadows: true },

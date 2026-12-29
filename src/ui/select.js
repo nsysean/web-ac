@@ -136,7 +136,7 @@ const packOf = (c) => c?.pack || PACK_BY_ID[c?.id] || 'Base game';
 function carTags(c) {
   const cls = carClass(c);
   const tags = [`#${classLabel(c)}`, String(c?.drivetrain || '').toLowerCase(),
-    cls === 'road' ? 'street' : 'race',
+    cls === 'road' ? 'manual' : 'race',
     carCountry(c).toLowerCase().replace('united kingdom', 'uk')];
   if (c?.year && c.year < 1990) tags.push('vintage');
   return [...new Set(tags.filter(Boolean))];
@@ -843,7 +843,7 @@ export function mount(rootEl, game, opts = {}) {
     { id: 'sunset', label: 'Sunset', hemi: [0xffc9a3, 0x2c1a24, 0.75], key: [0xffa668, 2.7], rim: [0x7a86ff, 1.0] },
   ];
   const CAMERA_PRESETS = [ // az/el around nose=-Z; +az = front-right, nose-right
-    { az: 0.78, el: 0.24 }, { az: 1.57, el: 0.13 },
+    { az: 0.78, el: 0.16 }, { az: 1.57, el: 0.13 },
     { az: 2.36, el: 0.26 }, { az: 0, el: 0.18 },
   ];
 
@@ -867,8 +867,8 @@ export function mount(rootEl, game, opts = {}) {
     fill.position.set(-3.5, 2.0, -5.0);
     scene.add(hemi, key, rim, fill);
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(4.4, 56),
-      new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.32, metalness: 0.25 }));
+      new THREE.CircleGeometry(3.5, 56),
+      new THREE.MeshStandardMaterial({ color: 0x0d1114, roughness: 0.88, metalness: 0.0 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.012;
     scene.add(floor);
@@ -878,7 +878,7 @@ export function mount(rootEl, game, opts = {}) {
     stage = {
       renderer, scene, camera, hemi, key, rim, floor, canvas,
       mesh: null, meshKey: '', az: CAMERA_PRESETS[0].az, el: CAMERA_PRESETS[0].el,
-      dist: 7.6, camIdx: 0, lights: false, dirty: true, raf: 0, w: 0, h: 0,
+      dist: 6.3, camIdx: 0, lights: false, dirty: true, raf: 0, w: 0, h: 0,
     };
     let drag = null;
     canvas.addEventListener('pointerdown', (e) => {
@@ -935,7 +935,7 @@ export function mount(rootEl, game, opts = {}) {
     st.hemi.intensity = env.hemi[2];
     st.key.color.setHex(env.key[0]); st.key.intensity = env.key[1];
     st.rim.color.setHex(env.rim[0]); st.rim.intensity = env.rim[1];
-    st.floor.material.color.setHex(showroom.open && env.id === 'beach' ? 0xcbb489 : 0x14181f);
+    st.floor.material.color.setHex(showroom.open && env.id === 'beach' ? 0xcbb489 : 0x0d1114);
     st.dirty = true;
   }
 
@@ -1007,14 +1007,14 @@ export function mount(rootEl, game, opts = {}) {
     ensureShowroom();
     showroom.open = true;
     showroomEl.hidden = false;
-    if (stage) stage.dist = 8.8;
+    if (stage) stage.dist = 7.3;
     renderShowroomInfo();
     syncStage();
   }
   function closeShowroom() {
     showroom.open = false;
     if (showroomEl) showroomEl.hidden = true;
-    if (stage) stage.dist = 7.6;
+    if (stage) stage.dist = 6.3;
     syncStage();
   }
   function cycleColour(delta) {
@@ -1629,7 +1629,7 @@ const CSS = `
 .sel-swatch.is-on{outline:2px solid #3a8cbc;outline-offset:-2px;border-color:#fff}
 .sel-hero-void{position:relative;background:#000;overflow:hidden;
   background-image:radial-gradient(ellipse 74% 48% at 50% 84%,#1a1e24 0%,#0d1114 55%,#000 80%);
-  height:clamp(200px,30vh,290px)}
+  height:clamp(180px,26vh,260px)}
 .sel-hero-svg{position:absolute;left:9%;right:9%;bottom:9%;width:82%;height:auto;display:block}
 .sel-hero-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;
   cursor:grab;touch-action:none}
@@ -1666,13 +1666,13 @@ const CSS = `
 /* class filter row + car list (CM picker rail) */
 .sel-filter-row{display:flex;align-items:center;justify-content:space-between;
   gap:8px 14px;flex-wrap:wrap;margin:10px 0 6px;flex:none}
-.sel-filter-cats{display:flex;flex-wrap:wrap;gap:2px 10px}
+.sel-filter-cats{display:flex;flex-wrap:wrap;gap:2px 7px}
 .sel-group-tab{background:none;border:0;padding:2px 0;cursor:pointer;
-  font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:#6e6e6a}
+  font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:#6e6e6a}
 .sel-group-tab:hover{color:#d8d8d4}
 .sel-group-tab[aria-pressed="true"]{color:#fff;font-weight:700}
 .sel-car-filter{display:flex;align-items:center;gap:7px;font-size:12px;color:#9a9a96}
-.sel-car-filter input{width:128px;background:#1b1b1b;border:1px solid #3a3a3a;
+.sel-car-filter input{width:84px;background:#1b1b1b;border:1px solid #3a3a3a;
   color:#e8e8e6;padding:4px 8px;font:inherit;font-size:12.5px}
 .sel-group-head{font-size:12px;font-weight:700;letter-spacing:.05em;
   text-transform:uppercase;color:#fff;padding:10px 8px 4px}

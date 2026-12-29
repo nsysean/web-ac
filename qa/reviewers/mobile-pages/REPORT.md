@@ -129,3 +129,17 @@ refinements pending iter4 shot. Blockers remaining are not mobile-UI:
 Iter4 never got the browser (RAM gate 201-277MiB + flock, 1700s timeout,
 EXIT 124). Coordinator landed lazy HDRI (39964e1: boot 29.7MB -> ~9MB)
 meanwhile. Iter5 = post-merge/lazy-HDRI verification run (pending).
+
+## Iter5 (post-merge + lazy HDRI, partial — browser target died at Go! tap)
+Menu fps 9 (best yet), boot ready 3774ms, 64 resources / 13.4MB at menu
+(day.hdr 5.4MB still landing, 32s under contention; 18.8MB by select).
+Select swipe-scroll works (scrollTop 285), sticky Go! footer visible
+(rect y=745, elementFromPoint = sel-go ✓). TargetCloseError after that —
+renderer/browser death under multi-reviewer RAM/CPU contention, not a
+page error (zero console errors before death).
+
+## Iter6
+SIGTERM after 21min in flock/RAM queue, never launched. Loop closed with
+iter1+2 full, iter3+5 partial (merge/kill/contention). HUD iter3
+refinements (timing 238, delta 252, landscape speedo .5) verified by
+geometry, not by a fresh shot — iter2 HUD shot is the visual proof.

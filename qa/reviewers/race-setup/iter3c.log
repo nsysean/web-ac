@@ -1,0 +1,89 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+click Quick Race -> Quick RaceGrid start against AI
+SETUP {
+ "setupText": "Quick Drive | PRACTICE | HOTLAP | RACE | WEEKEND | Race — lights out against the grid. | Race duration: 5 laps | Opponents strength: 90.0±5.0% | Strength variation: ±5.0% | 11 opponents (max 11 · 26 pit boxes) | Opponents aggression: 50±10% | Grid type: | Same car | Same class | Starting position: | Last | Random | Pole position | Aggression variation: ±10% | Penalties | Penalty for jump start | Disabled | Drive-through | +5 seconds | Teleport to pits | Time: 14:00 | 08:00 | 13:00 | 18:00 | Weather: | Heavy Fog | Light Fog | Clear | Mid Clear | Light Clouds | Mid Clouds | Heavy Clouds | Rain (CSP) | Track: | Dusty | Old | Slow | Green | Fast | Optimum | Temperature: 22.0 °C | Wind: 16.0 km/h SW | Wind direction: | N | NE | E | SE | S | SW | W | NW | ASSISTS | Preset: | Gamer | Racer | Pro | Custom | ABS | Traction control | Automatic gearbox | Stability control: 50%",
+ "controls": [
+  "button[practice]",
+  "button[timetrial]",
+  "button[race]",
+  "button[quali]",
+  "input[laps]",
+  "input[quali-minutes]",
+  "input[ai-strength]",
+  "input[ai-variation]",
+  "input[opp]",
+  "input[ai-aggression]",
+  "select[grid-type]",
+  "select[startpos]",
+  "input[ai-aggression-variation]",
+  "button[Penalties]",
+  "select[jump-start]",
+  "input[time]",
+  "select[weather]",
+  "select[grip]",
+  "input[air-temp]",
+  "input[wind]",
+  "select[wind-dir]",
+  "select[assist-preset]",
+  "button[abs]",
+  "button[tc]",
+  "button[autoGear]",
+  "input[stability]"
+ ],
+ "go": {
+  "x": 1125,
+  "y": 670,
+  "w": 139,
+  "h": 40,
+  "bg": "rgb(42, 42, 42)",
+  "color": "rgb(232, 232, 230)",
+  "text": "Go!"
+ }
+}
+opp slider { x: 993.984375, y: 332.375, w: 268, value: '11', min: '0', max: '11' }
+laps slider { x: 993.984375, y: 180.875, w: 268, value: '5', min: '1', max: '50' }
+time slider {
+  x: 993.984375,
+  y: 398.5625,
+  w: 268,
+  value: '14',
+  min: '8',
+  max: '18'
+}
+ai-strength slider {
+  x: 993.984375,
+  y: 231.375,
+  w: 268,
+  value: '90',
+  min: '80',
+  max: '100'
+}
+ai-aggression slider {
+  x: 993.984375,
+  y: 382.875,
+  w: 268,
+  value: '50',
+  min: '0',
+  max: '100'
+}
+ai-variation slider { x: 993.984375, y: 281.875, w: 268, value: '5', min: '0', max: '15' }
+air-temp slider { x: 993.984375, y: 397.75, w: 268, value: '22', min: '10', max: '36' }
+weather select true
+grip select true
+grid select true
+grid back true
+ai-aggression-variation slider { x: 993.984375, y: 398.375, w: 268, value: '10', min: '0', max: '25' }
+wind slider { x: 993.984375, y: 398.25, w: 268, value: '16', min: '0', max: '40' }
+jump-start select true
+penalties off -> Penalties
+penalties on -> Penalties
+click Weekend -> Weekend
+quali slider {
+  x: 993.984375,
+  y: 248.171875,
+  w: 268,
+  value: '10',
+  min: '1',
+  max: '60'
+}

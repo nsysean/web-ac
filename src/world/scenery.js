@@ -53,10 +53,12 @@ function makeRng(seed) {
 function qualityScale(q) {
   if (typeof q === 'number') return q > 1.5 ? clamp(q / 3, 0.25, 1.5) : clamp(q, 0.2, 1.5);
   switch (String(q ?? 'high').toLowerCase()) {
-    case 'low': case 'potato': return 0.35;
-    case 'medium': case 'med': return 0.65;
-    case 'ultra': case 'max': return 1.4;
-    default: return 1; // high
+    // Perf: scenery was 722k tris/885 meshes at low, 1.7M at high —
+    // the frame killer. Tiers now actually scale density down.
+    case 'low': case 'potato': return 0.12;
+    case 'medium': case 'med': return 0.35;
+    case 'ultra': case 'max': return 1.0;
+    default: return 0.7; // high
   }
 }
 
@@ -523,14 +525,16 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
     box: track(new THREE.BoxGeometry(1, 1, 1)),
     cyl: track(new THREE.CylinderGeometry(0.5, 0.5, 1, 10)),
     cyl6: track(new THREE.CylinderGeometry(0.5, 0.62, 1, 6)),
-    cone: track(new THREE.ConeGeometry(0.5, 1, 9)),
+    cone: track(new THREE.ConeGeometry(0.5, 1, qScale < 0.5 ? 7 : 9)),
     cone4: track(new THREE.ConeGeometry(0.72, 1, 4)),
-    sphere: track(new THREE.SphereGeometry(0.5, 10, 8)),
-    blob: track(new THREE.IcosahedronGeometry(0.55, 1)),
+    sphere: track(qScale < 0.5
+      ? new THREE.SphereGeometry(0.5, 7, 5)
+      : new THREE.SphereGeometry(0.5, 10, 8)),
+    blob: track(new THREE.IcosahedronGeometry(0.55, qScale < 0.5 ? 0 : 1)),
     rock: track(new THREE.DodecahedronGeometry(0.55, 0)),
-    tyre: track(new THREE.TorusGeometry(0.34, 0.17, 7, 14)),
+    tyre: track(new THREE.TorusGeometry(0.34, 0.17, qScale < 0.5 ? 5 : 7, qScale < 0.5 ? 10 : 14)),
     plane: track(new THREE.PlaneGeometry(1, 1)),
-    disc: track(new THREE.CircleGeometry(0.5, 28)),
+    disc: track(new THREE.CircleGeometry(0.5, qScale < 0.5 ? 16 : 28)),
   };
   const matCache = new Map();
   // o.foliage marks leaf/foliage materials (canopies, bushes, hedges, tufts):
@@ -585,7 +589,10 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.castShadow = !!o.cast && shadows;
     im.receiveShadow = !!o.receive && shadows;
-    im.frustumCulled = false; // instances span the whole circuit
+    // Perf: cull whole instanced sets when off-screen (bounds computed
+    // from instance matrices; sets span the circuit but stands/crowd don't).
+    try { im.computeBoundingSphere(); im.frustumCulled = true; }
+    catch { im.frustumCulled = false; }
     track(im);
     parent.add(im);
     return im;
@@ -926,7 +933,7 @@ function buildGrandstand(ctx, { width = 72, rows = 10, label = 'WEB-AC  •  GRA
   }
   // Crowd: instanced bodies + heads, aisles left empty, occupancy by quality.
   const bodies = [], heads = [];
-  const occupancy = 0.45 + ctx.qScale * 0.4;
+  const occupancy = 0.12 + ctx.qScale * 0.55; // perf: crowd was ~1600 at low
   for (let r = 0; r < rows; r++) {
     const y = 2.2 + r * rowH + rowH / 2 + 0.25, z = r * rowDepth + 0.18;
     for (let x = -width / 2 + 1; x < width / 2 - 1; x += 0.64) {
@@ -1087,14 +1094,15 @@ function buildTyreStacks(ctx, group, corners) {
   const stackCols = [0xf2f2f0, 0xe63a2e, 0x1c1c20, 0x2a6bd6];
   for (const corner of corners) {
     const arcM = 26 + corner.strength * 30;                    // metres of stack run
-    const steps = Math.floor(arcM / 3.4);
+    const spacing = ctx.qScale < 0.2 ? 6.8 : ctx.qScale < 0.5 ? 4.6 : 3.4; // perf
+    const steps = Math.floor(arcM / spacing);
     for (let s = -steps; s <= steps; s++) {
-      const p = corner.progress + (s * 3.4) / ctx.length;
+      const p = corner.progress + (s * spacing) / ctx.length;
       const rows = Math.abs(s) < steps * 0.45 ? 2 : 1;         // double row at apex
       for (let r = 0; r < rows; r++) {
         const pos = ctx.place(p, corner.outside, ctx.barrier + 2.3 + r * 1.35);
         const col = stackCols[Math.abs(s + r) % stackCols.length];
-        const high = 3 + (Math.abs(s) % 2);
+        const high = ctx.qScale < 0.2 ? 2 : 3 + (Math.abs(s) % 2); // perf
         for (let t = 0; t < high; t++) {
           items.push({ x: pos.x, y: pos.y + 0.28 + t * 0.5, z: pos.z, rx: Math.PI / 2, sx: 1.55, sy: 1.55, sz: 1.55, color: t === 1 ? 0x1c1c20 : col });
         }
@@ -1235,7 +1243,7 @@ function buildSpectatorBank(ctx, { width = 46 } = {}) {
       width, 1.1 + i * 0.95, stepD + 0.4, 0, (1.1 + i * 0.95) / 2, i * stepD, { receive: true });
   }
   const bodies = [], heads = [];
-  const occupancy = 0.35 + ctx.qScale * 0.4;
+  const occupancy = 0.1 + ctx.qScale * 0.5; // perf
   for (let i = 1; i < steps; i++) {
     const y = 1.1 + i * 0.95, z = i * stepD - 0.5;
     for (let x = -width / 2 + 1.2; x < width / 2 - 1; x += 0.85) {
