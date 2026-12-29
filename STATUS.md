@@ -155,3 +155,23 @@ full race to results in browser, Pages serving the very latest commit (verify af
   aggression = setup value floored at Sean 0.8-1.0 random.
 - Tests after merge: node --test physics/timing/smoke = 38/38 pass.
 - Sean's visuals are the new baseline for reviewer screenshot comparison.
+
+## Perf pass 03:45-04:15 HKT 30 Dec — "why is everything broke"
+Diagnosis: not a crash (Pages 200, menu boots 0 console errors, tests green) — performance.
+Sean's SSGI/HDRI/PBR/GLB/4K-shadow stack at default HIGH + full 3D menu scene = menu 4-6fps,
+driving 0-1fps headless SwiftShader (mobile reviewer measured); boot payload 29.7MB (all 4
+HDR skies upfront); reviewer fixes unpushed so live lagged; VM RAM 109-414MiB available with
+11 reviewer drives queued on the one-browser flock.
+Fixes shipped: 56aea57 reviewer snapshot; 64db0f7 default quality medium (low on weak hw,
+high opt-in), pixelRatio caps low .75/med 1/high 1.5/ultra 2, SSGI+god-rays high-only,
+shadow maps 1024 med/2048 high (was 2048/4096), grass 8k/20k/45k (was 20k/38k/58k),
+menu/select/settings/results render 30fps cap + no postfx + pixelRatio<=1, dynamic quality
+scaler (sustained <22fps drops a tier session-only, >58 climbs back — a persisted 'high'
+can no longer brick it); a18d439 parent controls fix (S reverses, grid hold, low-fps sim
+budget, suite 51/51); 39964e1 lazy HDRI (only sunset sky preloads, day/night/overcast on
+demand via ensureHDRI, boot ~29.7MB -> ~9MB); b937370 menu backdrop builders at low,
+harness protocolTimeout 180s.
+Measured so far (headless SwiftShader, contended box): boot quality auto-dropped to low
+(pixelRatio .75, postfx off), menu fps 4 before cheap-backdrop fix; screenshot protocol
+timeout under saturation. Driving/cockpit fps + screenshots: perf-probe re-queued, numbers
+to follow. Real-GPU fps still unverified — headless numbers are a floor, not the product.
