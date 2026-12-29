@@ -196,3 +196,9 @@ Perf probe5 (contended box, 203-303MiB avail, 13 reviewers active): menu 2fps, d
 0fps, cockpit 1fps headless SwiftShader, errors none, shots perf5-driving.png +
 perf5-cockpit.png. Headless fps is contention-bound; re-measure on quiet box. Cockpit
 builder no-throw verified in browser (perf3+perf5), cameraMode=cockpit reached.
+
+**Overnight check 06:20 HKT:** reviewers/coordinator still active (files changing within
+minutes: car-select/track-select/main-menu/hud-speedo reviewer logs+screenshots, src/ui/hud.js),
+Pages 200, RAM ~214MiB available — node tests NOT re-run this check to avoid contending the
+reviewer browser flock (last run 38/38). Snapshot pushed; no duplicate coordinator spawned.
+Definition-of-done not yet met (headless driving fps, track direction/elevation, HUD apps).
