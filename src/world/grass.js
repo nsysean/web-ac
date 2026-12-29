@@ -46,10 +46,10 @@ function bladeBudget(q) {
     return 70000;
   }
   switch (String(q ?? 'high').toLowerCase()) {
-    case 'low': case 'potato': return 20000;
-    case 'medium': case 'med': return 38000;
+    case 'low': case 'potato': return 8000; // perf
+    case 'medium': case 'med': return 20000; // perf
     case 'ultra': case 'max': return 70000;
-    default: return 58000; // high / undefined
+    default: return 45000; // high / undefined (perf)
   }
 }
 

@@ -46,7 +46,7 @@ export const DEFAULT_SETTINGS = deepFreeze({
   fov: 70,
   volume: 0.8,
   musicVolume: 0.4,
-  quality: 'high',
+  quality: 'medium', // perf: high (SSGI/4K shadows/god rays) is opt-in
   timeOfDay: 'noon',
   weather: 'clear',
   units: 'kmh',

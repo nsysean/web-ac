@@ -855,12 +855,12 @@ export class PostFX {
     if (!this._mSSAO || !this._mGod || !this._mComposite) return;
     const high = this._quality === 'high';
     const u = this._mSSAO.uniforms;
-    u.uSamples.value = high ? 20 : 10;
+    u.uSamples.value = high ? 20 : 8;
     u.uRadius.value = high ? 1.15 : 1.35;
     u.uPower.value = high ? 1.55 : 1.35;
     this._mGod.uniforms.uSteps.value = high ? 32 : 18;
     this._mComposite.uniforms.uAOAmount.value = high ? 0.74 : 0.66;
-    this._mComposite.uniforms.uSSGIAmount.value = high ? 0.2 : 0.09;
+    this._mComposite.uniforms.uSSGIAmount.value = high ? 0.2 : 0; // perf: SSGI high-only
     if (this._mTonemap) {
       const tm = this._mTonemap.uniforms;
       tm.uCA.value = high ? 0.0035 : 0.0;
@@ -1269,8 +1269,8 @@ export class PostFX {
       uAOB.uDirection.value.set(0, 1 / this._halfH);
       this._pass(this._mAOBlur, rt.ssaoBlur2);
 
-      // 3. Screen-space god rays (quarter res).
-      if (godStrength > 0.001) {
+      // 3. Screen-space god rays (quarter res). Perf: high quality only.
+      if (this._quality === 'high' && godStrength > 0.001) {
         const uGod = this._mGod.uniforms;
         uGod.tScene.value = rt.scene.texture;
         uGod.tDepth.value = rt.scene.depthTexture;
@@ -1280,9 +1280,9 @@ export class PostFX {
         this._pass(this._mGod, rt.god);
       }
 
-      // 3b. SSGI approximation: blurred low-res scene colour.
+      // 3b. SSGI approximation: blurred low-res scene colour. Perf: high only.
       const uBlur = this._mBlur.uniforms;
-      if (rt.ssgiA && rt.ssgiB) {
+      if (this._quality === 'high' && rt.ssgiA && rt.ssgiB) {
         const uDown = this._mSSGI.uniforms;
         uDown.tScene.value = rt.scene.texture;
         uDown.uTexel.value.set(1 / w, 1 / h);

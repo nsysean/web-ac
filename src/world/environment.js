@@ -172,8 +172,8 @@ const WEATHER_PRESETS = {
 };
 
 const QUALITY = {
-  high:   { shadow: 4096, rain: 1500, stars: 900, clouds: 140, shadowExtent: 65 },
-  medium: { shadow: 2048, rain: 900,  stars: 550, clouds: 95,  shadowExtent: 58 },
+  high:   { shadow: 2048, rain: 1500, stars: 900, clouds: 140, shadowExtent: 65 }, // perf: 4K shadow map was a frame killer
+  medium: { shadow: 1024, rain: 900,  stars: 550, clouds: 95,  shadowExtent: 58 },
   low:    { shadow: 0,    rain: 400,  stars: 300, clouds: 55,  shadowExtent: 0 },
 };
 

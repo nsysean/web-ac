@@ -64,10 +64,10 @@ const MENU_AMBIENT_STATE = Object.freeze({ speedKmh: 0 });
 // Per-quality render caps. Shadow-map size / rain / cloud counts live in
 // environment.js and are selected by passing quality through (see _newScene).
 const QUALITY_CAPS = {
-  low: { pixelRatio: 1, shadows: false },
-  medium: { pixelRatio: 1.25, shadows: true },
-  high: { pixelRatio: 1.75, shadows: true },
-  ultra: { pixelRatio: 2.5, shadows: true },
+  low: { pixelRatio: 0.75, shadows: false },
+  medium: { pixelRatio: 1, shadows: true },
+  high: { pixelRatio: 1.5, shadows: true },
+  ultra: { pixelRatio: 2, shadows: true },
 };
 const QUALITY_RANK = { low: 0, medium: 1, high: 2, ultra: 3 };
 const HUD_INTERVAL = 1 / 30; // HUD DOM/canvas refresh; forced on message/countdown
@@ -80,17 +80,16 @@ function copyInput(dst, src) {
   return dst;
 }
 
-/** First-run quality guess for phones/tablets; desktops keep the default. */
+/** First-run quality: medium everywhere, low on weak hardware. High
+ * (SSGI/god-rays/large shadows) is opt-in via Settings — defaulting to it
+ * made the game 0-6 fps on modest GPUs / software rendering. */
 function detectQuality() {
   try {
-    const coarse = typeof matchMedia === 'function'
-      && matchMedia('(pointer: coarse)').matches;
-    if (!coarse) return null;
     const cores = navigator.hardwareConcurrency || 8;
     const mem = navigator.deviceMemory || 8; // GiB, Chromium only
     if (cores <= 4 || mem <= 4) return 'low';
     return 'medium';
-  } catch (e) { return null; }
+  } catch (e) { return 'medium'; }
 }
 
 function hasPersistedQuality() {
@@ -187,7 +186,7 @@ export class Game {
     this._qualityAuto = null;
     if (!hasPersistedQuality()) {
       const detected = detectQuality();
-      if (detected && QUALITY_RANK[detected] < QUALITY_RANK[this.settings.quality || 'high']) {
+      if (detected && QUALITY_RANK[detected] < QUALITY_RANK[this.settings.quality || 'medium']) {
         this.settings.quality = detected;
         this._qualityAuto = detected;
       }
@@ -252,7 +251,7 @@ export class Game {
     this.wet = null;
     this._sceneFog = null;
     this.post = null;
-    try { this.post = new PostFX(this.renderer, { quality: this.settings.quality || 'high' }); }
+    try { this.post = new PostFX(this.renderer, { quality: this.settings.quality || 'medium' }); }
     catch (e) { console.warn('[web-ac] postfx init failed', e); this.post = null; }
     this._disabled = new Set(); // optional subsystems that threw once
 
@@ -437,8 +436,8 @@ export class Game {
   }
 
   _quality() {
-    const q = String(this.settings.quality || 'high').toLowerCase();
-    return QUALITY_CAPS[q] ? q : 'high';
+    const q = String(this.settings.quality || 'medium').toLowerCase();
+    return QUALITY_CAPS[q] ? q : 'medium';
   }
 
   /** Quality for builders that only know low/medium/high. */
@@ -456,7 +455,7 @@ export class Game {
     const caps = QUALITY_CAPS[q];
     // Menu/select backdrop is a static car on a full circuit: cap its
     // resolution below race quality; restored when the race scene builds.
-    const cap = this._menuBackdrop ? Math.min(caps.pixelRatio, 1.25) : caps.pixelRatio;
+    const cap = this._menuBackdrop ? Math.min(caps.pixelRatio, 1) : caps.pixelRatio;
     const pr = Math.min(window.devicePixelRatio || 1, cap);
     if (!this.renderer.getPixelRatio || this.renderer.getPixelRatio() !== pr) {
       this.renderer.setPixelRatio(pr);
@@ -732,10 +731,41 @@ export class Game {
     this._setState('menu');
     this._mountScreen('menu', menuUI);
     this._lastTs = performance.now();
+    this._userQuality = this._quality();
+    this._perfWindow = { t: 0, frames: 0, lastDrop: 0 };
     const loop = (ts) => {
       this._raf = requestAnimationFrame(loop);
-      const dt = clamp((ts - this._lastTs) / 1000, 0, MAX_FRAME_DT);
+      const rawDt = (ts - this._lastTs) / 1000;
+      const dt = clamp(rawDt, 0, MAX_FRAME_DT);
       this._lastTs = ts;
+      // Dynamic quality scaler: sustained slow frames drop a tier (session
+      // only, never persisted) so a persisted 'high' can't brick the game
+      // on a modest GPU; sustained fast frames climb back to user quality.
+      if (rawDt > 0 && rawDt < 2) {
+        const pw = this._perfWindow;
+        pw.t += rawDt; pw.frames++;
+        if (pw.t >= 2.5) {
+          const fps = pw.frames / pw.t;
+          const rank = QUALITY_RANK[this._quality()];
+          const tiers = ['low', 'medium', 'high', 'ultra'];
+          if (fps < 22 && rank > 0 && ts - pw.lastDrop > 5000) {
+            this.settings.quality = tiers[rank - 1];
+            pw.lastDrop = ts;
+            console.warn(`[web-ac] perf: ${fps.toFixed(1)}fps, quality -> ${this.settings.quality}`);
+            try { this.applyQuality(); } catch (e) { /* keep playing */ }
+          } else if (fps > 58 && rank < QUALITY_RANK[this._userQuality]) {
+            this.settings.quality = tiers[rank + 1];
+            try { this.applyQuality(); } catch (e) { /* keep playing */ }
+          }
+          pw.t = 0; pw.frames = 0;
+        }
+      }
+      // Menus: 30fps cap — backdrop is a slow orbit, full-rate postfx there
+      // was pure waste (menu measured 4-6fps headless at high).
+      const menuish = this.state === 'menu' || this.state === 'select'
+        || this.state === 'settings' || this.state === 'results';
+      if (menuish && ts - (this._lastMenuRender || 0) < 33) return;
+      if (menuish) this._lastMenuRender = ts;
       try {
         this._frame(dt);
       } catch (e) {
@@ -1871,7 +1901,9 @@ export class Game {
         this.wet.update(this.camera, wetness);
       } catch (e) { this._disable('wet', e); this.wet = null; }
     }
-    if (this.post && this.post.enabled) {
+    const menuish = this.state === 'menu' || this.state === 'select'
+      || this.state === 'settings' || this.state === 'results';
+    if (this.post && this.post.enabled && !menuish) {
       try {
         this.post.render(this.scene, this.camera, { dt, environment: this.environment });
       } catch (e) {
