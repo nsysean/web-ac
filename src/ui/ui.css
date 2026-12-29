@@ -1,0 +1,15 @@
+/* WEB-AC UI — AC-style: near-black panels, red accent, italic condensed headings.
+   UI teams (B6/B7) own and expand this file. */
+:root{
+  --ac-bg:#0b0b0d; --ac-panel:rgba(18,18,22,.88); --ac-panel2:rgba(28,28,34,.92);
+  --ac-border:rgba(255,255,255,.12); --ac-text:#f2f2f2; --ac-muted:rgba(242,242,242,.62);
+  --ac-red:#e10600; --ac-red2:#ff2a1f; --ac-green:#2ee66b; --ac-amber:#ffb300;
+}
+.ac-panel{background:var(--ac-panel);border:1px solid var(--ac-border);color:var(--ac-text)}
+.ac-title{font-style:italic;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+.ac-btn{background:var(--ac-panel2);color:var(--ac-text);border:1px solid var(--ac-border);
+  padding:10px 18px;font:inherit;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  cursor:pointer;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.ac-btn:hover,.ac-btn:focus-visible{background:var(--ac-red);outline:none}
+.ac-btn.primary{background:var(--ac-red)}
+.ac-btn.primary:hover{background:var(--ac-red2)}

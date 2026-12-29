@@ -1,0 +1,5 @@
+recon/images/
+node_modules/
+*.log
+.DS_Store
+qa/
