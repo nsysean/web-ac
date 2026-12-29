@@ -124,3 +124,8 @@ refinements pending iter4 shot. Blockers remaining are not mobile-UI:
 0–4 driving — real-device fps unknown, draw calls 391/680k tris at low,
 (3) gear −1 reverse start, (4) live Pages boot unverifiable from VM
 (index fetch ✓, Pages 200 per coordinator).
+
+## Iter4/5 queue note
+Iter4 never got the browser (RAM gate 201-277MiB + flock, 1700s timeout,
+EXIT 124). Coordinator landed lazy HDRI (39964e1: boot 29.7MB -> ~9MB)
+meanwhile. Iter5 = post-merge/lazy-HDRI verification run (pending).

@@ -65,3 +65,51 @@ No source edits made by rev10 yet; fixes are prepared unapplied in
 On RESUME: re-check CLAIMS/mtimes/git diff, re-run Node probe, then iter1
 drive (before) → apply/adapt fixes → iter2 (GT3) → iter3 (formula/drift or
 regression), viewing every shot vs recon.
+
+## Round 2 (merged 232adf7, Sean GLB/postfx baseline) — re-probe 03:43 HKT
+Claimed CLAIMS R2 lines (carMesh/carMeshParts/cameras/cameraEffects + carModel).
+Node probe (`probe.mjs`, all 12 cars, procedural path — no GLB in Node) confirmed
+pre-fix: calipers 4/4 parented to spinning `wheelFront/wheelRear` every car;
+steering-wheel travel at full lock road 352–420° (per-car lock + ratio cap 12),
+GT3 270 ✓, formula 150, classic 200, drift 300; paint m0.24–0.30/r0.24–0.28/cc1
+for every colour (Sean gloss, no finish differentiation).
+Sean changes adapted to: (1) GLB body path (`carModel.js`, all closed-body cars;
+formula/312T procedural) — GLB `brake` mesh is disc-only (`metal_gray`, parsed
+ferrari.glb node/material table), no caliper mesh, so caliper-spin is procedural
+only; but GLB paint was single-finish m0.35/r0.28 and GLB roundels only when
+`opts.number` passed — game.js never passes it, so GLB GT3/drift had NO door
+roundels live. (2) Duplicate-decal branch gained `!body.usedModel` gate.
+(3) Wheel pivot indentation changed (apply script adapted).
+
+## Iter 1 — before (attempted, flock/RAM blocked)
+Two harness attempts queued 420 s + 1800 s, both timed out on flock/RAM gate
+(MemAvailable 150–350 MiB, ~15 reviewers queueing) — NO iter1 shots captured,
+browser never launched by rev10 (nothing to close). Before-evidence used instead:
+Node probe above + existing reviewer shots viewed vs recon: mobile-pages
+iter2-desktop-driving (chase Abarth, plain rear, no plate/roundel visible),
+cockpit iter1-formula-grid (SF15-T nose, tiny plate text), car-select
+iter1-gt3. Recon viewed: gt-bmw-m4-gt3-acc (rectangular door number board +
+big wing), formula-modern-sf15t, livery-deep-bmw-e30m3.
+
+## Fixes applied (apply-fixes.py, adapted; one indentation assert mid-run,
+## remainder applied manually + script corrected)
+1. Caliper reparented to steer/wheel pivot (steers, never spins); pivot named.
+2. Racing number seeded by model+paint (per-skin); explicit number threaded
+   buildBody→roundel (8 call sites); duplicate generic decal branch removed.
+3. Manufacturer/model exterior plates → generic `WEB-AC <CLASS>` (livery plate
+   + brandPlate). No logos.
+4. Steering travel per recon cockpit-dash §1: road 450, GT3 270, formula 135,
+   classic 270, drift 450; ratio cap 12→16 so road reaches 450 at full lock.
+5. Paint finish by colour family (`paintFinish`, exported; used by procedural
+   + GLB paint): silver/grey metallic m0.85/r0.30/cc0.7, pearl white
+   iridescence 0.35, satin black r0.38, saturated solid keeps Sean gloss
+   m0.27/r0.26/cc1.0/ccR0.04.
+6. mSide stripes: contrast backing band when paint near a stripe colour.
+7. GLB race classes (gt3/drift/formula/classic) get door roundels without
+   explicit number; road GLB stays plain.
+Node verify post-fix (probe.mjs): calipers 4/4 parent `steerPivot,wheelPivot`
+all 12 cars; steering 450/270/135/270/450 by class; wheel spin sign unchanged
+(rx −1.00); paintFinish samples: #c0c4cc/#8a8d93 metallic, #f2f2f2 pearl,
+#101216 satin, #d40000/#0033a0 solid. Syntax check carMesh/carMeshParts/
+carModel OK. Roundel/plate counts are 0 in Node (canvas unavailable) — visual
+count pending browser iter2/3 probe.

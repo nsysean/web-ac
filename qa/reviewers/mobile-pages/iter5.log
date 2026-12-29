@@ -1,0 +1,253 @@
+closed totalWallMs 0
+[harness] RAM gate: 294MiB available < 350MiB, waiting…
+[harness] RAM gate: 267MiB available < 350MiB, waiting…
+[harness] RAM gate: 227MiB available < 350MiB, waiting…
+[harness] RAM gate: 222MiB available < 350MiB, waiting…
+[harness] RAM gate: 202MiB available < 350MiB, waiting…
+[harness] RAM gate: 192MiB available < 350MiB, waiting…
+[harness] RAM gate: 196MiB available < 350MiB, waiting…
+[harness] RAM gate: 185MiB available < 350MiB, waiting…
+[harness] RAM gate: 187MiB available < 350MiB, waiting…
+[harness] RAM gate: 172MiB available < 350MiB, waiting…
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+MOBILE booted true launchWallMs 373179 {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+METRICS menu-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [
+  "acm-layout:20..770"
+ ],
+ "smallTargets": [
+  {
+   "t": "Credits",
+   "w": 35,
+   "h": 15
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 100,
+   "starting": 2481,
+   "ready": 3774
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 37,
+  "domContentLoaded": 211,
+  "load": 215,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 64,
+  "transferKB": 13369,
+  "slowest": [
+   "ui/replayUI.js 210ms 27KB",
+   "ui/photoMode.js 209ms 36KB",
+   "ui/hud.js 206ms 63KB",
+   "ui/select.js 196ms 93KB",
+   "ui/settingsScreen.js 195ms 50KB"
+  ]
+ },
+ "canvas": [
+  292,
+  633,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "",
+  "",
+  "",
+  "",
+  "",
+  "DriveJump straight into a race",
+  "Quick RaceGrid start against A",
+  "Time TrialHotlap against the c",
+  "PracticeFree running, no press",
+  "Race WeekendQualifying, then t",
+  "CareerA series of race weekend",
+  "SettingsAssists, camera, contr",
+  "How to PlayControls and drivin",
+  "Credits"
+ ]
+}
+fps mobile menu 2s 9
+tap target Quick Race {"x":269.41998291015625,"y":265.14906311035156,"w":198,"h":43,"label":"Quick RaceGrid start against AI"}
+after QuickRace {"booted":true,"state":"select","phase":null,"entries":0,"player":null,"config":null}
+METRICS select-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [],
+ "smallTargets": [
+  {
+   "t": "",
+   "w": 16,
+   "h": 24
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "Brands",
+   "w": 54,
+   "h": 36
+  },
+  {
+   "t": "Countries",
+   "w": 76,
+   "h": 36
+  },
+  {
+   "t": "Categories",
+   "w": 81,
+   "h": 36
+  },
+  {
+   "t": "DLCs",
+   "w": 33,
+   "h": 36
+  },
+  {
+   "t": "Tags",
+   "w": 33,
+   "h": 36
+  },
+  {
+   "t": "Ratings & Favourites",
+   "w": 154,
+   "h": 36
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 100,
+   "starting": 2481,
+   "ready": 3774
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 37,
+  "domContentLoaded": 211,
+  "load": 215,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 65,
+  "transferKB": 18802,
+  "slowest": [
+   "sky/day.hdr 32241ms 5433KB",
+   "ui/replayUI.js 210ms 27KB",
+   "ui/photoMode.js 209ms 36KB",
+   "ui/hud.js 206ms 63KB",
+   "ui/select.js 196ms 93KB"
+  ]
+ },
+ "canvas": [
+  292,
+  633,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "←",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "★",
+  "★",
+  "★",
+  "★",
+  "★",
+  "Brands",
+  "Countries",
+  "Categories",
+  "DLCs",
+  "Tags",
+  "Ratings & Favourites",
+  "All",
+  "View: Grid · 2 ▾",
+  "Sort: Name ↑",
+  "Close",
+  "Practice",
+  "Hotlap",
+  "Race",
+  "Weekend",
+  "Penalties",
+  "ABS",
+  "Traction control"
+ ]
+}

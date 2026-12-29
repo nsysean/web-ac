@@ -84,7 +84,7 @@ sub(P, """function makePaintMaterial(color) {
   if (sat < 0.09 && lum > 0.16) {
     return { metalness: 0.85, roughness: 0.30, clearcoat: 0.7, clearcoatRoughness: 0.10 };
   }
-  if (lum <= 0.05) {
+  if (lum <= 0.09 && sat < 0.06) {
     return { metalness: 0.30, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.14 };
   }
   return { metalness: 0.27, roughness: 0.26, clearcoat: 1.0, clearcoatRoughness: 0.04 };
@@ -163,15 +163,15 @@ sub(M, """  // --- livery / number roundels (defensive; parts may already liveri
   // through). The old code pasted a SECOND generic decal over the door
   // roundels whenever opts.number was set (duplicate/z-fight, and roundels
   // on road cars that should have none) — removed.""")
-sub(M, """    // No mirroring: parts/fallback wheels are finished on both faces, and
-    // a -1 scale flips winding/normals for no visual gain.
-    pivot.add(wheel);""",
-"""    // No mirroring: parts/fallback wheels are finished on both faces, and
-    // a -1 scale flips winding/normals for no visual gain.
-    pivot.add(wheel);
-    pivot.name = c.front ? 'steerPivot' : 'wheelPivot';
-    // Caliper belongs to the upright: steer with the pivot, never spin.
-    if (wheel.userData && wheel.userData.caliper) pivot.add(wheel.userData.caliper);""")
+sub(M, """      // No mirroring: parts/fallback wheels are finished on both faces, and
+      // a -1 scale flips winding/normals for no visual gain.
+      pivot.add(wheel);""",
+"""      // No mirroring: parts/fallback wheels are finished on both faces, and
+      // a -1 scale flips winding/normals for no visual gain.
+      pivot.add(wheel);
+      pivot.name = c.front ? 'steerPivot' : 'wheelPivot';
+      // Caliper belongs to the upright: steer with the pivot, never spin.
+      if (wheel.userData && wheel.userData.caliper) pivot.add(wheel.userData.caliper);""")
 
 # --- 7. steering-wheel travel per recon cockpit-dash §1 + ratio cap ---
 for old, new in [("wheelHalfDeg: 420", "wheelHalfDeg: 450"),

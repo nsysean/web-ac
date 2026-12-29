@@ -51,19 +51,19 @@ const CLASS_DIMS = {
 const CLASS_TUNE = {
   road:    { roll: 0.040, pitch: 0.030, rollTau: 0.20, pitchTau: 0.16, pivotY: 0.32,
              camber: [1.0, 1.4], inset: [0.025, 0.018], squash: 0.982,
-             wheelHalfDeg: 420, aero: 0.006, lockDeg: 31 },
+             wheelHalfDeg: 450, aero: 0.006, lockDeg: 31 },
   gt3:     { roll: 0.016, pitch: 0.014, rollTau: 0.11, pitchTau: 0.10, pivotY: 0.22,
              camber: [2.6, 2.0], inset: [0.006, 0.002], squash: 0.988,
              wheelHalfDeg: 270, aero: 0.026, lockDeg: 24 },
   formula: { roll: 0.006, pitch: 0.005, rollTau: 0.07, pitchTau: 0.07, pivotY: 0.16,
              camber: [3.2, 1.6], inset: [0.0, 0.0], squash: 0.990,
-             wheelHalfDeg: 150, aero: 0.030, lockDeg: 16 },
+             wheelHalfDeg: 135, aero: 0.030, lockDeg: 16 },
   classic: { roll: 0.024, pitch: 0.020, rollTau: 0.17, pitchTau: 0.14, pivotY: 0.26,
              camber: [1.2, 0.6], inset: [0.010, 0.0], squash: 0.986,
-             wheelHalfDeg: 200, aero: 0.010, lockDeg: 22 },
+             wheelHalfDeg: 270, aero: 0.010, lockDeg: 22 },
   drift:   { roll: 0.038, pitch: 0.032, rollTau: 0.19, pitchTau: 0.15, pivotY: 0.30,
              camber: [3.0, 1.0], inset: [0.012, 0.006], squash: 0.984,
-             wheelHalfDeg: 300, aero: 0.004, lockDeg: 50 },
+             wheelHalfDeg: 450, aero: 0.004, lockDeg: 50 },
 };
 const tuneOf = (carDef) => CLASS_TUNE[carDef?.class] || CLASS_TUNE.road;
 
@@ -521,7 +521,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   } else {
     modelResult = null;
     try {
-      if (typeof parts.buildBody === 'function') body = parts.buildBody(carDef, color);
+      if (typeof parts.buildBody === 'function') body = parts.buildBody(carDef, color, number);
     } catch (err) { console.warn('[carMesh] buildBody failed, using fallback', err); }
     if (!body || !body.group) {
       try { body = fallbackBody(carDef, color, dims); }
@@ -535,37 +535,10 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   }
   sprung.add(body.group);
 
-  // --- livery / number roundels (defensive; parts may already liveried) ---
-  // The model path places its own door roundels when opts.number is given.
-  if (!body.usedModel && number != null && typeof parts.makeLiveryTexture === 'function') {
-    try {
-      const tex = parts.makeLiveryTexture(carDef, color, number);
-      if (tex) {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 4;
-        const liveryMat = body.materials &&
-          (body.materials.livery || body.materials.numberRoundel);
-        if (liveryMat && 'map' in liveryMat && !liveryMat.map) {
-          liveryMat.map = tex;
-          liveryMat.needsUpdate = true;
-        } else {
-          const roundelMat = new THREE.MeshStandardMaterial({
-            map: tex, transparent: true, roughness: 0.4, metalness: 0.05,
-            polygonOffset: true, polygonOffsetFactor: -2,
-          });
-          const size = carDef.class === 'formula' ? 0.42 : 0.58;
-          for (const s of [-1, 1]) {
-            const p = new THREE.Mesh(new THREE.PlaneGeometry(size, size), roundelMat);
-            p.position.set(s * (carDef.class === 'formula' ? 0.72 : dims.widthM / 2 + 0.012),
-              carDef.class === 'formula' ? 0.42 : 0.58, 0.05);
-            p.rotation.y = s * Math.PI / 2;
-            p.userData.noShadow = true;
-            sprung.add(p);
-          }
-        }
-      }
-    } catch (err) { console.warn('[carMesh] livery failed', err); }
-  }
+  // Livery/roundels are built inside parts.buildBody (number threaded
+  // through). The old code pasted a SECOND generic decal over the door
+  // roundels whenever opts.number was set (duplicate/z-fight, and roundels
+  // on road cars that should have none) — removed.
 
   // --- cockpit (interior; group positioned for driver eye) ---
   let cockpit = null;
@@ -687,6 +660,9 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
       // No mirroring: parts/fallback wheels are finished on both faces, and
       // a -1 scale flips winding/normals for no visual gain.
       pivot.add(wheel);
+      pivot.name = c.front ? 'steerPivot' : 'wheelPivot';
+      // Caliper belongs to the upright: steer with the pivot, never spin.
+      if (wheel.userData && wheel.userData.caliper) pivot.add(wheel.userData.caliper);
       root.add(pivot);
       wheels.push(wheel);
       if (c.front) steerPivots.push(pivot);
@@ -888,7 +864,7 @@ export function syncCarMesh(group, state, dt) {
   // --- steering wheel: class travel / real road-wheel lock = ratio ---
   // e.g. GT3 270deg wheel / 24deg lock, SF15-T 150/16, E30 drift 300/50.
   // Clockwise (right turn) viewed by the driver is rotation.z negative.
-  const ratio = clamp(tune.wheelHalfDeg / Math.max(THREE.MathUtils.radToDeg(lock), 8), 1.5, 12);
+  const ratio = clamp(tune.wheelHalfDeg / Math.max(THREE.MathUtils.radToDeg(lock), 8), 1.5, 16);
   const wheelHalf = THREE.MathUtils.degToRad(tune.wheelHalfDeg);
   const wheelAngle = clamp(-steer * ratio, -wheelHalf, wheelHalf);
   if (ud.steeringPivot) ud.steeringPivot.rotation.z = wheelAngle;

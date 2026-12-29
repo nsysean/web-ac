@@ -99,3 +99,35 @@ iter2/iter2-weekend/iter2-race/iter2-pause vs CM shot, verify ENV block
 (expect clock 16.5, heavyClouds, dusty grip ~86%, ambient ~28 °C, AI
 skill 0.89–0.95, aggression 0.30, same-car entryCarIds, penalties
 casual, qualiMs from weekend slider), polish (iter3), re-launch.
+
+## Round 2 (03:41 HKT, merged 232adf7; HEAD moved to 64db0f7 perf pass during queue)
+
+Iter2 drive relaunched 03:42, queued 25 min behind ~35 drives, timed out
+(exit 124) without acquiring the flock — third starvation for this area.
+Rather than burn a second queue cycle on an iter2-only shot, iter3 polish
+landed first and ONE iter3 capture verifies iter2 rows + iter3 rows
+together (drive.mjs unchanged flow, same ENV assertions plus new fields).
+
+### Iter 3 — vs CM shot (`car-select-06-cm-quick-drive.jpg`, viewed full-size)
+
+CM rows still missing / lying after iter2, fixed:
+1. **Aggression variation** — CM label is `Opponents aggression: 20±15%`;
+   iter2 had a bare %. Added variation slider (0–25, default ±10), label
+   `50±10%`, persisted + normalized (`aiAggressionVariation`).
+2. **Aggression slider lied** — `game.js` floored every AI at
+   `max(slider, 0.8+U(0,0.2))`, so CM 20% raced at 80–100%. Now exact:
+   `(aiAggression ± U(0,variation))/100` per driver. Pace hardness stays
+   in skill (0.88 floor from Sean's grid, unchanged, noted below).
+3. **Wind** — CM `Wind: 16.6 km/h WSW` + compass. Added Wind slider
+   0–40 km/h (default 16.0) + direction select (8-point, default SW=225°,
+   env's prior default); config `windKmh/windDirDeg` → `_newScene` passes
+   `windMs=kmh/3.6, windDirDeg` to environment (was fixed 6 m/s/225°).
+4. **Penalty for jump start** — CM select (shot: Disabled). Added select
+   Disabled/Drive-through/+5 seconds/Teleport to pits →
+   director `startRule` locked/driveThrough/time5/teleport (director
+   already implemented all four; config previously dropped it).
+   Default Drive-through (director default).
+All four: select.js state/persist/start payload, settings.js defaults +
+validation (node-verified clamp 99→25, 55→40, bogus startRule→
+driveThrough; defaults 10/driveThrough/16/225), game.js
+`_normalizeConfig` keeps/validates. Tests 38/38 after iter3.

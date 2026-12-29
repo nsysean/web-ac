@@ -381,8 +381,10 @@ export function buildCarFromModel(carDef, colorHex, opts = {}) {
 
     // Per-car materials (cloned/created per build, disposable).
     const paint = physical({
-      color: paintColor, metalness: 0.35, roughness: 0.28,
-      clearcoat: 1.0, clearcoatRoughness: 0.04,
+      color: paintColor,
+      ...(typeof parts.paintFinish === 'function'
+        ? parts.paintFinish(paintColor)
+        : { metalness: 0.35, roughness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.04 }),
       ior: 1.5, specularIntensity: 1.0, envMapIntensity: 1.3,
     });
     const brakeMat = physical({
@@ -550,7 +552,10 @@ export function buildCarFromModel(carDef, colorHex, opts = {}) {
     const carbon = carbonMat();
     addAero(group, carDef, dims, topY, carbon);
 
-    if (opts.number != null && typeof parts.makeLiveryTexture === 'function') {
+    // Race classes carry door roundels even without an explicit number
+    // (per-skin number from makeLiveryTexture); road cars stay plain.
+    const raceClass = ['gt3', 'drift', 'formula', 'classic'].includes(carDef.class);
+    if ((opts.number != null || raceClass) && typeof parts.makeLiveryTexture === 'function') {
       try {
         const tex = parts.makeLiveryTexture(carDef, paintColor, opts.number);
         if (tex) {

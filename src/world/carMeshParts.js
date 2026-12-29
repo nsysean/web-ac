@@ -90,10 +90,14 @@ function accentColor(carDef, paint) {
   return new THREE.Color(lum < 0.45 ? 0xf2f2ee : 0x14161a);
 }
 
-function racingNumber(carDef, explicit) {
+function racingNumber(carDef, explicit, paintHex) {
   const n = explicit ?? (carDef && (carDef.number ?? carDef.racingNumber ?? carDef.carNumber));
   if (Number.isFinite(+n) && +n > 0) return Math.floor(+n) % 1000;
-  const seed = String((carDef && (carDef.id || carDef.name || carDef.brand)) || 'web-ac');
+  // Seed by model + paint: colour choice IS the skin/livery here, so the
+  // same model in different liveries carries different numbers (AC skins
+  // have fixed numbers), while hero/preview/race of one skin agree.
+  const seed = String((carDef && (carDef.id || carDef.name || carDef.brand)) || 'web-ac')
+    + '|' + String(paintHex || '');
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return 2 + (h % 97); // deterministic 2..98
@@ -310,17 +314,31 @@ function carbonTexture() {
   });
 }
 
+export function paintFinish(color) {
+  // Finish inferred from the colour itself (roster has no finish field):
+  // near-neutral mid/light = metallic, near-white = pearl, near-black =
+  // satin, saturated = solid gloss. Judged in sRGB, not linear working space.
+  const srgb = (color && color.isColor ? color.clone() : new THREE.Color(color))
+    .convertLinearToSRGB();
+  const mx = Math.max(srgb.r, srgb.g, srgb.b), mn = Math.min(srgb.r, srgb.g, srgb.b);
+  const lum = 0.2126 * srgb.r + 0.7152 * srgb.g + 0.0722 * srgb.b;
+  const sat = mx - mn;
+  if (lum > 0.82 && sat < 0.10) {
+    return { metalness: 0.10, roughness: 0.26, clearcoat: 1.0, clearcoatRoughness: 0.04,
+             iridescence: 0.35, iridescenceIOR: 1.3 };
+  }
+  if (sat < 0.09 && lum > 0.16) {
+    return { metalness: 0.85, roughness: 0.30, clearcoat: 0.7, clearcoatRoughness: 0.10 };
+  }
+  if (lum <= 0.09 && sat < 0.06) {
+    return { metalness: 0.30, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.14 };
+  }
+  return { metalness: 0.27, roughness: 0.26, clearcoat: 1.0, clearcoatRoughness: 0.04 };
+}
+
 function makePaintMaterial(color) {
-  let lum = 0.5;
-  try {
-    const c = color && color.isColor ? color : new THREE.Color(color);
-    lum = clamp(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, 0, 1);
-  } catch { /* keep neutral luminance */ }
-  // Dark paint reads slightly deeper (a hair smoother); light metallics get
-  // a touch more roughness so highlights stay broad instead of mirror-like.
   const opts = {
-    color, metalness: 0.30 - (1 - lum) * 0.06, roughness: 0.24 + lum * 0.04,
-    clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.35,
+    color, ...paintFinish(color), envMapIntensity: 1.35,
     ior: 1.5, specularIntensity: 1.0,
   };
   try { return new THREE.MeshPhysicalMaterial(opts); }
@@ -521,11 +539,10 @@ export function makeLiveryTexture(carDef, colorHex, number) {
     if (typeof document === 'undefined' || !document.createElement) return null;
     const paint = parseColor(colorHex, carDef);
     const accent = accentColor(carDef, paint);
-    const numText = String(racingNumber(carDef, number));
-    const brand = String((carDef && carDef.brand) || 'WEB-AC').toUpperCase().slice(0, 22);
-    const modelName = String((carDef && carDef.name) || '').toUpperCase().slice(0, 22);
-    const plateText = modelName && !brand.includes(modelName) ? `${brand} ${modelName}` : brand;
+    const numText = String(racingNumber(carDef, number, paint.getHexString()));
     const cls = carClassOf(carDef).toUpperCase();
+    // Generic plate only — no manufacturer/model lettering on the bodywork.
+    const plateText = `WEB-AC ${cls}`;
     const pattern = modelOf(carDef).stripes || 'slash';
     const key = [plateText, cls, pattern, numText, paint.getHexString(), accent.getHexString()].join('|');
     if (liveryCache.has(key)) return liveryCache.get(key);
@@ -543,6 +560,18 @@ export function makeLiveryTexture(carDef, colorHex, number) {
     g.translate(S / 2, S / 2);
     if (pattern === 'mSide') { // three parallel slashes, light→dark→red
       g.rotate(-0.42);
+      // On a blue/red base one stripe would vanish: lay a contrast band
+      // behind the trio only when the paint is close to a stripe colour.
+      const srgb = paint.clone().convertLinearToSRGB();
+      const nearStripe = ['#5aa7d6', '#1c3f77', '#d22630'].some((h) => {
+        const c = new THREE.Color(h).convertLinearToSRGB();
+        return Math.abs(c.r - srgb.r) + Math.abs(c.g - srgb.g) + Math.abs(c.b - srgb.b) < 0.55;
+      });
+      if (nearStripe) {
+        const lum = 0.2126 * srgb.r + 0.7152 * srgb.g + 0.0722 * srgb.b;
+        g.fillStyle = lum < 0.45 ? '#f2f2ee' : '#14161a'; g.globalAlpha = 0.92;
+        g.fillRect(-S, 128, S * 2, 132);
+      }
       ['#5aa7d6', '#1c3f77', '#d22630'].forEach((c, i) => {
         g.fillStyle = c; g.globalAlpha = 0.95;
         g.fillRect(-S, 138 + i * 40, S * 2, 30);
@@ -621,8 +650,8 @@ export function makeLiveryTexture(carDef, colorHex, number) {
 }
 
 /** Number-roundel decal plane; silently skipped if the texture failed. */
-function roundel(parent, carDef, colorHex, size, pos, rotY, name) {
-  const tex = makeLiveryTexture(carDef, colorHex);
+function roundel(parent, carDef, colorHex, number, size, pos, rotY, name) {
+  const tex = makeLiveryTexture(carDef, colorHex, number);
   if (!tex) return null;
   const mat = cachedMat('roundel:' + tex.uuid, () => physical({
     map: tex, transparent: true, alphaTest: 0.04, depthWrite: false,
@@ -643,8 +672,7 @@ function roundel(parent, carDef, colorHex, size, pos, rotY, name) {
 function brandPlate(parent, carDef, w, pos, rot, name) {
   try {
     if (typeof document === 'undefined' || !document.createElement) return null;
-    const text = `${String((carDef && carDef.brand) || 'WEB-AC')} ${String((carDef && carDef.name) || '')}`
-      .trim().toUpperCase().slice(0, 30);
+    const text = `WEB-AC ${carClassOf(carDef).toUpperCase()}`;
     const key = 'plate:' + text;
     let tex = liveryCache.get(key);
     if (!tex) {
@@ -798,8 +826,11 @@ export function buildWheel(carDef, front) {
   // Rim barrel + brake disc + caliper (visible through the spokes).
   cyl(group, darkMetalMat(), rimR, width * 0.86, [0, 0, 0], 'x', 'rimBarrel');
   cyl(group, discMat(), R * 0.42, 0.028, [0, 0, 0], 'x', 'brakeDisc');
-  box(group, caliperMat(), [width * 0.5, R * 0.30, R * 0.20],
+  const caliper = box(group, caliperMat(), [width * 0.5, R * 0.30, R * 0.20],
     [0, R * 0.10, R * 0.34], null, 'brakeCaliper');
+  // A caliper is fixed to the upright — it must NOT orbit with the spinning
+  // wheel. carMesh reparents this to the (steering, non-spinning) pivot.
+  group.userData.caliper = caliper;
 
   // Spokes per face + outer lip, merged. Count/width per model; drift
   // deep-dish sits the spoke face inboard of a polished lip.
@@ -838,7 +869,7 @@ export function buildWheel(carDef, front) {
       R * 0.075, width * 1.04, [0, 0, 0], 'x', 'centreNut', true);
   }
 
-  group.userData = { wheelRadius: R, width, front: !!front };
+  group.userData.wheelRadius = R; group.userData.width = width; group.userData.front = !!front;
   return group;
 }
 
@@ -1580,12 +1611,12 @@ function buildClosedBody(ctx) {
   if (m.roundels) {
     const roundelSize = cls === 'gt3' ? 0.62 : cls === 'drift' ? 0.60 : 0.54;
     for (const s of [-1, 1]) {
-      roundel(group, carDef, colorHex, roundelSize,
+      roundel(group, carDef, colorHex, ctx.number, roundelSize,
         [s * (halfW + 0.016), Y(st.beltY - 0.14), L * 0.015 + cabinShift],
         s * Math.PI / 2, 'doorRoundel');
     }
     if (cls === 'gt3' || m.arch === 'hatch') {
-      const hood = roundel(group, carDef, colorHex, 0.54,
+      const hood = roundel(group, carDef, colorHex, ctx.number, 0.54,
         [0, Y(st.hoodY) + 0.02, -L * 0.30], 0, 'hoodRoundel');
       if (hood) hood.rotation.set(-Math.PI / 2 + 0.10, 0, 0);
     }
@@ -1745,12 +1776,12 @@ function buildFormulaBody(ctx) {
   // Livery: nose stripe, sidepod + airbox roundels, nose-top roundel.
   box(group, accentMat, [0.16, 0.014, L * 0.28], [0, Y(0.55), -L * 0.27], [-0.12, 0, 0], 'noseStripe');
   for (const s of [-1, 1]) {
-    roundel(group, carDef, colorHex, 0.40,
+    roundel(group, carDef, colorHex, ctx.number, 0.40,
       [s * (halfW * 0.76 + 0.012), Y(0.35), L * 0.17], s * Math.PI / 2, 'sidepodRoundel');
-    roundel(group, carDef, colorHex, 0.30,
+    roundel(group, carDef, colorHex, ctx.number, 0.30,
       [s * (halfW * 0.22 + 0.012), Y(0.93), L * 0.185], s * Math.PI / 2, 'airboxRoundel');
   }
-  const nose = roundel(group, carDef, colorHex, 0.30, [0, Y(0.59), -L * 0.17], 0, 'noseRoundel');
+  const nose = roundel(group, carDef, colorHex, ctx.number, 0.30, [0, Y(0.59), -L * 0.17], 0, 'noseRoundel');
   if (nose) nose.rotation.set(-Math.PI / 2 + 0.22, 0, 0);
 }
 
@@ -1779,12 +1810,12 @@ function buildClassicFormulaBody(ctx) {
       null, 'radiatorInlet');
     box(group, accentMat, [0.02, 0.14, L * 0.40], [s * W * 0.365, Y(0.47), L * 0.16],
       null, 'heritageBand');
-    roundel(group, carDef, colorHex, 0.42, [s * (halfW * 0.73 + 0.014), Y(0.38), L * 0.15],
+    roundel(group, carDef, colorHex, ctx.number, 0.42, [s * (halfW * 0.73 + 0.014), Y(0.38), L * 0.15],
       s * Math.PI / 2, 'sidepodRoundel');
   }
   // White nose stripe + nose-top roundel.
   box(group, accentMat, [0.20, 0.014, L * 0.34], [0, Y(0.53), -L * 0.30], [-0.10, 0, 0], 'noseStripe');
-  const nose = roundel(group, carDef, colorHex, 0.34, [0, Y(0.60), -L * 0.18], 0, 'noseRoundel');
+  const nose = roundel(group, carDef, colorHex, ctx.number, 0.34, [0, Y(0.60), -L * 0.18], 0, 'noseRoundel');
   if (nose) nose.rotation.set(-Math.PI / 2 + 0.18, 0, 0);
 
   // Open cockpit, helmet, small deflector, tall airbox scoop.
@@ -1876,7 +1907,7 @@ function buildOpenTubBody(ctx) {
       [0.06, 0, s * 0.08], 'sidepodPanel');
     box(group, intakeMat(), [0.05, 0.20, L * 0.18], [s * (halfW - 0.03), Y(0.52), L * 0.24],
       null, 'sideIntake');
-    roundel(group, carDef, colorHex, 0.46, [s * (halfW + 0.014), Y(0.52), L * 0.02],
+    roundel(group, carDef, colorHex, ctx.number, 0.46, [s * (halfW + 0.014), Y(0.52), L * 0.02],
       s * Math.PI / 2, 'doorRoundel');
     // Cycle fenders over the exposed wheels.
     blob(group, carbon, [0.32, 0.13, R * 2.5], [s * (halfW - 0.15), R + Y(0.34), dims.frontAxleZ],
@@ -1970,7 +2001,7 @@ function buildOpenTubBody(ctx) {
  *   brakeLights/headlights use per-car emissive materials: drive
  *   mesh.material.emissiveIntensity to flash them.
  */
-export function buildBody(carDef, colorHex) {
+export function buildBody(carDef, colorHex, number) {
   const def = carDef || {};
   const dims = carDimensions(def);
   const paintColor = parseColor(colorHex, def);
@@ -1999,7 +2030,7 @@ export function buildBody(carDef, colorHex) {
   const group = new THREE.Group();
   group.name = 'carBody:' + dims.cls;
   const ctx = {
-    group, dims, carDef: def, colorHex, model: modelOf(def),
+    group, dims, carDef: def, colorHex, number, model: modelOf(def),
     paint, glass, carbon, accentMat, brakeMat, headMat,
     brakeLights: [], headlights: [],
   };

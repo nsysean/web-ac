@@ -28,3 +28,6 @@ for (const def of cars) {
     } catch(e){ console.log(def.id,'ERR',String(e).slice(0,200)); }
   }
 }
+const parts = await import('../../../src/world/carMeshParts.js');
+for (const hex of ['#c0c4cc','#8a8d93','#f2f2f2','#101216','#d40000','#0033a0'])
+  console.log('paintFinish', hex, JSON.stringify(parts.paintFinish(new (await import('../../../vendor/three.module.js')).Color(hex))));

@@ -5,11 +5,16 @@ import { launchGame, clickText, shot, sleep, gameState } from '../harness.mjs';
 
 const iter = process.argv[2] || 'iter1';
 const dir = 'qa/reviewers/loading-countdown';
-const s = await launchGame();
+const s = await launchGame({ width: 960, height: 540 });
 const log = [];
 const t0 = Date.now();
 const note = (m) => { const line = `[${((Date.now() - t0) / 1000).toFixed(2)}s] ${m}`; log.push(line); console.log(line); };
 
+async function shotSafe(name) {
+  try { await Promise.race([shot(s.page, `${dir}/${iter}-${name}.png`),
+    sleep(90000).then(() => { throw new Error('shot timeout 90s'); })]);
+    note(`shot ${name} ok`); } catch (e) { note(`shot ${name} ERR ${e.message}`); }
+}
 async function probe(page) {
   return page.evaluate(() => {
     const g = window.__webac;
@@ -34,49 +39,43 @@ async function probe(page) {
 
 try {
   note(`booted=${s.booted} state=${JSON.stringify(await gameState(s.page))}`);
-  await shot(s.page, `${dir}/${iter}-menu.png`);
   note(`click Quick Race -> ${await clickText(s.page, 'Quick Race')}`);
-  await sleep(1200);
-  await shot(s.page, `${dir}/${iter}-select.png`);
+  await sleep(1500);
   note(`select probe ${JSON.stringify(await probe(s.page))}`);
 
-  // Throttle CPU so the loading paint is capturable before the sync build ends.
-  const cdp = await s.page.createCDPSession();
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 }).catch(() => {});
   const goClick = clickText(s.page, 'Go!');
-  await sleep(350);
-  await shot(s.page, `${dir}/${iter}-loading.png`).catch((e) => note(`loading shot err ${e.message}`));
+  await sleep(120);
+  await shotSafe('loading');
   note(`loading probe ${JSON.stringify(await probe(s.page))}`);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
   note(`click Go! -> ${await goClick}`);
 
   // Hold W from before lights-out: false-start / locked-car check + launch.
   await s.page.keyboard.down('KeyW');
-  let shotGrid = false, shotMid = false, shotGo = false, prevLit = -1, maxPreGoSpeed = 0;
-  const deadline = Date.now() + 45000;
+  let shotGrid = false, shotMid = false, shotGo = false, prevLit = -1, maxPreGoSpeed = 0, maxPreGoRpm = 0;
+  const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
     const p = await probe(s.page);
     const lit = (p.hudLights || []).filter((c) => c.includes('red')).length;
     const green = (p.hudLights || []).filter((c) => c.includes('green')).length;
     if (p.state === 'countdown') {
-      maxPreGoSpeed = Math.max(maxPreGoSpeed, Math.abs(p.speedKmh || 0));
-      if (!shotGrid) { await shot(s.page, `${dir}/${iter}-grid.png`); shotGrid = true; note(`grid ${JSON.stringify(p)}`); }
+      maxPreGoSpeed = Math.max(maxPreGoSpeed, Math.abs(p.speedKmh || 0)); maxPreGoRpm = Math.max(maxPreGoRpm, p.rpm || 0);
+      if (!shotGrid) { await shotSafe('grid'); shotGrid = true; note(`grid ${JSON.stringify(p)}`); }
       if (lit !== prevLit) { note(`lights red=${lit} green=${green} ${JSON.stringify(p)}`); prevLit = lit; }
-      if (lit >= 3 && !shotMid) { await shot(s.page, `${dir}/${iter}-lights.png`); shotMid = true; }
+      if (lit >= 3 && !shotMid) { await shotSafe('lights'); shotMid = true; }
     }
     if (p.state === 'race') {
       if (!shotGo) {
-        note(`GO/race ${JSON.stringify(p)} maxPreGoSpeed=${maxPreGoSpeed}`);
-        await shot(s.page, `${dir}/${iter}-go.png`); shotGo = true;
-        await sleep(2500);
+        note(`GO/race ${JSON.stringify(p)} maxPreGoSpeed=${maxPreGoSpeed} maxPreGoRpm=${maxPreGoRpm}`);
+        await shotSafe('go'); shotGo = true;
+        await sleep(3000);
         note(`launch+2.5s ${JSON.stringify(await probe(s.page))}`);
-        await shot(s.page, `${dir}/${iter}-launch.png`);
+        await shotSafe('launch');
         break;
       }
     }
     await sleep(180);
   }
-  await s.page.keyboard.up('KeyW');
+  await s.page.keyboard.up('KeyW').catch(() => {});
   note(`final ${JSON.stringify(await probe(s.page))}`);
   note(`errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
 } finally {

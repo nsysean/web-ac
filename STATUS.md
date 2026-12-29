@@ -175,3 +175,5 @@ Measured so far (headless SwiftShader, contended box): boot quality auto-dropped
 (pixelRatio .75, postfx off), menu fps 4 before cheap-backdrop fix; screenshot protocol
 timeout under saturation. Driving/cockpit fps + screenshots: perf-probe re-queued, numbers
 to follow. Real-GPU fps still unverified — headless numbers are a floor, not the product.
+
+**Overnight check 04:20 HKT:** reviewers/coordinator still active (files changing within the minute), tests 38/38 re-run, Pages 200, RAM ~409MiB available. Snapshot pushed; no duplicate coordinator spawned.

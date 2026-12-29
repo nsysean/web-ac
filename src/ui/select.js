@@ -1722,18 +1722,18 @@ const CSS = `
 .sel-showroom-bar button.is-confirm:hover{color:#a4c639}
 
 /* track grid (CM-Linux) */
-.sel-track-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-  margin-bottom:12px;flex:none}
-.sel-choose{margin:0;font-size:19px;font-weight:600;color:#f2f2f5;white-space:nowrap}
+.sel-track-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  margin-bottom:8px;flex:none}
+.sel-choose{margin:0;font-size:17px;font-weight:600;color:#f2f2f5;white-space:nowrap}
 .sel-search{flex:1;min-width:120px;background:#101114;border:1px solid #2e2f36;
   border-radius:8px;color:#f2f2f5;padding:7px 10px;font:inherit;font-size:13px}
 .sel-search::placeholder{color:#8a8d94}
 .sel-layouts{color:#9a9da5;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sel-head-btn{background:#1b1c21;border:1px solid #2e2f36;border-radius:8px;
-  padding:6px 9px;cursor:pointer;font-size:12px;color:#f2f2f5;white-space:nowrap}
+  padding:5px 7px;cursor:pointer;font-size:11.5px;color:#f2f2f5;white-space:nowrap}
 .sel-head-btn:hover{background:#202125}
 .sel-track-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:14px;align-content:start;min-height:150px}
+  gap:10px;align-content:start;min-height:170px}
 .sel-track{background:#1b1b20;border:3px solid transparent;border-radius:15px;
   padding:12px;cursor:pointer}
 .sel-track:hover{background:#202125}
@@ -1750,15 +1750,15 @@ const CSS = `
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sel-track-meta{font-size:13px;color:#9a9da5;margin-top:2px;
   font-variant-numeric:tabular-nums}
-.sel-track-detail{flex:none;max-height:46%;overflow-y:auto;margin-top:12px;
-  background:#17181c;border-radius:14px;padding:12px 14px;scrollbar-width:thin;
+.sel-track-detail{flex:none;max-height:40%;overflow-y:auto;margin-top:10px;
+  background:#17181c;border-radius:14px;padding:10px 12px;scrollbar-width:thin;
   scrollbar-color:#444 transparent}
 .sel-detail-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .sel-detail-label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#9a9da5}
 .sel-detail-head strong{font-size:22px;color:#f2f2f5;font-weight:600}
 .sel-detail-sub{color:#9a9da5;font-size:14px;margin-top:2px;font-variant-numeric:tabular-nums}
 .sel-stat-boxes{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-.sel-stat-box{flex:1 1 40%;background:#101114;border-radius:10px;padding:10px 12px}
+.sel-stat-box{flex:1 1 40%;background:#101114;border-radius:10px;padding:8px 10px}
 .sel-stat-box span{display:block;font-size:11px;letter-spacing:.09em;
   text-transform:uppercase;color:#9a9da5}
 .sel-stat-box strong{font-size:22px;font-weight:600;color:#f2f2f5;

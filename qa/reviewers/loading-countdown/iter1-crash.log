@@ -1,0 +1,32 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[27.96s] booted=true state={"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+[57.51s] click Quick Race -> Quick RaceGrid start against AI
+[206.05s] closed
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Page.captureScreenshot): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at CdpCDPSession.onClosed (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:121:25)
+    at #onClose (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:223:21)
+    at WebSocket.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/node/NodeWebSocketTransport.js:85:30)
+    at callListener (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/event-target.js:290:14)
+    at WebSocket.onClose (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/event-target.js:220:9)
+    at WebSocket.emit (node:events:514:28)
+    at WebSocket.emitClose (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/websocket.js:300:10)
+    at Socket.socketOnClose (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/websocket.js:1450:15)
+    at Socket.emit (node:events:514:28) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+      at new Callback (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+      at CallbackRegistry.create (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+      at Connection._rawSend (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+      at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:72:14)
+      at CdpPage._screenshot (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Page.js:1091:62)
+      at CdpPage.screenshot (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:1154:37)
+      at async shot (file:///home/hatch/workspace/web-ac/qa/reviewers/harness.mjs:167:3)
+      at async file:///home/hatch/workspace/web-ac/qa/reviewers/loading-countdown/drive.mjs:40:3
+}
+
+Node.js v24.22.1
