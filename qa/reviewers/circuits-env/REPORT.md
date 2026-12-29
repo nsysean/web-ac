@@ -54,3 +54,42 @@ needs track.js y support (all circuits), not done here.
 
 ## Verification
 (TBD: screenshot list, env dumps, measured spline table, errors)
+
+## Replacement reviewer update (03:30 HKT, HOLD for Sean merge)
+- On arrival predecessor edits were already in tree (tracks/scenery/track),
+  no iter*.png. Iter1 drive queued in one-browser flock ~35 min across two
+  attempts (600s killed, 1700s timeout EXIT:124, never got lock; ~40 drive
+  processes queued), third attempt killed on coordinator HOLD. No browser
+  evidence yet — do not claim screenshots. Resume: drive.mjs 1/2/3.
+- Offline spline re-measure (measure.mjs, closed Catmull-Rom ~4m resample,
+  curvature smoothed ±6 samples): Spa 7,005m net +360°, Brands 1,929m
+  net +360°, Monza 5,794m +360°. Mirror fix CONFIRMED real.
+  Correction to predecessor radii (theirs were tighter than measured):
+  Spa La Source R~49, Eau/Raidillon L80-94 early then R276, Kemmel straight
+  .18-.26, Les Combes R235/L142 (real R55/L70, too open), Bruxelles R151
+  (real ~R90), Pouhon L163 ✓, Fagnes R332/L218 (real R110/L130),
+  Campus R361 (real R150), Blanchimont L289 @.82 then spurious R87 @.84,
+  Bus Stop R275/L42/R112 @.90-.94 (real R-L @.956/.967, still early).
+  Brands Paddock R~200, Druids R116-145 + peak R69, Graham L63 ✓,
+  spurious R141 @.56 on Cooper, Surtees L193 @.62 ✓, Clearways R124,
+  Clark R229. Direction sequence now correct; radii mostly too open.
+- Weather wiring: reviewer4 fix LANDED in tree (select passes
+  timeClock/weatherPreset, game._newScene forwards to environment.set,
+  env gripFactor used in game physics, fog wetGrip=1 AC-correct).
+  Remaining: game.js headlightsOn still coarse cfg (night/dusk/rain/fog)
+  ignoring environment.headlightsNeeded — e.g. clear 18:00 (sun el ~11°,
+  env needs lights) via API noon/clear leaves spots off. Planned iter2 fix
+  (claim first): headlightsOn = environment?.headlightsNeeded ?? coarse.
+  carMesh spots are real: 2x SpotLight intensity 260, lens emissive 3.0.
+- Pit buildings: scenery pit now +1 (pit-lane side, main stand opposite ✓)
+  but track.js still builds its own 96m pit building same side at ds10
+  lat pitLat1+9.5 vs scenery ds26 barrier+9 — overlapping duplicates,
+  needs dedup (shared w/ rev11) + screenshot to judge.
+- Kerb/sausage + scenery profile edits present in tree (Spa #C8102E/#FFD200
+  no sausages, Brands red/white no sausages; Spa houses .22->.05 flood
+  .3->.15 blimp off + Raidillon/Les Combes/Pouhon stands, Kemmel bridge
+  removed; Brands houses .3->.05 flood .5->.1 mainStand 58->44 blimp off,
+  Paddock bridge removed) — all UNVERIFIED in browser.
+- Recon viewed: spa-deep-01 (red/yellow runoff), brands Paddock
+  (red/white kerb, gravel, banks, close Armco), ACC night headlights
+  (pools + wet specular bar).

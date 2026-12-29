@@ -1,70 +1,88 @@
 # Reviewer 9/15 — Cockpit view + dash
 
 Recon: `recon/cars/cockpit-dash-deep.md` (§1 seat/FOV, §3–7 per class, §9 mirrors),
-`recon/cars/interiors-cockpits-liveries.md`, `recon/FIDELITY.md` §3/§10, Top-30 #13/#26.
+`recon/cars/interiors-cockpits-liveries.md`, FIDELITY §3/§10, Top-30 #13/#26.
 Harness: `qa/reviewers/cockpit/drive.mjs` (Practice→Go! real clicks, C-cycle to
-cockpit, W/A/D driving, per-class `startRace` for the other cars).
-Claims: `src/world/cockpit.js`, `src/core/cameras.js` (_cockpit only, shared rev10).
+cockpit, W/A/D driving, per-class `startRace` for other cars).
+Claims: `src/world/cockpit.js`, `src/core/cameras.js` (_cockpit only, shared rev10),
+`src/core/game.js` one line (setCarClass at race build).
 
-## Prime suspect — CONFIRMED: buildCockpit throws for every class
+## Prime suspect — CONFIRMED (pre-merge 18a927b): buildCockpit threw for every class
 
-`src/world/cockpit.js` called five identifiers that were never defined:
-`switchRow`, `vent`, `buildDial`, `needles`, `disp`. Node probe (vendor three,
-all classes) on the original file:
+`cockpit.js` called five never-defined identifiers: `switchRow`, `vent`,
+`buildDial`, `needles`, `disp`. Node probe (vendor three), re-verified by
+replacement reviewer on original file:
 
 ```
-road    THROW disp is not defined
-gt3     THROW switchRow is not defined
-formula THROW needles is not defined
-classic THROW needles is not defined
-drift   THROW disp is not defined
+road THROW disp is not defined      gt3 THROW switchRow is not defined
+formula THROW needles is not defined classic THROW needles is not defined
+drift THROW disp is not defined
 ```
 
-`src/world/carMesh.js:522` catches it (`console.warn('[carMesh] buildCockpit
-failed, using fallback')`) and substitutes `fallbackCockpit`: one dark dash slab,
-round torus wheel, blank emissive rectangle — identical for every class, no
-dials/TFT/LEDs/mirrors/cage/halo. So the shipped cockpit view was the fallback
-for all 12 cars, and the ~1100-line per-class interior never rendered.
-(Not a crash-to-menu: game runs, console warn only — easy to miss.)
+`carMesh.js` catches it (`console.warn('[carMesh] buildCockpit failed, using
+fallback')`) and substitutes `fallbackCockpit` (dark slab, torus wheel, blank
+rectangle — identical all classes, no dials/TFT/LEDs/mirrors/cage/halo), so the
+~1100-line per-class interior never rendered. Not crash-to-menu: warn only.
+Second bug: dash branch scrambled (`if road/drift passenger else if gt3 dash
+else road-dash`) — road/drift got no dash, formula/classic fell into road dash.
 
-Second bug in the same function: the dash branch was scrambled —
-`if (road||drift) buildSeat(passenger) else if (gt3) {...} else {road dash}`
-meant road/drift never got a dash and formula/classic fell into the road dash.
+## Iter 1 — before (fallback, pre-merge code in page)
 
-## Iter 1 — before (fallback cockpit)
+Shots: `iter1-road-{grid,drive,steerL,steerR}.png`,
+`iter1-formula-{grid,drive,steerL}.png` (road+formula only; first 5-class
+attempt timed out 900 s in flock queue, re-queued shorter).
+Viewed vs recon:
+- Road: featureless black slab lower ~35%, plain torus wheel top arc, NO
+  dials/LCD/mirrors/A-pillars/headliner — vs recon §6 twin dials + centre LCD,
+  mirrors 1/87% x, A-pillars ~10/90%.
+- Formula: NO halo/butterfly wheel/LCD/LEDs/mirrors; eye left of centreline so
+  nose right-of-centre, tyres asymmetric — vs recon §4 centreline, halo strut
+  x=50%, wheel LCD 43,60,14,13, mirrors 4/88%.
 
-<!-- screenshots + console log filled from iter1 run -->
+Ranked mismatches:
+1. BLOCKER buildCockpit throws all classes → fallback interior.
+2. HIGH single eye (-0.36,1.12,0.15) all classes; recon §1 formula 0/0.85,
+   classic 0/0.95, GT3 -0.35/1.05, road -0.38/1.10, drift -0.38/1.05; gaze
+   pitch 5/4/2/3/5° vs shipped ~1°.
+3. HIGH no per-class dash/wheel/mirrors/cage/halo (consequence of 1).
+4. MED FOV 70 vertical vs AC 56 (#13) — settings.js is rev5's, not touched.
+5. MED wheel travel (carMesh CLASS_TUNE, rev10): road ±420 (recon 450),
+   drift ±300 (450), formula ±150 (135), classic ±200 (270), GT3 ±270 ✓.
+6. LOW no glance/virtual mirror/seat adjust (#26) — out of scope.
 
-Ranked mismatches vs recon:
-1. BLOCKER buildCockpit throws all classes → generic fallback interior.
-2. HIGH single eye (-0.36,1.12,0.15) for all classes (cameras.js `_cockpit` +
-   cockpit.js): formula/classic should sit centreline, lower/reclined
-   (recon §1: formula 0/0.85m, classic 0/0.95, GT3 -0.35/1.05, road -0.38/1.10).
-3. HIGH no per-class dash/wheel/mirrors/cage/halo visible (consequence of 1).
-4. MED FOV default 70 vertical vs AC 56 vertical (FIDELITY #13) — settings.js
-   claimed by reviewer5, not touched here; framing judged at shipped 70.
-5. MED steering-wheel travel (carMesh CLASS_TUNE, rev10's file): road ±420°
-   (recon 450), drift ±300° (450), formula ±150° (135), classic ±200° (270),
-   GT3 ±270° ✓. Not edited (claimed/hot) — flagged for rev10/coordinator.
-6. LOW no glance/virtual-mirror/seat adjust (FIDELITY #26) — out of scope here.
+## HOLD / merge note (03:31 HKT)
 
-## Fix applied after iter1
+Coordinator merged Sean's origin/main mid-iter1 (WIP 4fb74a1, merge 49f0b22).
+Post-merge `cockpit.js` NOW defines disp/needles/buildDial/vent/switchRow,
+unscrambles dash (formula cowl, classic wood dash, GT3 slab, road/drift dash),
+physical materials. Node re-probe on merged tree — **no longer throws**:
 
-- `cockpit.js`: defined `needles`, per-class `disp`, `buildDial` (canvas face:
-  ticks/numbers/redline arc + needle pivot), `vent`, `switchRow`; unscrambled
-  dash branch (GT3 TFT slab / classic analogue-only wood+crackle panel, centre
-  tach, no speedo / formula no dash, in-wheel LCD / road twin dials+LCD /
-  drift dominant tach+pod gauges+hydro); per-class eye `COCKPIT_EYES` +
-  `driverX` (seat/wheel/column/pedals/cluster/lever/aeroscreen centred for
-  formula/classic); wheel height per class (formula 0.84, classic 0.90).
-- `cameras.js`: `COCKPIT_EYES` mirror table + `setCarClass()` + `_cockpit`
-  uses per-class eye and gaze pitch (road/drift 5°, GT3 4°, classic 3°,
-  formula 2°; was fixed eye, ~1° pitch). Also honours `state.carClass`.
-- Node re-probe after fix: all 5 classes build (109–190 meshes), LED counts
-  road 0 / GT3 12 / formula 15 / classic 1 / drift 1 = recon §3–7.
-- NEEDS one-line wire in game.js (race-setup's claim, different section):
-  `this.cameraRig.setCarClass?.(this.player?.carDef?.class)` at race build —
-  until then rig defaults to road eye (formula/classic eye offset wrong in
-  the real flow; drive.mjs calls setCarClass itself to verify framing).
+```
+road OK 203 meshes leds 0 | gt3 OK 162 leds 12 | formula OK 136 leds 15
+classic OK 175 leds 1 | drift OK 227 leds 1   (eye still -0.36,1.12,0.15 all)
+```
 
-<!-- iter2/iter3 sections appended after re-drives -->
+LED counts = recon §3–7. Remaining gaps to verify/fix after RESUME (iter2/3):
+- Eye/driver still single (-0.36,1.12); seat/wheel/column/pedals/cluster at
+  x=-0.36, wheel y=0.95. Formula/classic must centre + lower. Patch prepared
+  pre-merge (validated on copy: all classes build, LEDs 0/12/15/1/1) needs
+  rebase: per-class COCKPIT_EYES + driverX/wheelY in cockpit.js, mirror table
+  + setCarClass() + pitch in cameras.js _cockpit, one-line game.js wire after
+  _buildRace(cfg).
+- Classic merged dash: speedo + full-width wood (recon §5 centre tach, no
+  speedo, crackle) — judge in iter2, fix if reads wrong.
+- Formula merged disp dash-mounted x=-0.36 (recon in-wheel LCD) — check iter2.
+- Dial faces: plain + tick boxes, no numbers/redline arc (recon §2) — iter2.
+
+## Iter 2 / 3 — pending RESUME
+Apply rebased eye/driver patch, drive all 5 classes (grid+drive+steer),
+view vs recon %screen, fix framing, re-drive iter3, console clean check, tests.
+
+Iter1 session closed cleanly (exit 0, flock released). Log caveats: in-page
+probe confirms all-5 throw (disp/switchRow/needles); `errors: []`,
+`warnings: []` (fallback warn not captured — silent in console capture);
+road `cameraMode` read "chase" though shot footer says COCKPIT CAM (stale
+getter vs rig mode — verify in iter2); W-hold produced speedKmh 0 / gear -1
+(road) and 0 (formula) — countdown/launch not cleared in SwiftShader time,
+so iter1 steer shots show wheel at rest, not driving. Iter2 drive must wait
+out countdown and assert speed > 0 before steer shots.

@@ -37,4 +37,19 @@ of tracks.js / track.js / scenery.js; rev12 has Spa/Brands).
 
 ## Iterations
 
-(pending browser queue — filled in as drives complete)
+- Iter1 drive: menu/select screenshots captured (`iter1-menu.png`,
+  `iter1-select.png` — Monza outline chip is a boxy loop, not recognisable;
+  preview generic). Race loaded once (countdown reached, practice fallback)
+  before a runtime restart killed the session; relaunch then hit the
+  harness 30-min browser-lock timeout in the reviewer queue, and a second
+  relaunch was killed per coordinator HOLD (merge in progress, WIP 4fb74a1).
+  No driving screenshots yet — iter1 lap still to run on RESUME.
+- Offline design ready to apply on RESUME (`design3-monza.mjs` +
+  `apply-monza-geometry.mjs`): curvature-profile centreline, measured
+  5,791.6 m, net +360°, peak radii Grande 266 / Lesmo 69+39 / Serraglio
+  L613 / Ascari L54+R90 / Parabolica 65 / Rettifilo R46 / Roggia L39
+  (smoothed), direction sequences R-L, L-R, R, R, L-kink, L-R-L verified
+  by heading trace. Plus planned track.js tricolore exit kerbs, plain
+  Armco, chicane-only sausages, left-side braking boards, pit-building
+  dedup + scenery pit side +1, Monza profile houses 0 / no blimp /
+  Lesmo stands / no Grande bank.

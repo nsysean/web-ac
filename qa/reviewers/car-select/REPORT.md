@@ -55,3 +55,13 @@ spec string format, graph colours, square chrome.
 - Patch scripts kept in patch/part1-4.py (anchor-asserted, copy-tested).
 
 ## Iter2 — pending
+
+## HOLD (03:31 HKT)
+Coordinator merging origin/main; edits + browser launches held.
+Iter2 drive was queued for the browser lock (never acquired, no shots)
+and was killed on HOLD. Fix batch 1 is in the tree (WIP commit 4fb74a1
+per coordinator) but **not yet screenshot-verified** — iter2/iter3 remain
+to run on RESUME: launch → view hero/list/showroom vs recon → fix →
+re-launch (min 3 iterations total; iter1 done, iter2/3 pending).
+Queue history: iter1 first attempt timed out after 900s in lock queue,
+second attempt got the lock; iter2 timed out after 1700s in queue.

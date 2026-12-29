@@ -56,7 +56,11 @@ Mismatches ranked vs AC PC home:
   blurred dark silhouette layer (original CSS, no photo).
 - Channel thumb = original inline-SVG coupe-on-circuit still (no ripped art).
 - Favorites/last-session/assists/camera as dark panel rows.
-<!-- ITER2-RESULT -->
+Status 03:31 HKT: iter2 fixes applied to `src/ui/menu.js` (node --check clean)
+and committed by coordinator as 4fb74a1, but iter2 screenshot NOT yet captured:
+first queue run died in runtime restart, second expired in browser-lock queue
+(28 min, never acquired), third killed on coordinator HOLD (merge of Sean's
+origin/main). Awaiting RESUME to capture iter2, then iter3 fix/verify loop.
 <!-- ITER3 -->
 ## Remaining gaps ranked
 1. Start screen 2×2 tiles (316×164, 6px gutter, corner labels Main Menu/

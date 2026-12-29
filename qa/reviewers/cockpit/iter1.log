@@ -21,3 +21,226 @@
 [harness] RAM gate: 121MiB available < 350MiB, waiting…
 [harness] RAM gate: 159MiB available < 350MiB, waiting…
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+{
+ "iter": "iter1",
+ "log": [
+  [
+   "buildCockpit probe",
+   {
+    "road": {
+     "ok": false,
+     "error": "disp is not defined"
+    },
+    "gt3": {
+     "ok": false,
+     "error": "switchRow is not defined"
+    },
+    "formula": {
+     "ok": false,
+     "error": "needles is not defined"
+    },
+    "classic": {
+     "ok": false,
+     "error": "needles is not defined"
+    },
+    "drift": {
+     "ok": false,
+     "error": "disp is not defined"
+    }
+   }
+  ],
+  [
+   "click Practice",
+   "PracticeFree running, no pressure"
+  ],
+  [
+   "click Go!",
+   "Go!"
+  ],
+  [
+   "after Go",
+   {
+    "booted": true,
+    "state": "loading",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 900,
+     "x": -48,
+     "z": 465
+    },
+    "config": {
+     "aiStrength": 90,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "timeClock": 14,
+     "weatherPreset": "midClear",
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "startPos": "last",
+     "mode": "practice",
+     "carId": "abarth-500-assetto-corse",
+     "trackId": "monza",
+     "color": "#f2f2f2",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You",
+     "gridPosition": 0
+    }
+   },
+   "chase"
+  ],
+  [
+   "road",
+   {
+    "carId": "bmw-m3-e92",
+    "mode": "chase",
+    "st1": {
+     "booted": true,
+     "state": "race",
+     "phase": "running",
+     "entries": 1,
+     "player": {
+      "speedKmh": 0,
+      "gear": -1,
+      "rpm": 800,
+      "x": -48,
+      "z": 465
+     },
+     "config": {
+      "aiStrength": 94,
+      "aiAggression": 50,
+      "aiVariation": 5,
+      "gripPreset": "fast",
+      "ambientC": 22,
+      "penalties": "casual",
+      "gridType": "sameCar",
+      "qualiMinutes": 10,
+      "mode": "practice",
+      "carId": "bmw-m3-e92",
+      "trackId": "monza",
+      "color": "#f4f6f8",
+      "opponents": 0,
+      "laps": 999,
+      "timeOfDay": "noon",
+      "weather": "clear",
+      "playerName": "You"
+     }
+    },
+    "st2": {
+     "booted": true,
+     "state": "race",
+     "phase": "running",
+     "entries": 1,
+     "player": {
+      "speedKmh": 0,
+      "gear": -1,
+      "rpm": 800,
+      "x": -48,
+      "z": 465
+     },
+     "config": {
+      "aiStrength": 94,
+      "aiAggression": 50,
+      "aiVariation": 5,
+      "gripPreset": "fast",
+      "ambientC": 22,
+      "penalties": "casual",
+      "gridType": "sameCar",
+      "qualiMinutes": 10,
+      "mode": "practice",
+      "carId": "bmw-m3-e92",
+      "trackId": "monza",
+      "color": "#f4f6f8",
+      "opponents": 0,
+      "laps": 999,
+      "timeOfDay": "noon",
+      "weather": "clear",
+      "playerName": "You"
+     }
+    }
+   }
+  ],
+  [
+   "formula",
+   {
+    "carId": "ferrari-sf15-t",
+    "mode": "cockpit",
+    "st1": {
+     "booted": true,
+     "state": "race",
+     "phase": "running",
+     "entries": 1,
+     "player": {
+      "speedKmh": 0,
+      "gear": 1,
+      "rpm": 2000,
+      "x": -50,
+      "z": 462
+     },
+     "config": {
+      "aiStrength": 94,
+      "aiAggression": 50,
+      "aiVariation": 5,
+      "gripPreset": "fast",
+      "ambientC": 22,
+      "penalties": "casual",
+      "gridType": "sameCar",
+      "qualiMinutes": 10,
+      "mode": "practice",
+      "carId": "ferrari-sf15-t",
+      "trackId": "monza",
+      "color": "#d40000",
+      "opponents": 0,
+      "laps": 999,
+      "timeOfDay": "noon",
+      "weather": "clear",
+      "playerName": "You"
+     }
+    },
+    "st2": {
+     "booted": true,
+     "state": "race",
+     "phase": "running",
+     "entries": 1,
+     "player": {
+      "speedKmh": 0,
+      "gear": 1,
+      "rpm": 2000,
+      "x": -50,
+      "z": 462
+     },
+     "config": {
+      "aiStrength": 94,
+      "aiAggression": 50,
+      "aiVariation": 5,
+      "gripPreset": "fast",
+      "ambientC": 22,
+      "penalties": "casual",
+      "gridType": "sameCar",
+      "qualiMinutes": 10,
+      "mode": "practice",
+      "carId": "ferrari-sf15-t",
+      "trackId": "monza",
+      "color": "#d40000",
+      "opponents": 0,
+      "laps": 999,
+      "timeOfDay": "noon",
+      "weather": "clear",
+      "playerName": "You"
+     }
+    }
+   }
+  ]
+ ],
+ "errors": [],
+ "warnings": []
+}
+closed

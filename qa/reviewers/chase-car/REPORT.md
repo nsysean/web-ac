@@ -53,3 +53,15 @@ Node probe building all 12 cars (`buildCarMesh(def, colors[0], {number:7})` + on
 
 ## Iter 2 / Iter 3
 <!-- filled -->
+
+## HOLD (03:31 HKT, coordinator merge)
+Coordinator merging Sean's origin/main into local main; WIP committed `4fb74a1`.
+Edits + browser launches held until RESUME. Queued iter1 drive killed on hold
+(it had not acquired the flock: first attempt timed out at 600 s in queue,
+second was still queued ~03:31; RAM available dipped to ~130–350 MiB).
+No source edits made by rev10 yet; fixes are prepared unapplied in
+`apply-fixes.py` and MUST be re-validated against merged main before applying
+(Sean's realism/visual commits may touch carMesh/carMeshParts/cameras).
+On RESUME: re-check CLAIMS/mtimes/git diff, re-run Node probe, then iter1
+drive (before) → apply/adapt fixes → iter2 (GT3) → iter3 (formula/drift or
+regression), viewing every shot vs recon.

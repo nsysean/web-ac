@@ -86,3 +86,16 @@ AIController) — verified in diff, not redone.
    red hover (was Settings/Photo/Finish/Quit, rounded blue-grey).
    (results.js was rev14-claimed, untouched since 02:48; claimed here.)
 5. Tests: `node --test tests/{smoke,timing,physics}.test.js` 38/38.
+
+## HOLD 03:31 HKT — coordinator merging origin/main (WIP 4fb74a1)
+
+Edits + browser launches held until RESUME. Status at hold: iter-2 code
+complete + tests 38/38, but NO screenshot yet — browser flock starved
+this reviewer twice (iter1 drive timed out at 600 s queued; iter2 drive
+killed at ~28 min queued on HOLD, never acquired the lock; ~38 drive
+processes were queued swarm-wide, flock retry is an unfair lottery).
+On RESUME: relaunch `node qa/reviewers/race-setup/drive.mjs 2`, view
+iter2/iter2-weekend/iter2-race/iter2-pause vs CM shot, verify ENV block
+(expect clock 16.5, heavyClouds, dusty grip ~86%, ambient ~28 °C, AI
+skill 0.89–0.95, aggression 0.30, same-car entryCarIds, penalties
+casual, qualiMs from weekend slider), polish (iter3), re-launch.
