@@ -67,3 +67,7 @@ loading capture). `__webac` used only to *observe* state, never to navigate.
   `_buildRace` is the follow-up).
 - Loading backdrop is procedural gradient + faint outline, not a
   blurred photo (original-assets rule).
+
+## Status 03:30 HKT — HOLD
+
+Coordinator merging origin/main; edits + browser launches held. Queued iter1 drive killed before acquiring the browser lock (no screenshots yet). Fixes above are in WIP 4fb74a1 presumably; verify they survive merge on RESUME, then run iter1/2/3. Tests 38/38 before hold.

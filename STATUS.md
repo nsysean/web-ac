@@ -144,3 +144,14 @@ Full ranked queue: `recon/FIDELITY.md`. Audits: `docs/fidelity-menu.md`, `docs/f
 
 Gameplay visuals/fps on real GPU, audio by ear, gamepad/touch on hardware, night/rain driving,
 full race to results in browser, Pages serving the very latest commit (verify after next push).
+
+## Merge 03:31 HKT 30 Dec — Sean's realism/visual/AI + reviewer work
+- Merged origin/main 81c66f3 (dfa6d90 realism IBL/HDR postfx/wet reflections, 7be3e1e visual
+  overhaul HDRI/PBR/GLB car/SSGI/4K shadows, 81c66f3 much harder AI) into local reviewer tree
+  (f363673 + 4fb74a1 WIP). Scenery/track auto-merged clean.
+- Conflicts resolved: vehicle.js = reviewer handbrake yaw factor 0.8 + Sean ABS yaw damping;
+  ai.js = Sean harder-AI mistake gate kept; game.js = Sean renderer/fog-post sync + reviewer
+  exact-conditions env (grip/ambient), AI skill = setup variation floored at Sean 88%,
+  aggression = setup value floored at Sean 0.8-1.0 random.
+- Tests after merge: node --test physics/timing/smoke = 38/38 pass.
+- Sean's visuals are the new baseline for reviewer screenshot comparison.

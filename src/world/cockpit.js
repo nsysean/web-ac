@@ -49,6 +49,23 @@ function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
+const PHYSICAL_ONLY = [
+  'clearcoat', 'clearcoatRoughness', 'clearcoatNormalScale', 'clearcoatNormalMap',
+  'ior', 'specularIntensity', 'specularColor', 'specularIntensityMap', 'specularColorMap',
+  'sheen', 'sheenColor', 'sheenRoughness', 'sheenColorMap', 'sheenRoughnessMap',
+  'anisotropy', 'anisotropyRotation', 'anisotropyMap',
+];
+
+/** MeshPhysicalMaterial with a MeshStandardMaterial fallback for degradation. */
+function physical(opts) {
+  try { return new THREE.MeshPhysicalMaterial(opts); }
+  catch {
+    const o = { ...opts };
+    for (const k of PHYSICAL_ONLY) delete o[k];
+    return new THREE.MeshStandardMaterial(o);
+  }
+}
+
 function nowMs() {
   return typeof performance !== 'undefined' && performance && performance.now
     ? performance.now()
@@ -155,59 +172,114 @@ export function buildCockpit(carDef, colorHex) {
   const carbonTex = (isGT3 || isFormula || isDrift) ? carbonTexture() : null;
   const woodTex = isClassic ? woodTexture() : null;
   const std = (opts) => new THREE.MeshStandardMaterial(opts);
+  const trim = (opts) => std({ envMapIntensity: 0.45, ...opts });
   const M = {
-    trim: std({ color: 0x17191d, roughness: 0.95, metalness: 0.0 }),
-    dashTop: std({ color: 0x131518, roughness: 0.98, metalness: 0.0 }),
-    plastic: std({ color: 0x262a30, roughness: 0.85, metalness: 0.05 }),
-    plasticLight: std({ color: 0x353a42, roughness: 0.8, metalness: 0.05 }),
-    carpet: std({ color: 0x0f1013, roughness: 1.0, metalness: 0.0 }),
-    headliner: std({ color: 0x2b2e34, roughness: 1.0, metalness: 0.0 }),
-    seat: std({
+    trim: trim({ color: 0x17191d, roughness: 0.95, metalness: 0.0 }),
+    dashTop: trim({ color: 0x131518, roughness: 0.98, metalness: 0.0 }),
+    plastic: trim({ color: 0x262a30, roughness: 0.85, metalness: 0.05 }),
+    plasticLight: trim({ color: 0x353a42, roughness: 0.8, metalness: 0.05 }),
+    carpet: physical({
+      color: 0x0f1013, roughness: 1.0, metalness: 0.0,
+      sheen: 0.3, sheenRoughness: 0.9, sheenColor: new THREE.Color(0x2c2f36),
+      envMapIntensity: 0.25,
+    }),
+    headliner: physical({
+      color: 0x2b2e34, roughness: 1.0, metalness: 0.0,
+      sheen: 0.25, sheenRoughness: 0.9, sheenColor: new THREE.Color(0x4a4e57),
+      envMapIntensity: 0.3,
+    }),
+    // Seats / inserts / harness read as cloth or leather thanks to sheen.
+    seat: physical({
       color: isClassic ? 0x6e4a2e : 0x1b1d21,
-      roughness: isClassic ? 0.75 : 0.95, metalness: 0.0,
+      roughness: isClassic ? 0.72 : 0.92, metalness: 0.0,
+      sheen: isClassic ? 0.35 : 0.6, sheenRoughness: 0.65,
+      sheenColor: new THREE.Color(isClassic ? 0x9a7a56 : 0x4a4e5c),
+      envMapIntensity: 0.55,
     }),
-    seatInsert: std({
+    seatInsert: physical({
       color: isClassic ? 0x8a6238 : accentDark.getHex(),
-      roughness: 0.9, metalness: 0.0,
+      roughness: 0.88, metalness: 0.0,
+      sheen: 0.5, sheenRoughness: 0.6,
+      sheenColor: new THREE.Color(isClassic ? 0xbf9a6c : 0x5a5e6e),
+      envMapIntensity: 0.5,
     }),
-    harness: std({ color: accent.getHex(), roughness: 0.85, metalness: 0.0 }),
-    accent: std({
-      color: accent.getHex(), roughness: 0.45, metalness: 0.15,
-      emissive: accent.getHex(), emissiveIntensity: 0.18,
+    harness: physical({
+      color: accent.getHex(), roughness: 0.82, metalness: 0.0,
+      sheen: 0.45, sheenRoughness: 0.7, sheenColor: accent.clone().lerp(new THREE.Color(0xffffff), 0.35),
+      envMapIntensity: 0.45,
     }),
-    body: std({ color: accent.getHex(), roughness: 0.35, metalness: 0.35 }),
-    chrome: std({ color: 0xc9ced6, roughness: 0.22, metalness: 0.9 }),
-    alu: std({ color: 0x8b919a, roughness: 0.4, metalness: 0.8 }),
-    steelDark: std({ color: 0x3a3f47, roughness: 0.45, metalness: 0.75 }),
-    carbon: std({
+    accent: physical({
+      color: accent.getHex(), roughness: 0.38, metalness: 0.15,
+      clearcoat: 0.7, clearcoatRoughness: 0.08,
+      emissive: accent.getHex(), emissiveIntensity: 0.18, envMapIntensity: 1.1,
+    }),
+    body: physical({
+      color: accent.getHex(), roughness: 0.26, metalness: 0.3,
+      clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.35,
+    }),
+    chrome: physical({
+      color: 0xc9ced6, roughness: 0.16, metalness: 1.0,
+      anisotropy: 0.35, envMapIntensity: 1.45,
+    }),
+    alu: physical({
+      color: 0x8b919a, roughness: 0.36, metalness: 0.9,
+      anisotropy: 0.5, envMapIntensity: 1.3,
+    }),
+    steelDark: physical({
+      color: 0x3a3f47, roughness: 0.42, metalness: 0.85,
+      anisotropy: 0.45, envMapIntensity: 1.2,
+    }),
+    carbon: physical({
       color: carbonTex ? 0xffffff : 0x16181c, map: carbonTex || null,
-      roughness: 0.5, metalness: 0.25,
+      roughness: 0.38, metalness: 0.3,
+      clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.25,
     }),
-    wood: std({
+    wood: physical({
       color: woodTex ? 0xffffff : 0x7a4e28, map: woodTex || null,
-      roughness: 0.55, metalness: 0.0,
+      roughness: 0.48, metalness: 0.0,
+      clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 1.0,
     }),
     wheelRim: isClassic
-      ? std({ color: woodTex ? 0xffffff : 0x7a4e28, map: woodTex || null, roughness: 0.5 })
-      : std({ color: 0x141519, roughness: 0.9, metalness: 0.0 }),
-    dialFace: std({ color: 0xe9e1c9, roughness: 0.6, metalness: 0.0 }),
-    dialDark: std({ color: 0x101216, roughness: 0.6, metalness: 0.1 }),
+      ? physical({
+        color: woodTex ? 0xffffff : 0x7a4e28, map: woodTex || null,
+        roughness: 0.45, metalness: 0.0,
+        clearcoat: 0.85, clearcoatRoughness: 0.07, envMapIntensity: 1.0,
+      })
+      : physical({
+        color: 0x141519, roughness: 0.88, metalness: 0.0,
+        sheen: 0.4, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x3a3d46),
+        envMapIntensity: 0.45,
+      }),
+    dialFace: physical({
+      color: 0xe9e1c9, roughness: 0.42, metalness: 0.0,
+      clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 0.7,
+    }),
+    dialDark: trim({ color: 0x101216, roughness: 0.5, metalness: 0.1 }),
     needle: std({ color: 0xd8232a, roughness: 0.5, emissive: 0x550000, emissiveIntensity: 0.6 }),
-    mirror: std({
-      color: 0x9fb6c4, roughness: 0.06, metalness: 0.95,
-      emissive: 0x2a3942, emissiveIntensity: 0.55,
+    mirror: physical({
+      color: 0xcfe4ee, roughness: 0.03, metalness: 1.0,
+      emissive: 0x1d2b33, emissiveIntensity: 0.7, envMapIntensity: 1.6,
     }),
     flock: std({ color: 0x0b0c0e, roughness: 1.0, metalness: 0.0 }),
     crackle: std({ color: 0x14161a, roughness: 0.92, metalness: 0.05 }),
-    aluPanel: std({ color: 0x9aa0a6, roughness: 0.55, metalness: 0.7 }),
-    glass: std({
-      color: 0xbdd6e2, roughness: 0.08, metalness: 0.1, transparent: true,
-      opacity: 0.16, side: THREE.DoubleSide, depthWrite: false,
+    aluPanel: physical({
+      color: 0x9aa0a6, roughness: 0.48, metalness: 0.75,
+      anisotropy: 0.4, envMapIntensity: 1.2,
+    }),
+    glass: physical({
+      color: 0xbdd6e2, roughness: 0.05, metalness: 0.0, transparent: true,
+      opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.4,
     }),
     btnWhite: std({ color: 0xededed, roughness: 0.4, emissive: 0x333333, emissiveIntensity: 0.7 }),
     btnBlack: std({ color: 0x1a1c20, roughness: 0.45, emissive: 0x000000, emissiveIntensity: 0 }),
-    screenOff: std({ color: 0x05080c, roughness: 0.15, metalness: 0.4 }),
-    cage: std({ color: isDrift ? accent.getHex() : 0x2e3238, roughness: 0.45, metalness: 0.6 }),
+    screenOff: physical({
+      color: 0x05080c, roughness: 0.06, metalness: 0.3,
+      clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.5,
+    }),
+    cage: physical({
+      color: isDrift ? accent.getHex() : 0x2e3238, roughness: 0.45, metalness: 0.6,
+      anisotropy: 0.35, envMapIntensity: 1.2,
+    }),
     cagePad: std({ color: 0x101114, roughness: 0.95, metalness: 0.0 }),
     btnRed: std({ color: 0xc81e1e, roughness: 0.4, emissive: 0x440000, emissiveIntensity: 0.8 }),
     btnYellow: std({ color: 0xe8b400, roughness: 0.4, emissive: 0x443300, emissiveIntensity: 0.8 }),
@@ -218,7 +290,7 @@ export function buildCockpit(carDef, colorHex) {
   M.dash = isClassic ? M.crackle
     : isGT3 ? M.flock
     : isFormula ? M.carbon
-    : std({ color: 0x202329, roughness: 0.92, metalness: 0.0 });
+    : trim({ color: 0x202329, roughness: 0.92, metalness: 0.0 });
 
   // ---- shared geometries (cached by dimension key) ----
   const geoCache = new Map();
@@ -369,8 +441,86 @@ export function buildCockpit(carDef, colorHex) {
     return seat;
   }
   buildSeat(-0.36, true);
-  if (isRoad || isDrift) {
-    buildSeat(0.36, false);
+  if (isRoad || isDrift) buildSeat(0.36, false);
+
+  // ============================================================== dashboard
+  // Display geometry per class (also drives binnacle / bezel size).
+  const disp = isGT3 ? { w: 0.36, h: 0.21, x: -0.36, y: 1.00, z: -0.84 }
+    : isFormula ? { w: 0.29, h: 0.17, x: -0.36, y: 0.98, z: -0.81 }
+    : isClassic ? { w: 0.23, h: 0.135, x: 0.02, y: 0.90, z: -0.845 }
+    : { w: 0.31, h: 0.18, x: -0.36, y: 0.99, z: -0.85 };
+
+  const needles = { rpm: null, speed: null, aux: null };
+
+  function buildDial(parent, x, y, z, r, faceMat, tickCount) {
+    const dial = new THREE.Group();
+    dial.position.set(x, y, z);
+    parent.add(dial);
+    cyl(dial, r, r, 0.035, M.chrome, 0, 0, 0, Math.PI / 2, 0, 0, 24);
+    const face = new THREE.Mesh(
+      cached('circ' + (r * 0.88), () => new THREE.CircleGeometry(r * 0.88, 24)), faceMat);
+    place(face, dial, 0, 0, 0.019);
+    for (let i = 0; i < tickCount; i++) {
+      const f = i / (tickCount - 1);
+      const a = (225 - 270 * f) * Math.PI / 180;
+      const major = i % 3 === 0;
+      box(dial, 0.006, major ? 0.02 : 0.012, 0.004, M.dialDark,
+        Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, 0.021, 0, 0, a - Math.PI / 2);
+    }
+    const needle = new THREE.Group();
+    needle.position.set(0, 0, 0.026);
+    dial.add(needle);
+    box(needle, 0.007, r * 0.78, 0.004, M.needle, 0, r * 0.30, 0);
+    cyl(dial, r * 0.14, r * 0.14, 0.012, M.dialDark, 0, 0, 0.028, Math.PI / 2, 0, 0, 12);
+    needle.rotation.z = 135 * Math.PI / 180;
+    return needle;
+  }
+
+  function vent(x, y, z) {
+    box(group, 0.17, 0.065, 0.025, M.dialDark, x, y, z);
+    for (let i = -1; i <= 1; i++) {
+      box(group, 0.15, 0.008, 0.006, M.plasticLight, x, y + i * 0.018, z + 0.014);
+    }
+  }
+
+  function switchRow(cx, cy, cz, n, spacing, mats, r) {
+    for (let i = 0; i < n; i++) {
+      cyl(group, r, r, 0.02, mats[i % mats.length],
+        cx + (i - (n - 1) / 2) * spacing, cy, cz, Math.PI / 2, 0, 0, 10);
+    }
+  }
+
+  if (isFormula) {
+    // Minimal carbon cowl, body-colour top, sloping cheeks. No full dash.
+    box(group, 0.95, 0.20, 0.58, M.carbon, -0.10, 0.84, -0.96, -0.08, 0, 0);
+    box(group, 0.85, 0.05, 0.50, M.body, -0.10, 0.955, -0.98, -0.08, 0, 0);
+    for (const s of [-1, 1]) {
+      box(group, 0.34, 0.16, 0.52, M.carbon, s * 0.52, 0.78, -0.94, -0.08, 0, s * 0.38);
+    }
+    box(group, 0.30, 0.10, 0.06, M.carbon, 0.28, 0.86, -0.80, -0.35, 0, 0); // switch pod
+    switchRow(0.28, 0.885, -0.765, 4, 0.055,
+      [M.btnRed, M.btnYellow, M.btnGreen, M.btnBlue], 0.013);
+  } else if (isClassic) {
+    // Wood-faced dash, leather top pad, chrome strip, round dials.
+    box(group, 1.54, 0.36, 0.26, M.wood, 0, 0.85, -0.94);
+    box(group, 1.56, 0.09, 0.42, M.dashTop, 0, 1.005, -0.93, -0.07, 0, 0);
+    box(group, 1.50, 0.30, 0.16, M.trim, 0, 0.63, -0.95);
+    box(group, 1.46, 0.022, 0.02, M.chrome, 0, 0.745, -0.805);
+    needles.speed = buildDial(group, -0.53, 0.92, -0.80, 0.082, M.dialFace, 13);
+    needles.rpm = buildDial(group, -0.36, 0.94, -0.80, 0.088, M.dialFace, 13);
+    needles.aux = buildDial(group, -0.19, 0.92, -0.80, 0.082, M.dialFace, 10);
+    buildDial(group, 0.34, 0.92, -0.80, 0.052, M.dialFace, 9);
+    buildDial(group, 0.48, 0.92, -0.80, 0.052, M.dialFace, 9);
+    // Toggle switches + glovebox.
+    for (let i = 0; i < 5; i++) {
+      const tx = -0.12 + i * 0.07;
+      cyl(group, 0.011, 0.011, 0.018, M.chrome, tx, 0.80, -0.80, Math.PI / 2, 0, 0, 10);
+      bar(group, tx, 0.80, -0.79, tx, 0.765, -0.765, 0.005, M.chrome, 6);
+    }
+    box(group, 0.52, 0.24, 0.03, M.wood, 0.45, 0.80, -0.80);
+    ball(group, 0.018, M.chrome, 0.45, 0.80, -0.775);
+    vent(-0.68, 0.92, -0.80);
+    vent(0.68, 0.92, -0.80);
   } else if (isGT3) {
     // Carbon slab dash, switch panel, cage dash-bar, co-driver foot plate.
     box(group, 1.52, 0.17, 0.46, M.flock, 0, 0.93, -0.93, -0.06, 0, 0);

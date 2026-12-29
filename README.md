@@ -269,8 +269,12 @@ Three.js is © its respective authors and is vendored here under its MIT licence
 
 ## IP / original-assets note
 
-Everything shipped in this repository is original or procedural: code, car and circuit
-models, liveries, textures, cockpit and scenery art, UI, and synthesized sounds.
+Everything shipped in this repository is original or procedural — code, circuit
+geometry, liveries, cockpit and scenery art, UI, and synthesized sounds — except for
+third-party CC0 / MIT assets vendored under `assets/` and `vendor/`: Poly Haven HDR
+skies and PBR ground textures (CC0), the Three.js example car GLB (MIT), and the
+Three.js loaders / Draco decoder (MIT / Apache-2.0). See [`assets/CREDITS.md`](assets/CREDITS.md)
+for the exact list and licences.
 Factual reference data — car names and headline specifications, circuit names,
 lengths, widths and corner names/order — informed the design and is cited in `recon/`
 and in the headers of `src/data/cars.js` and `src/data/tracks.js`. Track geometry is

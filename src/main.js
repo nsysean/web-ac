@@ -216,6 +216,15 @@ async function boot() {
 
   try {
     const { Game } = await import('./core/game.js');
+    try {
+      const { preloadAssets } = await import('./world/assetLoader.js');
+      setBootStatus('Loading sky, textures & car model…');
+      await preloadAssets((frac, label) => {
+        setBootStatus(label || `Loading assets… ${Math.round(frac * 100)}%`);
+      });
+    } catch (err) {
+      console.warn('[web-ac] asset preload skipped', err);
+    }
     markStage('starting');
     setBootStatus('Starting simulator…');
 

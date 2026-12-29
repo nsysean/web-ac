@@ -44,3 +44,14 @@ not change. Also: alphabetical sort used venue long name (Monza first), outline
 chip 64px taller than 60px preview, header wrapped to 3 rows.
 Fixes for iter2: detail max-height 46% + own scroll, grid min-height 150px,
 compact header, chip 48×48 inset 6, sort by layout name, summary layout name.
+
+### HOLD 03:30 HKT — coordinator merging origin/main (WIP 4fb74a1)
+Iter2 launch was queued for the browser lock; killed on HOLD, no iter2 shots yet.
+Iter2 fixes already in tree (detail scroll/max-height, grid min-height, compact
+header, 48px chip, sort-by-layout-name, summary layout name). On RESUME:
+relaunch drive.mjs iter2, verify Spa card click changes selection + detail,
+then iter3 (View/V cycle, Enter-pick, empty-search clear, 1920-wide check if
+harness allows) and finalise. Remaining known deviations: track picker is a
+2-col column inside shared Quick Drive screen, not CM-Linux full-viewport
+5-col (audit P0 #1 — needs surface split coordinated with rev2/4); only
+3 layouts shipped vs AC 45; Spa width 12 m (rev12 real) vs AC metadata 15 m.

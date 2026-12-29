@@ -580,6 +580,11 @@ export class Vehicle {
     // --- Yaw moment: axle lateral forces + assists. ---
     let mz = this.a * fyFrontBody - this.b * fyR;
     mz -= this.yawInertia * yaw * (0.06 + 1.6 / (speedAbs + 5)) * (inp.handbrake ? 0.8 : 1);
+    // ABS brake distribution also damps yaw, preserving directional stability
+    // under hard braking with steering lock applied. (Sean, dfa6d90)
+    if (assists.abs && inp.brake > 0.05 && speedAbs > 2 && !inp.handbrake) {
+      mz -= this.yawInertia * 3.0 * yaw;
+    }
 
     // Low-speed kinematic blend: below ~5 m/s the force model alone is
     // mushy, so yaw/lateral velocity are gently pulled to bicycle geometry.

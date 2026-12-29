@@ -21,6 +21,8 @@ import { buildTrack, setStartLights } from '../world/track.js';
 import { buildScenery } from '../world/scenery.js';
 import { buildCarMesh, syncCarMesh } from '../world/carMesh.js';
 import { Environment } from '../world/environment.js';
+import { PostFX } from '../world/postfx.js';
+import { WetReflection } from '../world/wetReflection.js';
 import { Skidmarks } from '../world/skidmarks.js';
 import { Particles } from '../world/particles.js';
 import { AIController } from '../race/ai.js';
@@ -205,7 +207,7 @@ export class Game {
       powerPreference: 'high-performance',
     });
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if ('outputColorSpace' in this.renderer && THREE.SRGBColorSpace) {
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     }
@@ -247,6 +249,11 @@ export class Game {
     this.environment = null;
     this.skidmarks = null;
     this.particles = null;
+    this.wet = null;
+    this._sceneFog = null;
+    this.post = null;
+    try { this.post = new PostFX(this.renderer, { quality: this.settings.quality || 'high' }); }
+    catch (e) { console.warn('[web-ac] postfx init failed', e); this.post = null; }
     this._disabled = new Set(); // optional subsystems that threw once
 
     // Replay + ghost.
@@ -423,6 +430,10 @@ export class Game {
     this.camera.aspect = w / Math.max(1, h);
     this.camera.fov = this.settings.fov || 62;
     this.camera.updateProjectionMatrix();
+    if (this.post) {
+      try { this.post.setSize(w, h, this.renderer.getPixelRatio()); }
+      catch (e) { console.warn('[web-ac] postfx resize failed', e); }
+    }
   }
 
   _quality() {
@@ -451,8 +462,7 @@ export class Game {
       this.renderer.setPixelRatio(pr);
     }
     const shadows = caps.shadows && this.settings.shadows !== false;
-    this.renderer.shadowMap.type = q === 'medium'
-      ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const toggled = (this._shadowsOn !== null && this._shadowsOn !== shadows)
       || (this._shadowType !== undefined && this._shadowType !== this.renderer.shadowMap.type);
     this._shadowType = this.renderer.shadowMap.type;
@@ -461,6 +471,11 @@ export class Game {
     // Static menu/results scenes don't need a shadow pass every frame.
     this.renderer.shadowMap.autoUpdate = !(this._menuBackdrop || this.state === 'results');
     if (shadows) this.renderer.shadowMap.needsUpdate = true;
+    if (this.post) {
+      try { this.post.setQuality(q === 'ultra' ? 'high' : q); }
+      catch (e) { console.warn('[web-ac] postfx quality failed', e); }
+    }
+    if (this.scene) this._syncFogForPost();
     if (this.scene) {
       this.scene.traverse((o) => {
         if (o.isLight) o.castShadow = shadows && (o.isDirectionalLight || o.userData.castShadow === true);
@@ -748,6 +763,7 @@ export class Game {
     this._stopRaceAudio();
     this._stopMusic();
     this._disposeScene();
+    if (this.post) { try { this.post.dispose(); } catch { /* ignore */ } this.post = null; }
     this.renderer.dispose();
   }
 
@@ -774,8 +790,23 @@ export class Game {
     });
   }
 
+  // With post-processing on, the post pipeline applies volumetric fog from
+  // environment.fogColor/fogDensity, so the built-in per-material fog is off
+  // to avoid doubling. On the low-quality fallback path the built-in fog stays.
+  _syncFogForPost() {
+    if (!this.scene) return;
+    const usePost = !!(this.post && this.post.enabled);
+    if (usePost) {
+      if (this.scene.fog) this._sceneFog = this.scene.fog;
+      this.scene.fog = null;
+    } else if (this._sceneFog) {
+      this.scene.fog = this._sceneFog;
+    }
+  }
+
   _disposeScene() {
     if (!this.scene) return;
+    if (this.wet) { try { this.wet.dispose(); } catch { /* ignore */ } this.wet = null; }
     // Owners first: they free pooled/instanced GPU resources and detach
     // themselves; the traverse below then catches anything left over
     // (car meshes, ghost clones, fallback lights). Double-dispose of a
@@ -807,14 +838,19 @@ export class Game {
     this._disposeScene();
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x87a5c4);
+    this._sceneFog = null;
     try {
-      this.environment = new Environment(this.scene, { quality: this._builderQuality() });
+      this.environment = new Environment(this.scene, {
+        renderer: this.renderer, quality: this._builderQuality(),
+      });
       // Exact Quick Drive conditions only for a race build: menu/fallback
       // backdrops must not inherit a stale race's clock/weather/grip.
       const cfg = exactConditions ? (this.config || {}) : {};
       this.environment.set(timeOfDay, weather,
         { timeClock: cfg.timeClock, weatherPreset: cfg.weatherPreset,
           gripPreset: cfg.gripPreset, ambientC: cfg.ambientC });
+      this._sceneFog = this.scene.fog || null;
+      this._syncFogForPost();
     } catch (e) {
       this._disable('environment', e);
       this.environment = null;
@@ -1113,6 +1149,13 @@ export class Game {
     this.track = buildTrack(trackDef, this.scene, { quality: this._builderQuality() });
     try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: this.settings.quality || 'high' }); }
     catch (e) { console.warn('[web-ac] scenery failed', e); this.scenery = null; }
+    try {
+      if (this.track && this.track.materials && this.track.materials.asphalt) {
+        this.wet = new WetReflection(this.renderer, this.scene, this.track, {
+          quality: this.settings.quality || 'high',
+        });
+      }
+    } catch (e) { console.warn('[web-ac] wet reflection init failed', e); this.wet = null; }
 
     // Optional world subsystems.
     this._disabled.delete('skidmarks');
@@ -1174,17 +1217,18 @@ export class Game {
       this.scene.add(mesh);
       syncCarMesh(mesh, vehicle.state, 0);
       this._setHeadlights(mesh, headlightsOn);
-      // AC variation: each driver sits at strength − U(0, variation), so the
-      // default 94/5 field is 89–94% — not the old uniform 62–95% roll,
-      // whose slowest cars ran ~12% off the fastest one's target speed.
+      // AC variation: strength − U(0, variation), floored at Sean's harder
+      // 88% grid minimum (81c66f3) so the field stays near-limit even when
+      // the setup slider is low; raising strength still raises the field.
       const skill = isPlayer ? 1
-        : clamp((cfg.aiStrength - Math.random() * cfg.aiVariation) / 100, 0.7, 1.05);
+        : clamp((cfg.aiStrength - Math.random() * cfg.aiVariation) / 100, 0.88, 1.05);
       let ai = null;
       if (!isPlayer) {
         try {
           ai = new AIController(skill, racingLine, {
             carDef: def, seed: 1000 + i * 7919,
-            aggression: cfg.aiAggression / 100,
+            // Sean's aggressive grid as floor; setup slider can push higher.
+            aggression: clamp(Math.max(cfg.aiAggression / 100, 0.8 + Math.random() * 0.2), 0, 1),
           });
         } catch (e) { console.warn('[web-ac] AI init failed', e); }
       }
@@ -1818,7 +1862,25 @@ export class Game {
       try { this.environment.update(dt, this._focus); }
       catch (e) { this._disable('environment', e); }
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.wet) {
+      try {
+        const weather = this.environment && this.environment.weather;
+        const wetness = weather === 'rain' ? 0.88 : weather === 'overcast' ? 0.25
+          : weather === 'fog' ? 0.14 : 0;
+        this.wet.update(this.camera, wetness);
+      } catch (e) { this._disable('wet', e); this.wet = null; }
+    }
+    if (this.post && this.post.enabled) {
+      try {
+        this.post.render(this.scene, this.camera, { dt, environment: this.environment });
+      } catch (e) {
+        this._disable('postfx', e);
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.scene, this.camera);
+      }
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     if (this.state === 'paused') this._pausedRendered = true;
   }
 
