@@ -74,3 +74,18 @@ of tracks.js / track.js / scenery.js; rev12 has Spa/Brands).
   (`inside:true` support), Curva Grande bank removed.
   Offline checks: min non-adjacent centreline distance 346 m (no
   self-approach), tests 38/38 pass post-geometry.
+- R3 iter2 (HEAD a132745, tests 51/51 re-verified `node --test tests/*.test.js`):
+  verified R2 fixes on disk (tricolore track.js:281-291/334, plain Armco,
+  chicane-only sausages, left-side board inventory, scenery Monza profile
+  houses 0/blimp off/Lesmo stands/no Grande bank, pit dedup track.js:1118,
+  geometry 290 pts lengthM 5793). Real UI drive: menu shot ok
+  (`iter2-menu.png`), Drive -> Monza card -> Go! started race (11 AI,
+  Abarth) but select+grid screenshots protocol-timed-out (180 s harness
+  cap) and game time dilated ~50x under SwiftShader/RAM thrash
+  (132 MiB avail, swap): 8 s countdown took ~390 s real, green at drive
+  t~270 s, 0/17 milestones, max 20 km/h, progress 0.990->0.991, console
+  errors none (`iter2-r3.log`). Keyboard lap infeasible in-session at
+  this dilation; iter3 uses `tour.mjs`: practice teleport tour of 13
+  corner stops + W drive-check + stepped-physics AI lap (5 opponents),
+  safeShot capped 45 s. drive.mjs also gained FAST practice mode,
+  30 s shot cap, same-session AI_CHECK.

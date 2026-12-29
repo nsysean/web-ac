@@ -1,1 +1,5 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+showroom btn {"x":330.65625,"y":301.1875}
+showroom visible: true
+shot ok qa/reviewers/car-select/iter4-showroom.png

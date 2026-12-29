@@ -68,3 +68,20 @@ t=253s progress=0.990 speed=0 lat=2.9 phase=countdown
 t=258s progress=0.990 speed=0 lat=2.9 phase=countdown
 t=264s progress=0.990 speed=0 lat=2.9 phase=countdown
 stuck at progress 0.990 reversing
+stuck at progress 0.990 reversing
+t=273s progress=0.990 speed=4 lat=2.8 phase=running
+stuck at progress 0.990 reversing
+t=280s progress=0.990 speed=8 lat=2.6 phase=running
+t=285s progress=0.990 speed=11 lat=2.4 phase=running
+t=291s progress=0.990 speed=13 lat=1.9 phase=running
+t=296s progress=0.990 speed=16 lat=1.9 phase=running
+t=301s progress=0.990 speed=16 lat=1.9 phase=running
+t=307s progress=0.991 speed=20 lat=2.1 phase=running
+t=313s progress=0.991 speed=14 lat=1.9 phase=running
+t=318s progress=0.991 speed=15 lat=1.6 phase=running
+t=324s progress=0.991 speed=17 lat=1.7 phase=running
+done laps=0 milestones=0/17 maxSpeed=20 offTrackSamples=0/2333
+final {"booted":true,"state":"race","phase":"running","entries":12,"player":{"speedKmh":18,"gear":1,"rpm":1674,"x":40,"z":25},"config":{"aiStrength":90,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"timeClock":14,"weatherPreset":"midClear","gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"startPos":"last","mode":"race","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","playerName":"You","gridPosition":11}}
+standings [{"pos":1,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":0},{"pos":2,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.001},{"pos":3,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.002},{"pos":4,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.003},{"pos":5,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.004},{"pos":6,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.005},{"pos":7,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.005},{"pos":8,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.006},{"pos":9,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.006},{"pos":10,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.007},{"pos":11,"player":false,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.007},{"pos":12,"player":true,"lap":1,"bestLapMs":null,"lastLapMs":null,"totalProgress":-0.008}]
+errors none
+closed
