@@ -108,7 +108,8 @@ export async function launchGame(opts = {}) {
   let browser, server;
   const errors = [], warnings = [];
   try {
-    await ramGate(); // re-check after queueing
+    // No RAM re-gate after lock: holding the flock while waiting on RAM
+    // starved every other reviewer (observed 22:21 UTC, lock held, no browser).
     let baseUrl = opts.url;
     if (!baseUrl) {
       server = await startServer();
