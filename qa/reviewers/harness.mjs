@@ -58,9 +58,19 @@ async function acquireLock(timeoutMs = 90 * 60 * 1000) {
   for (;;) {
     // detached: own process group so close() can kill flock AND its sleep child
     // (killing flock alone orphans sleep, which inherits the lock fd and leaks it).
-    const holder = spawn('flock', ['-n', LOCK_FILE, 'sleep', '1800'], { stdio: 'ignore', detached: true });
-    await sleep(300);
-    if (holder.exitCode === null && !holder.killed) return holder; // we hold it
+    // Holder prints READY only after flock succeeds; waiting for that line
+    // (not just process-alive after 300ms) closes a race where two drives
+    // both believed they held the lock under load (observed 23:35 UTC).
+    const holder = spawn('flock', ['-n', LOCK_FILE, 'sh', '-c', 'echo READY; sleep 1800'],
+      { stdio: ['ignore', 'pipe', 'ignore'], detached: true });
+    const got = await new Promise((res) => {
+      let buf = '';
+      const to = setTimeout(() => res(false), 5000);
+      holder.stdout.on('data', (d) => { buf += d; if (buf.includes('READY')) { clearTimeout(to); res(true); } });
+      holder.on('exit', () => { clearTimeout(to); res(false); });
+    });
+    if (got) return holder; // we hold it
+    try { process.kill(-holder.pid, 'SIGKILL'); } catch { /* already gone */ }
     if (Date.now() - t0 > timeoutMs) throw new Error('browser lock timeout (90m) — another reviewer session is stuck?');
     if (!announced) { console.log('[harness] browser lock busy, queueing (do recon/code work meanwhile)…'); announced = true; }
     await sleep(4000);
