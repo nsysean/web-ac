@@ -1168,10 +1168,15 @@ export class Game {
       this.scene.add(mesh);
       syncCarMesh(mesh, vehicle.state, 0);
       this._setHeadlights(mesh, headlightsOn);
-      const skill = isPlayer ? 1 : clamp(0.62 + Math.random() * 0.33, 0, 1);
+      const skill = isPlayer ? 1 : clamp(0.88 + Math.random() * 0.12, 0, 1);
       let ai = null;
       if (!isPlayer) {
-        try { ai = new AIController(skill, racingLine, { carDef: def, seed: 1000 + i * 7919 }); } catch (e) { console.warn('[web-ac] AI init failed', e); }
+        try {
+          ai = new AIController(skill, racingLine, {
+            carDef: def, seed: 1000 + i * 7919,
+            aggression: clamp(0.8 + Math.random() * 0.2, 0, 1),
+          });
+        } catch (e) { console.warn('[web-ac] AI init failed', e); }
       }
       this.entries.push({
         index: i,

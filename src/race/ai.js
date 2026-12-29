@@ -29,10 +29,10 @@
 //
 // AC numbers: skill = strength/100 (useful range 0.80..1.00, presets
 // Easy .88 / Medium .94 / Hard .98 / Alien 1.00). Strength scales target
-// corner speed (speedScale = 0.96 * skill^0.27, so 80% runs ~6-7% slower
-// than 100%, 90% ~3% slower) and braking point. Aggression is separate:
-// it does NOT change clean-air pace, only wheel-to-wheel decisions
-// (follow gap, overtake trigger/commit, side-by-side lift).
+// corner speed (speedScale = 0.985 * skill^0.12: near-limit pace at the
+// top of the range) and braking point. Aggression is separate: it does NOT
+// change clean-air pace, only wheel-to-wheel decisions (follow gap, overtake
+// trigger/commit, side-by-side lift).
 //
 // opts: {
 //   carDef,          // cars.js entry (brakePower/topSpeedKmh/tyreGrip used if sane)
@@ -101,20 +101,24 @@ export class AIController {
     const bp = carDef.brakePower;
     if (Number.isFinite(bp)) {
       if (bp > 3 && bp <= 30) brakeFull = bp;
-      else if (bp > 0 && bp <= 2) brakeFull = 8 + 7 * bp;
+      else if (bp > 0 && bp <= 2) brakeFull = bp * 11.5; // cars.js: decel = brakePower * 11.5
     }
     this.brakeFull = brakeFull;
     const plan = Number.isFinite(this.opts.brakeDecel)
       ? this.opts.brakeDecel
-      : clamp(brakeFull * 0.52, 5.2, 8.5);
+      : clamp(brakeFull * 0.88, 8.0, 16.0);
     // Lower strength brakes earlier. Aggression must not move the clean-air
     // braking point (AC: it only changes wheel-to-wheel decisions).
-    this.aPlan = plan * (0.82 + 0.18 * this.skill);
+    this.aPlan = plan * (0.9 + 0.1 * this.skill);
 
-    // Target-speed scaling from strength: 0.96 safety factor at 100%,
-    // ~0.933 at 90%, ~0.904 at 80% (AC: 80% ≈ 7% off the lap, 90% ≈ 2.5%).
+    // Target-speed scaling: the shared racing line was generated at MU 1.4,
+    // so normalize corner speeds to this car's real grip (+ a little aero),
+    // then run near that limit for high strength (100% -> 97% of limit).
     // No aggression term: aggression is not pace.
-    this.speedScale = 0.96 * Math.pow(Math.max(this.skill, 0.05), 0.27) *
+    const grip = Number.isFinite(carDef.tyreGrip) ? Math.max(0.4, carDef.tyreGrip) : 1.15;
+    const df = Number.isFinite(carDef.downforce) ? Math.max(0, carDef.downforce) : 0.2;
+    const gripScale = clamp(Math.sqrt((grip + 0.12 * df) / 1.4), 0.72, 1.08);
+    this.speedScale = 0.97 * Math.pow(Math.max(this.skill, 0.05), 0.12) * gripScale *
       (Number.isFinite(this.opts.speedFactor) ? this.opts.speedFactor : 1);
 
     // --- racing line preprocessing ---
@@ -141,7 +145,7 @@ export class AIController {
     this.noisePhase = rng() * Math.PI * 2;
     this._startDelayBase = Number.isFinite(this.opts.startDelay)
       ? Math.max(0, this.opts.startDelay)
-      : clamp((0.1 + rng() * 0.3) * (1.15 - 0.5 * this.skill), 0.1, 0.4);
+      : clamp((0.02 + rng() * 0.16) * (1.15 - 0.5 * this.skill), 0.02, 0.22);
 
     this.reset();
   }
@@ -653,8 +657,8 @@ export class AIController {
 
       const brakingZone = bindSpeed < v - 2 && bindDist < 260 && lineAllowed < v + 2.5;
       // Rare low-skill mistake: brake late entering a braking zone.
-      if (brakingZone && !this.wasBraking && this.skill < 0.65 &&
-          this._rng() < (0.65 - this.skill) * 0.3) {
+      if (brakingZone && !this.wasBraking && this.skill < 0.8 &&
+          this._rng() < (0.8 - this.skill) * 0.3) {
         this.mistakeTimer = 0.35 + this._rng() * 0.4;
       }
       this.wasBraking = brakingZone;
