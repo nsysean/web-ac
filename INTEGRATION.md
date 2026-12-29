@@ -71,3 +71,33 @@ Test fixes (tests were written blind to sibling APIs): formatTime/formatDelta ta
    sign): inside the line, steer 0.0557… should be negative (toward the line).
 5. `tests/timing.test.js:610` — AI: slow target speed ahead -> brake:
    brake 0 should be > 0 approaching a 6 m/s zone at 35 m/s.
+
+## Wave-2 integration (30 Dec 2026 ~02:25–02:40 HKT, build coordinator)
+
+All 50 wave-2 agents landed. Tests: **38/38 pass**
+(`node --test tests/physics.test.js tests/timing.test.js tests/smoke.test.js`, 4.3 s),
+up from 30/38 at 02:15. Static QA audit (`node scripts/qa.mjs`) all PASS; its CDP-pipe
+browser half crashed ECONNRESET — screenshots via `qa/reviewers/harness.mjs` instead:
+menu + select verified rendering (`qa/01-menu.png`, `qa/02-select.png`); first race-start
+attempt lost the browser target during scene build (SwiftShader OOM suspected, unproven),
+low-quality retry queued behind reviewer flock.
+
+Coordinator integration patches (cross-module wiring from handoffs + `docs/buglist.md`):
+- `game.js`: pause() no longer summons pause menu over photo mode; togglePhoto(false)
+  hides pause; `_setHeadlights` prefers `mesh.userData.setHeadlights` (lens+spots);
+  `input.poll(dt, speedKmh)` (speed-sensitive steering was inert); look-back mirror hack
+  deleted, rig `setLookBack()` wired (double flip cancelled out); environment gets exact
+  `{timeClock, weatherPreset}`; grip from `environment.gripFactor` (vanilla weather = no
+  grip effect) with legacy fallback; `cameraRig.setFov(settings.fov)` at construct +
+  applySettings (FOV setting was dead); replay player no longer double-applies speed;
+  internal replay buffer capped at 18000 frames.
+- `carMesh.js`: `userData.cockpitUpdate` exposed and called from `syncCarMesh`
+  (cockpit dash/LEDs/needles were frozen at initial frame).
+- `settingsScreen.js`: Back/Esc calls `game.closeSettings()` (was quitting race to menu).
+- `menu.js`: wordmark flex-direction row (WEB-AC stacked vertically, fidelity-menu P0).
+- Syntax sweep: `node --check` clean on every `src/**/*.js` (the 02:20 'disp already
+  declared' boot crash was pre-fix cockpit.js; menu boots in current tree).
+
+Known remaining integration gaps: countdown clock sync (game/director/HUD), cockpit
+undefined-helper throw (reviewer 9), HUD flags/delta display wiring, grip-preset/assist
+config end-to-end, track mirroring/elevation. Fix queue: `recon/FIDELITY.md` top-30.
