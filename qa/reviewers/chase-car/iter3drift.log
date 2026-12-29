@@ -1,0 +1,5 @@
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+Practice: PracticeFree running, no pressure
+shot select
+startRace fallback bmw-m3-e30-drift true
+afterGo {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":1000,"x":-48,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"bmw-m3-e30-drift","trackId":"monza","color":"#f2f3f0","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}} err []

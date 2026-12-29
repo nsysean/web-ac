@@ -54,10 +54,17 @@ async function setSelect(page, role, value) {
   return true;
 }
 
+async function safeShot(page, path) {
+  for (let i = 0; i < 3; i++) {
+    try { await shot(page, path); console.log('shot', path); return; }
+    catch (e) { console.log('shot retry', path, e.message.slice(0, 60)); await sleep(2000); }
+  }
+  console.log('shot FAILED', path);
+}
 const s = await launchGame();
 try {
   console.log('booted', s.booted);
-  await shot(s.page, `${dir}/iter${iter}-menu.png`);
+  await safeShot(s.page, `${dir}/iter${iter}-menu.png`);
   console.log('click Quick Race ->', await realClickText(s.page, 'Quick Race'));
   await sleep(1200);
   const inventory = await s.page.evaluate(() => {
@@ -98,14 +105,14 @@ try {
   console.log('click Weekend ->', await realClickText(s.page, 'Weekend'));
   await sleep(400);
   console.log('quali slider', await clickSlider(s.page, 'quali-minutes', 0.25));
-  await shot(s.page, `${dir}/iter${iter}-weekend.png`);
+  await safeShot(s.page, `${dir}/iter${iter}-weekend.png`);
   console.log('click Race ->', await realClickText(s.page, 'Race'));
   await sleep(400);
   const labels = await s.page.evaluate(() =>
     [...document.querySelectorAll('.sel-setup .sel-field-label, .sel-summary')]
       .map((e) => e.textContent.trim()));
   console.log('LABELS', JSON.stringify(labels));
-  await shot(s.page, `${dir}/iter${iter}.png`);
+  await safeShot(s.page, `${dir}/iter${iter}.png`);
 
   console.log('click Go ->', await realClickText(s.page, 'Go!'));
   await sleep(6000);
@@ -125,7 +132,7 @@ try {
     };
   });
   console.log('ENV', JSON.stringify(env, null, 1));
-  await shot(s.page, `${dir}/iter${iter}-race.png`);
+  await safeShot(s.page, `${dir}/iter${iter}-race.png`);
 
   // Pause layout
   await s.page.keyboard.press('Escape');
@@ -136,7 +143,7 @@ try {
       buttons: [...p.querySelectorAll('button')].map((b) => b.textContent.trim()) } : null;
   });
   console.log('PAUSE', JSON.stringify(pause));
-  await shot(s.page, `${dir}/iter${iter}-pause.png`);
+  await safeShot(s.page, `${dir}/iter${iter}-pause.png`);
   console.log('resume ->', await realClickText(s.page, 'Resume'));
   await sleep(600);
   console.log('STATE2', JSON.stringify(await gameState(s.page)));

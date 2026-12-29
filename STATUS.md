@@ -177,3 +177,12 @@ timeout under saturation. Driving/cockpit fps + screenshots: perf-probe re-queue
 to follow. Real-GPU fps still unverified — headless numbers are a floor, not the product.
 
 **Overnight check 04:20 HKT:** reviewers/coordinator still active (files changing within the minute), tests 38/38 re-run, Pages 200, RAM ~409MiB available. Snapshot pushed; no duplicate coordinator spawned.
+Perf probe3 (headless SwiftShader, low auto, 867MiB avail): menu 4fps, driving 0fps,
+cockpit 1fps, errors none, cockpit screenshot qa/reviewers/perf3-cockpit.png (builder
+no-throw, HUD TC/ABS 6/12 + MAP 1/12 visible; eye over bodywork, dash barely visible).
+Root cause found by offline geometry profile: scenery 722k tris/885 meshes at low
+(1.09M medium, 1.71M high); tyre stacks 1106 torus = 110k tris unscaled, crowd ~1622
+unscaled. 85f3944: qualityScale low .12/med .35/high .7/ultra 1.0, low-detail GEO,
+crowd/tyre-stack scaling, instanced frustum culling, grass 3k/12k/30k, low pixelRatio
+0.6. Offline re-profile Monza: scenery low 143k tris, medium 356k, high 1.12M.
+Probe4 re-measure queued behind reviewer drives.

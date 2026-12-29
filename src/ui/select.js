@@ -400,6 +400,12 @@ export function mount(rootEl, game, opts = {}) {
                 data-role="ai-aggression" aria-label="Opponents aggression percent">
             </div>
             <div class="sel-field">
+              <label class="sel-field-label" for="sel-ai-agg-var"
+                data-role="ai-aggression-variation-label">Aggression variation: &plusmn;10%</label>
+              <input id="sel-ai-agg-var" class="sel-range" type="range" min="0" max="25" step="1"
+                data-role="ai-aggression-variation" aria-label="Opponents aggression variation percent">
+            </div>
+            <div class="sel-field">
               <label class="sel-field-label" for="sel-gridtype">Grid type:</label>
               <select id="sel-gridtype" class="sel-select" data-role="grid-type"
                 aria-label="Grid type">
@@ -415,12 +421,6 @@ export function mount(rootEl, game, opts = {}) {
                 <option value="random">Random</option>
                 <option value="pole">Pole position</option>
               </select>
-            </div>
-            <div class="sel-field">
-              <label class="sel-field-label" for="sel-ai-agg-var"
-                data-role="ai-aggression-variation-label">Aggression variation: &plusmn;10%</label>
-              <input id="sel-ai-agg-var" class="sel-range" type="range" min="0" max="25" step="1"
-                data-role="ai-aggression-variation" aria-label="Opponents aggression variation percent">
             </div>
             <button type="button" class="sel-toggle" data-penalties aria-pressed="true">
               <span class="sel-check" aria-hidden="true"></span>
@@ -1661,14 +1661,14 @@ const CSS = `
 .sel-hero-desc{margin:6px 0 0;font-size:11.5px;line-height:1.45;color:#b9b9b4;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sel-graph-label{font-size:12px;color:#9a9a96;font-weight:600}
-.sel-graph{width:100%;height:auto;display:block}
+.sel-graph{width:100%;height:88px;display:block}
 
 /* class filter row + car list (CM picker rail) */
 .sel-filter-row{display:flex;align-items:center;justify-content:space-between;
   gap:8px 14px;flex-wrap:wrap;margin:10px 0 6px;flex:none}
-.sel-filter-cats{display:flex;flex-wrap:wrap;gap:2px 7px}
+.sel-filter-cats{display:flex;flex-wrap:wrap;gap:2px 5px}
 .sel-group-tab{background:none;border:0;padding:2px 0;cursor:pointer;
-  font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:#6e6e6a}
+  font-size:9.5px;letter-spacing:.02em;text-transform:uppercase;color:#6e6e6a}
 .sel-group-tab:hover{color:#d8d8d4}
 .sel-group-tab[aria-pressed="true"]{color:#fff;font-weight:700}
 .sel-car-filter{display:flex;align-items:center;gap:7px;font-size:12px;color:#9a9a96}
@@ -1822,10 +1822,10 @@ const CSS = `
 .sel-keys{display:flex;align-items:center;font-size:11.5px;color:#9a9a96;white-space:nowrap}
 .sel-keys kbd{background:#252525;border:1px solid #3a3a3a;border-bottom-width:2px;
   border-radius:4px;padding:1px 6px;font-family:inherit;font-size:11px;color:#e8e8e6}
-.sel-go{flex:none;margin-left:auto;background:#2a2a2a;border:1px solid #3a3a3a;
+.sel-root .sel-go{flex:none;margin-left:auto;background:#2a2a2a;border:1px solid #3a3a3a;
   cursor:pointer;color:#8bc34a;font-size:21px;font-weight:800;letter-spacing:.02em;
   padding:10px 58px}
-.sel-go:hover:not(:disabled){background:#333331;color:#a4c639}
+.sel-root .sel-go:hover:not(:disabled){background:#333331;color:#a4c639}
 .sel-go:disabled{opacity:.4;cursor:not-allowed}
 
 /* responsive */

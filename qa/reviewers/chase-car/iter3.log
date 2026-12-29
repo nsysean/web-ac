@@ -1,1 +1,18 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+Practice: PracticeFree running, no pressure
+shot select
+startRace fallback ferrari-sf15-t true
+afterGo {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":2000,"x":-48,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"ferrari-sf15-t","trackId":"monza","color":"#d40000","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}} err []
+shot FAILED chase-stationary TargetCloseError: Protocol error (Page.captureScreenshot): Target closed
+stationary {"err":"Error: Attempted to use detached Frame '5EBFF4FEC60020F9944E9B416E07BE3D'."}
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:69
+            return Promise.reject(new TargetCloseError(`Protocol error (${method}): Session closed. Most likely the ${this.#targetType} has been closed.`));
+                                  ^
+
+TargetCloseError: Protocol error (Input.dispatchKeyEvent): Session closed. Most likely the page has been closed.
+    at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:69:35)
+    at CdpKeyboard.down (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Input.js:34:28)
+    at file:///home/hatch/workspace/web-ac/qa/reviewers/chase-car/drive-short.mjs:46:25
+
+Node.js v24.22.1
