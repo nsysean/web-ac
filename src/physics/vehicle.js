@@ -293,6 +293,25 @@ export class Vehicle {
     return this.setFuel(this._fuel + amt);
   }
 
+  // Locked-grid hold (countdown): pin pose + zero velocity WITHOUT
+  // touching drivetrain, so the driver can rev against the hold.
+  // Handbrake alone creeps ~2 km/h under full throttle, which the
+  // director then (correctly, by movement) calls a jump start.
+  pinTo(x, z, heading) {
+    this._x = fin(x, this._x);
+    this._z = fin(z, this._z);
+    this._heading = fin(heading, this._heading);
+    this._u = 0; this._s = 0; this._yawRate = 0;
+    this._aLong = 0; this._aLat = 0;
+    this._wheelSpin = [0, 0, 0, 0];
+    Object.assign(this.state, {
+      x: this._x, z: this._z, heading: this._heading,
+      vx: 0, vz: 0, speedKmh: 0, speedMs: 0, lateralMs: 0,
+      velocityMs: 0, yawRate: 0, gLat: 0, gLong: 0,
+    });
+    return this.state;
+  }
+
   // Position reset. Fuel/damage are kept (respawn semantics) unless
   // opts = { fuel, damage } or { fresh: true } is passed.
   reset(x, z, heading, opts) {

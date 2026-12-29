@@ -88,3 +88,4 @@ edits only; if a file is hot (mtime <2 min or claimed), wait or fix around it an
 | chase-car (10/15) R2 | src/world/carModel.js | round2 GLB paint finish + race-class roundels (Sean GLB path, caliper=disc-only) | 03:47 |
 | coordinator perf | src/core/game.js quality caps/detect/dynamic-scaler/menu-render, src/core/settings.js default quality, src/world/postfx.js medium gating, src/world/environment.js shadow sizes | perf pass 03:47 Cosmic priority: default medium, cap pixelRatio, SSGI/god-rays high-only, menu 30fps+no postfx, dynamic quality drop | 03:47 |
 | hud-timing R2 iter2 | src/race/director.js finite() null + src/ui/apps.js relative window opts + hud.js stack fit/flag-delta offset | delta fake-zero fix, 720p stack fit | 05:52 |
+| loading-countdown (6/15 r2) | src/physics/vehicle.js | ONE pinTo() method: locked grid during countdown (rev-creep jump-start bug) | 06:50 |

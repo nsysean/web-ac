@@ -2104,7 +2104,14 @@ export class Game {
         input.gearUp = false;
         input.gearDown = false;
       }
+      const px = s.x, pz = s.z, ph = s.heading;
       e.vehicle.step(dt, input, surface);
+      // Locked grid (AC SP START_RULE 0 behaviour): revving against the
+      // handbrake creeps ~2 km/h and trips the jump-start detector, so
+      // pin every car to its slot until lights-out. RPM/gear untouched.
+      if (inCountdown && typeof e.vehicle.pinTo === 'function') {
+        e.vehicle.pinTo(px, pz, ph);
+      }
     }
 
     // Collisions (barriers + car-car), mutating vehicle states.
