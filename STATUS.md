@@ -202,3 +202,9 @@ minutes: car-select/track-select/main-menu/hud-speedo reviewer logs+screenshots,
 Pages 200, RAM ~214MiB available — node tests NOT re-run this check to avoid contending the
 reviewer browser flock (last run 38/38). Snapshot pushed; no duplicate coordinator spawned.
 Definition-of-done not yet met (headless driving fps, track direction/elevation, HUD apps).
+
+**Overnight check 07:20 HKT:** reviewers/coordinator still active (files changing within
+the minute: qa/reviewers/fast-circuit drive/log; coordinator agent active ~2 min ago),
+Pages 200, RAM ~284MiB available — node tests NOT re-run this check to avoid contending
+the reviewer browser flock (last run 38/38). Snapshot pushed; no duplicate coordinator spawned.
+Definition-of-done not yet met (headless driving fps, track direction/elevation, HUD apps).

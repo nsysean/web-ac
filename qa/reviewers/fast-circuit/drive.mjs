@@ -14,7 +14,13 @@ const page = s.page;
 const held = new Set();
 // Screenshot timeouts under RAM starvation must not kill the lap.
 async function safeShot(page, path) {
-  try { await shot(page, path); } catch (e) { console.log('shot failed', path, String(e).slice(0, 80)); }
+  // Race a 30 s cap: harness protocolTimeout is 180 s and a hung capture
+  // under RAM starvation otherwise eats the whole session (iter2 select).
+  try {
+    await Promise.race([shot(page, path),
+      sleep(30000).then(() => { throw new Error('shot cap 30s'); })]);
+    console.log('shot ok', path);
+  } catch (e) { console.log('shot failed', path, String(e).slice(0, 80)); }
 }
 async function setKeys(want) {
   for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
@@ -22,6 +28,15 @@ async function setKeys(want) {
 }
 try {
   console.log('booted', s.booted, JSON.stringify(await gameState(page)));
+  if (process.env.FAST) {
+    // FAST=1: practice, 0 opponents, no menu/select/grid shots. Iter2 UI
+    // race (11 AI + countdown) dilated >5 min under SwiftShader/RAM
+    // thrash; practice has no countdown and far less scene load.
+    console.log('FAST practice monza');
+    await page.evaluate(() => window.__webac.startRace(
+      { mode: 'practice', trackId: 'monza', opponents: 0 }));
+    await sleep(3000);
+  } else {
   await safeShot(page, `${dir}/${iter}-menu.png`);
   console.log('click Drive:', await clickText(page, 'Drive'));
   await sleep(900);
@@ -53,8 +68,9 @@ try {
     await page.evaluate(() => window.__webac.startRace({ mode: 'practice', trackId: 'monza', opponents: 0 }));
     await sleep(3000);
   }
+  }
   console.log('race state', JSON.stringify(await gameState(page)));
-  await safeShot(page, `${dir}/${iter}-grid.png`);
+  if (!process.env.FAST) await safeShot(page, `${dir}/${iter}-grid.png`);
   // Wait out countdown / loading: poll phase
   for (let i = 0; i < 240; i++) {
     const st = await gameState(page);
@@ -149,9 +165,9 @@ try {
   // AI_CHECK=1 node drive.mjs iterN — race 5 opponents, player parked,
   // poll standings until an AI completes a lap or 420 s.
   if (process.env.AI_CHECK) {
-    console.log('AI check: startRace race monza 5 opponents');
+    console.log('AI check: startRace practice monza 5 opponents (no countdown)');
     await page.evaluate(() => window.__webac.startRace(
-      { mode: 'race', trackId: 'monza', opponents: 5, laps: 3 }));
+      { mode: 'practice', trackId: 'monza', opponents: 5 }));
     const at0 = Date.now(); let aiDone = false, aiRows = null;
     while ((Date.now() - at0) / 1000 < 420) {
       await sleep(5000);
