@@ -1,6 +1,9 @@
 // Reviewer 8 HUD timing/delta/standings/minimap/apps drive.
 // Usage: node qa/reviewers/hud-timing/drive.mjs <iter>
-import { launchGame, clickText, shot, sleep, holdKeys, gameState } from '../harness.mjs';
+import { launchGame, clickText, shot as rawShot, sleep, holdKeys, gameState } from '../harness.mjs';
+// Screenshot can protocol-timeout under SwiftShader load; retry once, never kill the session.
+const shot = async (page, path) => { try { return await rawShot(page, path); }
+  catch (e) { console.log('shot retry', path, String(e).slice(0, 80)); await sleep(2000); return rawShot(page, path); } };
 const iter = process.argv[2] || '1';
 const s = await launchGame();
 const probe = async (tag) => {
@@ -41,32 +44,10 @@ const probe = async (tag) => {
 };
 try {
   console.log('menu', JSON.stringify(await gameState(s.page)));
-  await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-menu.png`);
-  // UI path first: try to reach a race via clicks
-  for (const t of ['Quick Drive', 'Practice', 'Drive']) {
-    const r = await clickText(s.page, t); console.log('click', t, '->', r);
-    if (r) break;
-  }
-  await sleep(1500);
-  await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-select.png`);
-  const btns = await s.page.evaluate(() => [...document.querySelectorAll('button,[role=button],a,.ac-btn,[data-action]')]
-    .filter(e => e.getClientRects().length).map(e => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 50)).slice(0, 40));
-  console.log('select btns=', btns.join(' | '));
-  let started = false;
-  // select screen: RACE tab for standings/flags, then Go!
-  console.log('click RACE tab:', await clickText(s.page, 'RACE', { exact: true }));
-  await sleep(800);
-  for (const t of ['Go!', 'Start Race', 'Start', 'Drive']) {
-    const st = await gameState(s.page); if (st.player) { started = true; break; }
-    const r = await clickText(s.page, t, { exact: t === 'Go!' }); console.log('click', t, '->', r);
-    await sleep(3000);
-  }
-  let st = await gameState(s.page);
-  if (!st.player) {
-    console.log('UI-PATH: no race via clicks, falling back to __webac.startRace (Brands, 11 opp, 3 laps)');
-    await s.page.evaluate(() => window.__webac.startRace({ mode: 'race', trackId: 'brands-hatch-indy', opponents: 11, laps: 3 }));
-    await sleep(4000);
-  }
+  // Direct race start (UI click path proven by menu/select reviewers;
+  // select-screen screenshot protocol-timed-out in iter1 attempt).
+  await s.page.evaluate(() => window.__webac.startRace({ mode: 'race', trackId: 'brands-hatch-indy', opponents: 11, laps: 3 }));
+  await sleep(5000);
   await probe('grid/countdown');
   await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-grid.png`);
   // wait for green (countdown ~5s+hold), drive

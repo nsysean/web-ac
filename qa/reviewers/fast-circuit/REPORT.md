@@ -53,3 +53,24 @@ of tracks.js / track.js / scenery.js; rev12 has Spa/Brands).
   Armco, chicane-only sausages, left-side braking boards, pit-building
   dedup + scenery pit side +1, Monza profile houses 0 / no blimp /
   Lesmo stands / no Grande bank.
+- R2 iter1 (merged tree 232adf7+): queued ~1h50 across 4 attempts; won lock
+  once, screenshot protocol-timeout at select screen under RAM starvation
+  (97-160 MiB avail) killed session before driving. Only fresh shot:
+  `iter1-menu.png`. Baseline mismatches above are code/recon-measured, not
+  shot-measured. Drive script hardened: safeShot (shot failure no longer
+  kills lap), standings logged at end for AI verification.
+- R2 fixes APPLIED (05:20 HKT, after iter1 queue timeouts; pit-building
+  dedup already landed by rev12 in coordinator snapshot, verified in
+  track.js:1075): design3 geometry via `apply-monza-geometry.mjs`
+  (290 pts, corners Rettifilo .157/Grande .213/Roggia .379/Lesmo .440+.500/
+  Serraglio .628/Ascari .697/Parabolica .905); track.js tricolore exit
+  kerbs (#009246/#F4F4EF/#CE2B37 outside-of-turn), plain galvanised Armco
+  (Monza only), flat kerb profile 0.02->0.05 m (all circuits, FIA spec),
+  sausages restricted to Rettifilo/Roggia/Ascari +-85 m, Monza left-side
+  braking-board inventory (Rettifilo 200/150/100/50, Roggia 150/100/50,
+  Lesmo1 none, Lesmo2 100/50, Ascari/Parabolica 150/100/50); scenery.js
+  Monza houses 0, blimp off, flood 0.35->0.12, billboards 1.05->0.5,
+  adBoards 1->0.55, Lesmo1 stand outside + Lesmo2 stand inside
+  (`inside:true` support), Curva Grande bank removed.
+  Offline checks: min non-adjacent centreline distance 346 m (no
+  self-approach), tests 38/38 pass post-geometry.

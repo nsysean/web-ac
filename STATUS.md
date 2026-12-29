@@ -192,3 +192,7 @@ minutes: src/data/tracks.js, src/world/track.js, src/world/scenery.js, chase-car
 main-menu reviewer logs+screenshots), tests 38/38 re-run, Pages 200, RAM ~360MiB available.
 Snapshot pushed; no duplicate coordinator spawned. Perf probe4 / fidelity work still in flight;
 definition-of-done not yet met (headless driving fps, track direction/elevation, HUD apps).
+Perf probe5 (contended box, 203-303MiB avail, 13 reviewers active): menu 2fps, driving
+0fps, cockpit 1fps headless SwiftShader, errors none, shots perf5-driving.png +
+perf5-cockpit.png. Headless fps is contention-bound; re-measure on quiet box. Cockpit
+builder no-throw verified in browser (perf3+perf5), cameraMode=cockpit reached.

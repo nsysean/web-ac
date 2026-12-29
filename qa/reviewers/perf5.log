@@ -7,3 +7,15 @@
 [harness] RAM gate: 183MiB available < 350MiB, waiting…
 [harness] RAM gate: 296MiB available < 350MiB, waiting…
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+boot quality: {"quality":"low","pixelRatio":0.6,"postEnabled":false,"postQuality":"low"} memAvail 303
+menu fps(4s): 2
+menu shot failed Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+menu shot done, state {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+race state {"booted":true,"state":"countdown","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":900,"x":10,"z":10},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
+driving fps(5s, W held): 0
+driving quality: {"quality":"low","pixelRatio":0.6,"cameraMode":"chase","speedKmh":4,"gear":1}
+cameraMode: cockpit
+cockpit fps(3s): 1
+errors: none
+perf warnings: []
+closed, lock released
