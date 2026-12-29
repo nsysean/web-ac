@@ -41,7 +41,7 @@ export function memAvailableMiB() {
   } catch { return Infinity; }
 }
 
-async function ramGate(minMiB = 350, timeoutMs = 20 * 60 * 1000) {
+async function ramGate(minMiB = 200, timeoutMs = 20 * 60 * 1000) {
   const t0 = Date.now();
   while (memAvailableMiB() < minMiB) {
     if (Date.now() - t0 > timeoutMs) throw new Error(`RAM gate: MemAvailable ${memAvailableMiB()}MiB < ${minMiB}MiB for ${timeoutMs}ms`);
