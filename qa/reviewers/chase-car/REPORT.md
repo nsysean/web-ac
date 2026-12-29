@@ -113,3 +113,52 @@ all 12 cars; steering 450/270/135/270/450 by class; wheel spin sign unchanged
 #101216 satin, #d40000/#0033a0 solid. Syntax check carMesh/carMeshParts/
 carModel OK. Roundel/plate counts are 0 in Node (canvas unavailable) — visual
 count pending browser iter2/3 probe.
+
+## Iter 2 — GT3 (bmw-z4-gt3, #f4f6f8) VIEWED
+First attempt: real car-row click `Z4 GT3` returned null (row not visible in
+select list — rev2 area), default Abarth loaded, screenshot protocol timeout.
+Retry with safeShot + startRace API fallback after real Practice click:
+8 shots (select, steer-stationary, lookback, speed, brake, cam cycle;
+chase-stationary shot timed out), errors none, browser closed.
+Probe every shot: roundels=2 (NEW — GLB GT3 previously none), brandPlates=0,
+calipers=0 (GLB disc-only, expected), paint m0.10/r0.26/cc1/irid0.35 (pearl
+white ✓), cam chase FOV56, hood 58.5, bumper 61 (labels shifted one step:
+C cycle chase→cockpit→hood→bumper→chaseFar).
+Viewed vs recon gt-bmw-m4-gt3-acc: door roundel "68" + mSide stripes + tiny
+WEB-AC GT3 plate visible in lookback/speed; chase rear wing + diffuser +
+round taillights read GT3-ish. MISMATCHES remaining (Sean GLB baseline, not
+rev10 fix list): same Ferrari-GLB silhouette for every closed car (mid-engine
+supercar, not Z4 front-engine coupe), greenhouse renders near-transparent/
+open-top from chase-above (interior + steering wheel visible, no roof/glass
+read), roundel is circular not rectangular GT number board, no windshield
+banner/roof number. Speed only 7–9 km/h after 4.5 s W (SwiftShader time
+dilation; physics rev13 area). Hood/bumper shots show grass/sky because car
+had rotated at standstill steer — camera positions themselves plausible.
+
+## Iter 3 — formula + drift
+Formula (ferrari-sf15-t): browser target closed at first chase screenshot
+(renderer crash/OOM under SwiftShader, same failure STATUS.md noted) — no
+formula shots; procedural formula verified by Node probe instead (calipers
+on pivots, steering 135°, solid red paint). Browser process exited/closed.
+Drift (bmw-m3-e30-drift, #f2f3f0): 8 shots, errors none, closed. Probe:
+roundels=2, brandPlates=0, paint pearl irid0.35, steer −0.68 rad stationary.
+Viewed lookback/speed vs recon livery-deep-bmw-e30m3: roundel "4" + stripes
+visible, big rear wing; same GLB-silhouette/greenhouse mismatch as GT3
+(E30 boxy coupe not represented by GLB). Chase cam framing/FOV consistent.
+
+## Verify / final
+- Tests: `node --test tests/physics.test.js tests/timing.test.js
+  tests/smoke.test.js` = 38/38 pass post-fix.
+- Node probe post-fix: calipers steerPivot/wheelPivot 12/12 cars, steering
+  450/270/135/270/450, paintFinish families as above.
+- Browser probes iter2+iter3drift: roundels 2/2 race cars, brandPlates 0,
+  pearl paint live, no console errors.
+- Files changed: src/world/carMesh.js, src/world/carMeshParts.js,
+  src/world/carModel.js; qa/reviewers/chase-car/{REPORT.md,apply-fixes.py,
+  drive-short.mjs,probe.mjs,iter2*.png,iter3drift*.png,iter*.log};
+  CLAIMS R2 lines. No git.
+- Open: iter1 before-shots never captured (flock/RAM, 37 min queue);
+  formula browser shot crashed; GLB one-silhouette + transparent greenhouse
+  is the big remaining exterior mismatch vs recon (coordinator/Sean baseline
+  decision); rectangular GT number board + roof/windshield numbers missing
+  (gap-liveries §1).

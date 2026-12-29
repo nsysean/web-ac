@@ -278,12 +278,19 @@ function speckle(ctx, w, h, rng, count, colours, maxR = 1.6) {
 
 // Kerb/sausage paint per circuit (recon gap-shipped-circuits.md):
 // Spa red/yellow #C8102E/#FFD200, NO sausages (inside buttons instead);
-// Monza red-white with historic yellow sausages; Brands red-white
-// #C1272D/#F2F0EB, NO sausages (narrow kerbs, banks/gravel/close Armco).
+// Monza red/white apex kerbs + tricolore (#009246/#F4F4EF/#CE2B37) EXIT
+// kerbs (the signature, recon monza-corners-deep paint system), plain
+// galvanised Armco (no red/white top band, recon monza-deep-03), historic
+// AC-era sausages at Rettifilo/Roggia/Ascari ONLY (never Lesmo/Parabolica);
+// Brands red-white #C1272D/#F2F0EB, NO sausages.
 function trackPalette(trackDef) {
   const id = String(trackDef?.id || '').toLowerCase();
   if (id.includes('spa')) return { kerbA: '#c8102e', kerbB: '#ffd200', sausage: [] };
-  if (id.includes('monza')) return { kerbA: '#c1272d', kerbB: '#f4f4ef', sausage: [0xffc400, 0xd92323] };
+  if (id.includes('monza')) return {
+    kerbA: '#c1272d', kerbB: '#f4f4ef', sausage: [0xffc400, 0xd92323],
+    tricoloreExit: ['#009246', '#f4f4ef', '#ce2b37'], armcoPlain: true,
+    sausageCorners: /rettifilo|roggia|ascari/i,
+  };
   return { kerbA: '#c1272d', kerbB: '#f2f0eb', sausage: [] };
 }
 
@@ -323,6 +330,20 @@ function buildTextures(quality, trackName, palette) {
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fillRect(0, 0, w, 3); ctx.fillRect(0, h / 2, w, 3);
   }, aniso);
+
+  // Monza tricolore exit kerb: green/white/red blocks along the kerb.
+  if (palette.tricoloreExit) {
+    tex.kerbExit = makeTexture([64, S], (ctx, w, h) => {
+      palette.tricoloreExit.forEach((c, i) => {
+        ctx.fillStyle = c; ctx.fillRect(0, (i * h) / 3, w, h / 3);
+      });
+      speckle(ctx, w, h, rng, 700, ['rgba(0,0,0,0.20)', 'rgba(255,255,255,0.12)', 'rgba(120,120,118,0.35)']);
+      ctx.fillStyle = 'rgba(15,15,15,0.28)';
+      for (let i = 0; i < 7; i++) ctx.fillRect(rng() * w, 0, 2 + rng() * 5, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      for (let i = 0; i < 3; i++) ctx.fillRect(0, (i * h) / 3, w, 3);
+    }, aniso);
+  }
 
   // Green painted apron beyond the exit kerb (low-grip painted asphalt).
   tex.apron = makeTexture([64, S], (ctx, w, h) => {
@@ -373,11 +394,14 @@ function buildTextures(quality, trackName, palette) {
     }
   }, aniso);
 
-  // Armco: u along the barrier (red/white top band), v = height.
+  // Armco: u along the barrier, v = height. Monza = plain galvanised
+  // (recon monza-deep-03); others keep the red/white top band.
   tex.armco = makeTexture([S, 64], (ctx, w, h) => {
     ctx.fillStyle = '#b8bcc0'; ctx.fillRect(0, 0, w, h); // galvanised rails
-    ctx.fillStyle = palette.kerbA; ctx.fillRect(0, 0, w / 2, h * 0.34);
-    ctx.fillStyle = palette.kerbB; ctx.fillRect(w / 2, 0, w / 2, h * 0.34);
+    if (!palette.armcoPlain) {
+      ctx.fillStyle = palette.kerbA; ctx.fillRect(0, 0, w / 2, h * 0.34);
+      ctx.fillStyle = palette.kerbB; ctx.fillRect(w / 2, 0, w / 2, h * 0.34);
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(0, h * 0.34, w, 3); ctx.fillRect(0, h * 0.62, w, 3); ctx.fillRect(0, h - 4, w, 4);
     ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fillRect(0, h * 0.42, w, h * 0.1);
@@ -786,6 +810,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
 
     // Kerbs + gravel traps: segmented quads only where the flags say so.
     const kerbSoup = new QuadSoup();
+    const kerbExitSoup = new QuadSoup(); // Monza tricolore outside/exit kerbs
     const apronSoup = new QuadSoup();
     const gravelSoup = new QuadSoup();
     for (let i = 0; i < n; i++) {
@@ -802,10 +827,14 @@ export function buildTrack(trackDef, scene, opts = {}) {
             [b.x + b.rx * l1, b.z + b.rz * l1], [a.x + a.rx * l1, a.z + a.rz * l1],
           ];
           const ku = [[0, v0], [0, v1], [1, v1], [1, v0]];
-          // Profiled kerb: 0.03 m at the white line rising to 0.09 m outside.
-          const ky = [0.03, 0.03, 0.09, 0.09];
+          // Flat kerb profile 0.02 -> 0.05 m (FIA build-spec, recon
+          // gap-monza-spa §3; was 0.03 -> 0.09, too tall).
+          const ky = [0.02, 0.02, 0.05, 0.05];
           if (side < 0) { kc.reverse(); ku.reverse(); ky.reverse(); }
-          kerbSoup.quad(
+          // Outside of the turn = exit kerb: tricolore at Monza.
+          const outside = Math.sign(a.curvature || 1) === -side;
+          const soup = (palette.tricoloreExit && outside) ? kerbExitSoup : kerbSoup;
+          soup.quad(
             kc[0][0], ky[0], kc[0][1], kc[1][0], ky[1], kc[1][1],
             kc[2][0], ky[2], kc[2][1], kc[3][0], ky[3], kc[3][1], ku,
           );
@@ -840,6 +869,10 @@ export function buildTrack(trackDef, scene, opts = {}) {
       }
     }
     if (!kerbSoup.empty) addMesh(kerbSoup.build(), matKerb);
+    if (!kerbExitSoup.empty) {
+      addMesh(kerbExitSoup.build(),
+        flat({ map: tex.kerbExit, color: tex.kerbExit ? 0xffffff : 0x009246, roughness: 0.85 }));
+    }
     if (!apronSoup.empty) addMesh(apronSoup.build(), matApron);
     if (!gravelSoup.empty) addMesh(gravelSoup.build(), matGravel);
 
@@ -1014,9 +1047,18 @@ export function buildTrack(trackDef, scene, opts = {}) {
     // Sausage kerbs: low domes inside tight apexes (R < ~85 m), on the kerb.
     // Only where the circuit palette defines them (Monza historic; Spa/Brands none).
     const sausageMats = [];
+    // Monza AC-era sausages only at Rettifilo/Roggia/Ascari apexes, never
+    // Lesmo/Parabolica (removed there long before; recon deep file).
+    const sausageAt = palette.sausageCorners
+      ? (trackDef.corners || []).filter((c) => palette.sausageCorners.test(c.name || ''))
+          .map((c) => c.progress)
+      : null;
     for (let i = 0; palette.sausage.length && i < n; i += 2) {
       const s = samples[i];
       if (Math.abs(s.curvature) < 0.012) continue;
+      if (sausageAt && !sausageAt.some((p) => {
+        const d = Math.abs(s.progress - p); return Math.min(d, 1 - d) * lengthM < 85;
+      })) continue;
       const side = Math.sign(s.curvature); // inside of the turn
       const ds = signedDs(s.progress);
       if (side > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
@@ -1147,6 +1189,38 @@ export function buildTrack(trackDef, scene, opts = {}) {
   // drops), 200/150/100/50 for heavy stops, else 150/100/50. Marshal hut
   // behind the barrier at each such corner complex.
   function buildDistanceBoards(tex, matSteel) {
+    // Monza board inventory (recon gap-monza-spa §4): left-side runs
+    // Rettifilo 200/150/100/50, Roggia 150/100/50, Lesmo 1 NONE (marshal
+    // stand is the reference), Lesmo 2 100/50, Ascari + Parabolica
+    // 150/100/50. Nowhere else.
+    if (String(trackDef?.id || '').toLowerCase().includes('monza')) {
+      const spec = [
+        [/rettifilo/i, [200, 150, 100, 50]], [/roggia/i, [150, 100, 50]],
+        [/lesmo 2/i, [100, 50]], [/ascari/i, [150, 100, 50]],
+        [/parabolica/i, [150, 100, 50]],
+      ];
+      for (const corner of trackDef.corners || []) {
+        const hit = spec.find(([re]) => re.test(corner.name || ''));
+        if (!hit) continue;
+        for (const dist of hit[1]) {
+          const p = pointAt(corner.progress - dist / lengthM, -(halfWidth + 3.2));
+          const label = String(dist);
+          const board = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.5, 1.5),
+            new THREE.MeshStandardMaterial({
+              map: tex.board[label], color: tex.board[label] ? 0xffffff : 0xf2f2f0,
+              roughness: 0.8, side: THREE.DoubleSide,
+            }));
+          board.position.set(p.x, 1.35, p.z);
+          board.rotation.y = -p.heading;
+          group.add(board);
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.1), matSteel);
+          post.position.set(p.x, 0.7, p.z);
+          group.add(post);
+        }
+      }
+      return;
+    }
     let boards = 0;
     for (let i = 0; i < n && boards < 72; i++) {
       const prev = samples[(i - 1 + n) % n], cur = samples[i];

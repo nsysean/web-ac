@@ -155,17 +155,25 @@ const THEMES = {
    trackDef.corners[].name by substring; labels stay fictional. */
 const PROFILES = {
   monza: {
+    // Walled royal park (recon monza-deep): no houses/village, no blimp,
+    // sparse hoardings, floodlight poles only around Ascari/Parabolica.
     treeMul: 1.3, pineShare: 0.16, treeH: 1.28, treeLat: [7, 82],
-    hillH: 0.26, mountains: 0, snow: false, houses: 0.15, pond: true,
-    flood: 0.35, billboards: 1.05, adBoards: 1, marshalM: 480, ground: 0.9,
+    hillH: 0.26, mountains: 0, snow: false, houses: 0, pond: true,
+    flood: 0.12, billboards: 0.5, adBoards: 0.55, marshalM: 480, ground: 0.9,
+    blimp: false,
     pitLen: 152, mainStand: 94, crowdAccent: 0.45, avenues: true, banking: true,
     stands: [
       { match: 'rettifilo', width: 64, rows: 9, label: 'WEB-AC  •  FIRST CHICANE' },
       { match: 'roggia', width: 52, rows: 8, label: 'WEB-AC  •  CANAL CHICANE' },
       { match: 'ascari', width: 60, rows: 9, label: 'WEB-AC  •  ESSE COMPLEX' },
       { match: 'parabolica', width: 66, rows: 9, label: 'WEB-AC  •  PARABOLIC CURVE' },
+      // Lesmo stands (recon deep): 34 outside Lesmo 1, 10-bis INSIDE Lesmo 2.
+      { match: 'lesmo 1', width: 48, rows: 8, label: 'WEB-AC  •  LESMO' },
+      { match: 'lesmo 2', width: 40, rows: 7, label: 'WEB-AC  •  LESMO INTERNO', inside: true },
     ],
-    banks: [{ match: 'lesmo 1', width: 46 }, { match: 'curva grande', width: 52 }],
+    // No spectator bank at Curva Grande (no bowl there, recon deep T3);
+    // grass bank only at Lesmo 1.
+    banks: [{ match: 'lesmo 1', width: 46 }],
     bridges: [{ match: 'roggia', backM: 70, label: 'WEB-AC' }, { atStart: 0.028, label: 'GRAND PRIX' }],
   },
   spa: {
@@ -1518,7 +1526,8 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
     const keep = ctx.qScale >= 0.9 ? profileStands.length : ctx.qScale >= 0.55 ? Math.min(3, profileStands.length) : Math.min(2, profileStands.length);
     for (const st of profileStands.slice(0, keep)) {
       const stand = buildGrandstand(ctx, { width: st.width, rows: st.rows, label: st.label });
-      const placed = placeStructure(ctx, group, stand, st.progress, outsideSide(ctx, st.progress),
+      const prefSide = st.inside ? -outsideSide(ctx, st.progress) : outsideSide(ctx, st.progress);
+      const placed = placeStructure(ctx, group, stand, st.progress, prefSide,
         ctx.barrier + 11, st.width / 2 + 5, 27);
       if (placed) { stats.cornerGrandstands++; stats.crowd += stand.userData.crowd || 0; }
     }

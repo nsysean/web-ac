@@ -56,12 +56,29 @@ Mismatches ranked vs AC PC home:
   blurred dark silhouette layer (original CSS, no photo).
 - Channel thumb = original inline-SVG coupe-on-circuit still (no ripped art).
 - Favorites/last-session/assists/camera as dark panel rows.
-Status 03:31 HKT: iter2 fixes applied to `src/ui/menu.js` (node --check clean)
-and committed by coordinator as 4fb74a1, but iter2 screenshot NOT yet captured:
-first queue run died in runtime restart, second expired in browser-lock queue
-(28 min, never acquired), third killed on coordinator HOLD (merge of Sean's
-origin/main). Awaiting RESUME to capture iter2, then iter3 fix/verify loop.
-<!-- ITER3 -->
+Round 2 (merged tree 232adf7, Sean baseline): drive.mjs safeShot infinite
+recursion fixed (`shot(s.page,path)`). Iter2 captured `iter2.png` +
+`iter2-hover.png` (booted clean, state=menu, no disp crash; layout x286 vs
+iter1 x256 = +30px asymmetry landed; wordmark+sub visible, person avatar no
+dot, Replays cell, gear glyph, dark selected row + red bar, Favorites panel
+rows, SVG coupe channel thumb). Hover Settings: gear pops, title=Options.
+Keys/help/replays shots lost: captureScreenshot protocol timeout under load,
+then detached Frame; session died before those steps (iter2.log).
+Top remaining mismatch vs AC home (audit #4): default state was Drive
+section — popped rail cell + left 'Drive' title + white autofocus box on
+Drive row (persisted as second highlight during hover). AC home: no pop,
+no title, no focus box.
+
+## Iteration 3 — home-idle fix (`src/ui/menu.js`, claimed CLAIMS.md 03:40)
+- `homeIdle=true` on mount: no rail cell popped, section title hidden;
+  first mouseenter/focus/key/activate clears it (pop+title return);
+  hovering Home rail cell returns to idle. Mode labels untouched and
+  clickable at boot (other reviewers' boot clicks unaffected; Enter still
+  activates Drive via document key handler).
+- Removed mount autofocus (white focus box); keyboard nav unchanged
+  (handler accepts body focus, arrows focus the row).
+- 'No favourites…' -> 'No favorites…' (matches Favorites heading).
+<!-- ITER3-VERIFY -->
 ## Remaining gaps ranked
 1. Start screen 2×2 tiles (316×164, 6px gutter, corner labels Main Menu/
    Career/Special Events/Custom Championships, badge on cross gutter) +
@@ -70,8 +87,7 @@ origin/main). Awaiting RESUME to capture iter2, then iter3 fix/verify loop.
 2. Drive section proper: mode strip Ø40 circles + red→chequered band +
    GO Ø74 white-ring circle; centre column back to profile+news 154px wide
    (currently 217px mode list, centre↔right gap 16px vs AC 153px).
-3. Home state: AC home has no popped cell/left title; ours defaults Drive
-   section. Follows from (2).
+3. ~~Home state~~ fixed iter3 (home-idle); Drive strip restructure remains (2).
 4. Backdrop/channel art still synthetic vs AC photography (original-assets
    rule caps this; a blurred render of the game's own car/track would close it).
 5. Career row secretly maps to `quali`; Drive/Quick Race duplicate `race`

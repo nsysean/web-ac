@@ -3,3 +3,24 @@ Practice: PracticeFree running, no pressure
 shot select
 startRace fallback bmw-m3-e30-drift true
 afterGo {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":1000,"x":-48,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"bmw-m3-e30-drift","trackId":"monza","color":"#f2f3f0","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}} err []
+shot FAILED chase-stationary ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a hi
+stationary {"state":"race","cam":"chase","fov":56,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot chase-steer-stationary
+steer-stationary {"state":"race","cam":"chase","fov":56,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":-0.68,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot chase-lookback
+lookback {"state":"race","cam":"chase","fov":56,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot chase-speed
+speed {"state":"race","cam":"chase","fov":56,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":11,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot chase-brake
+brake {"state":"race","cam":"chase","fov":56,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot cam-chaseFar
+cam-chaseFar {"state":"race","cam":"cockpit","fov":56,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot cam-hood
+cam-hood {"state":"race","cam":"hood","fov":58.5,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot cam-tv
+cam-tv {"state":"race","cam":"bumper","fov":61,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+shot cam-chase
+cam-chase {"state":"race","cam":"chaseFar","fov":56,"car":"bmw-m3-e30-drift","color":"#f2f3f0","speed":0,"steer":0,"roundels":2,"brandPlates":0,"calipers":0,"calParents":[],"paint":{"m":0.1,"r":0.26,"cc":1,"irid":0.35},"steerWheelDeg":null}
+final {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":1000,"x":-64,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"bmw-m3-e30-drift","trackId":"monza","color":"#f2f3f0","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
+errors none
+closed

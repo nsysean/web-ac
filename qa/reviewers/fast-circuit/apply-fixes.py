@@ -116,14 +116,6 @@ function trackPalette(trackDef) {
       if (sausageAt && !sausageAt.some((p) => {
         const d = Math.abs(s.progress - p); return Math.min(d, 1 - d) * lengthM < 85;
       })) continue;"""),
-# pit building dedup: scenery.js builds it (pit-lane side) for every circuit
-("""    buildGantry(tex, matDark, matSteel);
-    if (quality > 0) buildPitBuilding(tex, matDark);""",
-"""    buildGantry(tex, matDark, matSteel);
-    // No pit building here: scenery.js buildScenery places the (single)
-    // pit building on the pit-lane side with the main grandstand opposite
-    // for every circuit. Building a second one here duplicated it on the
-    // same side (Monza recon monza-deep-09: one building, stand opposite)."""),
 # Monza braking boards: exact left-side inventory, no Lesmo 1 boards
 ("""  function buildDistanceBoards(tex, matSteel) {
     let boards = 0;""",
@@ -162,13 +154,6 @@ function trackPalette(trackDef) {
     }
     let boards = 0;"""),
 ])
-
-# remove now-dead buildPitBuilding fn in track.js (keep texture gen harmless? no: drop fn only)
-p = root / "src/world/track.js"; s = p.read_text()
-a = s.index("  function buildPitBuilding(tex, matDark) {")
-b = s.index("  // Braking boards before real braking zones")
-s = s[:a] + s[b:]
-p.write_text(s); print("removed dead track.js buildPitBuilding")
 
 # ---------------- scenery.js Monza profile ----------------
 patch("src/world/scenery.js", [

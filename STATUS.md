@@ -186,3 +186,9 @@ unscaled. 85f3944: qualityScale low .12/med .35/high .7/ultra 1.0, low-detail GE
 crowd/tyre-stack scaling, instanced frustum culling, grass 3k/12k/30k, low pixelRatio
 0.6. Offline re-profile Monza: scenery low 143k tris, medium 356k, high 1.12M.
 Probe4 re-measure queued behind reviewer drives.
+
+**Overnight check 05:20 HKT:** reviewers/coordinator still active (files changing within
+minutes: src/data/tracks.js, src/world/track.js, src/world/scenery.js, chase-car/fast-circuit/
+main-menu reviewer logs+screenshots), tests 38/38 re-run, Pages 200, RAM ~360MiB available.
+Snapshot pushed; no duplicate coordinator spawned. Perf probe4 / fidelity work still in flight;
+definition-of-done not yet met (headless driving fps, track direction/elevation, HUD apps).

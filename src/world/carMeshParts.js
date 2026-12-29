@@ -531,7 +531,7 @@ const liveryCache = new Map();
 
 /**
  * 512x512 transparent decal: diagonal accent stripes, white number roundel,
- * racing number, fictional brand text (carDef.brand) and class tag.
+ * racing number, generic WEB-AC class plate (no manufacturer lettering).
  * Returns a CanvasTexture, or null if canvas is unavailable (e.g. Node).
  */
 export function makeLiveryTexture(carDef, colorHex, number) {
