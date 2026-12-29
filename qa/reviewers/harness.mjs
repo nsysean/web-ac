@@ -52,7 +52,7 @@ async function ramGate(minMiB = 350, timeoutMs = 20 * 60 * 1000) {
 
 // Acquire the flock by spawning a holder: `flock -n LOCK sleep N` exits at once
 // if another reviewer holds it, otherwise sleeps while holding the lock.
-async function acquireLock(timeoutMs = 30 * 60 * 1000) {
+async function acquireLock(timeoutMs = 90 * 60 * 1000) {
   const t0 = Date.now();
   let announced = false;
   for (;;) {
@@ -61,7 +61,7 @@ async function acquireLock(timeoutMs = 30 * 60 * 1000) {
     const holder = spawn('flock', ['-n', LOCK_FILE, 'sleep', '1800'], { stdio: 'ignore', detached: true });
     await sleep(300);
     if (holder.exitCode === null && !holder.killed) return holder; // we hold it
-    if (Date.now() - t0 > timeoutMs) throw new Error('browser lock timeout (30m) — another reviewer session is stuck?');
+    if (Date.now() - t0 > timeoutMs) throw new Error('browser lock timeout (90m) — another reviewer session is stuck?');
     if (!announced) { console.log('[harness] browser lock busy, queueing (do recon/code work meanwhile)…'); announced = true; }
     await sleep(4000);
   }
