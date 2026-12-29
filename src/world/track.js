@@ -275,13 +275,15 @@ function speckle(ctx, w, h, rng, count, colours, maxR = 1.6) {
   }
 }
 
-// Kerb/sausage paint per circuit (recon: Spa red-yellow, Monza red-white
-// with historic yellow sausages, Brands Hatch red-white/red).
+// Kerb/sausage paint per circuit (recon gap-shipped-circuits.md):
+// Spa red/yellow #C8102E/#FFD200, NO sausages (inside buttons instead);
+// Monza red-white with historic yellow sausages; Brands red-white
+// #C1272D/#F2F0EB, NO sausages (narrow kerbs, banks/gravel/close Armco).
 function trackPalette(trackDef) {
   const id = String(trackDef?.id || '').toLowerCase();
-  if (id.includes('spa')) return { kerbA: '#c1272d', kerbB: '#f2c230', sausage: [0xc1272d, 0xf2c230] };
+  if (id.includes('spa')) return { kerbA: '#c8102e', kerbB: '#ffd200', sausage: [] };
   if (id.includes('monza')) return { kerbA: '#c1272d', kerbB: '#f4f4ef', sausage: [0xffc400, 0xd92323] };
-  return { kerbA: '#c1272d', kerbB: '#f2f0e9', sausage: [0xb01e24] };
+  return { kerbA: '#c1272d', kerbB: '#f2f0eb', sausage: [] };
 }
 
 function buildTextures(quality, trackName, palette) {
@@ -950,8 +952,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
     }
 
     // Sausage kerbs: low domes inside tight apexes (R < ~85 m), on the kerb.
+    // Only where the circuit palette defines them (Monza historic; Spa/Brands none).
     const sausageMats = [];
-    for (let i = 0; i < n; i += 2) {
+    for (let i = 0; palette.sausage.length && i < n; i += 2) {
       const s = samples[i];
       if (Math.abs(s.curvature) < 0.012) continue;
       const side = Math.sign(s.curvature); // inside of the turn

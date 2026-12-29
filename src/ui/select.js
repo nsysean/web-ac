@@ -8,7 +8,7 @@
 // Fidelity tokens: CM window #252525 / recess #1B1B1B, hero void #000,
 // car-row selection blue #3A8CBC, bookmark #DD5911, tag chips #333331,
 // power #E53935 / torque #F5E216 graph, track cards #1B1B20 on #0F1012
-// with outline chip + red start dot + 2px #FF2E4D selected border,
+// with outline chip + red start dot + 3px #F83150 selected border,
 // green "Go!" bottom-right. CM surfaces are square-cornered; the
 // CM-Linux track grid is the rounded exception (cards/photos/chip).
 //
@@ -17,13 +17,17 @@
 // persistence, keyboard (arrows / Enter / Esc / "/" track search / X sort).
 // startRace config (canonical): { mode: practice|timetrial|race|quali,
 // carId, trackId, color, opponents, laps, timeOfDay: dawn|noon|dusk,
-// weather: clear|overcast|rain|fog, gridPosition } — mode row is labelled
-// CM-style PRACTICE / HOTLAP / RACE / WEEKEND over those canonical ids.
-// Time is shown AC-style as a clock (08:00–18:00, 30-min steps); the exact
-// clock + weather preset id ride in lastConfig extras (settings.js keeps
-// both) so the form restores faithfully. Opponents are capped live at
+// weather: clear|overcast|rain|fog, gridPosition } plus the exact AC form
+// values — timeClock ("HH:MM"), weatherPreset, aiStrength/aiVariation/
+// aiAggression (%), gridType, penalties, qualiMinutes, gripPreset,
+// ambientC — so Heavy Fog ≠ Light Fog and 16:30 ≠ 18:00 in the race, not
+// just on the form (game._normalizeConfig keeps them; environment/director
+// consume them). Mode row is labelled CM-style PRACTICE / HOTLAP / RACE /
+// WEEKEND over those canonical ids. Opponents are capped live at
 // min(11 engine grid, pitBoxes-1); solo modes send opponents 0 / laps 999.
 
+import * as THREE from 'three';
+import { buildCarMesh, disposeCarMesh } from '../world/carMesh.js';
 import { CARS } from '../data/cars.js';
 import { TRACKS } from '../data/tracks.js';
 
@@ -56,7 +60,7 @@ const WEATHER_PRESETS = [
   ['lightClouds', 'Light Clouds', 'overcast'],
   ['midClouds', 'Mid Clouds', 'overcast'],
   ['heavyClouds', 'Heavy Clouds', 'overcast'],
-  ['rain', 'Rain', 'rain'],
+  ['rain', 'Rain (CSP)', 'rain'],
 ];
 const WEATHER_BY_VALUE = {
   clear: 'midClear', cloudy: 'midClouds', overcast: 'heavyClouds',
@@ -69,6 +73,13 @@ const clockLabel = (h) => {
   const hh = Math.floor(h); const mm = Math.round((h - hh) * 60);
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 };
+
+// AC track-surface grip presets (CM "Track:" row), dusty -> optimum.
+// environment.js SURFACE_GRIP_PRESETS owns the %/rubbering numbers.
+const GRIP_PRESETS = [
+  ['dusty', 'Dusty'], ['old', 'Old'], ['slow', 'Slow'],
+  ['green', 'Green'], ['fast', 'Fast'], ['optimum', 'Optimum'],
+];
 
 const ASSISTS = [
   ['abs', 'ABS'],
@@ -87,9 +98,6 @@ const presetForAssists = (a) => Object.keys(ASSIST_PRESETS).find((k) => {
     && Math.abs((+a.stability || 0) - p.stability) < 0.001;
 }) || 'custom';
 
-// Real pit-box counts (recon track-select §5) for tracks whose data file
-// carries no pitBoxes field yet; data field wins when present.
-const PIT_BOXES = { monza: 26, 'spa-francorchamps': 24, 'brands-hatch-indy': 24 };
 const ENGINE_MAX_OPPONENTS = 11; // game._normalizeConfig grid cap (12 cars)
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -108,6 +116,40 @@ const carTop = (c) => num(c?.topSpeedKmh ?? c?.topKmh ?? c?.topSpeed, 0);
 const carAccel = (c) => num(c?.accel0_100 ?? c?.accel0100 ?? c?.accel, 0);
 const carDesc = (c) => c?.desc || c?.description || '';
 const carName = (c) => [c?.brand, c?.name].filter(Boolean).join(' ') || c?.id || '—';
+
+// CM picker metadata the roster does not carry yet (recon/ui/
+// car-select-showroom-deep.md §6-7): brand country, CM class vocabulary
+// (street/race), DLC pack for the two DLC cars in the roster (Abarth 500
+// Assetto Corse = Dream Pack 3, SF15-T = Red Pack; recon/cars/
+// roster-classes-dlc.md), everything else base game.
+const BRAND_COUNTRY = {
+  Abarth: 'Italy', Ferrari: 'Italy', BMW: 'Germany', 'Mercedes-Benz': 'Germany',
+  Nissan: 'Japan', McLaren: 'United Kingdom', Lotus: 'United Kingdom', KTM: 'Austria',
+};
+const CLASS_LABEL = { road: 'Street', gt3: 'GT3', formula: 'Formula', classic: 'Classic', drift: 'Drift' };
+const classLabel = (c) => CLASS_LABEL[carClass(c)] || titleCase(carClass(c));
+const carCountry = (c) => c?.country || BRAND_COUNTRY[c?.brand] || '';
+const PACK_BY_ID = { 'abarth-500-assetto-corse': 'Dream Pack 3', 'ferrari-sf15-t': 'Red Pack' };
+const packOf = (c) => c?.pack || PACK_BY_ID[c?.id] || 'Base game';
+// CM tag chips (§6) derived from real fields only — no engine audio key,
+// no invented transmission. First tag carries the '#'.
+function carTags(c) {
+  const cls = carClass(c);
+  const tags = [`#${classLabel(c)}`, String(c?.drivetrain || '').toLowerCase(),
+    cls === 'road' ? 'street' : 'race',
+    carCountry(c).toLowerCase().replace('united kingdom', 'uk')];
+  if (c?.year && c.year < 1990) tags.push('vintage');
+  return [...new Set(tags.filter(Boolean))];
+}
+// CM grouping tabs (§7 exact): selecting one re-groups the list.
+const GROUP_MODES = [
+  ['brands', 'Brands'], ['countries', 'Countries'], ['categories', 'Categories'],
+  ['dlcs', 'DLCs'], ['tags', 'Tags'], ['ratings', 'Ratings & Favourites'], ['all', 'All'],
+];
+// Favourites + star rating are the player's own (CM bookmark/stars), stored
+// locally; never faked — unrated cars show empty stars and no row dots.
+const storeGet = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
+const storeSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 function carColors(c) {
   if (Array.isArray(c?.colors) && c.colors.length) return c.colors;
   if (Array.isArray(c?.liveries) && c.liveries.length) {
@@ -121,8 +163,9 @@ const trackLengthM = (t) => {
   const km = num(t?.lengthKm, 0);
   return km > 0 ? Math.round(km * 1000) : 0;
 };
-const trackPitBoxes = (t) =>
-  num(t?.pitBoxes ?? t?.pitboxes ?? t?.gridSlots, 0) || PIT_BOXES[t?.id] || 0;
+const trackPitBoxes = (t) => num(t?.pitBoxes ?? t?.pitboxes ?? t?.gridSlots, 0);
+// CM card name is the layout name (Monza), not the venue long name.
+const trackName = (t) => t?.shortName || t?.name || t?.id || '—';
 
 // ---------------------------------------------------------------------------
 // Module state (single mounted instance)
@@ -174,17 +217,39 @@ export function mount(rootEl, game, opts = {}) {
     carId: pickCar ? pickCar.id : null,
     trackId: pickTrack ? pickTrack.id : null,
     color: null,
-    opponents: clamp(Math.round(num(opts.opponents ?? last.opponents, 9)), 0, ENGINE_MAX_OPPONENTS),
+    opponents: clamp(Math.round(num(opts.opponents ?? last.opponents, ENGINE_MAX_OPPONENTS)), 0, ENGINE_MAX_OPPONENTS),
     laps: clamp(Math.round(num(opts.laps ?? last.laps, 5)), 1, 50),
     timeClock: Math.round(clamp(clockParsed, 8, 18) * 2) / 2,
     weatherPreset: preset0,
     startPos: ['last', 'random', 'pole'].includes(opts.startPos ?? last.startPos)
       ? (opts.startPos ?? last.startPos) : 'last',
-    classFilter: 'all',
+    // CM Quick Drive opponent/conditions rows. Defaults = recon suggested
+    // (race-setup-session.md Replicate): strength 90%, aggression 50%,
+    // 22 °C, Fast grip, Same-car grid; variation ±5% spreads the field
+    // below strength (game.js skill = strength − U(0, variation)).
+    aiStrength: clamp(num(opts.aiStrength ?? last.aiStrength, 90), 80, 100),
+    aiVariation: clamp(num(opts.aiVariation ?? last.aiVariation, 5), 0, 15),
+    aiAggression: clamp(num(opts.aiAggression ?? last.aiAggression, 50), 0, 100),
+    gridType: ['sameCar', 'sameClass'].includes(opts.gridType ?? last.gridType)
+      ? (opts.gridType ?? last.gridType) : 'sameCar',
+    penalties: (opts.penalties ?? last.penalties) === 'off'
+      || (opts.penalties ?? last.penalties) === false ? 'off' : 'casual',
+    qualiMinutes: clamp(Math.round(num(opts.qualiMinutes ?? last.qualiMinutes, 10)), 1, 60),
+    gripPreset: GRIP_PRESETS.some(([id]) => id === (opts.gripPreset ?? last.gripPreset))
+      ? (opts.gripPreset ?? last.gripPreset) : 'fast',
+    ambientC: clamp(num(opts.ambientC ?? last.ambientC, 22), 10, 36),
+    groupMode: 'categories', // CM grouping tab (§7)
+    carQuery: '',
     trackQuery: '',
     trackSort: 'name', // name | length
+    trackCols: clamp(Math.round(num(storeGet('webac.trackCols', 2), 2)), 1, 3),
   };
   state.color = validColor(pickCar, opts.color ?? last.color);
+  const favCars = new Set(storeGet('webac.favCars', []));
+  const carRatings = storeGet('webac.carRatings', {});
+  let stage = null;       // hero/showroom 3D stage (lazy, one renderer)
+  let showroomEl = null;  // full-screen showroom overlay (lazy)
+  const showroom = { open: false, env: 'standard' };
 
   function validColor(car, color) {
     const palette = carColors(car);
@@ -205,10 +270,14 @@ export function mount(rootEl, game, opts = {}) {
       mode: state.mode, carId: state.carId, trackId: state.trackId,
       color: state.color, opponents: state.opponents, laps: state.laps,
       timeOfDay: enumForClock(state.timeClock), weather: weatherValue(),
-      // Extras so the exact AC form restores as left (settings.js keeps
-      // timeClock/weatherPreset across reload; startPos is session-only).
+      // Extras so the exact AC form restores as left (settings.js validates
+      // and keeps every one of these across reload).
       timeClock: clockLabel(state.timeClock), weatherPreset: state.weatherPreset,
       startPos: state.startPos,
+      aiStrength: state.aiStrength, aiVariation: state.aiVariation,
+      aiAggression: state.aiAggression, gridType: state.gridType,
+      penalties: state.penalties, qualiMinutes: state.qualiMinutes,
+      gripPreset: state.gripPreset, ambientC: state.ambientC,
     };
     try { game.saveSettings?.(); } catch { /* persistence is best-effort */ }
   }
@@ -244,13 +313,14 @@ export function mount(rootEl, game, opts = {}) {
       <section class="sel-col sel-cars" aria-label="Cars">
         <div class="sel-hero" data-role="hero"></div>
         <div class="sel-filter-row">
-          <span class="sel-filter-cats" aria-hidden="true">Brands&nbsp; Countries&nbsp;
-            <strong>Categories</strong>&nbsp; Tags&nbsp; All</span>
-          <div class="sel-filters" role="group" aria-label="Filter by class">
-            ${['all', ...classes].map((k) => `
-              <button type="button" class="sel-chip" data-filter="${esc(k)}"
-                aria-pressed="${k === 'all'}">${k === 'all' ? 'All' : esc(titleCase(k))}</button>`).join('')}
+          <div class="sel-filter-cats" role="group" aria-label="Group cars by">
+            ${GROUP_MODES.map(([id, label]) => `
+              <button type="button" class="sel-group-tab" data-group="${id}"
+                aria-pressed="${id === 'categories'}">${label}</button>`).join('')}
           </div>
+          <label class="sel-car-filter">Filter:
+            <input type="search" data-role="car-search" aria-label="Filter cars by name, brand or tag">
+          </label>
         </div>
         <div class="sel-scroll sel-car-list" data-role="car-list" role="listbox"
           aria-label="Car list"></div>
@@ -264,6 +334,8 @@ export function mount(rootEl, game, opts = {}) {
           <input type="search" class="sel-search" data-role="track-search"
             placeholder="Search tracks..." aria-label="Search tracks">
           <span class="sel-layouts" data-role="track-count"></span>
+          <button type="button" class="sel-head-btn" data-act="view"
+            data-role="view-btn" aria-label="Cycle track grid columns">View: Grid &middot; 2 &#9662;</button>
           <button type="button" class="sel-head-btn" data-act="sort"
             data-role="sort-btn" aria-label="Cycle track sort">Sort: Name &uarr;</button>
           <button type="button" class="sel-head-btn" data-act="back">Close</button>
@@ -289,12 +361,44 @@ export function mount(rootEl, game, opts = {}) {
               <input id="sel-laps" class="sel-range" type="range" min="1" max="50" step="1"
                 data-role="laps" aria-label="Race duration in laps">
             </div>
+            <div class="sel-field" data-role="quali-field" hidden>
+              <label class="sel-field-label" for="sel-quali"
+                data-role="quali-label">Qualifying duration: 10 min</label>
+              <input id="sel-quali" class="sel-range" type="range" min="1" max="60" step="1"
+                data-role="quali-minutes" aria-label="Qualifying duration in minutes">
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-ai-strength"
+                data-role="ai-strength-label">Opponents strength: 90.0&plusmn;5.0%</label>
+              <input id="sel-ai-strength" class="sel-range" type="range" min="80" max="100" step="0.5"
+                data-role="ai-strength" aria-label="Opponents strength percent, 80 to 100">
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-ai-variation"
+                data-role="ai-variation-label">Strength variation: &plusmn;5.0%</label>
+              <input id="sel-ai-variation" class="sel-range" type="range" min="0" max="15" step="0.5"
+                data-role="ai-variation" aria-label="Opponents strength variation percent">
+            </div>
             <div class="sel-field">
               <label class="sel-field-label" for="sel-opp"
-                data-role="opp-label">9 opponents</label>
+                data-role="opp-label">11 opponents</label>
               <input id="sel-opp" class="sel-range" type="range" min="0"
                 max="${ENGINE_MAX_OPPONENTS}" step="1"
                 data-role="opp" aria-label="Number of opponents">
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-ai-aggression"
+                data-role="ai-aggression-label">Opponents aggression: 50%</label>
+              <input id="sel-ai-aggression" class="sel-range" type="range" min="0" max="100" step="1"
+                data-role="ai-aggression" aria-label="Opponents aggression percent">
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-gridtype">Grid type:</label>
+              <select id="sel-gridtype" class="sel-select" data-role="grid-type"
+                aria-label="Grid type">
+                <option value="sameCar">Same car</option>
+                <option value="sameClass">Same class</option>
+              </select>
             </div>
             <div class="sel-field">
               <label class="sel-field-label" for="sel-startpos">Starting position:</label>
@@ -305,6 +409,10 @@ export function mount(rootEl, game, opts = {}) {
                 <option value="pole">Pole position</option>
               </select>
             </div>
+            <button type="button" class="sel-toggle" data-penalties aria-pressed="true">
+              <span class="sel-check" aria-hidden="true"></span>
+              <span>Penalties</span>
+            </button>
           </div>
           <p class="sel-solo-note" data-role="solo-note" hidden>
             Solo session — open running, no grid. Quit from the pause menu when done.</p>
@@ -324,6 +432,20 @@ export function mount(rootEl, game, opts = {}) {
                 ${WEATHER_PRESETS.map(([id, label]) =>
                   `<option value="${id}">${label}</option>`).join('')}
               </select>
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-grip">Track:</label>
+              <select id="sel-grip" class="sel-select" data-role="grip"
+                aria-label="Track surface grip preset">
+                ${GRIP_PRESETS.map(([id, label]) =>
+                  `<option value="${id}">${label}</option>`).join('')}
+              </select>
+            </div>
+            <div class="sel-field">
+              <label class="sel-field-label" for="sel-air-temp"
+                data-role="air-temp-label">Temperature: 22.0 &deg;C</label>
+              <input id="sel-air-temp" class="sel-range" type="range" min="10" max="36" step="0.5"
+                data-role="air-temp" aria-label="Air temperature in degrees Celsius">
             </div>
           </div>
 
@@ -357,8 +479,8 @@ export function mount(rootEl, game, opts = {}) {
     <footer class="sel-foot">
       <div class="sel-summary" data-role="summary" aria-live="polite"></div>
       <div class="sel-keys" aria-hidden="true">
-        <kbd>Enter</kbd> Pick &nbsp;<kbd>Esc</kbd> Close &nbsp;<kbd>/</kbd> Search
-        &nbsp;<kbd>X</kbd> Sort &nbsp;<kbd>&uarr;&darr;</kbd> Browse
+        <kbd>Enter</kbd> Pick &nbsp;<kbd>Esc</kbd> Close &nbsp;<kbd>X</kbd> Sort
+        &nbsp;<kbd>/</kbd> Search &nbsp;<kbd>V</kbd> View
       </div>
       <button type="button" class="sel-go" data-act="start">Go!</button>
     </footer>
@@ -385,79 +507,115 @@ export function mount(rootEl, game, opts = {}) {
       top ? `${Math.round(top)}km/h` : '',
       accel ? `${accel.toFixed(1)}s 0-100` : '',
     ].filter(Boolean).join(', ');
-    const gears = Array.isArray(c.gears) ? c.gears.length : 0;
-    const tags = [carClass(c), String(c.drivetrain || '').toLowerCase(),
-      gears ? `${gears}-speed` : '', c.engine, c.year]
-      .filter(Boolean);
+    const tags = carTags(c);
+    const fav = favCars.has(c.id);
+    const rating = Math.round(carRatings[c.id] || 0);
+    // Colour swatches (CM livery strip form; roster carries colours, not
+    // named skins yet — labelled Colour, no invented number plates).
     const swatches = carColors(c).map((hex, i) => `
       <button type="button" class="sel-swatch${hex === state.color ? ' is-on' : ''}"
         data-swatch="${esc(hex)}" style="background:${esc(hex)}"
-        aria-label="Livery ${i + 1}, ${esc(hex)}" aria-pressed="${hex === state.color}">
-        <span class="sel-swatch-plate" aria-hidden="true">${i + 1}</span></button>`).join('');
-    const kv = (k, v) => (v !== '' && v != null
-      ? `<div class="sel-kv"><span>${k}:</span><strong>${esc(v)}</strong></div>` : '');
-
+        aria-label="Colour ${i + 1}, ${esc(hex)}" aria-pressed="${hex === state.color}"></button>`).join('');
+    const kv = (k, v) => `<div class="sel-kv"><span>${k}:</span><strong>${esc(v ?? '?')}</strong></div>`;
+    const stars = [1, 2, 3, 4, 5].map((n) => `
+      <button type="button" class="sel-star${n <= rating ? ' is-on' : ''}" data-rate="${n}"
+        aria-label="Rate ${n} star${n > 1 ? 's' : ''}" aria-pressed="${n === rating}">&#9733;</button>`).join('');
     heroEl.innerHTML = `
       <div class="sel-hero-head">
         <span class="sel-brand-badge" aria-hidden="true">${esc(String(c.brand || c.name || '?')[0])}</span>
         <h1 class="sel-hero-name">${esc(carName(c))}</h1>
-        <span class="sel-bookmark" aria-hidden="true" title="Favourite"></span>
+        <button type="button" class="sel-bookmark${fav ? ' is-fav' : ''}" data-fav
+          aria-pressed="${fav}" aria-label="${fav ? 'Remove from' : 'Add to'} favourites"
+          title="Favourite"></button>
       </div>
-      <div class="sel-livery-strip" role="group" aria-label="Colour / livery">${swatches}</div>
-      <div class="sel-hero-void">
+      <div class="sel-livery-strip" role="group" aria-label="Colour">${swatches}</div>
+      <div class="sel-hero-void" data-role="hero-void">
         ${carSilhouette(carClass(c), state.color, 'sel-hero-svg')}
-        <button type="button" class="sel-hero-nav is-prev" data-car-step="-1"
-          aria-label="Previous car">&#8249;</button>
-        <button type="button" class="sel-hero-nav is-next" data-car-step="1"
-          aria-label="Next car">&#8250;</button>
+        <button type="button" class="sel-hero-nav is-prev" data-camera-cycle
+          aria-label="Cycle camera angle" title="Camera">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.6"/><path d="M8.5 7l1.6-2.6h3.8L15.5 7"/></svg>
+        </button>
+        <button type="button" class="sel-hero-nav is-next" data-showroom-open
+          aria-label="Open showroom" title="Showroom">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l1.8-5.2A2 2 0 0 1 6.7 9.4h10.6a2 2 0 0 1 1.9 1.4L21 16v3.4h-2.6v-1.9H5.6v1.9H3z"/><circle cx="7.4" cy="14.6" r="1.15"/><circle cx="16.6" cy="14.6" r="1.15"/></svg>
+        </button>
       </div>
-      <div class="sel-tags">${tags.map((t) => `<span class="sel-tag">${esc(t)}</span>`).join('')}</div>
+      <div class="sel-tags">${tags.map((t) => `<span class="sel-tag">${esc(t)}</span>`).join('')}
+        <span class="sel-rating"><span>Rating:</span><span class="sel-stars" role="group"
+          aria-label="Your rating">${stars}</span></span></div>
       <div class="sel-spec-band">
-        <div class="sel-spec-kvs">
-          ${kv('Brand', c.brand)}${kv('Class', carClass(c))}
-          ${kv('Year', c.year)}${kv('Drivetrain', c.drivetrain)}
-          ${power && mass ? kv('P/W Ratio', `${(mass / power).toFixed(2)}kg/hp`) : ''}
-          ${specBits ? `<div class="sel-spec-line"><span>Specs:</span><strong>${esc(specBits)}</strong></div>` : ''}
-          <p class="sel-hero-desc">${esc(carDesc(c))}</p>
+        <div class="sel-kv-grid">
+          ${kv('Brand', c.brand)}${kv('Country', carCountry(c))}
+          ${kv('Class', classLabel(c).toLowerCase())}${kv('Year', c.year)}
+          ${kv('Parent', 'None')}${kv('Author', 'WEB-AC')}
         </div>
+        ${specBits ? `<div class="sel-spec-line"><span>Specs:</span><strong>${esc(specBits)}</strong></div>` : ''}
+        <p class="sel-hero-desc">${esc(carDesc(c))}</p>
         <div class="sel-graph-wrap">
           <span class="sel-graph-label">Power graph:</span>
           ${powerGraph(c)}
         </div>
       </div>`;
+    syncStage(); // mount/refresh the 3D hero over the SVG fallback
+    if (showroom.open) renderShowroomInfo();
   }
 
   // ---- car list (CM picker rail: group headings, blue selected bar) ---------
   function carRow(c) {
     const selected = c.id === state.carId;
-    const power = carPower(c);
+    const rating = Math.round(carRatings[c.id] || 0);
+    // CM row: name only; rating dots + bookmark glyph, green owned dot on
+    // unselected rows only (deep §2).
     return `
     <div class="sel-car-row${selected ? ' is-selected' : ''}" data-car-card="${esc(c.id)}"
       data-nav="cars" tabindex="0" role="option" aria-selected="${selected}"
-      aria-label="${esc(carName(c))}, ${esc(titleCase(carClass(c)))}">
+      aria-label="${esc(carName(c))}, ${esc(classLabel(c))}${favCars.has(c.id) ? ', favourite' : ''}">
       <span class="sel-car-row-name">${esc(carName(c))}</span>
-      <span class="sel-car-row-meta">${c.year ? `${esc(c.year)} &middot; ` : ''}${power ? `${Math.round(power)} bhp` : ''}</span>
+      ${rating ? `<span class="sel-car-row-dots" aria-hidden="true">${'•'.repeat(rating)}</span>` : ''}
+      ${favCars.has(c.id) ? '<span class="sel-row-bookmark" aria-hidden="true"></span>' : ''}
       <span class="sel-owned" aria-hidden="true"></span>
     </div>`;
   }
 
-  function renderCars() {
-    const visible = cars.filter((c) =>
-      state.classFilter === 'all' || carClass(c) === state.classFilter);
-    if (!visible.length) {
-      carList.innerHTML = '<p class="sel-empty">No cars in this class yet.</p>';
-    } else if (state.classFilter === 'all') {
-      carList.innerHTML = classes.map((cls) => {
-        const rows = visible.filter((c) => carClass(c) === cls);
-        return rows.length
-          ? `<div class="sel-group-head">${esc(titleCase(cls))}</div>${rows.map(carRow).join('')}`
-          : '';
-      }).join('');
-    } else {
-      carList.innerHTML = visible.map(carRow).join('');
+  function groupKeysFor(c) {
+    switch (state.groupMode) {
+      case 'brands': return [c.brand || '?'];
+      case 'countries': return [carCountry(c) || '?'];
+      case 'dlcs': return [packOf(c)];
+      case 'tags': return carTags(c).map((t) => t.replace(/^#/, ''));
+      case 'ratings':
+        if (favCars.has(c.id)) return ['Favourites'];
+        return [carRatings[c.id] ? `${Math.round(carRatings[c.id])} stars` : 'Unrated'];
+      case 'all': return ['All cars'];
+      default: return [classLabel(c)]; // categories
     }
-    qa('[data-filter]').forEach((b) =>
-      b.setAttribute('aria-pressed', String(b.dataset.filter === state.classFilter)));
+  }
+
+  function renderCars() {
+    const needle = state.carQuery.trim().toLowerCase();
+    const visible = cars.filter((c) => !needle ||
+      `${carName(c)} ${c.brand} ${classLabel(c)} ${carCountry(c)} ${carTags(c).join(' ')}`
+        .toLowerCase().includes(needle));
+    if (!visible.length) {
+      carList.innerHTML = `<p class="sel-empty">No cars match &ldquo;${esc(state.carQuery)}&rdquo;.</p>`;
+    } else {
+      const groups = new Map();
+      for (const c of visible) for (const k of groupKeysFor(c)) {
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(c);
+      }
+      const order = state.groupMode === 'categories'
+        ? ['Street', 'GT3', 'Formula', 'Classic', 'Drift']
+        : state.groupMode === 'ratings'
+          ? ['Favourites', '5 stars', '4 stars', '3 stars', '2 stars', '1 stars', 'Unrated']
+          : [...groups.keys()].sort((a, b) => a.localeCompare(b));
+      carList.innerHTML = order.filter((k) => groups.has(k)).map((k) => {
+        const rows = [...groups.get(k)].sort((a, b) => carName(a).localeCompare(carName(b)));
+        return `<div class="sel-group-head">${esc(k)}</div>${rows.map(carRow).join('')}`;
+      }).join('');
+    }
+    qa('[data-group]').forEach((b) =>
+      b.setAttribute('aria-pressed', String(b.dataset.group === state.groupMode)));
     q('[data-role="car-count"]').textContent = `${visible.length} cars`;
   }
 
@@ -470,13 +628,13 @@ export function mount(rootEl, game, opts = {}) {
     return `
     <article class="sel-track${selected ? ' is-selected' : ''}" data-track-card="${esc(t.id)}"
       data-nav="tracks" tabindex="0" role="button" aria-pressed="${selected}"
-      aria-label="${esc(t.name || t.id)}, ${esc(t.country || '')}${lengthM ? `, ${lengthM} metres` : ''}">
+      aria-label="${esc(trackName(t))}, ${esc(t.country || '')}${lengthM ? `, ${lengthM} metres` : ''}">
       <div class="sel-track-preview">
         ${trackPreview(t)}
         ${layouts > 1 ? `<span class="sel-layout-badge">${layouts} layouts</span>` : ''}
-        <span class="sel-outline-chip">${trackSvg(pts)}</span>
+        <span class="sel-outline-chip">${trackSvg(pts, t.outlineOrient)}</span>
       </div>
-      <div class="sel-track-name">${esc(t.name || t.id)}</div>
+      <div class="sel-track-name">${esc(trackName(t))}</div>
       <div class="sel-track-meta">${esc(t.country || '')}${t.country && lengthM ? ' &middot; ' : ''}${lengthM ? `${lengthM} m` : ''}</div>
     </article>`;
   }
@@ -484,16 +642,21 @@ export function mount(rootEl, game, opts = {}) {
   function renderTracks() {
     const needle = state.trackQuery.trim().toLowerCase();
     const visible = tracks.filter((t) => !needle ||
-      [t.name, t.country, t.scenery, ...(Array.isArray(t.tags) ? t.tags : [])]
+      [t.name, t.shortName, t.venue, t.country, t.city, t.folder,
+       ...(Array.isArray(t.tags) ? t.tags : [])]
         .join(' ').toLowerCase().includes(needle));
     visible.sort(state.trackSort === 'length'
       ? (a, b) => trackLengthM(b) - trackLengthM(a)
-      : (a, b) => String(a.name).localeCompare(String(b.name)));
+      : (a, b) => trackName(a).localeCompare(trackName(b)));
     trackGrid.innerHTML = visible.length
       ? visible.map(trackCard).join('')
-      : `<p class="sel-empty">No tracks match &ldquo;${esc(state.trackQuery)}&rdquo;.</p>`;
+      : `<p class="sel-empty">No tracks match &ldquo;${esc(state.trackQuery)}&rdquo;.
+           <button type="button" class="sel-head-btn" data-act="clear-track-search">Clear search</button></p>`;
+    // CM-Linux count is the library total, not the filtered count (deep §4).
     q('[data-role="track-count"]').textContent =
-      `${visible.length} layout${visible.length === 1 ? '' : 's'}`;
+      `${tracks.length} layout${tracks.length === 1 ? '' : 's'}`;
+    trackGrid.style.gridTemplateColumns = `repeat(${state.trackCols},minmax(0,1fr))`;
+    q('[data-role="view-btn"]').innerHTML = `View: Grid &middot; ${state.trackCols} &#9662;`;
     q('[data-role="sort-btn"]').innerHTML =
       state.trackSort === 'length' ? 'Sort: Length &darr;' : 'Sort: Name &uarr;';
     renderTrackDetail();
@@ -506,22 +669,33 @@ export function mount(rootEl, game, opts = {}) {
     const lengthM = trackLengthM(t);
     const pits = trackPitBoxes(t);
     const corners = Array.isArray(t.corners) ? t.corners.map((c) => c.name).filter(Boolean) : [];
+    const tags = Array.isArray(t.tags) ? t.tags : [];
     const box = (label, value) => value
       ? `<div class="sel-stat-box"><span>${label}</span><strong>${esc(value)}</strong></div>` : '';
+    const row = (label, value) => value
+      ? `<div class="sel-detail-row"><span>${label}</span><strong>${esc(value)}</strong></div>` : '';
+    const cityCountry = [t.city, t.country].filter(Boolean).join(', ');
     el.innerHTML = `
       <div class="sel-detail-head">
         <span class="sel-detail-label">Track</span>
-        <strong>${esc(t.name || t.id)}</strong>
-        <span class="sel-detail-sub">${esc(t.country || '')}${lengthM ? ` &middot; ${lengthM} m` : ''}${pits ? ` &middot; ${pits} pit boxes` : ''}</span>
+        <strong>${esc(trackName(t))}</strong>
       </div>
+      ${cityCountry ? `<div class="sel-detail-sub">${esc(cityCountry)}</div>` : ''}
+      <div class="sel-detail-sub">${lengthM ? `${lengthM} m` : ''}${lengthM && pits ? ' &middot; ' : ''}${pits ? `${pits} pit boxes` : ''}</div>
       <div class="sel-stat-boxes">
         ${box('Length', lengthM ? `${lengthM} m` : '')}
         ${box('Pit Boxes', pits || '')}
         ${box('Width', t.width ? `${t.width} m` : '')}
+        ${box('Direction', t.run ? titleCase(t.run) : '')}
       </div>
-      ${t.desc ? `<p class="sel-detail-desc">${esc(t.desc)}</p>` : ''}
-      ${corners.length ? `<div class="sel-tags">${corners.map((n) =>
-        `<span class="sel-tag">${esc(n)}</span>`).join('')}</div>` : ''}`;
+      <div class="sel-detail-section">Details</div>
+      ${row('Country', t.country)}${row('City', t.city)}${row('Folder', t.folder)}
+      ${tags.length ? `<div class="sel-tags">${tags.map((n) =>
+        `<span class="sel-tag">${esc(n)}</span>`).join('')}</div>` : ''}
+      ${t.desc ? `<div class="sel-detail-section">About</div>
+        <p class="sel-detail-desc">${esc(t.desc)}</p>` : ''}
+      ${corners.length ? `<div class="sel-detail-section">Corners</div>
+        <p class="sel-detail-corners">${corners.map(esc).join(' &middot; ')}</p>` : ''}`;
   }
 
   // ---- setup / summary --------------------------------------------------------
@@ -550,11 +724,34 @@ export function mount(rootEl, game, opts = {}) {
     q('[data-role="laps"]').value = String(state.laps);
     q('[data-role="laps-label"]').textContent =
       `Race duration: ${state.laps} lap${state.laps === 1 ? '' : 's'}`;
+    // Weekend = qualifying session (director qualiMinutes) then the race
+    // above; the row only exists in that mode, CM-contextual style.
+    q('[data-role="quali-field"]').hidden = state.mode !== 'quali';
+    q('[data-role="quali-minutes"]').value = String(state.qualiMinutes);
+    q('[data-role="quali-label"]').textContent =
+      `Qualifying duration: ${state.qualiMinutes} min`;
+    q('[data-role="ai-strength"]').value = String(state.aiStrength);
+    q('[data-role="ai-strength-label"]').textContent =
+      `Opponents strength: ${state.aiStrength.toFixed(1)}±${state.aiVariation.toFixed(1)}%`;
+    q('[data-role="ai-variation"]').value = String(state.aiVariation);
+    q('[data-role="ai-variation-label"]').textContent =
+      `Strength variation: ±${state.aiVariation.toFixed(1)}%`;
+    q('[data-role="ai-aggression"]').value = String(state.aiAggression);
+    q('[data-role="ai-aggression-label"]').textContent =
+      `Opponents aggression: ${Math.round(state.aiAggression)}%`;
+    q('[data-role="grid-type"]').value = state.gridType;
     q('[data-role="startpos"]').value = state.startPos;
+    const pen = q('[data-penalties]');
+    pen.classList.toggle('is-on', state.penalties !== 'off');
+    pen.setAttribute('aria-pressed', String(state.penalties !== 'off'));
 
     q('[data-role="time"]').value = String(state.timeClock);
     q('[data-role="time-label"]').textContent = `Time: ${clockLabel(state.timeClock)}`;
     q('[data-role="weather"]').value = state.weatherPreset;
+    q('[data-role="grip"]').value = state.gripPreset;
+    q('[data-role="air-temp"]').value = String(state.ambientC);
+    q('[data-role="air-temp-label"]').textContent =
+      `Temperature: ${state.ambientC.toFixed(1)} °C`;
 
     q('[data-role="assist-preset"]').value = presetForAssists(settings.assists);
     qa('[data-assist]').forEach((b) => {
@@ -573,14 +770,232 @@ export function mount(rootEl, game, opts = {}) {
     q('[data-role="summary"]').innerHTML =
       `<span class="sel-sum-dot" style="background:${esc(state.color)}"></span>` +
       `<strong>${esc(c ? carName(c) : '—')}</strong>` +
-      `<span class="sel-sum-sep">/</span>${esc(t ? t.name : '—')}` +
+      `<span class="sel-sum-sep">/</span>${esc(t ? trackName(t) : '—')}` +
       `<span class="sel-sum-sep">/</span>${esc(modeLabel)}` +
-      (solo ? ' &middot; solo' : ` &middot; ${state.laps} laps &middot; ${state.opponents + 1} cars`) +
-      ` &middot; ${clockLabel(state.timeClock)} &middot; ${esc(wxLabel)}`;
+      (solo ? ' &middot; solo'
+        : ` &middot; ${state.laps} laps &middot; ${state.opponents + 1} cars`
+          + ` &middot; AI ${state.aiStrength.toFixed(0)}%`) +
+      ` &middot; ${clockLabel(state.timeClock)} &middot; ${esc(wxLabel)}` +
+      ` &middot; ${esc((GRIP_PRESETS.find(([id]) => id === state.gripPreset) || [])[1] || '')}` +
+      ` &middot; ${state.ambientC.toFixed(0)}&deg;C`;
     q('[data-act="start"]').disabled = !c || !t;
   }
 
   function renderAll() { renderHero(); renderCars(); renderTracks(); renderSetup(); }
+
+  // ---- 3D hero stage + showroom -------------------------------------------
+  // CM hero: front-3/4 car in a black void (deep §2; preview camera ~44.6°
+  // azimuth, 30° vFOV). Vanilla showroom envs (§9): Standard showroom /
+  // The Beach / Hangar / Industrial / Sunset as gradient + light rigs over
+  // the same renderer/canvas (reparented). game.previewCar() swaps a mesh
+  // in the main scene behind this opaque screen, so the visible hero needs
+  // its own stage here. SVG silhouette stays underneath as no-WebGL fallback.
+  const SHOWROOM_ENVS = [
+    { id: 'standard', label: 'Standard showroom', hemi: [0xdfe8ff, 0x14161c, 0.85], key: [0xffffff, 2.6], rim: [0x9fc4ff, 1.5] },
+    { id: 'beach', label: 'The Beach', hemi: [0xcfe8ff, 0xd8c39a, 1.25], key: [0xfff2d8, 2.8], rim: [0xbfe0ff, 0.9] },
+    { id: 'hangar', label: 'Hangar', hemi: [0xe8ecf2, 0x2a2d33, 1.0], key: [0xffffff, 2.2], rim: [0xc8d4e8, 1.1] },
+    { id: 'industrial', label: 'Industrial', hemi: [0xf2e2cc, 0x241c14, 0.8], key: [0xffd9a8, 2.4], rim: [0xff9a5c, 1.2] },
+    { id: 'sunset', label: 'Sunset', hemi: [0xffc9a3, 0x2c1a24, 0.75], key: [0xffa668, 2.7], rim: [0x7a86ff, 1.0] },
+  ];
+  const CAMERA_PRESETS = [ // az/el around nose=-Z; +az = front-right, nose-right
+    { az: 0.78, el: 0.24 }, { az: 1.57, el: 0.13 },
+    { az: 2.36, el: 0.26 }, { az: 0, el: 0.18 },
+  ];
+
+  function ensureStage() {
+    if (stage) return stage;
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
+    catch { return null; }
+    renderer.setPixelRatio(1);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 120);
+    const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x14161c, 0.85);
+    const key = new THREE.DirectionalLight(0xffffff, 2.6);
+    key.position.set(4.5, 6.5, -3.5);
+    const rim = new THREE.DirectionalLight(0x9fc4ff, 1.5);
+    rim.position.set(-5.5, 3.2, 4.5);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.55);
+    fill.position.set(-3.5, 2.0, -5.0);
+    scene.add(hemi, key, rim, fill);
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(4.4, 56),
+      new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.32, metalness: 0.25 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.012;
+    scene.add(floor);
+    const canvas = renderer.domElement;
+    canvas.className = 'sel-hero-canvas';
+    canvas.setAttribute('aria-label', 'Car preview — drag to orbit, scroll to zoom');
+    stage = {
+      renderer, scene, camera, hemi, key, rim, floor, canvas,
+      mesh: null, meshKey: '', az: CAMERA_PRESETS[0].az, el: CAMERA_PRESETS[0].el,
+      dist: 7.6, camIdx: 0, lights: false, dirty: true, raf: 0, w: 0, h: 0,
+    };
+    let drag = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      drag = { x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      stage.az -= (e.clientX - drag.x) * 0.008;
+      stage.el = clamp(stage.el + (e.clientY - drag.y) * 0.005, 0.03, 1.15);
+      drag = { x: e.clientX, y: e.clientY };
+      stage.dirty = true;
+    });
+    const endDrag = () => { drag = null; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      stage.dist = clamp(stage.dist * (e.deltaY > 0 ? 1.09 : 0.92), 4.6, 13);
+      stage.dirty = true;
+    }, { passive: false });
+    const loop = () => {
+      stage.raf = requestAnimationFrame(loop);
+      const host = canvas.parentElement;
+      if (!host || !canvas.isConnected) return;
+      const w = host.clientWidth; const h = host.clientHeight;
+      if (!w || !h) return;
+      if (w !== stage.w || h !== stage.h) {
+        stage.w = w; stage.h = h;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        stage.dirty = true;
+      }
+      if (!stage.dirty) return; // static hero: render on demand only
+      stage.dirty = false;
+      const dist = stage.dist * clamp(Math.sqrt(2.15 / camera.aspect), 0.8, 1.3);
+      camera.position.set(
+        Math.sin(stage.az) * Math.cos(stage.el) * dist,
+        Math.sin(stage.el) * dist + 0.42,
+        -Math.cos(stage.az) * Math.cos(stage.el) * dist);
+      camera.lookAt(0, 0.42, 0);
+      renderer.render(scene, camera);
+    };
+    loop();
+    return stage;
+  }
+
+  function applyEnv() {
+    const st = stage; if (!st) return;
+    const env = SHOWROOM_ENVS.find((e) => e.id === (showroom.open ? showroom.env : 'standard'))
+      || SHOWROOM_ENVS[0];
+    st.hemi.color.setHex(env.hemi[0]); st.hemi.groundColor.setHex(env.hemi[1]);
+    st.hemi.intensity = env.hemi[2];
+    st.key.color.setHex(env.key[0]); st.key.intensity = env.key[1];
+    st.rim.color.setHex(env.rim[0]); st.rim.intensity = env.rim[1];
+    st.floor.material.color.setHex(showroom.open && env.id === 'beach' ? 0xcbb489 : 0x14181f);
+    st.dirty = true;
+  }
+
+  function syncStage() {
+    const st = ensureStage();
+    if (!st) return;
+    const c = car(); if (!c) return;
+    const meshKey = `${c.id}|${state.color}`;
+    if (meshKey !== st.meshKey) {
+      st.meshKey = meshKey;
+      const old = st.mesh;
+      try {
+        st.mesh = buildCarMesh(c, state.color, { quality: 'medium', headlights: st.lights });
+        st.scene.add(st.mesh);
+      } catch { st.mesh = null; }
+      if (old) { st.scene.remove(old); disposeCarMesh(old); }
+    }
+    const host = showroom.open
+      ? showroomEl?.querySelector('[data-role="showroom-stage"]')
+      : q('[data-role="hero-void"]');
+    if (host && st.canvas.parentElement !== host) host.prepend(st.canvas);
+    applyEnv();
+    st.dirty = true;
+  }
+
+  function ensureShowroom() {
+    if (showroomEl) return showroomEl;
+    showroomEl = document.createElement('div');
+    showroomEl.className = 'sel-showroom';
+    showroomEl.dataset.env = showroom.env;
+    showroomEl.hidden = true;
+    showroomEl.innerHTML = `
+      <div class="sel-showroom-stage" data-role="showroom-stage"></div>
+      <div class="sel-showroom-crumb">Showroom <span data-role="showroom-env"></span></div>
+      <div class="sel-showroom-info" data-role="showroom-info"></div>
+      <div class="sel-showroom-hint">Drag to orbit &middot; scroll to zoom &middot;
+        L lights &middot; PgUp/PgDn colour &middot; Esc back</div>
+      <div class="sel-showroom-bar">
+        <button type="button" data-env-cycle>Environment</button>
+        <button type="button" data-lights-toggle aria-pressed="false">Lights</button>
+        <button type="button" data-colour-cycle>Colour</button>
+        <button type="button" data-camera-cycle>Camera</button>
+        <button type="button" class="is-confirm" data-showroom-close>Confirm</button>
+      </div>`;
+    q('.sel-root').appendChild(showroomEl);
+    return showroomEl;
+  }
+
+  function renderShowroomInfo() {
+    if (!showroomEl) return;
+    const c = car(); if (!c) return;
+    const env = SHOWROOM_ENVS.find((e) => e.id === showroom.env) || SHOWROOM_ENVS[0];
+    showroomEl.dataset.env = env.id;
+    showroomEl.querySelector('[data-role="showroom-env"]').textContent = `/ ${env.label}`;
+    const power = carPower(c); const mass = carMass(c);
+    showroomEl.querySelector('[data-role="showroom-info"]').innerHTML = `
+      <strong>${esc(carName(c))}</strong>
+      <span>${esc(classLabel(c))} &middot; ${esc(c.year ?? '')} &middot; ${esc(carCountry(c))}</span>
+      <span>${power ? `${Math.round(power)}bhp` : ''}${mass ? ` &middot; ${Math.round(mass)}kg` : ''}</span>`;
+    showroomEl.querySelector('[data-lights-toggle]')
+      ?.setAttribute('aria-pressed', String(!!stage?.lights));
+  }
+
+  function openShowroom() {
+    ensureShowroom();
+    showroom.open = true;
+    showroomEl.hidden = false;
+    if (stage) stage.dist = 8.8;
+    renderShowroomInfo();
+    syncStage();
+  }
+  function closeShowroom() {
+    showroom.open = false;
+    if (showroomEl) showroomEl.hidden = true;
+    if (stage) stage.dist = 7.6;
+    syncStage();
+  }
+  function cycleColour(delta) {
+    const palette = carColors(car());
+    if (!palette.length) return;
+    const i = Math.max(0, palette.indexOf(state.color));
+    selectCar(state.carId, palette[(i + delta + palette.length) % palette.length]);
+  }
+  function cycleCamera() {
+    const st = ensureStage(); if (!st) return;
+    st.camIdx = (st.camIdx + 1) % CAMERA_PRESETS.length;
+    st.az = CAMERA_PRESETS[st.camIdx].az;
+    st.el = CAMERA_PRESETS[st.camIdx].el;
+    st.dirty = true;
+  }
+  function toggleLights() {
+    const st = ensureStage(); if (!st) return;
+    st.lights = !st.lights;
+    try { st.mesh?.userData?.setHeadlights?.(st.lights); } catch { /* optional */ }
+    st.dirty = true;
+    renderShowroomInfo();
+  }
+  function disposeStage() {
+    if (!stage) return;
+    cancelAnimationFrame(stage.raf);
+    if (stage.mesh) disposeCarMesh(stage.mesh);
+    stage.renderer.dispose();
+    stage.canvas.remove();
+    stage = null;
+  }
 
   // ---- actions ----------------------------------------------------------------
   function selectCar(id, color, { focus = false } = {}) {
@@ -626,6 +1041,18 @@ export function mount(rootEl, game, opts = {}) {
       laps: solo ? 999 : state.laps,
       timeOfDay: enumForClock(state.timeClock),
       weather: weatherValue(),
+      // Exact AC form values (not just the coarse enums above).
+      timeClock: clockLabel(state.timeClock),
+      weatherPreset: state.weatherPreset,
+      aiStrength: state.aiStrength,
+      aiVariation: state.aiVariation,
+      aiAggression: state.aiAggression,
+      gridType: state.gridType,
+      penalties: state.penalties,
+      qualiMinutes: state.qualiMinutes,
+      gripPreset: state.gripPreset,
+      ambientC: state.ambientC,
+      startPos: state.startPos,
       gridPosition: solo ? 0
         : state.startPos === 'pole' ? 0
         : state.startPos === 'random' ? Math.floor(Math.random() * (opponents + 1))
@@ -640,6 +1067,32 @@ export function mount(rootEl, game, opts = {}) {
 
   // ---- events (delegated; one listener set, removed on unmount) ---------------
   function onClick(e) {
+    if (e.target.closest('[data-showroom-open]')) { openShowroom(); return; }
+    if (e.target.closest('[data-showroom-close]')) { closeShowroom(); return; }
+    if (e.target.closest('[data-env-cycle]')) {
+      const i = SHOWROOM_ENVS.findIndex((x) => x.id === showroom.env);
+      showroom.env = SHOWROOM_ENVS[(i + 1) % SHOWROOM_ENVS.length].id;
+      renderShowroomInfo(); applyEnv(); return;
+    }
+    if (e.target.closest('[data-lights-toggle]')) { toggleLights(); return; }
+    if (e.target.closest('[data-colour-cycle]')) { cycleColour(1); return; }
+    if (e.target.closest('[data-camera-cycle]')) { cycleCamera(); return; }
+    if (e.target.closest('[data-fav]')) {
+      if (favCars.has(state.carId)) favCars.delete(state.carId);
+      else favCars.add(state.carId);
+      storeSet('webac.favCars', [...favCars]);
+      renderHero(); renderCars(); return;
+    }
+    const rateBtn = e.target.closest('[data-rate]');
+    if (rateBtn) {
+      const n = +rateBtn.dataset.rate;
+      if (Math.round(carRatings[state.carId] || 0) === n) delete carRatings[state.carId];
+      else carRatings[state.carId] = n;
+      storeSet('webac.carRatings', carRatings);
+      renderHero(); renderCars(); return;
+    }
+    const groupBtn = e.target.closest('[data-group]');
+    if (groupBtn) { state.groupMode = groupBtn.dataset.group; renderCars(); return; }
     const swatch = e.target.closest('[data-swatch]');
     if (swatch) { selectCar(state.carId, swatch.dataset.swatch); return; }
     const step = e.target.closest('[data-car-step]');
@@ -652,8 +1105,11 @@ export function mount(rootEl, game, opts = {}) {
 
     const modeBtn = e.target.closest('[data-mode]');
     if (modeBtn) { state.mode = modeBtn.dataset.mode; renderSetup(); persist(); return; }
-    const filterBtn = e.target.closest('[data-filter]');
-    if (filterBtn) { state.classFilter = filterBtn.dataset.filter; renderCars(); return; }
+    const penBtn = e.target.closest('[data-penalties]');
+    if (penBtn) {
+      state.penalties = state.penalties === 'off' ? 'casual' : 'off';
+      renderSetup(); persist(); return;
+    }
     const assistBtn = e.target.closest('[data-assist]');
     if (assistBtn) {
       const k = assistBtn.dataset.assist;
@@ -666,11 +1122,20 @@ export function mount(rootEl, game, opts = {}) {
     else if (act?.dataset.act === 'sort') {
       state.trackSort = state.trackSort === 'name' ? 'length' : 'name';
       renderTracks();
+    } else if (act?.dataset.act === 'view') {
+      state.trackCols = state.trackCols >= 3 ? 1 : state.trackCols + 1;
+      storeSet('webac.trackCols', state.trackCols);
+      renderTracks();
+    } else if (act?.dataset.act === 'clear-track-search') {
+      state.trackQuery = '';
+      q('[data-role="track-search"]').value = '';
+      renderTracks();
     }
   }
 
   function onInput(e) {
     const role = e.target.dataset?.role;
+    if (role === 'car-search') { state.carQuery = e.target.value; renderCars(); return; }
     if (role === 'opp') {
       state.opponents = clamp(Math.round(+e.target.value), 0, oppCap());
       renderSetup(); persist();
@@ -682,6 +1147,27 @@ export function mount(rootEl, game, opts = {}) {
       renderSetup(); persist();
     } else if (role === 'stability') {
       settings.assists.stability = clamp(+e.target.value, 0, 100) / 100;
+      renderSetup(); persist();
+    } else if (role === 'ai-strength') {
+      state.aiStrength = clamp(+e.target.value, 80, 100);
+      renderSetup(); persist();
+    } else if (role === 'ai-variation') {
+      state.aiVariation = clamp(+e.target.value, 0, 15);
+      renderSetup(); persist();
+    } else if (role === 'ai-aggression') {
+      state.aiAggression = clamp(Math.round(+e.target.value), 0, 100);
+      renderSetup(); persist();
+    } else if (role === 'quali-minutes') {
+      state.qualiMinutes = clamp(Math.round(+e.target.value), 1, 60);
+      renderSetup(); persist();
+    } else if (role === 'grid-type') {
+      state.gridType = e.target.value;
+      renderSetup(); persist();
+    } else if (role === 'grip') {
+      state.gripPreset = e.target.value;
+      renderSetup(); persist();
+    } else if (role === 'air-temp') {
+      state.ambientC = clamp(+e.target.value, 10, 36);
       renderSetup(); persist();
     } else if (role === 'weather') {
       state.weatherPreset = e.target.value;
@@ -702,6 +1188,21 @@ export function mount(rootEl, game, opts = {}) {
   }
 
   function onKeydown(e) {
+    if (showroom.open) { // vanilla showroom keys (deep §9)
+      if (e.key === 'Escape') { e.preventDefault(); closeShowroom(); }
+      else if (e.key === 'l' || e.key === 'L') toggleLights();
+      else if (e.key === 'PageDown') { e.preventDefault(); cycleColour(1); }
+      else if (e.key === 'PageUp') { e.preventDefault(); cycleColour(-1); }
+      else if (e.key.startsWith('Arrow') && stage) {
+        e.preventDefault();
+        if (e.key === 'ArrowLeft') stage.az += 0.14;
+        if (e.key === 'ArrowRight') stage.az -= 0.14;
+        if (e.key === 'ArrowUp') stage.el = clamp(stage.el + 0.06, 0.03, 1.15);
+        if (e.key === 'ArrowDown') stage.el = clamp(stage.el - 0.06, 0.03, 1.15);
+        stage.dirty = true;
+      }
+      return;
+    }
     const inSearch = e.target?.dataset?.role === 'track-search';
     const inField = /INPUT|SELECT|TEXTAREA/.test(e.target?.tagName || '');
     if (e.key === 'Escape') {
@@ -721,11 +1222,23 @@ export function mount(rootEl, game, opts = {}) {
       renderTracks();
       return;
     }
+    if ((e.key === 'v' || e.key === 'V') && !inField) {
+      state.trackCols = state.trackCols >= 3 ? 1 : state.trackCols + 1;
+      storeSet('webac.trackCols', state.trackCols);
+      renderTracks();
+      return;
+    }
     if (e.key === 'Enter') {
+      if (e.target?.dataset?.role === 'car-search') { e.preventDefault(); return; }
       if (inSearch) { // Enter picks the first matching track, CM-style
         e.preventDefault();
         const first = trackGrid.querySelector('[data-track-card]');
         if (first) selectTrack(first.dataset.trackCard, { focus: true });
+      } else if (document.activeElement?.closest?.('[data-track-card]')) {
+        // Enter = Pick in the track picker (deep §4); Go! launches.
+        e.preventDefault();
+        selectTrack(document.activeElement.closest('[data-track-card]').dataset.trackCard,
+          { focus: true });
       } else if (!/BUTTON|SELECT/.test(e.target?.tagName || '')) {
         e.preventDefault(); start();
       }
@@ -766,6 +1279,7 @@ export function mount(rootEl, game, opts = {}) {
   const instance = {
     unmount: () => unmount(),
     teardown() {
+      disposeStage();
       rootEl.removeEventListener('click', onClick);
       rootEl.removeEventListener('input', onInput);
       rootEl.removeEventListener('change', onInput);
@@ -860,14 +1374,14 @@ function powerGraph(c) {
   let xTicks = '';
   for (let rpm = 0; rpm <= redline; rpm += 2000) {
     xTicks += `<text x="${x(rpm)}" y="${B + 13}" text-anchor="middle"
-      fill="#9a9a96" font-size="9">${rpm / 1000}k</text>`;
+      fill="#9a9a96" font-size="9">${rpm}</text>`;
   }
   return `<svg viewBox="0 0 ${W} ${H}" class="sel-graph" role="img"
     aria-label="Power ${Math.round(power)} bhp, torque ${Math.round(torque)} Nm, redline ${redline} rpm">
     ${grid}${xTicks}
     <text x="${(L + R) / 2}" y="${H - 1}" text-anchor="middle" fill="#6e6e6a" font-size="9">RPM</text>
-    <path d="${line(1, yT)}" fill="none" stroke="#f5e216" stroke-width="1.8"/>
-    <path d="${line(2, yP)}" fill="none" stroke="#e53935" stroke-width="1.8"/>
+    <path d="${line(1, yT)}" fill="none" stroke="#f5e216" stroke-width="1.5"/>
+    <path d="${line(2, yP)}" fill="none" stroke="#e53935" stroke-width="1.5"/>
     <g font-size="10">
       <line x1="${R - 92}" y1="${B - 16}" x2="${R - 76}" y2="${B - 16}" stroke="#e53935" stroke-width="2"/>
       <text x="${R - 72}" y="${B - 13}" fill="#e8e8e6">Power</text>
@@ -903,23 +1417,29 @@ function perimeterKm(pts) {
 }
 
 /** Outline chip art: white smoothed loop + red start dot (CM-Linux style). */
-function trackSvg(pts) {
+function trackSvg(pts, orient) {
   if (pts.length < 3) {
-    return '<svg viewBox="0 0 100 72" class="sel-track-svg" aria-hidden="true">' +
-      '<circle cx="50" cy="36" r="24" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>' +
-      '<circle cx="50" cy="12" r="3.4" fill="#ff2e4d"/></svg>';
+    return '<svg viewBox="0 0 100 100" class="sel-track-svg" aria-hidden="true">' +
+      '<circle cx="50" cy="50" r="32" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>' +
+      '<circle cx="50" cy="18" r="4" fill="#f83150"/></svg>';
   }
-  const xs = pts.map((p) => p[0]); const zs = pts.map((p) => p[1]);
+  // Map orientation (east right, south down) per track data: shipped world
+  // geometry is not consistently north-up (Monza z=south, Brands mirrored,
+  // Spa long axis north-south), so orient the chip to the real circuit map
+  // (Monza pit straight bottom, Spa La Source right, Brands Druids top-right).
+  const map = pts.map(([x, z]) =>
+    orient === 'flipZ' ? [x, -z] : orient === 'rot' ? [-z, x] : [x, z]);
+  const xs = map.map((p) => p[0]); const zs = map.map((p) => p[1]);
   const minX = Math.min(...xs); const maxX = Math.max(...xs);
   const minZ = Math.min(...zs); const maxZ = Math.max(...zs);
-  const pad = 8; const W = 100; const H = 72;
+  const pad = 10; const W = 100; const H = 100;
   const scale = Math.min((W - pad * 2) / Math.max(1, maxX - minX),
                          (H - pad * 2) / Math.max(1, maxZ - minZ));
   const ox = (W - (maxX - minX) * scale) / 2;
   const oy = (H - (maxZ - minZ) * scale) / 2;
-  const P = pts.map(([x, z]) => [
+  const P = map.map(([x, z]) => [
     ox + (x - minX) * scale,
-    H - (oy + (z - minZ) * scale),
+    oy + (z - minZ) * scale,
   ]);
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   let d = `M ${mid(P[P.length - 1], P[0]).map((v) => v.toFixed(1)).join(' ')}`;
@@ -929,9 +1449,9 @@ function trackSvg(pts) {
   }
   d += ' Z';
   return `<svg viewBox="0 0 ${W} ${H}" class="sel-track-svg" aria-hidden="true" focusable="false">
-    <path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
-    <circle cx="${P[0][0].toFixed(1)}" cy="${P[0][1].toFixed(1)}" r="3.6"
-      fill="#ff2e4d" stroke="#101014" stroke-width="1"/>
+    <path d="${d}" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>
+    <circle cx="${P[0][0].toFixed(1)}" cy="${P[0][1].toFixed(1)}" r="4.5"
+      fill="#f83150" stroke="#101014" stroke-width="1"/>
   </svg>`;
 }
 
@@ -1009,7 +1529,7 @@ const CSS = `
 
 /* columns */
 .sel-main{flex:1;min-height:0;display:grid;
-  grid-template-columns:minmax(0,1.4fr) minmax(0,1.05fr) 324px}
+  grid-template-columns:minmax(0,1.65fr) minmax(0,0.9fr) 300px}
 .sel-col{display:flex;flex-direction:column;min-height:0;padding:12px 14px}
 .sel-cars{background:#252525;border-right:1px solid #333331}
 .sel-tracks{background:#0f1012;border-right:1px solid #26272c}
@@ -1020,113 +1540,172 @@ const CSS = `
 .sel-scroll::-webkit-scrollbar-thumb{background:#3d3d3a}
 
 /* hero selected-car panel (CM modal picker) */
-.sel-hero{flex:none}
+.sel-hero{flex:none;display:grid;column-gap:16px;
+  grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.sel-hero-head,.sel-livery-strip{grid-column:1/-1}
+.sel-hero-void{grid-column:1}
+.sel-tags{grid-column:1}
+.sel-spec-band{grid-column:2;grid-row:3/5}
 .sel-hero-head{display:flex;align-items:center;gap:10px}
-.sel-brand-badge{flex:none;width:26px;height:26px;display:grid;place-items:center;
-  background:#333331;color:#fff;font-weight:800;font-size:14px}
-.sel-hero-name{margin:0;font-size:clamp(22px,2.6vw,30px);font-weight:300;
+.sel-brand-badge{flex:none;width:34px;height:34px;display:grid;place-items:center;
+  background:#333331;color:#fff;font-weight:800;font-size:17px}
+.sel-hero-name{margin:0;font-size:clamp(24px,2.4vw,40px);font-weight:300;
   letter-spacing:.01em;color:#e8e8e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sel-bookmark{margin-left:auto;flex:none;width:12px;height:18px;background:#dd5911;
+.sel-bookmark{margin-left:auto;flex:none;width:16px;height:24px;padding:0;border:0;
+  background:#55554f;cursor:pointer;
   clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+.sel-bookmark.is-fav{background:#dd5911}
+.sel-bookmark:hover{background:#dd5911}
 .sel-livery-strip{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}
-.sel-swatch{width:42px;height:32px;padding:0;cursor:pointer;position:relative;
-  border:1px solid rgba(255,255,255,.22);overflow:hidden}
-.sel-swatch::before{content:"";position:absolute;inset:0;
-  background:linear-gradient(115deg,transparent 55%,rgba(255,255,255,.55) 56%,rgba(255,255,255,.55) 68%,transparent 69%)}
-.sel-swatch-plate{position:absolute;left:3px;top:3px;min-width:16px;height:16px;
-  display:grid;place-items:center;background:#fff;color:#111;border-radius:50%;
-  font-size:10px;font-weight:800;padding:0 3px}
+.sel-swatch{width:34px;height:34px;padding:0;cursor:pointer;position:relative;
+  border:1px solid rgba(255,255,255,.22)}
 .sel-swatch:hover{border-color:#fff}
 .sel-swatch.is-on{outline:2px solid #3a8cbc;outline-offset:-2px;border-color:#fff}
-.sel-hero-void{position:relative;background:#000;
+.sel-hero-void{position:relative;background:#000;overflow:hidden;
   background-image:radial-gradient(ellipse 74% 48% at 50% 84%,#1a1e24 0%,#0d1114 55%,#000 80%);
-  padding:14px 52px 0}
-.sel-hero-svg{width:100%;max-height:205px;height:auto;display:block;margin:0 auto}
-.sel-hero-nav{position:absolute;bottom:12px;width:42px;height:42px;border-radius:50%;
-  background:transparent;border:2px solid rgba(255,255,255,.55);color:#fff;
-  font-size:24px;line-height:1;cursor:pointer}
+  height:clamp(200px,30vh,290px)}
+.sel-hero-svg{position:absolute;left:9%;right:9%;bottom:9%;width:82%;height:auto;display:block}
+.sel-hero-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;
+  cursor:grab;touch-action:none}
+.sel-hero-canvas:active{cursor:grabbing}
+.sel-hero-nav{position:absolute;bottom:12px;width:44px;height:44px;border-radius:50%;
+  background:rgba(0,0,0,.25);border:1.5px solid rgba(255,255,255,.6);color:#fff;
+  display:grid;place-items:center;cursor:pointer;z-index:2}
+.sel-hero-nav svg{width:23px;height:23px;fill:none;stroke:#fff;stroke-width:1.7;
+  stroke-linejoin:round;stroke-linecap:round}
 .sel-hero-nav:hover{border-color:#fff;background:rgba(255,255,255,.08)}
 .sel-hero-nav.is-prev{left:10px}.sel-hero-nav.is-next{right:10px}
-.sel-tags{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.sel-tags{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:8px 0}
 .sel-tag{background:#333331;color:#d8d8d4;font-size:11px;padding:3px 8px;border-radius:3px}
-.sel-spec-band{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
-  gap:16px;border-top:1px solid #333331;padding-top:9px}
+.sel-spec-band{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sel-kv-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+.sel-kv-grid .sel-kv{grid-template-columns:50px 1fr}
+.sel-rating{display:inline-flex;align-items:center;gap:7px;font-size:12px;margin-left:auto}
+.sel-rating>span:first-child{color:#9a9a96;font-weight:600}
+.sel-stars{display:inline-flex;gap:1px}
+.sel-star{background:none;border:0;padding:0 1px;cursor:pointer;font-size:17px;
+  line-height:1;color:#55554f}
+.sel-star.is-on{color:#f5e216}
+.sel-star:hover{color:#f5e216}
 .sel-kv,.sel-spec-line{display:grid;grid-template-columns:74px 1fr;gap:8px;
   font-size:12px;line-height:1.7}
 .sel-kv span,.sel-spec-line span{color:#9a9a96;font-weight:600}
 .sel-kv strong,.sel-spec-line strong{font-weight:400;color:#e8e8e6;
   font-variant-numeric:tabular-nums}
 .sel-hero-desc{margin:6px 0 0;font-size:11.5px;line-height:1.45;color:#b9b9b4;
-  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sel-graph-label{font-size:12px;color:#9a9a96;font-weight:600}
 .sel-graph{width:100%;height:auto;display:block}
 
 /* class filter row + car list (CM picker rail) */
 .sel-filter-row{display:flex;align-items:center;justify-content:space-between;
-  gap:12px;flex-wrap:wrap;margin:12px 0 6px;flex:none}
-.sel-filter-cats{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#6e6e6a}
-.sel-filter-cats strong{color:#e8e8e6}
-.sel-filters{display:flex;flex-wrap:wrap;gap:4px}
-.sel-chip{background:#1b1b1b;border:1px solid #3a3a3a;padding:4px 11px;cursor:pointer;
-  font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#9a9a96}
-.sel-chip:hover{color:#fff}
-.sel-chip[aria-pressed="true"]{background:#3a8cbc;border-color:#3a8cbc;color:#fff}
+  gap:8px 14px;flex-wrap:wrap;margin:10px 0 6px;flex:none}
+.sel-filter-cats{display:flex;flex-wrap:wrap;gap:2px 10px}
+.sel-group-tab{background:none;border:0;padding:2px 0;cursor:pointer;
+  font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:#6e6e6a}
+.sel-group-tab:hover{color:#d8d8d4}
+.sel-group-tab[aria-pressed="true"]{color:#fff;font-weight:700}
+.sel-car-filter{display:flex;align-items:center;gap:7px;font-size:12px;color:#9a9a96}
+.sel-car-filter input{width:128px;background:#1b1b1b;border:1px solid #3a3a3a;
+  color:#e8e8e6;padding:4px 8px;font:inherit;font-size:12.5px}
 .sel-group-head{font-size:12px;font-weight:700;letter-spacing:.05em;
   text-transform:uppercase;color:#fff;padding:10px 8px 4px}
-.sel-car-row{display:flex;align-items:center;gap:10px;min-height:29px;
+.sel-car-row{display:flex;align-items:center;gap:10px;min-height:31px;
   padding:4px 8px;cursor:pointer;font-size:13px;color:#e8e8e6}
 .sel-car-row:hover{background:#2e2e2c}
 .sel-car-row.is-selected{background:#3a8cbc;color:#fff}
 .sel-car-row-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sel-car-row-meta{margin-left:auto;color:#9a9a96;font-size:11.5px;
-  font-variant-numeric:tabular-nums;white-space:nowrap}
-.sel-car-row.is-selected .sel-car-row-meta{color:#eaf4fb}
-.sel-owned{flex:none;width:6px;height:6px;border-radius:50%;background:#8bc34a}
+.sel-car-row-dots{margin-left:auto;color:#fff;font-size:10px;letter-spacing:2.5px}
+.sel-row-bookmark{flex:none;width:9px;height:13px;background:#dd5911;
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+.sel-owned{flex:none;width:6px;height:6px;border-radius:50%;background:#8bc34a;margin-left:auto}
+.sel-car-row-dots~.sel-owned,.sel-row-bookmark~.sel-owned{margin-left:0}
+.sel-car-row.is-selected .sel-owned{visibility:hidden}
 .sel-foot-count{flex:none;margin:8px 0 0;color:#6e6e6a;font-size:11.5px}
+
+
+/* showroom overlay: vanilla envs + ACC studio bar (deep §5/§9) */
+.sel-showroom{position:fixed;inset:0;z-index:40;background:#000;color:#fff}
+.sel-showroom[data-env="standard"]{background:radial-gradient(ellipse 90% 62% at 50% 82%,#232830 0%,#0d1114 46%,#000 78%)}
+.sel-showroom[data-env="beach"]{background:linear-gradient(#8fc3e8 0%,#cfe6f4 44%,#e9e2cc 62%,#d9c49c 63%,#c9ae7e 100%)}
+.sel-showroom[data-env="hangar"]{background:linear-gradient(#3c4149 0%,#26292f 58%,#17181c 59%,#101114 100%)}
+.sel-showroom[data-env="industrial"]{background:linear-gradient(#33291f 0%,#211a13 56%,#14100c 57%,#0d0a08 100%)}
+.sel-showroom[data-env="sunset"]{background:linear-gradient(#3a2c52 0%,#8a4460 38%,#e07a4e 56%,#5c3630 63%,#241a1c 100%)}
+.sel-showroom-stage{position:absolute;inset:0}
+.sel-showroom-stage::before{content:"";position:absolute;left:20%;right:20%;top:66%;
+  height:14%;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(255,255,255,.14),rgba(255,255,255,0) 70%)}
+.sel-showroom-crumb{position:absolute;left:3%;top:4%;font-size:15px;font-weight:600;
+  letter-spacing:.14em;text-transform:uppercase;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+.sel-showroom-crumb span{color:rgba(255,255,255,.72);font-weight:400}
+.sel-showroom-info{position:absolute;left:3%;bottom:13%;display:flex;
+  flex-direction:column;gap:2px;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.sel-showroom-info strong{font-size:clamp(24px,3vw,40px);font-weight:300;line-height:1.1}
+.sel-showroom-info span{font-size:13.5px;color:rgba(255,255,255,.85);
+  font-variant-numeric:tabular-nums}
+.sel-showroom-hint{position:absolute;right:3%;bottom:13%;font-size:12px;
+  color:rgba(255,255,255,.66);text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.sel-showroom-bar{position:absolute;left:3%;right:3%;bottom:3.5%;height:6.5%;
+  min-height:44px;display:flex;gap:10px}
+.sel-showroom-bar button{flex:1;background:rgba(0,0,0,.55);color:#fff;
+  border:1px solid rgba(255,255,255,.28);font-size:14px;font-weight:700;
+  letter-spacing:.07em;text-transform:uppercase;cursor:pointer}
+.sel-showroom-bar button:hover{background:rgba(0,0,0,.78);border-color:#fff}
+.sel-showroom-bar button[aria-pressed="true"]{border-color:#f5e216;color:#f5e216}
+.sel-showroom-bar button.is-confirm{color:#8bc34a}
+.sel-showroom-bar button.is-confirm:hover{color:#a4c639}
 
 /* track grid (CM-Linux) */
 .sel-track-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   margin-bottom:12px;flex:none}
-.sel-choose{margin:0;font-size:20px;font-weight:600;color:#f2f2f5;white-space:nowrap}
-.sel-search{flex:1;min-width:140px;background:#101114;border:1px solid #2e2f36;
+.sel-choose{margin:0;font-size:19px;font-weight:600;color:#f2f2f5;white-space:nowrap}
+.sel-search{flex:1;min-width:120px;background:#101114;border:1px solid #2e2f36;
   border-radius:8px;color:#f2f2f5;padding:7px 10px;font:inherit;font-size:13px}
 .sel-search::placeholder{color:#8a8d94}
 .sel-layouts{color:#9a9da5;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sel-head-btn{background:#1b1c21;border:1px solid #2e2f36;border-radius:8px;
-  padding:7px 12px;cursor:pointer;font-size:12.5px;color:#f2f2f5;white-space:nowrap}
+  padding:6px 9px;cursor:pointer;font-size:12px;color:#f2f2f5;white-space:nowrap}
 .sel-head-btn:hover{background:#202125}
-.sel-track-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));
-  gap:12px;align-content:start}
-.sel-track{background:#1b1b20;border:2px solid transparent;border-radius:14px;
-  padding:8px;cursor:pointer}
+.sel-track-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;align-content:start;min-height:150px}
+.sel-track{background:#1b1b20;border:3px solid transparent;border-radius:15px;
+  padding:12px;cursor:pointer}
 .sel-track:hover{background:#202125}
-.sel-track.is-selected{border:2px solid #ff2e4d;box-shadow:0 0 14px rgba(255,46,77,.35)}
-.sel-track-preview{position:relative;aspect-ratio:16/8;overflow:hidden;border-radius:11px;
+.sel-track.is-selected{border:3px solid #f83150;box-shadow:0 0 16px rgba(248,49,80,.4)}
+.sel-track-preview{position:relative;aspect-ratio:2/1;overflow:hidden;border-radius:12px;
   background:#17181c}
 .sel-preview-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
-.sel-layout-badge{position:absolute;top:8px;left:8px;background:rgba(10,10,12,.72);
-  color:#fff;font-size:11px;padding:3px 9px;border-radius:999px}
-.sel-outline-chip{position:absolute;right:8px;bottom:8px;width:70px;
-  background:rgba(12,12,14,.78);border-radius:10px;padding:6px 7px}
-.sel-track-svg{width:100%;height:auto;display:block}
-.sel-track-name{font-size:15px;font-weight:600;color:#f2f2f5;margin-top:9px;
+.sel-layout-badge{position:absolute;top:6px;left:6px;background:rgba(10,10,12,.72);
+  color:#fff;font-size:12.5px;padding:4px 10px;border-radius:999px}
+.sel-outline-chip{position:absolute;right:6px;bottom:6px;width:48px;height:48px;
+  background:rgba(12,12,14,.78);border-radius:10px;padding:5px}
+.sel-track-svg{width:100%;height:100%;display:block}
+.sel-track-name{font-size:16px;font-weight:600;color:#f2f2f5;margin-top:10px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sel-track-meta{font-size:12px;color:#9a9da5;margin-top:2px;
+.sel-track-meta{font-size:13px;color:#9a9da5;margin-top:2px;
   font-variant-numeric:tabular-nums}
-.sel-track-detail{flex:none;margin-top:12px;background:#17181c;border-radius:14px;
-  padding:12px 14px}
+.sel-track-detail{flex:none;max-height:46%;overflow-y:auto;margin-top:12px;
+  background:#17181c;border-radius:14px;padding:12px 14px;scrollbar-width:thin;
+  scrollbar-color:#444 transparent}
 .sel-detail-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .sel-detail-label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#9a9da5}
-.sel-detail-head strong{font-size:17px;color:#f2f2f5;font-weight:600}
-.sel-detail-sub{color:#9a9da5;font-size:12.5px;font-variant-numeric:tabular-nums}
-.sel-stat-boxes{display:flex;gap:10px;margin-top:10px}
-.sel-stat-box{flex:1;background:#101114;border-radius:10px;padding:8px 12px}
-.sel-stat-box span{display:block;font-size:10.5px;letter-spacing:.09em;
+.sel-detail-head strong{font-size:22px;color:#f2f2f5;font-weight:600}
+.sel-detail-sub{color:#9a9da5;font-size:14px;margin-top:2px;font-variant-numeric:tabular-nums}
+.sel-stat-boxes{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.sel-stat-box{flex:1 1 40%;background:#101114;border-radius:10px;padding:10px 12px}
+.sel-stat-box span{display:block;font-size:11px;letter-spacing:.09em;
   text-transform:uppercase;color:#9a9da5}
-.sel-stat-box strong{font-size:19px;font-weight:600;color:#f2f2f5;
+.sel-stat-box strong{font-size:22px;font-weight:600;color:#f2f2f5;
   font-variant-numeric:tabular-nums}
-.sel-detail-desc{margin:10px 0 0;font-size:12px;line-height:1.45;color:#b9bcc4;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sel-detail-section{font-size:11px;letter-spacing:.09em;text-transform:uppercase;
+  color:#9a9da5;margin:14px 0 6px}
+.sel-detail-row{display:grid;grid-template-columns:90px 1fr;gap:10px;
+  font-size:13.5px;line-height:1.7}
+.sel-detail-row span{color:#9a9da5}
+.sel-detail-row strong{font-weight:400;color:#f2f2f5}
+.sel-detail-desc{margin:0;font-size:13px;line-height:1.5;color:#b9bcc4;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sel-detail-corners{margin:0;font-size:12.5px;line-height:1.55;color:#b9bcc4}
 .sel-track-detail .sel-tags{margin:10px 0 0}
 .sel-track-detail .sel-tag{background:#202125;color:#d8d8d4;border-radius:8px}
 
@@ -1138,8 +1717,9 @@ const CSS = `
 .sel-mode:hover{color:#d8d8d4}
 .sel-mode.is-on{color:#fff}
 .sel-blurb{margin:2px 0 12px;color:#9a9a96;font-size:12px;min-height:1.2em}
-.sel-setup-body{display:flex;flex-direction:column;gap:18px}
-.sel-group{display:flex;flex-direction:column;gap:12px}
+.sel-setup [hidden]{display:none!important}
+.sel-setup-body{display:flex;flex-direction:column;gap:14px}
+.sel-group{display:flex;flex-direction:column;gap:8px}
 .sel-group-label{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
   color:#6e6e6a;border-bottom:1px solid #333331;padding-bottom:4px}
 .sel-field{display:flex;flex-direction:column;gap:3px}
@@ -1147,7 +1727,7 @@ const CSS = `
 .sel-solo-note{margin:0;color:#9a9a96;font-size:12.5px;line-height:1.5}
 .sel-select{width:100%;background:#2a2a2a;border:1px solid #3a3a3a;color:#e8e8e6;
   padding:7px 9px;font:inherit;font-size:13px;cursor:pointer}
-.sel-range{width:100%;margin:0;cursor:pointer;height:22px;background:transparent;
+.sel-range{width:100%;margin:0;cursor:pointer;height:18px;background:transparent;
   -webkit-appearance:none;appearance:none}
 .sel-range::-webkit-slider-runnable-track{height:3px;background:#3d3d3a}
 .sel-range::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:17px;
@@ -1172,7 +1752,7 @@ const CSS = `
   font-size:13px;flex-wrap:wrap;color:#d8d8d4}
 .sel-summary strong{color:#fff;font-weight:600}
 .sel-sum-dot{width:13px;height:13px;flex:none;border:1px solid rgba(255,255,255,.5)}
-.sel-sum-sep{color:#ff2e4d;font-weight:700}
+.sel-sum-sep{color:#f83150;font-weight:700}
 .sel-keys{display:flex;align-items:center;font-size:11.5px;color:#9a9a96;white-space:nowrap}
 .sel-keys kbd{background:#252525;border:1px solid #3a3a3a;border-bottom-width:2px;
   border-radius:4px;padding:1px 6px;font-family:inherit;font-size:11px;color:#e8e8e6}
@@ -1186,9 +1766,11 @@ const CSS = `
 @media (max-width:1400px){ .sel-micro{display:none} }
 @media (max-width:1240px){
   .sel-main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 292px}
-  .sel-hero-svg{max-height:160px}
+  .sel-hero-void{height:200px}
 }
 @media (max-width:1020px){
+  .sel-hero{grid-template-columns:1fr}
+  .sel-spec-band{grid-column:1;grid-row:auto}
   .sel-root{overflow-y:auto}
   .sel-main{display:flex;flex-direction:column}
   .sel-col{border-right:0;border-bottom:1px solid #333331}

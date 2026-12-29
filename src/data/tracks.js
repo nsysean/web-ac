@@ -30,7 +30,10 @@ export const TRACKS = [
     // straight. Flat parkland, mostly full throttle.
     id: 'monza',
     name: 'Autodromo Nazionale Monza',
-    country: 'Italy',
+    shortName: 'Monza', venue: 'Autodromo Nazionale Monza',
+    country: 'Italy', city: 'Monza', folder: 'monza',
+    lengthM: 5793, pitBoxes: 26, run: 'clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'Italy'], outlineOrient: 'none',
     lengthKm: 5.793,
     width: 12,
     startProgress: 0,
@@ -72,101 +75,86 @@ export const TRACKS = [
     ],
   },
   {
-    // Spa-Francorchamps, GP layout: pit straight eastbound into the tight
-    // La Source right, the fast Eau Rouge-Raidillon sweeper turning north,
-    // the Kemmel Straight, Les Combes esses, the tight Bruxelles hairpin
-    // folding the track back south, the long Pouhon right-hander, Stavelot,
-    // the fast Blanchimont left down the west side and the Bus Stop kink
-    // onto the pit straight. Ardennes forest setting.
+    // Spa-Francorchamps, GP layout, CLOCKWISE (reviewer 12, 30 Dec 2026).
+    // Was mirrored (net -360deg: La Source/Pouhon/Bruxelles turned the wrong
+    // way, recon/tracks/gap-shipped-circuits.md). Re-pinned original geometry,
+    // measured on the shipped spline: 7,005 m, net +360deg, no crossings.
+    // Sequence/radii (peak smoothed R): La Source R38, Eau Rouge L45-59 kink,
+    // Raidillon R227, Kemmel straight, Les Combes R143/L48 + Malmedy R51,
+    // Bruxelles R83 long right, Pouhon L159, Fagnes R186/L107, Campus R119,
+    // Blanchimont L218, Bus Stop R84/L33/R62 chicane. Width 12 m (real
+    // 10-12 m; was 14, neither real nor AC-database 15). Flat: 102 m relief
+    // still absent (spline has no y) — known gap, see REPORT.
     id: 'spa-francorchamps',
     name: 'Spa-Francorchamps',
-    country: 'Belgium',
+    country: 'Belgium', city: 'Francorchamps', folder: 'spa',
+    lengthM: 7004, pitBoxes: 24, run: 'clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'Belgium'], outlineOrient: 'rot',
     lengthKm: 7.004,
-    width: 14,
+    width: 12,
     startProgress: 0,
     scenery: 'forest',
     desc: 'The 7.004 km Ardennes rollercoaster: La Source hairpin, ' +
       'Eau Rouge-Raidillon, the Kemmel Straight, Les Combes, Bruxelles, ' +
-      'Pouhon, Stavelot, Blanchimont and the Bus Stop chicane, all ' +
+      'Pouhon, Fagnes, Campus, Blanchimont and the Bus Stop chicane, all ' +
       'threaded through forest. The endurance archetype.',
     controlPoints: [
-      // Pit straight, heading east (collinear, z = 684); start/finish first.
-      [275, 684],
-      // La Source: tight right at the end of the straight.
-      [565, 588],
-      // Eau Rouge-Raidillon: fast sweeper turning north.
-      [863, 424], [990, 186],
-      // Kemmel Straight, heading north up the east side.
-      [1042, -89], [1034, -365],
-      // Les Combes: right-left-right esses.
-      [1161, -610], [982, -818], [1109, -1019],
-      // Bruxelles: tight hairpin folding back south.
-      [1079, -1228], [915, -1317], [804, -1138],
-      // Descent south, inside the Kemmel Straight.
-      [707, -923], [647, -670],
-      // Pouhon: long fast right-hander onto the middle straight.
-      [498, -461], [253, -357],
-      // Middle straight, heading west.
-      [-22, -327], [-298, -342],
-      // Stavelot: left-right kink pair.
-      [-551, -238], [-759, -67],
-      // Blanchimont: fast left down the west side.
-      [-923, 134], [-990, 402],
-      // Bus Stop: final kink onto the pit straight.
-      [-900, 625],
-      // Pit straight continues east back to the start/finish line.
-      [-707, 684], [-372, 684], [-37, 684],
+      [282, -702], [441, -702], [534, -702], [567, -687], [579, -656], [565, -626],
+      [536, -604], [523, -560], [530, -490], [563, -418], [689, -381], [829, -345],
+      [946, -261], [1018, -128], [1048, 98], [1044, 400], [1029, 672], [945, 821],
+      [1032, 952], [966, 1090], [933, 1229], [843, 1347], [705, 1404], [593, 1357],
+      [562, 1223], [539, 1037], [506, 868], [438, 727], [367, 640], [237, 590],
+      [105, 576], [-48, 575], [-197, 534], [-351, 575], [-523, 521], [-667, 413],
+      [-759, 249], [-801, 55], [-787, -156], [-739, -357], [-735, -536], [-608, -611],
+      [-428, -624], [-310, -616], [-226, -563], [-156, -616], [-100, -682], [60, -702],
+      [172, -702],
     ],
     corners: [
-      { name: 'La Source', progress: 0.044 },
-      { name: 'Eau Rouge-Raidillon', progress: 0.093 },
-      { name: 'Kemmel Straight', progress: 0.172 },
-      { name: 'Les Combes', progress: 0.291 },
-      { name: 'Bruxelles', progress: 0.385 },
-      { name: 'Pouhon', progress: 0.523 },
-      { name: 'Stavelot', progress: 0.680 },
-      { name: 'Blanchimont', progress: 0.796 },
-      { name: 'Bus Stop', progress: 0.831 },
+      { name: 'La Source', progress: 0.043 },
+      { name: 'Eau Rouge-Raidillon', progress: 0.120 },
+      { name: 'Kemmel Straight', progress: 0.220 },
+      { name: 'Les Combes', progress: 0.307 },
+      { name: 'Bruxelles', progress: 0.405 },
+      { name: 'Pouhon', progress: 0.541 },
+      { name: 'Fagnes', progress: 0.625 },
+      { name: 'Campus', progress: 0.698 },
+      { name: 'Blanchimont', progress: 0.816 },
+      { name: 'Bus Stop', progress: 0.921 },
     ],
   },
   {
-    // Brands Hatch Indy layout: brief pit straight eastbound into the fast
-    // Paddock Hill Bend right, a short east straight, the slow Druids
-    // hairpin at the north-east, Graham Hill Bend along the north edge,
-    // Surtees down the west side and Clearways-Clark Curve back onto the
-    // straight. Short, tight parkland club circuit.
+    // Brands Hatch Indy layout, CLOCKWISE (reviewer 12, 30 Dec 2026).
+    // Was mirrored (net -360deg: Paddock Hill/Druids/Clearways turned left).
+    // Mirrored back + Graham Hill single-L and Surtees L re-pinned, scaled
+    // to AC length. Measured: 1,929 m, net +360deg, no crossings. Radii:
+    // Paddock Hill R167, Druids R49 hairpin, Graham Hill L42, Surtees L159,
+    // Clearways R92, Clark Curve R214. Flat: Paddock plunge absent (no y).
     id: 'brands-hatch-indy',
     name: 'Brands Hatch Indy',
-    country: 'UK',
-    lengthKm: 1.944,
+    country: 'UK', city: 'West Kingsdown', folder: 'brands_hatch',
+    lengthM: 1929, pitBoxes: 24, run: 'clockwise', layoutCount: 2,
+    tags: ['circuit', 'dlc', 'UK'], outlineOrient: 'flipZ',
+    lengthKm: 1.929,
     width: 11,
     startProgress: 0,
     scenery: 'parkland',
-    desc: 'The 1.944 km Indy circuit: Paddock Hill Bend, the Druids ' +
-      'hairpin, Graham Hill Bend, Surtees and Clearways-Clark Curve in ' +
-      'under a minute a lap. Built for close club racing.',
+    desc: 'The 1.929 km Indy circuit: Paddock Hill Bend, the Druids ' +
+      'hairpin, Graham Hill Bend, Cooper Straight, Surtees, Clearways ' +
+      'and Clark Curve in under a minute a lap. Built for close club racing.',
     controlPoints: [
-      // Pit straight, heading east; start/finish first.
-      [-32, 209], [104, 209], [229, 201],
-      // Paddock Hill Bend: fast right sweeper turning north.
-      [321, 149], [373, 68], [385, -24],
-      // East straight, heading north.
-      [373, -120], [345, -205],
-      // Druids: slow hairpin at the north-east.
-      [285, -265], [197, -277], [137, -241],
-      // Graham Hill Bend: wavy left-right along the north edge.
-      [64, -269], [-20, -229], [-100, -265],
-      // Surtees: left sweeper down the west side.
-      [-181, -233], [-241, -161], [-273, -68], [-265, 28],
-      // Clearways-Clark Curve: final left onto the pit straight.
-      [-221, 112], [-137, 161],
+      [-32, -206], [103, -206], [226, -199], [317, -147], [368, -67], [380, 24],
+      [368, 119], [341, 202], [281, 262], [195, 274], [135, 238], [40, 259],
+      [-69, 247], [-168, 255], [-242, 212], [-281, 119], [-267, 10], [-222, -94],
+      [-148, -163],
     ],
     corners: [
-      { name: 'Paddock Hill Bend', progress: 0.240 },
-      { name: 'Druids', progress: 0.474 },
-      { name: 'Graham Hill Bend', progress: 0.600 },
-      { name: 'Surtees', progress: 0.740 },
-      { name: 'Clearways-Clark Curve', progress: 0.890 },
+      { name: 'Paddock Hill Bend', progress: 0.160 },
+      { name: 'Druids', progress: 0.420 },
+      { name: 'Graham Hill Bend', progress: 0.510 },
+      { name: 'Cooper Straight', progress: 0.570 },
+      { name: 'Surtees', progress: 0.617 },
+      { name: 'Clearways', progress: 0.720 },
+      { name: 'Clark Curve', progress: 0.910 },
     ],
   },
 ];

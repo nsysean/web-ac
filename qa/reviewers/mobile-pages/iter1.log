@@ -1,0 +1,622 @@
+closed totalWallMs 0
+[harness] browser lock busy, queueing (do recon/codbooted true launchWallMs 371519 {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+METRICS desktop-menu {
+ "inner": [
+  1280,
+  720
+ ],
+ "dpr": 1,
+ "scrollW": 1280,
+ "scrollH": 720,
+ "bodyScroll": [
+  1280,
+  720
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": false,
+ "anyCoarse": false,
+ "maxTouch": 0,
+ "overflow": [],
+ "smallTargets": [
+  {
+   "t": "Credits",
+   "w": 35,
+   "h": 15
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 79,
+   "starting": 519,
+   "ready": 1685
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 34,
+  "domContentLoaded": 162,
+  "load": 174,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 41,
+  "transferKB": 3512,
+  "slowest": [
+   "ui/replayUI.js 207ms 27KB",
+   "ui/photoMode.js 204ms 36KB",
+   "physics/drivetrain.js 190ms 24KB",
+   "physics/tyres.js 180ms 23KB",
+   "ui/settingsScreen.js 152ms 37KB"
+  ]
+ },
+ "canvas": [
+  1280,
+  720,
+  1280,
+  720
+ ],
+ "quality": "high",
+ "buttons": [
+  "",
+  "",
+  "",
+  "",
+  "",
+  "DriveJump straight into a race",
+  "Quick RaceGrid start against A",
+  "Time TrialHotlap against the c",
+  "PracticeFree running, no press",
+  "Race WeekendQualifying, then t",
+  "CareerA series of race weekend",
+  "SettingsAssists, camera, contr",
+  "How to PlayControls and drivin",
+  "Credits"
+ ]
+}
+fps desktop menu 3s 6
+fps desktop driving 3s 0
+state {"booted":true,"state":"race","phase":"running","entries":6,"player":{"speedKmh":5,"gear":-1,"rpm":900,"x":-46,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":5,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
+errors none
+closed totalWallMs 616413
+MOBILE booted true launchWallMs 620690 {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+METRICS menu-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [
+  "acm-section:-10..81",
+  "acm-section-title:-10..81",
+  "acm-section-sub:-10..81"
+ ],
+ "smallTargets": [
+  {
+   "t": "",
+   "w": 26,
+   "h": 26
+  },
+  {
+   "t": "",
+   "w": 26,
+   "h": 26
+  },
+  {
+   "t": "",
+   "w": 26,
+   "h": 26
+  },
+  {
+   "t": "",
+   "w": 26,
+   "h": 26
+  },
+  {
+   "t": "",
+   "w": 26,
+   "h": 26
+  },
+  {
+   "t": "DriveJump straight into ",
+   "w": 75,
+   "h": 16
+  },
+  {
+   "t": "Quick RaceGrid start aga",
+   "w": 75,
+   "h": 16
+  },
+  {
+   "t": "Time TrialHotlap against",
+   "w": 75,
+   "h": 16
+  },
+  {
+   "t": "PracticeFree running, no",
+   "w": 75,
+   "h": 16
+  },
+  {
+   "t": "Race WeekendQualifying, ",
+   "w": 75,
+   "h": 16
+  },
+  {
+   "t": "CareerA series of race w",
+   "w": 75,
+   "h": 16
+  },
+  {
+   "t": "SettingsAssists, camera,",
+   "w": 75,
+   "h": 16
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 872,
+   "starting": 1230,
+   "ready": 1765
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 25,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 41,
+  "transferKB": 3531,
+  "slowest": [
+   "ui/hud.js 246ms 61KB",
+   "ui/photoMode.js 193ms 36KB",
+   "ui/settingsScreen.js 193ms 37KB",
+   "ui/replayUI.js 193ms 27KB",
+   "ui/results.js 192ms 23KB"
+  ]
+ },
+ "canvas": [
+  390,
+  844,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "",
+  "",
+  "",
+  "",
+  "",
+  "DriveJump straight into a race",
+  "Quick RaceGrid start against A",
+  "Time TrialHotlap against the c",
+  "PracticeFree running, no press",
+  "Race WeekendQualifying, then t",
+  "CareerA series of race weekend",
+  "SettingsAssists, camera, contr",
+  "How to PlayControls and drivin",
+  "Credits"
+ ]
+}
+fps mobile menu 2s 4
+tap target Quick Race {"x":177.22499084472656,"y":133.06757736206055,"w":75,"h":16,"label":"Quick RaceGrid start against AI"}
+after QuickRace {"booted":true,"state":"select","phase":null,"entries":0,"player":null,"config":null}
+METRICS select-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [],
+ "smallTargets": [
+  {
+   "t": "←",
+   "w": 28,
+   "h": 28
+  },
+  {
+   "t": "",
+   "w": 16,
+   "h": 24
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "Brands",
+   "w": 54,
+   "h": 22
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 872,
+   "starting": 1230,
+   "ready": 1765
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 25,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 41,
+  "transferKB": 3531,
+  "slowest": [
+   "ui/hud.js 246ms 61KB",
+   "ui/photoMode.js 193ms 36KB",
+   "ui/settingsScreen.js 193ms 37KB",
+   "ui/replayUI.js 193ms 27KB",
+   "ui/results.js 192ms 23KB"
+  ]
+ },
+ "canvas": [
+  390,
+  844,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "←",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "★",
+  "★",
+  "★",
+  "★",
+  "★",
+  "Brands",
+  "Countries",
+  "Categories",
+  "DLCs",
+  "Tags",
+  "Ratings & Favourites",
+  "All",
+  "Sort: Name ↑",
+  "Close",
+  "Practice",
+  "Hotlap",
+  "Race",
+  "Weekend",
+  "Penalties",
+  "ABS",
+  "Traction control",
+  "Automatic gearbox"
+ ]
+}
+tap target Go! {"x":314,"y":421.625,"w":120,"h":89,"label":"Go!"}
+after Go tap {"booted":true,"state":"select","phase":null,"entries":0,"player":null,"config":null}
+after prog start {"booted":true,"state":"countdown","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":900,"x":-48,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
+METRICS hud-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [
+  "ac-speed-block:333..403",
+  "ac-rpm-num ac-num:333..403",
+  ":377..403",
+  ":333..403",
+  "ac-speed-unit:333..403",
+  "ac-speed ac-num:333..403"
+ ],
+ "smallTargets": [],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 872,
+   "starting": 1230,
+   "ready": 1765
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 25,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 45,
+  "transferKB": 3670,
+  "slowest": [
+   "ui/hud.js 246ms 61KB",
+   "ui/photoMode.js 193ms 36KB",
+   "ui/settingsScreen.js 193ms 37KB",
+   "ui/replayUI.js 193ms 27KB",
+   "ui/results.js 192ms 23KB"
+  ]
+ },
+ "canvas": [
+  390,
+  844,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "Pause",
+  "Cam",
+  "Steer",
+  "Gear −",
+  "Gear +",
+  "Handbrk",
+  "Brake",
+  "Throttle"
+ ]
+}
+TOUCH {"present":true,"hidden":false,"btns":[{"c":"pause","x":12,"y":12,"w":54,"h":54},{"c":"camera","x":324,"y":12,"w":54,"h":54},{"c":"steer","x":16,"y":734,"w":187,"h":94},{"c":"gearDown","x":186,"y":629,"w":55,"h":55},{"c":"gearUp","x":253,"y":629,"w":55,"h":55},{"c":"handbrake","x":319,"y":629,"w":55,"h":55},{"c":"brake","x":229,"y":696,"w":66,"h":132},{"c":"throttle","x":308,"y":696,"w":66,"h":132}],"speedo":[133,578,257,266],"minimap":[10,722,112,112],"timing":[8,8,218,217],"delta":[55,473,281,71],"touchState":{"throttle":0,"brake":0,"left":0,"right":0,"steer":0,"clutch":0,"handbrake":false,"gearUp":false,"gearDown":false,"lookBack":false,"pause":false,"camera":false,"reset":false,"photo":false}}
+touchState throttle held {"throttle":1,"brake":0,"left":0,"right":0,"steer":0,"clutch":0,"handbrake":false,"gearUp":false,"gearDown":false,"lookBack":false,"pause":false,"camera":false,"reset":false,"photo":false}
+fps mobile driving 2s 1
+after release {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":45,"gear":-1,"rpm":3900,"x":-24,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}} {"throttle":0,"brake":0,"left":0,"right":0,"steer":0,"clutch":0,"handbrake":false,"gearUp":false,"gearDown":false,"lookBack":false,"pause":false,"camera":false,"reset":false,"photo":false}
+METRICS hud-landscape {
+ "inner": [
+  844,
+  390
+ ],
+ "dpr": 1,
+ "scrollW": 844,
+ "scrollH": 390,
+ "bodyScroll": [
+  844,
+  390
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [
+  "ac-speed-block:786..882",
+  "ac-rpm-num ac-num:786..882",
+  ":839..882",
+  ":786..882",
+  "ac-speed-unit:786..882",
+  "ac-speed ac-num:786..882"
+ ],
+ "smallTargets": [
+  {
+   "t": "POS",
+   "w": 30,
+   "h": 26
+  },
+  {
+   "t": "REL",
+   "w": 30,
+   "h": 26
+  },
+  {
+   "t": "TYR",
+   "w": 30,
+   "h": 26
+  },
+  {
+   "t": "DMG",
+   "w": 33,
+   "h": 26
+  },
+  {
+   "t": "PED",
+   "w": 30,
+   "h": 26
+  },
+  {
+   "t": "SES",
+   "w": 30,
+   "h": 26
+  },
+  {
+   "t": "Standings▾",
+   "w": 236,
+   "h": 26
+  },
+  {
+   "t": "Relative▾",
+   "w": 236,
+   "h": 26
+  },
+  {
+   "t": "Tyres▾",
+   "w": 236,
+   "h": 26
+  },
+  {
+   "t": "Damage▾",
+   "w": 236,
+   "h": 26
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 872,
+   "starting": 1230,
+   "ready": 1765
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 25,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 45,
+  "transferKB": 3670,
+  "slowest": [
+   "ui/hud.js 246ms 61KB",
+   "ui/photoMode.js 193ms 36KB",
+   "ui/settingsScreen.js 193ms 37KB",
+   "ui/replayUI.js 193ms 27KB",
+   "ui/results.js 192ms 23KB"
+  ]
+ },
+ "canvas": [
+  844,
+  390,
+  844,
+  390
+ ],
+ "quality": "low",
+ "buttons": [
+  "POS",
+  "REL",
+  "TYR",
+  "DMG",
+  "PED",
+  "SES",
+  "Standings▾",
+  "Relative▾",
+  "Tyres▾",
+  "Damage▾",
+  "Pause",
+  "Cam",
+  "Steer",
+  "Gear −",
+  "Gear +",
+  "Handbrk",
+  "Brake",
+  "Throttle"
+ ]
+}
+mobile errors none
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Frame.js:194
+                        ? new Error(`${response.errorText} at ${url}`)
+                          ^
+
+Error: net::ERR_TUNNEL_CONNECTION_FAILED at https://ensy.zip/web-ac/
+    at navigate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Frame.js:194:27)
+    at async Deferred.race (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/Deferred.js:33:20)
+    at async CdpFrame.goto (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Frame.js:157:29)
+    at async CdpPage.goto (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:559:16)
+    at async file:///home/hatch/workspace/web-ac/qa/reviewers/mobile-pages/drive.mjs:206:5
+
+Node.js v24.22.1

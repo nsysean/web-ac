@@ -1,0 +1,536 @@
+closed totalWallMs 0
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+MOBILE booted true launchWallMs 453781 {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+METRICS menu-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [
+  "acm-layout:20..770"
+ ],
+ "smallTargets": [
+  {
+   "t": "Credits",
+   "w": 35,
+   "h": 15
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 904,
+   "starting": 1242,
+   "ready": 1713
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 74,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 41,
+  "transferKB": 3537,
+  "slowest": [
+   "ui/replayUI.js 157ms 27KB",
+   "ui/photoMode.js 157ms 36KB",
+   "ui/select.js 154ms 89KB",
+   "ui/settingsScreen.js 154ms 37KB",
+   "ui/hud.js 149ms 61KB"
+  ]
+ },
+ "canvas": [
+  390,
+  844,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "",
+  "",
+  "",
+  "",
+  "",
+  "DriveJump straight into a race",
+  "Quick RaceGrid start against A",
+  "Time TrialHotlap against the c",
+  "PracticeFree running, no press",
+  "Race WeekendQualifying, then t",
+  "CareerA series of race weekend",
+  "SettingsAssists, camera, contr",
+  "How to PlayControls and drivin",
+  "Credits"
+ ]
+}
+fps mobile menu 2s 4
+tap target Quick Race {"x":269.41998291015625,"y":265.14906311035156,"w":198,"h":43,"label":"Quick RaceGrid start against AI"}
+after QuickRace {"booted":true,"state":"select","phase":null,"entries":0,"player":null,"config":null}
+METRICS select-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [],
+ "smallTargets": [
+  {
+   "t": "←",
+   "w": 28,
+   "h": 28
+  },
+  {
+   "t": "",
+   "w": 16,
+   "h": 24
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "",
+   "w": 34,
+   "h": 34
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "★",
+   "w": 13,
+   "h": 17
+  },
+  {
+   "t": "Brands",
+   "w": 54,
+   "h": 22
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 904,
+   "starting": 1242,
+   "ready": 1713
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 74,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 41,
+  "transferKB": 3537,
+  "slowest": [
+   "ui/replayUI.js 157ms 27KB",
+   "ui/photoMode.js 157ms 36KB",
+   "ui/select.js 154ms 89KB",
+   "ui/settingsScreen.js 154ms 37KB",
+   "ui/hud.js 149ms 61KB"
+  ]
+ },
+ "canvas": [
+  390,
+  844,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "←",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "★",
+  "★",
+  "★",
+  "★",
+  "★",
+  "Brands",
+  "Countries",
+  "Categories",
+  "DLCs",
+  "Tags",
+  "Ratings & Favourites",
+  "All",
+  "View: Grid · 2 ▾",
+  "Sort: Name ↑",
+  "Close",
+  "Practice",
+  "Hotlap",
+  "Race",
+  "Weekend",
+  "Penalties",
+  "ABS",
+  "Traction control"
+ ]
+}
+Go probe {"rect":[254,3413,120,89],"disabled":false,"top":"sel-group-head","topText":"Street"}
+tap target Go! {"x":314,"y":789.640625,"w":120,"h":89,"label":"Go!"}
+after Go tap {"booted":true,"state":"loading","phase":"countdown","entries":12,"player":{"speedKmh":0,"gear":1,"rpm":900,"x":-4,"z":459},"config":{"aiStrength":90,"aiAggression":50,"aiVariation":5,"timeClock":14,"weatherPreset":"midClear","gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"startPos":"last","mode":"race","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","playerName":"You","gridPosition":11}}
+after prog start {"booted":true,"state":"countdown","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":900,"x":-48,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
+METRICS hud-portrait {
+ "inner": [
+  390,
+  844
+ ],
+ "dpr": 1,
+ "scrollW": 390,
+ "scrollH": 844,
+ "bodyScroll": [
+  390,
+  844
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [
+  "ac-speedo-back:-20..170"
+ ],
+ "smallTargets": [],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 904,
+   "starting": 1242,
+   "ready": 1713
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 74,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 45,
+  "transferKB": 3676,
+  "slowest": [
+   "ui/replayUI.js 157ms 27KB",
+   "ui/photoMode.js 157ms 36KB",
+   "ui/select.js 154ms 89KB",
+   "ui/settingsScreen.js 154ms 37KB",
+   "ui/hud.js 149ms 61KB"
+  ]
+ },
+ "canvas": [
+  390,
+  844,
+  390,
+  844
+ ],
+ "quality": "low",
+ "buttons": [
+  "Pause",
+  "Cam",
+  "Steer",
+  "Gear −",
+  "Gear +",
+  "Handbrk",
+  "Brake",
+  "Throttle"
+ ]
+}
+TOUCH {"present":true,"hidden":false,"btns":[{"c":"pause","x":12,"y":12,"w":54,"h":54},{"c":"camera","x":324,"y":12,"w":54,"h":54},{"c":"steer","x":16,"y":734,"w":187,"h":94},{"c":"gearDown","x":186,"y":651,"w":55,"h":55},{"c":"gearUp","x":253,"y":651,"w":55,"h":55},{"c":"handbrake","x":319,"y":651,"w":55,"h":55},{"c":"brake","x":229,"y":716,"w":66,"h":112},{"c":"throttle","x":308,"y":716,"w":66,"h":112}],"speedo":[2,536,168,170],"minimap":[0,0,0,0],"timing":[74,8,196,236],"delta":[55,238,281,71],"touchState":{"throttle":0,"brake":0,"left":0,"right":0,"steer":0,"clutch":0,"handbrake":false,"gearUp":false,"gearDown":false,"lookBack":false,"pause":false,"camera":false,"reset":false,"photo":false}}
+RENDER {"vis":"visible","hidden":false,"hasFocus":true,"quality":"low","draw":{"frame":103,"calls":391,"triangles":680280,"points":0,"lines":0},"mem":{"geometries":76,"textures":32},"canvas":[390,844]}
+touchState throttle held {"throttle":1,"brake":0,"left":0,"right":0,"steer":0,"clutch":0,"handbrake":false,"gearUp":false,"gearDown":false,"lookBack":false,"pause":false,"camera":false,"reset":false,"photo":false}
+fps mobile driving 2s 1
+after release {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":45,"gear":-1,"rpm":3900,"x":-27,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}} {"throttle":0,"brake":0,"left":0,"right":0,"steer":0,"clutch":0,"handbrake":false,"gearUp":false,"gearDown":false,"lookBack":false,"pause":false,"camera":false,"reset":false,"photo":false}
+METRICS hud-landscape {
+ "inner": [
+  844,
+  390
+ ],
+ "dpr": 1,
+ "scrollW": 844,
+ "scrollH": 390,
+ "bodyScroll": [
+  844,
+  390
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": true,
+ "anyCoarse": true,
+ "maxTouch": 1,
+ "overflow": [],
+ "smallTargets": [],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 904,
+   "starting": 1242,
+   "ready": 1713
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 74,
+  "domContentLoaded": 1091,
+  "load": 1091,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 45,
+  "transferKB": 3676,
+  "slowest": [
+   "ui/replayUI.js 157ms 27KB",
+   "ui/photoMode.js 157ms 36KB",
+   "ui/select.js 154ms 89KB",
+   "ui/settingsScreen.js 154ms 37KB",
+   "ui/hud.js 149ms 61KB"
+  ]
+ },
+ "canvas": [
+  844,
+  390,
+  844,
+  390
+ ],
+ "quality": "low",
+ "buttons": [
+  "Pause",
+  "Cam",
+  "Steer",
+  "Gear −",
+  "Gear +",
+  "Handbrk",
+  "Brake",
+  "Throttle"
+ ]
+}
+mobile errors none
+PAGES goto failed https://ensy.zip/web-ac/ Error: net::ERR_TUNNEL_CONNECTION_FAILED at https://ensy.zip/web-ac/
+PAGES goto failed https://nsysean.github.io/web-ac/ Error: net::ERR_TUNNEL_CONNECTION_FAILED at https://nsysean.github.io/web-ac/
+PAGES url tried https://nsysean.github.io/web-ac/ landed chrome-error://chromewebdata/
+PAGES booted false gotoWallMs 32984 title  {"booted":false,"boot":null}
+METRICS pages-menu {
+ "inner": [
+  1280,
+  720
+ ],
+ "dpr": 1,
+ "scrollW": 1280,
+ "scrollH": 720,
+ "bodyScroll": [
+  1280,
+  720
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": false,
+ "anyCoarse": false,
+ "maxTouch": 0,
+ "overflow": [],
+ "smallTargets": [],
+ "boot": null,
+ "navMs": {
+  "responseStart": 0,
+  "domContentLoaded": 596,
+  "load": 597,
+  "transfer": 0
+ },
+ "resources": {
+  "count": 0,
+  "transferKB": 0,
+  "slowest": []
+ },
+ "canvas": null,
+ "quality": null,
+ "buttons": []
+}
+fps pages menu 2s 61
+tap target Quick Race null
+pages after QuickRace {"booted":false,"boot":null}
+pages errors [
+  'requestfailed: https://ensy.zip/web-ac/ net::ERR_TUNNEL_CONNECTION_FAILED',
+  'requestfailed: https://nsysean.github.io/web-ac/ net::ERR_TUNNEL_CONNECTION_FAILED'
+]
+DESKTOP booted gotoWallMs 5465 {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+METRICS desktop-menu {
+ "inner": [
+  1280,
+  720
+ ],
+ "dpr": 1,
+ "scrollW": 1280,
+ "scrollH": 720,
+ "bodyScroll": [
+  1280,
+  720
+ ],
+ "scrollPos": [
+  0,
+  0
+ ],
+ "visualScale": 1,
+ "coarse": false,
+ "anyCoarse": false,
+ "maxTouch": 0,
+ "overflow": [],
+ "smallTargets": [
+  {
+   "t": "Credits",
+   "w": 35,
+   "h": 15
+  }
+ ],
+ "boot": {
+  "status": "ready",
+  "webgl": {
+   "version": 2,
+   "maxTextureSize": 8192
+  },
+  "timingsMs": {
+   "loading": 14,
+   "starting": 243,
+   "ready": 1046
+  },
+  "error": null
+ },
+ "navMs": {
+  "responseStart": 6,
+  "domContentLoaded": 89,
+  "load": 91,
+  "transfer": 13494
+ },
+ "resources": {
+  "count": 41,
+  "transferKB": 3537,
+  "slowest": [
+   "ui/replayUI.js 117ms 27KB",
+   "ui/hud.js 114ms 61KB",
+   "ui/results.js 114ms 23KB",
+   "ui/photoMode.js 114ms 36KB",
+   "ui/settingsScreen.js 114ms 37KB"
+  ]
+ },
+ "canvas": [
+  1280,
+  720,
+  1280,
+  720
+ ],
+ "quality": "low",
+ "buttons": [
+  "",
+  "",
+  "",
+  "",
+  "",
+  "DriveJump straight into a race",
+  "Quick RaceGrid start against A",
+  "Time TrialHotlap against the c",
+  "PracticeFree running, no press",
+  "Race WeekendQualifying, then t",
+  "CareerA series of race weekend",
+  "SettingsAssists, camera, contr",
+  "How to PlayControls and drivin",
+  "Credits"
+ ]
+}
+fps desktop menu 2s 1
+fps desktop driving 2s 1
+desktop state {"booted":true,"state":"race","phase":"running","entries":6,"player":{"speedKmh":2,"gear":-1,"rpm":900,"x":-47,"z":465},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":5,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
+ALL errors [
+  'requestfailed: https://ensy.zip/web-ac/ net::ERR_TUNNEL_CONNECTION_FAILED',
+  'requestfailed: https://nsysean.github.io/web-ac/ net::ERR_TUNNEL_CONNECTION_FAILED'
+]
+warnings []
+closed totalWallMs 775608

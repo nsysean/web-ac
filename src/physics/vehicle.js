@@ -369,10 +369,10 @@ export class Vehicle {
 
     // --- Drivetrain: rpm / gear / drive force at the wheels. ---
     const out = this.drivetrain.update(
-      h, u, this._fuel > 0 ? inp.throttle : 0, gearUp, gearDown, assists.autoGear,
+      h, u, this._fuel > 0 ? inp.throttle : 0, gearUp, gearDown, assists.autoGear, inp.brake,
     ) || {};
     const shifted = !!out.shifted;
-    if (shifted) this._shiftCut = 0.09;
+    if (shifted) this._shiftCut = 0.04;
     this._shiftCut = Math.max(0, this._shiftCut - h);
     if (Number.isFinite(out.gear)) {
       this._gear = clamp(Math.round(out.gear), -1, d.gears.length);
@@ -407,8 +407,14 @@ export class Vehicle {
       if (gear < 0) driveForce = clamp(driveForce, -creep, d.massKg * 1.4);
     }
     driveForce *= Math.pow(1 - inp.clutch, 1.5);
-    driveForce *= (1 - 0.25 * this._damage) * this.driveCalib;
-    if (this._shiftCut > 0) driveForce *= 0.25;
+    // driveCalib is a 0-100 launch nudge; applying it at top speed capped
+    // traction-limited cars (SF15-T/312T/E30, calib floor 0.82) 15-24km/h
+    // under their rated top speed. Fade it out between 100 and 200km/h.
+    const calibFade = clamp(1 - (speedAbs * 3.6 - 100) / 100, 0, 1);
+    const calibEff = this.driveCalib < 1
+      ? 1 + (this.driveCalib - 1) * calibFade : this.driveCalib;
+    driveForce *= (1 - 0.25 * this._damage) * calibEff;
+    if (this._shiftCut > 0) driveForce *= 0.5;
     if (inp.handbrake) driveForce *= 0.3;
     // Power cap: no gear can deliver more than peak power / speed.
     if (driveForce > 0 && gear > 0) {
@@ -454,7 +460,7 @@ export class Vehicle {
     const alphaR = Math.atan2(s - this.b * yaw, denom);
     let fyF = lateralForce(alphaF, fzF, muF, this.latStiffF); // steered-wheel axes
     let fyR = lateralForce(alphaR, fzR, muR, this.latStiffR);
-    if (inp.handbrake) fyR *= 0.22; // locked rear axle barely grips sideways
+    if (inp.handbrake) fyR *= 0.50; // locked rear axle barely grips sideways
 
     // --- Longitudinal demands per axle: drive, brakes, handbrake. ---
     const brakeTotal = inp.brake * mass * this.brakeDecel * (1 - 0.2 * this._damage);
@@ -479,8 +485,8 @@ export class Vehicle {
 
     // Traction control: cut drive force to what the driven axle(s) can
     // transmit given the lateral force already using the friction ellipse.
-    const capLongF = clamp(Math.abs(longitudinalForce(0.14, fzF, muF)), 0.55 * muF * fzF, 1.25 * muF * fzF);
-    const capLongR = clamp(Math.abs(longitudinalForce(0.14, fzR, muR)), 0.55 * muR * fzR, 1.25 * muR * fzR);
+    const capLongF = clamp(Math.max(Math.abs(longitudinalForce(0.14, fzF, muF)), 0.97 * muF * fzF), 0.55 * muF * fzF, 1.25 * muF * fzF);
+    const capLongR = clamp(Math.max(Math.abs(longitudinalForce(0.14, fzR, muR)), 0.97 * muR * fzR), 0.55 * muR * fzR, 1.25 * muR * fzR);
     const remainF = capLongF * Math.sqrt(Math.max(0, 1 - (fyF / (muF * fzF)) ** 2));
     const remainR = capLongR * Math.sqrt(Math.max(0, 1 - (fyR / (muR * fzR)) ** 2));
     let tcActive = false;
@@ -573,7 +579,7 @@ export class Vehicle {
 
     // --- Yaw moment: axle lateral forces + assists. ---
     let mz = this.a * fyFrontBody - this.b * fyR;
-    mz -= this.yawInertia * yaw * (0.06 + 1.6 / (speedAbs + 5)) * (inp.handbrake ? 0.5 : 1);
+    mz -= this.yawInertia * yaw * (0.06 + 1.6 / (speedAbs + 5)) * (inp.handbrake ? 0.8 : 1);
 
     // Low-speed kinematic blend: below ~5 m/s the force model alone is
     // mushy, so yaw/lateral velocity are gently pulled to bicycle geometry.

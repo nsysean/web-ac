@@ -26,13 +26,14 @@
 // each app toggles from the toolbar buttons, and each app header collapses
 // its body on click. Updates only touch the DOM when a value actually changes.
 
-export const APP_IDS = ['standings', 'tyres', 'damage', 'pedals', 'session'];
+export const APP_IDS = ['standings', 'relative', 'tyres', 'damage', 'pedals', 'session'];
 
 const STYLE_ID = 'web-ac-apps-style';
 const MAX_STANDING_ROWS = 16;
 
 const APP_META = {
   standings: { title: 'Standings', short: 'POS' },
+  relative: { title: 'Relative', short: 'REL' },
   tyres: { title: 'Tyres', short: 'TYR' },
   damage: { title: 'Damage', short: 'DMG' },
   pedals: { title: 'Pedals', short: 'PED' },
@@ -62,7 +63,7 @@ const CSS = `
   font-size:12px;line-height:1.35;-webkit-user-select:none;user-select:none}
 .wa-apps::-webkit-scrollbar{display:none}
 .wa-apps *{box-sizing:border-box}
-.wa-apps-bar{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px 6px;
+.wa-apps-bar{flex:none;pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px 6px;
   background:${COL.panel};border:1px solid ${COL.border};border-radius:6px;
   backdrop-filter:blur(6px)}
 .wa-apps-grip{cursor:grab;touch-action:none;color:${COL.label};font-size:13px;padding:0 2px;
@@ -73,7 +74,7 @@ const CSS = `
   letter-spacing:.08em;padding:4px 0;cursor:pointer;transition:background .12s,color .12s}
 .wa-apps-toggle:hover{color:#fff;background:rgba(255,255,255,.14)}
 .wa-apps-toggle[aria-pressed="true"]{background:${COL.red};border-color:${COL.red};color:#fff}
-.wa-app{pointer-events:auto;background:${COL.panel};border:1px solid ${COL.border};
+.wa-app{flex:none;pointer-events:auto;background:${COL.panel};border:1px solid ${COL.border};
   border-radius:6px;overflow:hidden;backdrop-filter:blur(6px);
   box-shadow:0 4px 18px rgba(0,0,0,.45)}
 .wa-app[hidden],.wa-row[hidden],.wa-thead[hidden],.wa-sep[hidden],.wa-empty[hidden],
@@ -114,8 +115,11 @@ const CSS = `
 .wa-delta{font-size:9px;font-weight:800}
 .wa-delta-up{color:#2ecc71}.wa-delta-down{color:#ff5a5a}
 .wa-gap{width:54px;flex:0 0 auto;text-align:right;color:${COL.orange};font-weight:700}
-.wa-best{width:56px;flex:0 0 auto;text-align:right;color:#c7cedb}
+.wa-best{width:56px;flex:0 0 auto;text-align:right;color:#ff8c1a;font-weight:700}
+.wa-best.wa-bestlap{color:#c7cedb;font-weight:400}
 .wa-best.wa-fastest{color:${COL.purple};font-weight:800}
+.wa-rel-gap{width:54px;flex:0 0 auto;text-align:right;font-weight:800}
+.wa-rel-ahead{color:#ff8c1a}.wa-rel-behind{color:#35c4e8}.wa-rel-me{color:#fff}
 .wa-sep{text-align:center;color:${COL.label};font-size:10px;line-height:1.1;padding:1px 0}
 .wa-empty{color:${COL.label};font-style:italic;padding:2px 4px}
 /* ---- tyres ---- */
@@ -237,10 +241,8 @@ function fmtGap(v, isLeader, lapsDown = 0) {
   if (typeof v === 'string' && v.trim()) return v.trim();
   const s = num(v);
   if (!Number.isFinite(s) || s === 0) return '—';
-  if (s >= 90) { // no progress data: a >90 s gap is a lap down in practice
-    const laps = Math.max(1, Math.round(s / 90));
-    return `+${laps} lap${laps > 1 ? 's' : ''}`;
-  }
+  // Laps-down only from producer progress data (lapsDown arg), never from
+  // a time threshold: 90 s is not a lap on short or long circuits.
   return `${s > 0 ? '+' : ''}${s.toFixed(3)}`;
 }
 
@@ -459,6 +461,34 @@ export function createApps(opts = {}) {
   }
   const standingsEmpty = el('div', 'wa-empty', 'No standings yet');
   standingsBody.appendChild(standingsEmpty);
+
+  // Relative: physical order around the player (recon P0), 4 ahead / 3 behind,
+  // orange + ahead / cyan - behind (MyHud convention, stated in header).
+  const relativeBody = makeSection('relative');
+  const relHead = el('div', 'wa-thead');
+  const relHeadPos = el('span', 'wa-pos', 'POS');
+  relHeadPos.style.background = 'transparent'; relHeadPos.style.color = COL.label;
+  const relHeadName = el('span', 'wa-name', 'Driver');
+  const relHeadGap = el('span', 'wa-rel-gap', '+ ahead');
+  relHeadGap.style.color = COL.label;
+  relHead.append(relHeadPos, relHeadName, relHeadGap);
+  relativeBody.appendChild(relHead);
+  const relRows = [];
+  for (let i = 0; i < 8; i++) {
+    const row = el('div', 'wa-row');
+    const pos = el('span', 'wa-pos');
+    const name = el('span', 'wa-name');
+    const tag = el('span', 'wa-tag'); tag.hidden = true;
+    const nameText = el('span', 'wa-name-text');
+    name.append(nameText, tag);
+    const gap = el('span', 'wa-rel-gap');
+    row.append(pos, name, gap);
+    row.hidden = true;
+    relativeBody.appendChild(row);
+    relRows.push({ row, pos, nameText, tag, gap });
+  }
+  const relEmpty = el('div', 'wa-empty', 'No cars nearby');
+  relativeBody.appendChild(relEmpty);
 
   // Tyres: FL FR / compound / RL RR. Each corner = 3 tread bars (I/M/O)
   // + 1 brake bar inboard (ACC widget geometry, scaled to the app stack).
@@ -786,18 +816,23 @@ export function createApps(opts = {}) {
         if (i > 0) {
           const ahead = entries[i - 1];
           const lapDiff = lapsDownOf(e, ahead);
+          const iv = num(pick(e, ['intervalSec', 'interval', 'intSec']));
           const g = num(gapVal);
           const ga = num(pick(ahead, ['gapSec', 'gapToLeader', 'gapSeconds', 'gap']));
           if (lapDiff >= 1) intText = `+${lapDiff} lap${lapDiff > 1 ? 's' : ''}`;
-          else if (Number.isFinite(g) && Number.isFinite(ga) && g - ga >= 0) {
-            intText = g - ga === 0 ? '—' : `+${(g - ga).toFixed(3)}`;
+          else if (Number.isFinite(iv)) intText = `${iv >= 0 ? '+' : ''}${iv.toFixed(3)}`;
+          else if (Number.isFinite(g) && Number.isFinite(ga)) {
+            const d = g - ga;
+            intText = `${d >= 0 ? '+' : ''}${d.toFixed(3)}`;
           }
         }
         setText(row.int, intText);
         setClass(row.int, 'wa-fastest', false);
+        setClass(row.int, 'wa-bestlap', false);
       } else {
         const best = pick(e, ['bestLapMs', 'bestLap', 'bestLapTime', 'fastestLap', 'best']);
         setText(row.int, fmtLapTime(best));
+        setClass(row.int, 'wa-bestlap', true);
         setClass(row.int, 'wa-fastest',
           Number.isFinite(fastest) && num(best) === fastest);
       }
@@ -807,6 +842,54 @@ export function createApps(opts = {}) {
     const empty = indices.length === 0;
     if (standingsEmpty.hidden === empty) standingsEmpty.hidden = !empty;
     if (towerHead.hidden === !empty) towerHead.hidden = empty;
+  }
+
+  function updateRelative(data, lapInfo) {
+    if (!visible.relative || collapsed.relative) return;
+    const raw = Array.isArray(data.standings) ? data.standings : [];
+    const entries = raw.filter(isObj);
+    const playerIndex = num(pick(data, ['playerIndex']), -1);
+    const me = entries.find((e) => e.isPlayer === true
+      || (playerIndex >= 0 && num(e.index, -2) === playerIndex));
+    const myProg = me ? num(pick(me, ['progress'])) : NaN;
+    if (!me || !Number.isFinite(myProg) || entries.length < 2) {
+      relRows.forEach((r) => { r.row.hidden = true; });
+      relEmpty.hidden = false;
+      return;
+    }
+    relEmpty.hidden = true;
+    // Signed spline distance to player, wrapped to [-0.5, 0.5): + = ahead.
+    const wrap = (d) => d - Math.round(d);
+    const scaleSec = (() => {
+      const b = num(pick(me, ['bestLapMs'])) || num(pick(lapInfo, ['bestLapMs', 'sessionBestLapMs']));
+      return Number.isFinite(b) && b > 10000 ? b / 1000 : 90;
+    })();
+    const rel = entries.map((e) => ({
+      e, d: e === me ? 0 : wrap(num(pick(e, ['progress']), myProg) - myProg),
+      laps: Math.round(num(pick(e, ['totalProgress']), 0) - num(pick(me, ['totalProgress']), 0)),
+    })).sort((a, b) => b.d - a.d);
+    const at = rel.findIndex((r) => r.e === me);
+    const win = rel.slice(Math.max(0, at - 4), at + 4); // 4 ahead, player, 3 behind
+    relRows.forEach((row, i) => {
+      const r = win[i];
+      if (!r) { row.row.hidden = true; return; }
+      row.row.hidden = false;
+      const e = r.e, isMe = e === me;
+      setText(row.pos, String(Math.round(num(pick(e, ['position']), 0)) || '–'));
+      setClass(row.pos, 'wa-p1', num(pick(e, ['position'])) === 1);
+      setText(row.nameText, str(pick(e, ['name', 'driver', 'driverName']), 'Car'));
+      const tagText = e.inPit ? 'PIT' : r.laps !== 0 ? `${r.laps > 0 ? '+' : ''}${r.laps}L` : '';
+      row.tag.hidden = !tagText;
+      if (tagText) setText(row.tag, tagText);
+      setClass(row.tag, 'wa-tag-pit', tagText === 'PIT');
+      const gapSec = r.d * scaleSec;
+      setText(row.gap, isMe ? '—' : `${gapSec >= 0 ? '+' : '−'}${Math.abs(gapSec).toFixed(1)}`);
+      setClass(row.gap, 'wa-rel-ahead', !isMe && gapSec > 0);
+      setClass(row.gap, 'wa-rel-behind', !isMe && gapSec <= 0);
+      setClass(row.gap, 'wa-rel-me', isMe);
+      setClass(row.row, 'wa-player', isMe);
+      setClass(row.row, 'wa-dim', !!e.inPit && !isMe);
+    });
   }
 
   // ---- tyres ---------------------------------------------------------------
@@ -1331,6 +1414,7 @@ export function createApps(opts = {}) {
     const config = isObj(d.config) ? d.config : {};
     const settings = isObj(d.settings) ? d.settings : {};
     updateStandings(d, config, lapInfo);
+    updateRelative(d, lapInfo);
     updateTyres(d, state, config);
     updateDamage(state);
     updatePedals(d, state);

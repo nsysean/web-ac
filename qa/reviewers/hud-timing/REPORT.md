@@ -1,0 +1,62 @@
+# Reviewer 8/15 — HUD timing / delta / standings / minimap / apps
+
+Area: lap/sector timing, delta bar+number, standings tower/relative, minimap,
+tyre/damage/fuel apps, flags/messages. Recon: `recon/hud/lap-timing-sectors-delta.md`,
+`standings-position-gaps.md`, `minimap-flags-penalties-pit.md`, `tyres-damage-fuel-ers.md`,
+`audit-*.md`, `recon/images/hud/`. Drive: `drive.mjs` (harness, flock queue).
+
+## Prime suspect verdict (code, pre-browser; browser confirmation in iter logs below)
+
+- **Flags: NEVER displayed.** Director produces `lapInfo.flag/sessionFlag/flagSector`
+  (green/yellow/blue/black/chequered, `director.js _refreshFlags`) but `hud.js` never
+  reads any of them — no flag banner element exists. Only countdown lights/GO,
+  wrong-way, penalty warning box and generic toasts render.
+- **Delta: displays only from lap 2, degraded.** `director._deltaMs` needs
+  `bestLapMs != null && lapStartMs != null`, so no delta on lap 1 / out lap (correct
+  per recon — no fake +0.000). But `hud.js` calls `deltaBar.update(deltaMs)` with no
+  opts: invalid greying, out-lap hide, reference label and pacing colour are dead code
+  in situ. Pacing (`timing.pacingMsPerSec`) has no consumer; bar+number both encode
+  cumulative delta, recon wants number=cumulative, bar colour/direction=pacing
+  (green-right gaining / red-left losing). PB row reads `lap.pbMs` which nothing
+  supplies → permanent `--:--.---`.
+- **Sector off-by-one:** director `_sector()` is 0-based; hud treats it as 1-based
+  (S1 shows no current dot, label "Sector"; S2 lights S1 as current).
+- **Minimap semantics stripped:** hud maps positions to `{x,z,isPlayer}` and calls
+  `update(positions)` with no opts → never leader dot, heading tick, or yellow-sector
+  arc, though `minimap.js` supports all three.
+- **Apps hidden by default:** hud creates apps with `visible:['standings']` only —
+  tyres/damage/pedals/session-fuel apps exist but start hidden (toolbar toggles only).
+- **No relative widget** (recon P0): only ▲/▼ classification neighbour names, no gaps.
+
+## Iterations
+
+### Iter 1 (baseline attempt)
+Browser flock queue: 40+ reviewer drives queued, sessions ~9 min, flock not FIFO.
+Two iter1 attempts timed out / were SIGTERM'd while still queueing (never got the
+browser), so baseline above is code+audit proven, not screenshot proven. Fixes were
+landed while queued; first successful session therefore verifies post-fix HUD.
+Screenshots: iter1-*.png + iter1.log when the session lands.
+
+## Ranked fixes (landed while queued, verification pending)
+1. **Flag banner** (`hud.js` renderCentre + CSS): consumes
+   `lapInfo.flag/sessionFlag/flagSector`; yellow (+sector)/blue/chequered/black/white
+   persistent, green 2.5 s flash on transition only. MET-style big title in flag colour.
+2. **Delta wiring**: hud passes `{invalid, outLap, reference, pacingMsPerSec}` to
+   deltaBar; director lapInfo now supplies pacing (null without timer delta),
+   awaitingStart/outLap, lastLapValid, current/best sector times, theoretical best.
+   deltaBar fill colour = pacing (green gaining / red losing / yellow even ±10 ms/s),
+   number = cumulative; label gains ▲gaining/▼losing/●even pace.
+3. **Sector off-by-one fixed** (0-based director sector); completed chips
+   purple session-best / green PB / yellow slower with sector time; current yellow.
+4. **PB row real**: localStorage per car+track, updates from session best;
+   new best toast purple (session) / green (personal); Last row red when
+   lastLapValid=false; Pred greyed/hidden on invalid lap.
+5. **Minimap semantics**: positions enriched with position/isLeader/color/inPit,
+   `{yellowSectors:[flagSector]}` passed → leader dot, heading, yellow arc live.
+6. **Apps default visible**: standings+relative+tyres+damage (was standings only).
+7. **Relative widget** (new app, recon P0): physical order, 4 ahead/player/3 behind,
+   orange + ahead / cyan − behind 1dp, PIT/±nL tags, classification pos chip.
+8. **Standings**: INT from producer `intervalSec` (fallback subtraction, signed,
+   +0.000 for dead heat), INT orange in race, no fabricated laps from gap≥90 s,
+   gold P1 class-driven only (removed hud :first-child override).
+Tests: `node --test tests/timing.test.js` 14/14 pass after director change.

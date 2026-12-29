@@ -1,0 +1,128 @@
+// Reviewer 11 (fast circuit / Monza visuals) driver.
+// Real UI clicks first (Drive -> Monza card -> start), __webac fallback only.
+// Then keyboard driving (W/A/S/D) steered by a pure-pursuit follower reading
+// the shipped racing line (AI-assist allowed by task); screenshots at corner
+// milestones. Usage: node qa/reviewers/fast-circuit/drive.mjs <iterN> [maxSec]
+import { launchGame, clickText, shot, sleep, gameState } from '../harness.mjs';
+
+const iter = process.argv[2] || 'iter1';
+const maxSec = Number(process.argv[3] || 300);
+const dir = 'qa/reviewers/fast-circuit';
+
+const s = await launchGame();
+const page = s.page;
+const held = new Set();
+async function setKeys(want) {
+  for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
+  for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
+}
+try {
+  console.log('booted', s.booted, JSON.stringify(await gameState(page)));
+  await shot(page, `${dir}/${iter}-menu.png`);
+  console.log('click Drive:', await clickText(page, 'Drive'));
+  await sleep(900);
+  await shot(page, `${dir}/${iter}-select.png`);
+  // Monza card (real click)
+  const card = await page.evaluate(() => {
+    const e = document.querySelector('[data-track-card="monza"]');
+    if (!e) return null; const r = e.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  console.log('monza card:', card);
+  if (card) { await page.mouse.click(card.x, card.y); await sleep(600); }
+  // Start button: try common labels, log all buttons if none work
+  let started = false;
+  for (const label of ['Go!', 'Start Race', 'Start']) {
+    const hit = await clickText(page, label);
+    console.log(`click "${label}":`, hit);
+    if (hit) {
+      for (let i = 0; i < 30; i++) { await sleep(1000); const st = await gameState(page);
+        if (st.player || ['loading', 'countdown', 'race', 'racing'].includes(st.state)) { started = true; console.log('started via UI', JSON.stringify(st)); break; } }
+      if (started) break;
+    }
+  }
+  if (!started) {
+    console.log('UI start failed; buttons:', await page.evaluate(() =>
+      [...document.querySelectorAll('button,[data-action]')].filter(e => e.getClientRects().length)
+        .map(e => e.textContent.trim().slice(0, 40)).join(' | ')));
+    console.log('fallback __webac.startRace practice monza');
+    await page.evaluate(() => window.__webac.startRace({ mode: 'practice', trackId: 'monza', opponents: 0 }));
+    await sleep(3000);
+  }
+  console.log('race state', JSON.stringify(await gameState(page)));
+  await shot(page, `${dir}/${iter}-grid.png`);
+  // Wait out countdown / loading: poll phase
+  for (let i = 0; i < 40; i++) {
+    const st = await gameState(page);
+    if (st.phase === 'racing' || st.phase === 'green' || (st.player && i > 6)) break;
+    await sleep(500);
+  }
+  await sleep(1500);
+
+  const milestones = [
+    [0.03, 'pit-straight'], [0.10, 'rettifilo-approach'], [0.145, 'rettifilo'],
+    [0.20, 'grande-entry'], [0.26, 'grande-exit'], [0.315, 'roggia-approach'],
+    [0.345, 'roggia-exit'], [0.385, 'lesmo'], [0.44, 'serraglio'],
+    [0.52, 'ascari-approach'], [0.575, 'ascari'], [0.66, 'back-straight'],
+    [0.75, 'parabolica-entry'], [0.83, 'parabolica'], [0.92, 'pit-entry'],
+    [0.985, 'start-gantry'],
+  ];
+  let mi = 0, lastProgress = 0, laps = 0, maxSpeed = 0, offTrack = 0, samples = 0;
+  const t0 = Date.now();
+  let stuckT = 0, lastPos = null;
+  while ((Date.now() - t0) / 1000 < maxSec) {
+    const info = await page.evaluate(() => {
+      const g = window.__webac, p = g.playerState, t = g.track;
+      if (!p || !t) return null;
+      const surf = t.sampleSurface(p.x, p.z);
+      const rl = t.racingLine, n = rl.length;
+      const idx = Math.floor(surf.progress * n) % n;
+      const speed = Math.hypot(p.vx || 0, p.vz || 0);
+      const lookM = 14 + speed * 1.1;
+      const ti = (idx + Math.round(lookM / (t.lengthM / n))) % n;
+      const tgt = rl[ti];
+      // slowest racing-line speed in next ~140 m (braking target)
+      let vMin = 1e9;
+      for (let k = 0; k < Math.round(140 / (t.lengthM / n)); k += 2) vMin = Math.min(vMin, rl[(idx + k) % n].speed);
+      return { x: p.x, z: p.z, heading: p.heading, speedKmh: p.speedKmh, speed,
+               progress: surf.progress, lateral: surf.lateral, surface: surf.surface,
+               tx: tgt.x, tz: tgt.z, vMin, phase: g.director?.phase };
+    }).catch(() => null);
+    if (!info) { await sleep(300); continue; }
+    samples++;
+    maxSpeed = Math.max(maxSpeed, info.speedKmh || 0);
+    if (Math.abs(info.lateral) > 7) offTrack++;
+    if (info.progress < lastProgress - 0.5) laps++;
+    lastProgress = info.progress;
+    // pure pursuit: desired heading to target; heading 0=-Z, fwd=(sin h,-cos h)
+    const desired = Math.atan2(info.tx - info.x, -(info.tz - info.z));
+    let err = desired - info.heading;
+    while (err > Math.PI) err -= 2 * Math.PI;
+    while (err < -Math.PI) err += 2 * Math.PI;
+    const keys = [];
+    // target speed: racing-line min ahead, but keep momentum on straights
+    const vTgt = Math.max(info.vMin * 0.92, 12);
+    if (info.speed > vTgt + 4 && info.speed > 18) keys.push('KeyS');
+    else keys.push('KeyW');
+    if (err > 0.035) keys.push('KeyD'); else if (err < -0.035) keys.push('KeyA');
+    // stuck recovery: reverse briefly
+    if (lastPos && Math.hypot(info.x - lastPos.x, info.z - lastPos.z) < 0.4 && info.speed < 2) stuckT += 0.15; else stuckT = 0;
+    lastPos = { x: info.x, z: info.z };
+    if (stuckT > 2.5) { console.log('stuck at progress', info.progress.toFixed(3), 'reversing');
+      await setKeys(['KeyS']); await sleep(1200); stuckT = 0; continue; }
+    await setKeys(keys);
+    if (mi < milestones.length && info.progress >= milestones[mi][0] && laps === 0) {
+      const [mp, name] = milestones[mi++];
+      console.log(`shot ${name} progress=${info.progress.toFixed(3)} speed=${Math.round(info.speedKmh)} lat=${info.lateral.toFixed(1)} surf=${info.surface}`);
+      await shot(page, `${dir}/${iter}-${name}.png`);
+    }
+    if (mi >= milestones.length && laps >= 1) break;
+    if (samples % 40 === 0) console.log(`t=${Math.round((Date.now()-t0)/1000)}s progress=${info.progress.toFixed(3)} speed=${Math.round(info.speedKmh)} lat=${info.lateral.toFixed(1)} phase=${info.phase}`);
+    await sleep(110);
+  }
+  await setKeys([]);
+  console.log(`done laps=${laps} milestones=${mi}/${milestones.length} maxSpeed=${Math.round(maxSpeed)} offTrackSamples=${offTrack}/${samples}`);
+  console.log('final', JSON.stringify(await gameState(page)));
+  console.log('errors', s.errors.length ? s.errors.slice(0, 20) : 'none');
+} finally { await setKeys([]).catch(() => {}); await s.close(); }
+console.log('closed');

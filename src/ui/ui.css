@@ -560,3 +560,74 @@
   :root{--ac-border:rgba(255,255,255,.4); --ac-muted:#C7CDD0;
     --ac-panel:rgba(18,22,24,.96); --ac-panel-soft:rgba(11,14,18,.94)}
 }
+/* ---- Reviewer15 mobile/touch layout (390x844 + 844x390 driven) ----------
+   Menu/HUD/select inject their own <style> after this sheet, so these
+   small-viewport overrides need !important. Desktop (>900px, fine pointer)
+   is untouched. Fold into menu.js/hud.js when their owners next edit. */
+/* Menu: the 816px stage scaled to 0.35 on phones = 16px-tall rows, 5px text.
+   Crop-focus the rail+centre column (stage x0..381) at near-1:1 instead;
+   right column + section title are desktop-only dressing. */
+@media (max-width:720px){
+  .acm-right,.acm-section{display:none !important}
+  .acm-layout{top:10px !important;
+    transform:translateX(calc(-50% + 200px)) scale(.92) !important}
+  .acm-footer{bottom:10px !important}
+}
+@media (max-height:500px) and (max-width:900px){
+  .acm-right,.acm-section{display:none !important}
+  .acm-layout{top:4px !important;
+    transform:translateX(calc(-50% + 118px)) scale(.54) !important}
+}
+/* Select: stacked columns must not shrink into each other (hero/track cards
+   overlapped the next column at 390px; Go! was under a card). */
+@media (max-width:1020px){
+  .sel-main{flex:none !important}
+  .sel-col{flex:none !important}
+  .sel-root{overflow-y:auto !important;touch-action:pan-y}
+  .sel-go{min-height:48px}
+}
+/* HUD on touch devices: keep clear of the touch clusters (steer bottom-left,
+   pedals+aux bottom-right, pause/camera top corners). */
+@media (pointer:coarse) and (max-width:900px){
+  .ac-minimap-slot,.ac-apps-slot{display:none !important}
+  .ac-timing{left:74px !important;top:8px !important;width:196px !important;min-width:0 !important}
+  .ac-lights{transform:scale(.78)}
+}
+@media (pointer:coarse) and (max-width:720px){
+  /* portrait: speedo above the steer pad, left; delta under timing */
+  .ac-speedo{left:2px !important;right:auto !important;bottom:138px !important;
+    width:262px !important;min-width:0 !important;
+    transform:scale(.64);transform-origin:bottom left}
+  .ac-delta-slot{top:238px !important;bottom:auto !important;min-width:0 !important;
+    transform:translateX(-50%) scale(.85)}
+}
+@media (pointer:coarse) and (max-height:500px) and (max-width:900px){
+  /* landscape: speedo centred between steer pad and pedals, no right clip */
+  .ac-speedo{left:50% !important;right:auto !important;bottom:2px !important;
+    width:320px !important;min-width:0 !important;
+    transform:translateX(-50%) scale(.72);transform-origin:bottom center}
+  .ac-delta-slot{top:6px !important;bottom:auto !important;min-width:0 !important;
+    transform:translateX(-50%) scale(.8)}
+  .ac-timing{transform:scale(.84);transform-origin:top left}
+}
+/* ---- Reviewer15 iter3 (from iter2 shots) ---- */
+@media (pointer:coarse) and (max-width:900px){
+  .ac-timing{width:238px !important} /* 196 clipped "CURRENT" */
+}
+@media (pointer:coarse) and (max-width:720px){
+  .ac-delta-slot{top:252px !important}
+}
+@media (pointer:coarse) and (max-height:500px) and (max-width:900px){
+  /* .72 speedo covered the car; .5 fits between steer pad and pedals */
+  .ac-speedo{transform:translateX(-50%) scale(.5) !important}
+}
+/* body touch-action:none (index critical CSS) blocks pan-scrolling in every
+   UI scroller via ancestor intersection; canvas/touch-controls keep none. */
+.sel-root,.acm-menu,.acm-sheet,.ac-scroll,.sel-scroll{touch-action:pan-y}
+@media (max-width:1020px){
+  .sel-foot{position:sticky;bottom:0;z-index:6}
+}
+@media (pointer:coarse){
+  .sel-back{width:40px;height:40px}
+  .sel-head-btn,.sel-group-tab{min-height:36px}
+}

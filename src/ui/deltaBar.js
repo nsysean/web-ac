@@ -165,6 +165,16 @@ const CSS = `
   box-shadow:0 0 10px rgba(255,42,31,.55);
 }
 .wac-delta.is-even .wac-delta-fill{background:rgba(255,255,255,.55)}
+/* Pacing (d(delta)/dt) colours the FILL, cumulative sign colours the NUMBER
+   (Sidekick/DeltaBar recon): green fill = gaining right now even if the
+   number is still red, and vice versa. Deadband ±10 ms/s = yellow/grey. */
+.wac-delta.is-gaining:not(.is-invalid) .wac-delta-fill{
+  background:linear-gradient(90deg,#0d7a38,var(--wac-green));
+  box-shadow:0 0 10px rgba(46,230,107,.55);}
+.wac-delta.is-losing:not(.is-invalid) .wac-delta-fill{
+  background:linear-gradient(90deg,#8f0d08,var(--wac-red));
+  box-shadow:0 0 10px rgba(255,42,31,.55);}
+.wac-delta.is-evenpace:not(.is-invalid) .wac-delta-fill{background:#ffd400;box-shadow:none}
 .wac-delta.is-invalid .wac-delta-fill{
   background:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 6px,rgba(255,255,255,.14) 6px 12px);
   box-shadow:none;filter:none;
@@ -337,6 +347,7 @@ export function createDeltaBar() {
   let mounted = true;
   let visible = false;
   let invalid = false;
+  let pacing = null; // ms/s, negative = gaining right now
   let reference = 'Best';
   let target = 0; // latest delta from update(), ms
   let shown = 0; // smoothed value actually rendered, ms
@@ -382,7 +393,12 @@ export function createDeltaBar() {
     element.classList.toggle('is-even', Math.abs(shown) < EVEN_MS);
     element.classList.toggle('is-clamped', Math.abs(shown) > SCALE_MS);
     element.classList.toggle('is-invalid', invalid);
-    const labelText = `Delta · ${reference}${invalid ? ' · Invalid' : ''}`;
+    element.classList.toggle('is-gaining', pacing !== null && pacing < -10);
+    element.classList.toggle('is-losing', pacing !== null && pacing > 10);
+    element.classList.toggle('is-evenpace', pacing !== null && Math.abs(pacing) <= 10);
+    const paceTag = pacing === null ? '' : pacing < -10 ? ' ▲ gaining'
+      : pacing > 10 ? ' ▼ losing' : ' ● even pace';
+    const labelText = `Delta · ${reference}${invalid ? ' · Invalid' : paceTag}`;
     if (labelText !== lastLabel) {
       lastLabel = labelText;
       label.textContent = labelText;
@@ -459,6 +475,7 @@ export function createDeltaBar() {
       }
       const wasInvalid = invalid;
       invalid = !!(o && o.invalid);
+      pacing = o && Number.isFinite(o.pacingMsPerSec) ? o.pacingMsPerSec : null;
       const ref =
         o && typeof o.reference === 'string' ? o.reference.trim().slice(0, 24) : '';
       reference = ref || 'Best';
@@ -473,7 +490,7 @@ export function createDeltaBar() {
         shown = target;
         render();
         element.classList.remove('is-hidden');
-      } else if (jump || invalid !== wasInvalid) {
+      } else { // render() is change-cached; pacing/label must land live
         if (jump) shown = target;
         render(); // label/invalid state must land even when settled
       }

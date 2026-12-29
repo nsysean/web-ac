@@ -33,7 +33,8 @@ const ICONS = {
   cone: '<path d="M12 4l6.5 15h-13z"/><path d="M8.8 13.5h6.4M5.5 19h13"/>',
   calendar: '<rect x="4" y="6" width="16" height="14"/><path d="M4 10.5h16M8.5 3.5V8M15.5 3.5V8"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5.5H5a3 3 0 0 0 3.2 3.9M16 5.5h3a3 3 0 0 1-3.2 3.9M12 13v3.5M8.5 20h7M12 16.5V20"/>',
-  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/>',
+  gear: '<circle cx="12" cy="12" r="6.1"/><circle cx="12" cy="12" r="2.3"/><path d="M12 2.6v3.2M12 18.2v3.2M2.6 12h3.2M18.2 12h3.2M5.4 5.4l2.2 2.2M16.4 16.4l2.2 2.2M18.6 5.4l-2.2 2.2M7.6 16.4l-2.2 2.2"/>',
+  person: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20.2c1.2-3.7 3.8-5.5 7-5.5s5.8 1.8 7 5.5"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4A2.6 2.6 0 1 1 12 12.4v1.4M12 17h.01"/>',
   replay: '<path d="M4.5 9a8 8 0 1 1-.6 5"/><path d="M4 4v5h5"/>',
   star: '<path d="M12 4l2.3 4.9 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 9.6l5.2-.7z"/>',
@@ -85,7 +86,7 @@ const CONTROLS = [
 
 const CSS = `
 .acm-root{position:absolute;inset:0;overflow:hidden;z-index:10;
-  --acm-bg:#172224;--acm-bg-bot:#17181C;--acm-red:#C4000B;--acm-red-bright:#E30613;
+  --acm-bg:#172224;--acm-bg-bot:#17181C;--acm-red:#B0050B;--acm-red-bright:#E30613;
   --acm-panel:rgba(18,22,24,.78);--acm-row:#2A2F31;--acm-row-hi:#3A4043;
   --acm-text:#F2F2F2;--acm-muted:#9AA3A6;--acm-line:rgba(255,255,255,.08);
   --acm-scale:1;
@@ -94,23 +95,29 @@ const CSS = `
   font-weight:300;color:var(--acm-text)}
 .acm-root *{box-sizing:border-box;border-radius:0;box-shadow:none}
 .acm-backdrop{position:absolute;inset:0;pointer-events:none;background:
-  radial-gradient(120% 90% at 50% 44%,rgba(23,34,36,0) 0%,rgba(5,8,9,.45) 62%,rgba(2,4,5,.88) 100%),
-  linear-gradient(180deg,#172224 0%,#1B2A2C 24%,#232F31 44%,#141B1D 64%,#17181C 100%)}
+  radial-gradient(120% 90% at 50% 44%,rgba(23,34,36,0) 55%,rgba(23,24,28,.55) 100%),
+  linear-gradient(180deg,#172224 0%,#1A2729 24%,#263336 40%,#1C2628 52%,#141B1D 64%,#17181C 100%)}
+.acm-backdrop::after{content:"";position:absolute;inset:0;filter:blur(16px);opacity:.8;background:
+  radial-gradient(38% 16% at 18% 46%,rgba(7,11,12,.75) 0%,rgba(7,11,12,0) 70%),
+  radial-gradient(30% 13% at 52% 42%,rgba(9,14,15,.7) 0%,rgba(9,14,15,0) 70%),
+  radial-gradient(42% 18% at 86% 48%,rgba(7,11,12,.75) 0%,rgba(7,11,12,0) 70%),
+  linear-gradient(180deg,transparent 52%,rgba(6,9,10,.5) 60%,transparent 72%)}
 .acm-icon{display:inline-flex;flex:none;line-height:0}
 
 /* fixed-size stage (deep correction): 816x664 @1920x1080, x582-1398,
    y36-700; scaled whole on small viewports, never reflowed */
 .acm-layout{position:absolute;left:50%;top:36px;width:816px;height:664px;
-  transform:translateX(-50%) scale(var(--acm-scale));transform-origin:top center}
+  transform:translateX(calc(-50% + 30px)) scale(var(--acm-scale));transform-origin:top center}
 
 /* ---- wordmark + section title, left of rail ---- */
 /* logo badge above rail (74x47 @ y80-127) + section title left of rail */
 .acm-side{position:absolute;left:0;top:44px;width:74px;animation:acm-fade .18s ease-out both}
-.acm-wordmark{width:74px;height:47px;display:flex;flex-direction:row;align-items:center;white-space:nowrap;
-  font-size:17px;font-weight:200;letter-spacing:.1em;line-height:1.05;color:#fff;white-space:nowrap}
+.acm-wordmark{width:74px;height:24px;display:flex;flex-direction:row;align-items:center;white-space:nowrap;overflow:hidden;
+  font-size:15px;font-weight:200;letter-spacing:.02em;line-height:1.05;color:#fff}
+.acm-wordmark>*{flex:none}
 .acm-wordmark b{font-weight:600}
 .acm-wordmark .acm-dash{color:var(--acm-red-bright);font-weight:600}
-.acm-wordmark-sub{margin-top:3px;font-size:7.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--acm-muted)}
+.acm-wordmark-sub{margin-top:2px;font-size:6.5px;letter-spacing:.16em;white-space:nowrap;text-transform:uppercase;color:var(--acm-muted)}
 .acm-section{position:absolute;right:86px;top:91px;width:260px;text-align:right;
   transition:top .12s ease-out}
 .acm-section-title{margin:0;font-size:30px;font-weight:300;line-height:1.1;color:#fff;white-space:nowrap}
@@ -133,11 +140,13 @@ const CSS = `
 .acm-centre{position:absolute;left:164px;top:94px;width:217px;animation:acm-fade .18s ease-out both}
 .acm-driver{display:flex;align-items:center;gap:12px;min-height:64px;padding:0 2px}
 .acm-avatar{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;
-  border:2px solid rgba(255,255,255,.85);color:#fff;background:rgba(18,22,24,.55)}
+  border:2px solid rgba(255,255,255,.55);color:#fff;background:rgba(18,22,24,.55)}
 .acm-driver-name{font-size:17px;font-weight:400;color:#fff;line-height:1.15}
 .acm-driver-status{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11px;color:var(--acm-muted)}
 .acm-dot{width:7px;height:7px;border-radius:50%;background:#7ac74f}
-.acm-driver-rows{margin-top:16px;font-size:11px;line-height:1.8;color:var(--acm-muted)}
+.acm-driver-rows{margin-top:10px;font-size:11.5px;line-height:1.5;color:var(--acm-muted)}
+.acm-driver-rows>div,.acm-fav-row{background:var(--acm-panel);border-top:1px solid var(--acm-line);
+  padding:8px 10px;margin-top:3px}
 .acm-driver-rows b{font-weight:400;color:var(--acm-text)}
 .acm-tabs{display:flex;gap:4px;margin:11px 0 5px}
 .acm-tab{width:50px;height:30px;display:grid;place-items:center;background:var(--acm-panel);
@@ -161,9 +170,9 @@ const CSS = `
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acm-item-sub{display:block;margin-top:1px;font-size:11.5px;color:var(--acm-muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.acm-item.is-selected{background:var(--acm-red);border-left-color:#fff}
+.acm-item.is-selected{background:var(--acm-row-hi);border-left-color:var(--acm-red-bright)}
 .acm-item.is-selected .acm-icon{color:#fff}
-.acm-item.is-selected .acm-item-sub{color:rgba(255,255,255,.82)}
+.acm-item.is-selected .acm-item-sub{color:#C8CED1}
 .acm-keys-hint{margin:12px 2px 0;font-size:11px;color:var(--acm-muted)}
 .acm-keys-hint kbd{font:inherit;color:var(--acm-text);border:1px solid rgba(255,255,255,.28);
   padding:0 5px}
@@ -232,6 +241,28 @@ const CSS = `
     animation-duration:.001s !important;transition-duration:.001s !important}
 }
 `;
+
+/* Original channel still: procedural coupe on a circuit at dusk. */
+const CHANNEL_ART = `<svg viewBox="0 0 419 159" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">
+<defs><linearGradient id="acm-sky" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#33444a"/><stop offset=".55" stop-color="#1d2a2d"/><stop offset="1" stop-color="#10181a"/>
+</linearGradient><linearGradient id="acm-body" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#c0161d"/><stop offset=".55" stop-color="#8f0d13"/><stop offset="1" stop-color="#5d070c"/>
+</linearGradient></defs>
+<rect width="419" height="159" fill="url(#acm-sky)"/>
+<path d="M0 84 L60 72 L120 80 L190 66 L270 78 L340 68 L419 80 L419 96 L0 96 Z" fill="#0d1416" opacity=".85"/>
+<rect y="96" width="419" height="63" fill="#232a2c"/>
+<path d="M0 104 L419 98 L419 106 L0 114 Z" fill="#394144"/>
+<path d="M0 148 L419 140 L419 146 L0 156 Z" fill="#14191b"/>
+<g fill="#d8d8d8" opacity=".8"><rect x="18" y="146" width="34" height="4" transform="skewX(-24)"/><rect x="120" y="144" width="34" height="4" transform="skewX(-24)"/><rect x="222" y="142" width="34" height="4" transform="skewX(-24)"/><rect x="324" y="140" width="34" height="4" transform="skewX(-24)"/></g>
+<ellipse cx="214" cy="134" rx="152" ry="9" fill="#000" opacity=".55"/>
+<path d="M66 120 C74 106 98 99 132 95 C160 76 190 67 224 69 C258 71 286 83 305 94 C332 98 350 107 352 117 C353 125 346 130 335 130 L318 130 A21 21 0 0 0 276 130 L170 130 A21 21 0 0 0 128 130 L86 130 C74 130 63 127 66 120 Z" fill="url(#acm-body)"/>
+<path d="M146 93 C168 79 192 73 216 74 L214 93 Z M224 74 C248 76 268 84 284 93 L224 93 Z" fill="#0e1518"/>
+<path d="M70 114 C120 104 300 102 348 113" stroke="#ff6a5e" stroke-width="2" fill="none" opacity=".65"/>
+<rect x="322" y="104" width="24" height="5" fill="#ffe9b0"/><rect x="68" y="108" width="16" height="5" fill="#ff2a20"/>
+<circle cx="149" cy="130" r="20" fill="#0a0c0d"/><circle cx="297" cy="130" r="20" fill="#0a0c0d"/>
+<circle cx="149" cy="130" r="10" fill="none" stroke="#9aa3a6" stroke-width="3"/><circle cx="297" cy="130" r="10" fill="none" stroke="#9aa3a6" stroke-width="3"/>
+</svg>`;
 
 let current = null;
 
@@ -321,10 +352,10 @@ export function mount(rootEl, game = {}) {
     { icon: 'home', label: 'Home', item: 0 },
     { icon: 'wheel', label: 'Drive', item: 0 },
     { icon: 'trophy', label: 'Career', item: 5 },
-    { icon: 'help', label: 'How to Play', item: 7 },
+    { icon: 'replay', label: 'Replays', item: -1 },
     { icon: 'gear', label: 'Options', item: 6 },
   ];
-  const SECTION_OF = [1, 1, 1, 1, 1, 2, 4, 3]; // menu index -> rail cell
+  const SECTION_OF = [1, 1, 1, 1, 1, 2, 4, -1]; // menu index -> rail cell (-1 = none)
   const rail = el('nav', 'acm-rail');
   rail.setAttribute('aria-label', 'Sections');
   const railBtns = RAIL.map((cell) => {
@@ -344,10 +375,10 @@ export function mount(rootEl, game = {}) {
   const driver = el('div', 'acm-driver');
   driver.setAttribute('aria-label', 'Driver profile and current settings');
   const avatar = el('div', 'acm-avatar');
-  avatar.appendChild(icon('home', 32));
+  avatar.appendChild(icon('person', 34));
   const driverMeta = el('div');
   const status = el('div', 'acm-driver-status');
-  status.append(el('span', 'acm-dot'), el('span', null, 'Ready to drive'));
+  status.append(el('span', null, 'Ready to drive'));
   driverMeta.append(el('div', 'acm-driver-name', 'Driver'), status);
   const driverRows = el('div', 'acm-driver-rows');
   driver.append(avatar, driverMeta);
@@ -379,21 +410,17 @@ export function mount(rootEl, game = {}) {
   });
   centre.appendChild(nav);
 
-  const hint = el('div', 'acm-keys-hint');
-  hint.append(el('kbd', null, '\u2191'), ' ', el('kbd', null, '\u2193'),
-    ' navigate   ', el('kbd', null, 'Enter'), ' select');
-  centre.appendChild(hint);
   layout.appendChild(centre);
 
   /* Right: Favorites + channel thumb 419x159 (8px red right edge). */
   const right = el('div', 'acm-right');
   const fav = el('section', 'acm-panel');
-  const favBody = el('p');
+  const favBody = el('p', 'acm-fav-row');
   fav.append(el('h2', 'acm-panel-title', 'Favorites'), favBody, driverRows);
   const media = el('div', 'acm-media');
   const frame = el('div', 'acm-media-frame');
   frame.setAttribute('aria-hidden', 'true');
-  frame.appendChild(el('div', 'acm-media-road'));
+  frame.innerHTML = CHANNEL_ART;
   const caption = el('div', 'acm-media-caption');
   const captionText = el('span', null, TIPS[0]);
   caption.appendChild(captionText);
@@ -470,9 +497,9 @@ export function mount(rootEl, game = {}) {
     });
     const cell = SECTION_OF[selected];
     railBtns.forEach((btn, i) => btn.classList.toggle('is-selected', i === cell));
-    sectionTitle.textContent = RAIL[cell].label;
+    sectionTitle.textContent = cell >= 0 ? RAIL[cell].label : MENU_ITEMS[selected].label;
     sectionSub.textContent = MENU_ITEMS[selected].sub;
-    section.style.top = `${61 + cell * 75}px`; // side top44; cell row +14
+    section.style.top = `${61 + (cell >= 0 ? cell : 3) * 75}px`; // side top44; cell row +14
     if (focus) buttons[selected].focus({ preventScroll: true });
   }
 
@@ -518,6 +545,13 @@ export function mount(rootEl, game = {}) {
         el('p', null, 'Every car, track and menu in WEB-AC is fictional and made for this game.'),
         el('p', null, `Build ${version}. Thanks for playing — see you at the apex.`),
       );
+    } else if (kind === 'replays') {
+      sheetKicker.textContent = 'WEB-AC';
+      sheetTitle.textContent = 'Replays';
+      sheet.setAttribute('aria-label', 'Replays');
+      sheetBody.append(el('p', null,
+        'No replay has been recorded yet. Finish a session and your last '
+        + 'drive will be waiting here to watch back.'));
     } else {
       sheetKicker.textContent = 'Before you roll out';
       sheetTitle.textContent = 'How to Play';
@@ -551,6 +585,7 @@ export function mount(rootEl, game = {}) {
     overlay.classList.remove('is-open');
     overlay.hidden = true;
     emit(game, 'ui:overlay', { open: false });
+    setSelected(selected); // restore rail pop / section title
     const target = (lastFocused && root.contains(lastFocused)) ? lastFocused : buttons[selected];
     if (target) target.focus({ preventScroll: true });
   }
@@ -570,8 +605,20 @@ export function mount(rootEl, game = {}) {
     listen(btn, 'click', () => activate(i));
   });
   railBtns.forEach((btn, i) => {
-    listen(btn, 'mouseenter', () => { if (!overlayOpen && i > 0) setSelected(RAIL[i].item); });
-    listen(btn, 'click', () => activate(RAIL[i].item));
+    listen(btn, 'mouseenter', () => { if (!overlayOpen && RAIL[i].item > 0) setSelected(RAIL[i].item); });
+    listen(btn, 'click', () => {
+      if (RAIL[i].item >= 0) return activate(RAIL[i].item);
+      // Replays: real replay if one exists, else AC-style empty state.
+      let started = false;
+      try { started = typeof game.startReplay === 'function' && game.startReplay(); } catch (_) { started = false; }
+      if (!started) {
+        railBtns.forEach((b, j) => b.classList.toggle('is-selected', j === i));
+        sectionTitle.textContent = 'Replays';
+        sectionSub.textContent = 'Watch your last session back';
+        section.style.top = `${61 + i * 75}px`;
+        openSheet('replays');
+      }
+    });
   });
   listen(creditsBtn, 'click', () => openSheet('credits'));
   listen(closeBtn, 'click', closeSheet);

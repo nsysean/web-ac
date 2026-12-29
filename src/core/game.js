@@ -803,15 +803,18 @@ export class Game {
     this._vehicles = [];
   }
 
-  _newScene(timeOfDay, weather) {
+  _newScene(timeOfDay, weather, exactConditions = false) {
     this._disposeScene();
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x87a5c4);
     try {
       this.environment = new Environment(this.scene, { quality: this._builderQuality() });
-      const cfg = this.config || {};
+      // Exact Quick Drive conditions only for a race build: menu/fallback
+      // backdrops must not inherit a stale race's clock/weather/grip.
+      const cfg = exactConditions ? (this.config || {}) : {};
       this.environment.set(timeOfDay, weather,
-        { timeClock: cfg.timeClock, weatherPreset: cfg.weatherPreset });
+        { timeClock: cfg.timeClock, weatherPreset: cfg.weatherPreset,
+          gripPreset: cfg.gripPreset, ambientC: cfg.ambientC });
     } catch (e) {
       this._disable('environment', e);
       this.environment = null;
@@ -996,7 +999,48 @@ export class Game {
     opponents = clamp(Math.round(opponents) || 0, 0, 11);
     let laps = config.laps;
     if (!laps || laps < 1) laps = (mode === 'practice' || mode === 'timetrial') ? 999 : 3;
+    // AC AI sliders (recon modes/multiplayer-ai.md §3): strength % (presets
+    // Easy 88 / Medium 94 / Hard 98 / Alien 100), aggression % separate from
+    // pace (recommended ~50), variation % spreads each driver below strength.
+    // Accept percents or 0..1 fractions from any UI.
+    const pct = (v, dflt, lo, hi) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return dflt;
+      return clamp(n > 0 && n <= 1.5 ? n * 100 : n, lo, hi);
+    };
+    const aiStrength = pct(config.aiStrength ?? config.strength, 94, 70, 105);
+    const aiAggression = pct(config.aiAggression ?? config.aggression, 50, 0, 100);
+    const aiVariation = pct(config.aiVariation ?? config.variation, 5, 0, 15);
+    // Exact Quick Drive conditions: without these the coarse enums below
+    // collapse Heavy Fog ≡ Light Fog and 16:30 ≡ 18:00 in the race
+    // (environment.set reads timeClock/weatherPreset/gripPreset/ambientC;
+    // director reads penalties/qualiMinutes). Validate, never drop.
+    const clockRaw = config.timeClock;
+    const clockNum = typeof clockRaw === 'string' && clockRaw.includes(':')
+      ? Number(clockRaw.split(':')[0]) + Number(clockRaw.split(':')[1]) / 60
+      : Number(clockRaw);
+    const timeClock = Number.isFinite(clockNum)
+      ? Math.round(clamp(clockNum, 8, 18) * 2) / 2 : undefined;
+    const weatherPreset = ['heavyFog', 'lightFog', 'clear', 'midClear',
+      'lightClouds', 'midClouds', 'heavyClouds', 'rain'].includes(config.weatherPreset)
+      ? config.weatherPreset : undefined;
+    const gripPreset = ['dusty', 'old', 'slow', 'green', 'fast', 'optimum']
+      .includes(config.gripPreset) ? config.gripPreset : 'fast';
+    const ambientNum = Number(config.ambientC);
+    const ambientC = Number.isFinite(ambientNum) ? clamp(ambientNum, 10, 36) : 22;
+    const penalties = config.penalties === false ? 'off'
+      : ['off', 'casual', 'strict'].includes(config.penalties) ? config.penalties : 'casual';
+    const gridType = ['sameCar', 'sameClass'].includes(config.gridType)
+      ? config.gridType : 'sameCar';
+    const qualiNum = Number(config.qualiMinutes);
+    const qualiMinutes = Number.isFinite(qualiNum) && qualiNum > 0
+      ? clamp(Math.round(qualiNum), 1, 60) : 10;
     return {
+      aiStrength, aiAggression, aiVariation,
+      timeClock, weatherPreset, gripPreset, ambientC,
+      penalties, gridType, qualiMinutes,
+      startPos: ['last', 'random', 'pole'].includes(config.startPos)
+        ? config.startPos : undefined,
       mode,
       carId: carDef.id,
       trackId: trackDef.id,
@@ -1036,6 +1080,8 @@ export class Game {
       this._mountScreen('menu', menuUI);
       return false;
     }
+    await this._completeLoading();
+    if (token !== this._raceToken) { this._hideLoading(); return false; }
     this._hideLoading();
     this._mountHud();
     this._startRaceAudio(this.player.carDef);
@@ -1063,7 +1109,7 @@ export class Game {
     const trackDef = TRACKS.find((t) => t.id === cfg.trackId) || TRACKS[0];
     this.trackDef = trackDef;
     this._menuBackdrop = false;
-    this._newScene(cfg.timeOfDay, cfg.weather);
+    this._newScene(cfg.timeOfDay, cfg.weather, true);
     this.track = buildTrack(trackDef, this.scene, { quality: this._builderQuality() });
     try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: this.settings.quality || 'high' }); }
     catch (e) { console.warn('[web-ac] scenery failed', e); this.scenery = null; }
@@ -1114,7 +1160,10 @@ export class Game {
     for (let i = 0; i < total; i++) {
       const isPlayer = i === 0;
       const sameClass = CARS.filter((c) => c.class === carDef.class);
-      const def = isPlayer ? carDef : sameClass[Math.floor(Math.random() * sameClass.length)] || carDef;
+      // CM Grid type: "Same car" (default) = player's model in other
+      // liveries; "Same class" = random same-class models.
+      const def = isPlayer || cfg.gridType === 'sameCar' ? carDef
+        : sameClass[Math.floor(Math.random() * sameClass.length)] || carDef;
       const color = isPlayer
         ? cfg.color
         : (def.colors && def.colors[Math.floor(Math.random() * def.colors.length)]) || '#888888';
@@ -1125,10 +1174,19 @@ export class Game {
       this.scene.add(mesh);
       syncCarMesh(mesh, vehicle.state, 0);
       this._setHeadlights(mesh, headlightsOn);
-      const skill = isPlayer ? 1 : clamp(0.62 + Math.random() * 0.33, 0, 1);
+      // AC variation: each driver sits at strength − U(0, variation), so the
+      // default 94/5 field is 89–94% — not the old uniform 62–95% roll,
+      // whose slowest cars ran ~12% off the fastest one's target speed.
+      const skill = isPlayer ? 1
+        : clamp((cfg.aiStrength - Math.random() * cfg.aiVariation) / 100, 0.7, 1.05);
       let ai = null;
       if (!isPlayer) {
-        try { ai = new AIController(skill, racingLine, { carDef: def, seed: 1000 + i * 7919 }); } catch (e) { console.warn('[web-ac] AI init failed', e); }
+        try {
+          ai = new AIController(skill, racingLine, {
+            carDef: def, seed: 1000 + i * 7919,
+            aggression: cfg.aiAggression / 100,
+          });
+        } catch (e) { console.warn('[web-ac] AI init failed', e); }
       }
       this.entries.push({
         index: i,
@@ -1205,7 +1263,13 @@ export class Game {
     this._stepCount = 0;
     this._lastSeenLap = 1;
     this._lapStartRaceTime = 0;
-    this.countdownT = (cfg.mode === 'race' || cfg.mode === 'quali') ? 3.2 : 0.6;
+    // Race: director owns the AC start-lights sequence (dark housing, 5 reds
+    // at 1 s, random hold, lights out). Other modes spawn in pits in AC —
+    // just a brief hold here, no lights.
+    this.countdownT = cfg.mode === 'race' && this.director
+      ? this.director.countdownRemainingSec : 0.6;
+    this._lastLitShown = 0;
+    try { setStartLights(this.track, 0); } catch (e) { /* noop */ }
     this.message = '';
     this.messageT = 0;
     this._frameErrorShown = false;
@@ -1233,33 +1297,72 @@ export class Game {
     this._hideLoading();
     const el = document.createElement('div');
     el.className = 'web-ac-loading';
-    // Vanilla AC loading: near-black, square corners, session-colour rule.
-    const sess = { race: '#e10600', quali: '#f5c518', practice: '#2ecc71', timetrial: '#2e9bff' }[cfg.mode] || '#e10600';
-    const modeLabel = { race: 'Race', quali: 'Qualifying', practice: 'Practice', timetrial: 'Hotlap' }[cfg.mode] || cfg.mode;
-    el.style.cssText =
-      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;' +
-      'background:#0b0b0e;color:#fff;z-index:40;pointer-events:auto;' +
-      'font-family:"Segoe UI",Inter,system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;';
+    // Vanilla AC loading (recon/ui/loading-pause-results-deep.md \u00a71.1):
+    // sparse corner text on a darkened backdrop \u2014 NO panel/card/tips/cancel.
+    // Car name top-left large+light, spec line under it, track name + white
+    // outline (red start dot), bottom-left "Car (car #n/total)" status,
+    // hairline progress along the very bottom. Backdrop is an original
+    // procedural gradient + faint circuit outline (no ripped photo).
     const track = TRACKS.find((t) => t.id === cfg.trackId);
     const car = CARS.find((c) => c.id === cfg.carId);
-    const laps = cfg.laps >= 999 ? 'Open session' : `${cfg.laps} laps`;
-    const field = cfg.opponents > 0 ? `${cfg.opponents + 1} cars` : 'Solo';
+    const carName = car ? `${car.brand || ''} ${car.name || ''}`.trim() : 'Loading';
+    const spec = car ? [
+      Array.isArray(car.gears) ? `${car.gears.length} gears` : null,
+      car.powerHp ? `${car.powerHp} bhp` : null,
+      car.torqueNm ? `${car.torqueNm} Nm` : null,
+      car.massKg ? `${car.massKg} kg` : null,
+    ].filter(Boolean).join('  \u00b7  ') : '';
+    const total = 1 + (cfg.opponents || 0);
+    // Outline SVG from the shipped spline control points (same geometry the
+    // world builds), normalised into a 170x120 box, start dot on point 0.
+    let outline = '';
+    const pts = track && Array.isArray(track.controlPoints) ? track.controlPoints : [];
+    if (pts.length > 2) {
+      const xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minZ = Math.min(...zs), maxZ = Math.max(...zs);
+      const sc = Math.min(158 / Math.max(1, maxX - minX), 108 / Math.max(1, maxZ - minZ));
+      const ox = (170 - (maxX - minX) * sc) / 2, oz = (120 - (maxZ - minZ) * sc) / 2;
+      const xy = pts.map((q) => [ox + (q[0] - minX) * sc, oz + (q[1] - minZ) * sc]);
+      const d = xy.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(' ') + ' Z';
+      outline = `<svg width="170" height="120" viewBox="0 0 170 120" aria-hidden="true">`
+        + `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>`
+        + `<circle cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="3.5" fill="#e10600"/></svg>`;
+    }
+    el.style.cssText =
+      'position:absolute;inset:0;color:#fff;z-index:40;pointer-events:auto;overflow:hidden;' +
+      'background:radial-gradient(120% 90% at 72% 38%,#23272e 0%,#121418 46%,#070809 100%);' +
+      'font-family:Inter,Roboto,system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;';
     el.innerHTML =
-      '<style>@keyframes web-ac-load{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}</style>' +
-      `<div style="width:min(560px,92vw);background:#16151b;border:1px solid #2e2e34;border-top:3px solid ${sess};padding:26px 30px 22px">` +
-      `<div style="font-size:11px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#9a9a9a">${escHtml(modeLabel)}</div>` +
-      `<div style="font-size:30px;font-weight:700;line-height:1.15;margin:8px 0 4px">${escHtml((track && track.name) || 'Loading')}</div>` +
-      `<div style="color:#b5b5b5;font-size:14px">${escHtml((car && car.name) || '')}</div>` +
-      `<div style="display:flex;gap:22px;margin:18px 0 20px;padding:12px 0;border-top:1px solid #2e2e34;border-bottom:1px solid #2e2e34;font-size:13px;color:#9a9a9a">` +
-      `<span>${escHtml(laps)}</span><span>${escHtml(field)}</span>` +
-      `<span style="text-transform:capitalize">${escHtml(cfg.timeOfDay)}</span>` +
-      `<span style="text-transform:capitalize">${escHtml(cfg.weather)}</span></div>` +
-      '<div style="height:3px;background:#2e2e34;overflow:hidden">' +
-      `<div style="height:100%;width:40%;background:${sess};animation:web-ac-load 1.1s ease-in-out infinite"></div></div>` +
-      '<div style="margin-top:12px;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#9a9a9a">Loading session</div>' +
-      '</div>';
+      '<style>@keyframes web-ac-load{from{width:2%}to{width:86%}}</style>' +
+      `<div style="position:absolute;right:-40px;top:16%;opacity:.13;transform:scale(3.4);transform-origin:top right">${outline}</div>` +
+      '<div style="position:absolute;left:3%;top:6%;max-width:62vw;text-shadow:0 1px 8px rgba(0,0,0,.8)">' +
+      `<div style="font-size:clamp(26px,3.4vw,44px);font-weight:300;line-height:1.12">${escHtml(carName)}</div>` +
+      (spec ? `<div style="margin-top:8px;font-size:15px;color:#9a9a9a">${escHtml(spec)}</div>` : '') +
+      '<div style="display:flex;align-items:center;gap:22px;margin-top:30px">' +
+      `<div style="font-size:clamp(19px,2.2vw,28px);font-weight:400">${escHtml((track && track.name) || '')}</div>` +
+      `<div>${outline}</div></div></div>` +
+      `<div data-load-status style="position:absolute;left:2%;bottom:4.5%;font-size:14px;color:#e8e8e8">` +
+      `${escHtml(carName)} (car #1/${total})</div>` +
+      '<div data-load-pct style="position:absolute;right:2%;bottom:4.5%;font-size:14px;color:#e8e8e8"></div>' +
+      '<div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.15)">' +
+      '<div data-load-bar style="height:100%;width:2%;background:#e10600;animation:web-ac-load 2.6s ease-out forwards"></div></div>';
     this._overlayRoot.appendChild(el);
     this._loadingEl = el;
+  }
+
+  // AC shows LOADING COMPLETE at the end of the status line before cutting
+  // to the grid/pits; hold it briefly so it is actually readable.
+  async _completeLoading() {
+    const el = this._loadingEl;
+    if (!el) return;
+    const status = el.querySelector('[data-load-status]');
+    const pct = el.querySelector('[data-load-pct]');
+    const bar = el.querySelector('[data-load-bar]');
+    if (status) status.textContent = 'LOADING COMPLETE';
+    if (pct) pct.textContent = '100%';
+    if (bar) { bar.style.animation = 'none'; bar.style.width = '100%'; }
+    await new Promise((r) => setTimeout(r, 350));
   }
 
   _hideLoading() {
@@ -1320,14 +1423,17 @@ export class Game {
     el.style.cssText =
       'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;' +
       'background:rgba(6,8,12,.55);z-index:30;pointer-events:auto;font:15px system-ui,sans-serif;';
+    // Fallback must be the same bare vanilla list as results.mountPause:
+    // Resume / Back to pits / Restart Session / Replay / Exit, square
+    // corners, near-black panel, red hover — no Settings/Photo entries.
     el.innerHTML =
-      '<div style="background:#12181f;border:1px solid #2b3646;border-radius:10px;padding:24px 28px;min-width:260px;color:#e8ecf1">' +
-      '<h2 style="margin:0 0 16px;font-size:20px">Paused</h2>' +
-      ['resume:Resume', 'pits:Back to pits', 'restart:Restart session', 'settings:Settings', 'photo:Photo mode', 'finish:Finish session', 'menu:Quit to menu']
+      '<div style="background:rgba(22,21,27,.94);border:1px solid #2e2e34;width:min(340px,94vw);padding:14px 0;color:#fff">' +
+      ['resume:Resume', 'pits:Back to pits', 'restart:Restart Session', 'replay:Replay', 'exit:Exit']
         .map((str) => {
           const [act, label] = str.split(':');
-          return `<button data-act="${act}" style="display:block;width:100%;margin:6px 0;padding:10px 14px;` +
-            `background:#1b232e;color:#e8ecf1;border:1px solid #2b3646;border-radius:6px;cursor:pointer;text-align:left">${label}</button>`;
+          return `<button data-act="${act}" style="display:block;width:100%;padding:12px 22px;` +
+            `background:transparent;color:#fff;border:0;border-top:1px solid #26262c;cursor:pointer;text-align:left;font:inherit" ` +
+            `onmouseover="this.style.background='#e10600'" onmouseout="this.style.background='transparent'">${label}</button>`;
         }).join('') +
       '</div>';
     el.addEventListener('click', (e) => {
@@ -1337,10 +1443,8 @@ export class Game {
       if (act === 'resume') this.resume();
       else if (act === 'pits') this.backToPits();
       else if (act === 'restart') this.restartRace();
-      else if (act === 'settings') this.showSettings();
-      else if (act === 'photo') { this._hidePause(); this.togglePhoto(true); }
-      else if (act === 'finish') this.finishSession();
-      else if (act === 'menu') this.toMenu();
+      else if (act === 'replay') this.startReplay();
+      else if (act === 'exit') this.toMenu();
     });
     this._overlayRoot.appendChild(el);
     this._pauseEl = el;
@@ -1907,17 +2011,23 @@ export class Game {
     this._stepCount++;
 
     if (inCountdown) {
-      try { setStartLights(this.track, clamp(Math.ceil(3.2 - this.countdownT), 0, 5)); } catch (e) { /* noop */ }
-      const prev = Math.ceil(this.countdownT);
-      this.countdownT -= dt;
-      const now = Math.ceil(this.countdownT);
-      if (now !== prev && now >= 1 && now <= 3) this._sfx('countdown');
+      // Single source of truth: director.startLights drives HUD housing and
+      // the track gantry alike. Vanilla AC: reds out together = GO, no green.
+      const isRace = this.config && this.config.mode === 'race';
+      if (isRace && this.director) {
+        this.countdownT = this.director.countdownRemainingSec;
+        const lit = this.director.startLights.lit;
+        try { setStartLights(this.track, lit); } catch (e) { /* noop */ }
+        if (lit > (this._lastLitShown || 0)) this._sfx('countdown');
+        this._lastLitShown = lit;
+      } else {
+        this.countdownT -= dt;
+      }
       const directorRunning = this.director && this.director.phase === 'running';
-      if (this.countdownT <= 0 || (directorRunning && this.countdownT <= 0.05)) {
+      if ((isRace && directorRunning) || (!isRace && this.countdownT <= 0)) {
         this.countdownT = 0;
-        try { setStartLights(this.track, 'green'); } catch (e) { /* noop */ }
+        try { setStartLights(this.track, 0); } catch (e) { /* noop */ }
         this._setState('race');
-        this._setMessage('GO!', 1.2);
         this._sfx('go');
         this._lapStartRaceTime = this.raceTime;
         if (this.ghostRecorder) { try { this.ghostRecorder.startLap(0); } catch (e) { this._disable('ghost', e); } }
@@ -2054,7 +2164,9 @@ export class Game {
     d.standings = this._standings();
     d.playerIndex = this.playerIndex;
     d.positions = this._hudPositions;
-    d.countdown = this.state === 'countdown' ? Math.max(0, Math.ceil(this.countdownT)) : 0;
+    d.countdown = this.state === 'countdown' && this.config && this.config.mode === 'race'
+      ? Math.max(0, Math.ceil(this.countdownT)) : 0;
+    d.startLights = this.director ? this.director.startLights : null;
     d.message = this.message;
     d.mode = this.config ? this.config.mode : 'race';
     d.totalLaps = this.config ? this.config.laps : 0;
@@ -2072,7 +2184,8 @@ export class Game {
   _updateHud(dt = HUD_INTERVAL) {
     if (!this._hudHandle || typeof this._hudHandle.update !== 'function') return;
     this._hudAcc += dt;
-    const countdownShown = this.state === 'countdown' ? Math.ceil(this.countdownT) : 0;
+    const countdownShown = this.state === 'countdown'
+      ? Math.ceil(this.countdownT) * 10 + (this.director ? this.director.startLights.lit : 0) : 0;
     if (countdownShown !== this._lastCountdownShown) {
       this._lastCountdownShown = countdownShown;
       this._hudForce = true;

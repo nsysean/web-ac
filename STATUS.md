@@ -1,6 +1,17 @@
 # WEB-AC STATUS — overnight continuation handoff
 
 **Updated:** 30 Dec 2026, ~02:40 HKT (build coordinator, post wave-2 integration)
+**Overnight check 03:20 HKT:** 15 reviewers actively editing (files changing minute-by-minute,
+coordinator running) — no duplicate coordinator spawned. Pages https://ensy.zip/web-ac/ = 200.
+RAM critical (~235–406 MiB available), so node tests were NOT re-run this check (last run 38/38
+at 02:25 HKT, before reviewer edits). **Remote divergence:** `origin/main` is 3 commits ahead of
+local base `18a927b` — `dfa6d90`/`7be3e1e`/`81c66f3` by nsysean (realism/visual overhaul + harder
+AI, 02:34–02:55 HKT) — overlapping reviewer edits in `src/core/game.js`, `src/physics/vehicle.js`,
+`src/race/ai.js`, `src/world/scenery.js`, `src/world/track.js`. Snapshot commit preserves reviewer
+work locally; integration merge with origin/main must happen before push can succeed (never
+force-push). Do not merge into the live tree while reviewers are mid-edit without coordinating.
+`git merge-tree` vs origin/main: content conflicts in `src/core/game.js`, `src/physics/vehicle.js`,
+`src/race/ai.js` (scenery/track auto-merge clean).
 **Live site (GitHub Pages):** https://ensy.zip/web-ac/ — repo `nsysean/web-ac` (public), Pages source
 `main` `/`, `.nojekyll` present. **All asset paths must stay relative** (`/web-ac/` subpath).
 Every push to `main` redeploys; push snapshots often; never force-push.

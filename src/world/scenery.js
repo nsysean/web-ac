@@ -123,31 +123,40 @@ const PROFILES = {
     bridges: [{ match: 'roggia', backM: 70, label: 'WEB-AC' }, { atStart: 0.028, label: 'GRAND PRIX' }],
   },
   spa: {
+    // Ardennes forest walls, villages hidden, stands only at the pit complex
+    // + Raidillon/Les Combes/Pouhon/Bus Stop clusters (recon spa-corners-deep).
     treeMul: 1.55, pineShare: 0.74, treeH: 1.38, treeLat: [8, 60],
-    hillH: 1.2, mountains: 0, snow: false, houses: 0.22, pond: false,
-    flood: 0.3, billboards: 0.55, adBoards: 0.6, marshalM: 520, ground: 0.8,
+    hillH: 1.2, mountains: 0, snow: false, houses: 0.05, pond: false,
+    flood: 0.15, billboards: 0.55, adBoards: 0.6, marshalM: 520, ground: 0.8,
     pitLen: 134, mainStand: 72, crowdAccent: 0.18, forestWall: true, mist: true, stream: true,
+    blimp: false,
     stands: [
       { match: 'la source', width: 54, rows: 9, label: 'WEB-AC  •  HAIRPIN' },
+      { match: 'eau rouge', width: 72, rows: 11, label: 'WEB-AC  •  RED WATER' },
+      { match: 'les combes', width: 48, rows: 8, label: 'WEB-AC  •  THE VALLEYS' },
+      { match: 'pouhon', width: 44, rows: 7, label: 'WEB-AC  •  DOUBLE LEFT' },
       { match: 'bus stop', width: 48, rows: 8, label: 'WEB-AC  •  FINAL CHICANE' },
     ],
     banks: [
-      { match: 'eau rouge', width: 56 }, { match: 'les combes', width: 48 },
+      { match: 'les combes', width: 48 },
       { match: 'pouhon', width: 52 }, { match: 'blanchimont', width: 46 },
     ],
-    bridges: [{ match: 'kemmel', backM: -160, label: 'WEB-AC' }],
+    bridges: [], // bridge inventory unverified in recon; none invented
   },
   brands: {
-    treeMul: 0.85, pineShare: 0.12, treeH: 0.92, treeLat: [7, 54],
-    hillH: 0.45, mountains: 0, snow: false, houses: 0.3, pond: false,
-    flood: 0.5, billboards: 0.8, adBoards: 0.85, marshalM: 380, ground: 1.15,
-    pitLen: 86, mainStand: 58, crowdAccent: 0.12,
+    // Compact Kent woodland club circuit: small stands + grass spectator
+    // banks (Southbank/Hailwood), no village/blimp/floodlight farm (recon
+    // remaining-tracks-scenery-deep §4, gap-shipped-circuits §1c).
+    treeMul: 0.95, pineShare: 0.12, treeH: 0.92, treeLat: [7, 54],
+    hillH: 0.45, mountains: 0, snow: false, houses: 0.05, pond: false,
+    flood: 0.1, billboards: 0.4, adBoards: 0.6, marshalM: 380, ground: 1.15,
+    pitLen: 86, mainStand: 44, crowdAccent: 0.12, blimp: false,
     stands: [{ match: 'paddock', width: 44, rows: 7, label: 'WEB-AC  •  CLUB CIRCUIT' }],
     banks: [
       { match: 'druids', width: 42 }, { match: 'graham hill', width: 40 },
       { match: 'clearways', width: 46 }, { match: 'surtees', width: 38 },
     ],
-    bridges: [{ match: 'paddock', backM: 55, label: 'WEB-AC' }],
+    bridges: [],
   },
 };
 function profileFor(trackDef, themeName) {
@@ -1430,7 +1439,7 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
   /* Start complex: pit building one side, main grandstand the other. */
   const pit = buildPitBuilding(ctx, { length: ctx.profile.pitLen ?? 118 });
   const pitProgress = ctx.startProgress + 26 / ctx.length;
-  const pitSide = placeStructure(ctx, group, pit, pitProgress, -1, ctx.barrier + 9, 64, 46);
+  const pitSide = placeStructure(ctx, group, pit, pitProgress, 1, ctx.barrier + 9, 64, 46); // +1 = pit-lane side (track.js)
   stats.pitBuilding = pitSide !== 0;
 
   const mainStand = buildGrandstand(ctx, { width: ctx.profile.mainStand ?? 78, rows: 11, label: 'WEB-AC  •  GRAND PRIX' });
@@ -1483,7 +1492,7 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
   stats.trees = trees.count;
   Object.assign(stats, buildGroundCover(ctx, group));
   Object.assign(stats, buildHorizon(ctx, group));
-  stats.blimp = buildBlimp(ctx, group);
+  stats.blimp = ctx.profile.blimp === false ? 0 : buildBlimp(ctx, group);
 
   if (scene && typeof scene.add === 'function') scene.add(group);
 

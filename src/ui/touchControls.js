@@ -145,6 +145,7 @@ const CSS = `
 .wtc-corner{width:54px;height:54px;border-radius:50%}
 .wtc-corner svg{width:52%}
 .wtc-corner .wtc-label{font-size:8px}
+.wtc-small .wtc-label{font-size:9px;letter-spacing:.02em} /* HANDBRK clipped at 50-55px */
 @media (max-height:500px){
   .wtc-steerpad{height:clamp(80px,30vmin,104px)}
   .wtc-pedal{height:clamp(96px,42vmin,150px)}
@@ -155,7 +156,9 @@ const CSS = `
 }
 @media (orientation:portrait){
   .wtc-steerpad{width:clamp(156px,48vw,240px)}
-  .wtc-pedal{height:clamp(132px,30vmin,176px)}
+  /* shorter pedals: portrait HUD (speedo/delta) lives above the clusters */
+  .wtc-pedal{height:clamp(112px,26vmin,150px)}
+  .wtc-bottom-right{gap:10px}
 }
 `;
 

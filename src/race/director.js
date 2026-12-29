@@ -4,7 +4,7 @@
 //
 //   new RaceDirector(config, track, entries)
 //     config  { mode:'race'|'practice'|'timetrial'|'quali', laps, opponents,
-//               qualiMinutes (default 5), countdownSec (race, default 3), ... }
+//               qualiMinutes (default 5), countdownSec (race; default = AC lights sequence), ... }
 //               aliases accepted: quickRace, hotlap/timeTrial, qualifying.
 //     track   built track { sampleSurface(x,z)->{progress,lateral,surface},
 //               checkpoints:[progress...], lengthM, width? }
@@ -17,10 +17,12 @@
 //               Returns standings. dt is seconds (clamped to 0.25).
 //   director.phase          'countdown' | 'running' | 'finished'
 //   director.countdownSec   integer 3..0 during countdown, else 0
-//   director.startLights    { lit, total, state } 5 reds lit in sequence,
-//                           then a random hold (0.2-1.5 s, capped inside
-//                           countdownSec so phase timing is unchanged),
-//                           lights out = GO. state: 'red'|'hold'|'out'|'off'.
+//   director.startLights    { lit, total, state } dark housing 1.2 s, then
+//                           5 reds at 1.0 s intervals, random hold 0.2-1.5 s,
+//                           all out together = GO (no green, vanilla AC).
+//                           Explicit countdownSec instead fixes the total
+//                           (reds fill evenly, hold capped inside it).
+//                           state: 'red'|'hold'|'out'|'off'.
 //                           config: startHoldSec (fixed), holdMinSec/
 //                           holdMaxSec, randomHold:false, seed/rng,
 //                           startRule:'driveThrough'(default)|'locked'|
@@ -58,7 +60,7 @@
 //               {type:'qualiOvertime',deadlineMs}
 //
 // Modes:
-//   race      3-2-1-GO countdown, config.laps laps (default 3). Session ends
+//   race      start-lights countdown, config.laps laps (default 3). Session ends
 //             when the player finishes or every AI has finished; unfinished
 //             cars are classified by total progress at that moment.
 //   practice  no countdown, no finish, free laps; leaderboard by best lap.
@@ -206,17 +208,16 @@ export class RaceDirector {
     this.playerIndex = this.hasPlayer
       ? this.entries.findIndex((e) => e.isPlayer) : 0;
 
-    const cd = finite(this.config.countdownSec ?? this.config.countdownSeconds, 3);
-    this._countdownRemaining = this.mode === 'race' && cd > 0 ? cd : 0;
-    this._countdownTotal = this._countdownRemaining;
-    // Start lights: 5 reds in sequence, then a random hold, then out.
-    // The hold is carved out of countdownSec (capped at 40% of it) so the
-    // total countdown — and anything synced to it — does not change; with
-    // countdownSec >= ~6.5 the reds land at AC's 1 s intervals.
     this._lightsTotal = this.config.startLights === false ? 0
       : clamp(Math.round(finite(this.config.startLights, 5)), 0, 5);
+    // Start lights (vanilla AC, recon hud/minimap-flags-penalties-pit §6):
+    // dark housing get-ready, 5 reds at 1.0 s intervals, random hold
+    // 0.2-1.5 s with all five lit, all extinguish together = GO (no green).
+    // An explicit countdownSec (tests/tools) keeps the old contract: total
+    // is exactly that, reds fill evenly, hold carved out (capped at 40%).
+    const cdExplicit = finite(this.config.countdownSec ?? this.config.countdownSeconds);
     let hold = 0;
-    if (this._countdownTotal > 0 && this._lightsTotal > 0) {
+    if (this.mode === 'race' && this._lightsTotal > 0) {
       const fixed = finite(this.config.startHoldSec);
       if (fixed !== null) hold = Math.max(0, fixed);
       else if (this.config.randomHold !== false) {
@@ -224,8 +225,23 @@ export class RaceDirector {
         const hi = Math.max(lo, finite(this.config.holdMaxSec, 1.5));
         hold = lo + this._rng() * (hi - lo);
       }
-      hold = Math.min(hold, this._countdownTotal * 0.4);
     }
+    if (cdExplicit !== null) {
+      this._countdownRemaining = this.mode === 'race' && cdExplicit > 0 ? cdExplicit : 0;
+      this._lightsReadySec = null; // legacy even-fill pacing
+      if (this._countdownRemaining > 0) hold = Math.min(hold, this._countdownRemaining * 0.4);
+      else hold = 0;
+    } else if (this.mode === 'race' && this._lightsTotal > 0) {
+      this._lightsReadySec = Math.max(0, finite(this.config.lightsReadySec, 1.2));
+      this._lightsIntervalSec = Math.max(0.1, finite(this.config.lightsIntervalSec, 1.0));
+      this._countdownRemaining = this._lightsReadySec
+        + (this._lightsTotal - 1) * this._lightsIntervalSec + hold;
+    } else {
+      this._lightsReadySec = null;
+      this._countdownRemaining = 0;
+      hold = 0;
+    }
+    this._countdownTotal = this._countdownRemaining;
     this._holdSec = hold;
     this._lightsLit = 0;
     this._lightsState = this._countdownTotal > 0 && this._lightsTotal > 0 ? 'red' : 'off';
@@ -341,6 +357,16 @@ export class RaceDirector {
       currentLapMs: this._currentLapMs(e),
       lastLapMs: e.lastLapMs, bestLapMs: e.bestLapMs,
       deltaMs: this._deltaMs(e),
+      // Reviewer8: pacing = d(delta)/dt (bar colour), awaitingStart = out lap
+      // (hide delta), sector times for purple/green/yellow sector chips.
+      pacingMsPerSec: this._timerValue(e, 'deltaMs') !== null
+        ? this._timerValue(e, 'pacingMsPerSec') : null,
+      awaitingStart: e.lapStartMs === null,
+      outLap: e.lapStartMs === null,
+      lastLapValid: e.timer ? e.timer.lastLapValid : null,
+      currentSectorsMs: e.timer ? [...e.timer.currentLapSectorsMs] : [],
+      bestSectorsMs: e.timer ? [...e.timer.bestSectorsMs] : [],
+      theoreticalBestMs: e.timer ? e.timer.theoreticalBestMs : null,
       sector: this._sector(e),
       sectorCount: this.checkpoints.length ? this.checkpoints.length + 1 : 3,
       lastSectorMs: e.lastSectorMs,
@@ -642,12 +668,21 @@ export class RaceDirector {
   _updateLights() {
     if (this._lightsTotal <= 0 || this.phase !== 'countdown') return;
     const elapsed = this._countdownTotal - Math.max(0, this._countdownRemaining);
-    const lightsPhase = Math.max(0.01, this._countdownTotal - this._holdSec);
-    // Reds fill evenly across the pre-hold phase; all lit through the hold.
-    const lit = clamp(
-      Math.floor((elapsed / lightsPhase) * this._lightsTotal) + 1,
-      1, this._lightsTotal);
-    const state = elapsed >= lightsPhase ? 'hold' : 'red';
+    let lit, state;
+    if (this._lightsReadySec !== null && this._lightsReadySec !== undefined) {
+      // AC pacing: housing dark through get-ready, then one red per interval.
+      const t = elapsed - this._lightsReadySec;
+      lit = t < 0 ? 0 : clamp(Math.floor(t / this._lightsIntervalSec) + 1, 1, this._lightsTotal);
+      state = lit >= this._lightsTotal
+        && t >= (this._lightsTotal - 1) * this._lightsIntervalSec ? 'hold' : 'red';
+    } else {
+      const lightsPhase = Math.max(0.01, this._countdownTotal - this._holdSec);
+      // Explicit countdownSec: reds fill evenly; all lit through the hold.
+      lit = clamp(
+        Math.floor((elapsed / lightsPhase) * this._lightsTotal) + 1,
+        1, this._lightsTotal);
+      state = elapsed >= lightsPhase ? 'hold' : 'red';
+    }
     if (lit !== this._lightsLit || state !== this._lightsState) {
       this._lightsLit = lit;
       this._lightsState = state;

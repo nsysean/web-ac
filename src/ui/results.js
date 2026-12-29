@@ -28,7 +28,7 @@ const STYLE = `
   border-top:3px solid var(--ac-sess);box-shadow:0 18px 54px rgba(0,0,0,.62);
   animation:ac-fade .28s ease-out both}
 .ac-results-card{width:min(920px,96vw);max-height:94vh;overflow:auto;padding:22px 28px 20px}
-.ac-pause-card{width:min(340px,94vw);padding:20px 0 14px}
+.ac-pause-card{width:min(340px,94vw);padding:14px 0}
 @keyframes ac-fade{from{opacity:0}to{opacity:1}}
 .ac-results-kicker{font-size:11px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#9a9a9a}
 .ac-results-kicker b{color:var(--ac-sess);font-weight:800}
@@ -322,7 +322,10 @@ export function mount(rootEl, game, data) {
     const cols = [['Pos', ''], ['Driver', 'ac-l']];
     if (showCar) cols.push(['Car', 'ac-l ac-hide-sm']);
     if (showLaps) cols.push(['Laps', 'ac-hide-sm']);
-    cols.push([isTimed ? 'Gap' : 'Interval', ''], ['Best Lap', ''], ['Last Lap', 'ac-hide-sm']);
+    // Values below are gap-to-leader (winner = total time), so the column
+    // is AC's "Gap", not "Interval" (interval = to car ahead; recon
+    // race-weekend-rules.md §6, standings-position-gaps.md behaviour table).
+    cols.push(['Gap', ''], ['Best Lap', ''], ['Last Lap', 'ac-hide-sm']);
     for (const [label, cls] of cols) htr.appendChild(el('th', cls, label));
     thead.appendChild(htr);
     table.appendChild(thead);
@@ -404,9 +407,8 @@ export function mountPause(rootEl, game) {
   const s = shell(rootEl, 'ac-pause', 'Paused', config && config.mode);
   const card = el('div', 'ac-pause-card');
   s.wrap.appendChild(card);
-  card.appendChild(el('div', 'ac-pause-kicker',
-    modeLabel(config && config.mode)));
-  card.appendChild(el('h1', null, 'Paused'));
+  // Bare vanilla list (§2.1B): no invented "Paused" header/kicker — the
+  // frozen scene + list is the whole surface (aria-label carries the name).
 
   const resume = () => { s.unmount(); if (typeof game.resume === 'function') game.resume(); };
   const restart = () => {
@@ -433,22 +435,9 @@ export function mountPause(rootEl, game) {
   );
   card.appendChild(actions);
 
-  // Footer: Esc hint + (non-vanilla, kept reachable) settings/photo as
-  // small text links, deliberately outside the AC menu list.
-  const foot = el('div', 'ac-pause-foot');
-  const hint = el('div', 'ac-pause-hint');
-  hint.append(el('kbd', null, 'Esc'), document.createTextNode(' Resume'));
-  foot.appendChild(hint);
-  const extra = el('div', 'ac-pause-extra');
-  for (const [label, fn] of [['Settings', game.openSettings], ['Photo Mode', game.openPhoto]]) {
-    if (typeof fn !== 'function') continue;
-    const b = el('button', null, label);
-    b.type = 'button';
-    b.addEventListener('click', go(fn));
-    extra.appendChild(b);
-  }
-  if (extra.childNodes.length) foot.appendChild(extra);
-  card.appendChild(foot);
+  // No footer: vanilla pause has no Options/Settings/Photo entries at all
+  // (settings live in the launcher; photo is on its F8 binding). Shipping
+  // them as small links still ships the forbidden inventory on screen.
 
   // Esc resumes. Capture phase + stopPropagation so the game's own Esc handler
   // (which would re-open pause) doesn't also fire on the same keypress.

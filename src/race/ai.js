@@ -36,7 +36,7 @@
 //
 // opts: {
 //   carDef,          // cars.js entry (brakePower/topSpeedKmh/tyreGrip used if sane)
-//   aggression,      // 0..1, default = skill; later braking / closer following
+//   aggression,      // 0..1, default 0.5 (AC recommended; NOT tied to skill)
 //   seed,            // integer; per-driver personality (offset, noise, start delay)
 //   startDelay,      // seconds of launch reaction delay; default random 0.1..0.4
 //   trackWidth,      // metres, default 12 (only used to pick an overtake side)
@@ -85,7 +85,7 @@ export class AIController {
     this.skill = frac(skill, 0.8);
     this.opts = opts || {};
     const carDef = this.opts.carDef || {};
-    this.aggression = frac(this.opts.aggression, this.skill);
+    this.aggression = frac(this.opts.aggression, 0.5);
 
     // --- vehicle-ish parameters (defensive about carDef units) ---
     this.wheelbase = this.opts.wheelbase || carDef.wheelbaseM || carDef.wheelbase || 2.7;
@@ -652,9 +652,11 @@ export class AIController {
       }
 
       const brakingZone = bindSpeed < v - 2 && bindDist < 260 && lineAllowed < v + 2.5;
-      // Rare low-skill mistake: brake late entering a braking zone.
-      if (brakingZone && !this.wasBraking && this.skill < 0.65 &&
-          this._rng() < (0.65 - this.skill) * 0.3) {
+      // Rare mistake, rate ∝ (100 − strength): brake late entering a
+      // braking zone. (Old gate skill<0.65 could never fire at AC
+      // strengths 80–100, so the field was metronomic — recon §4.)
+      if (brakingZone && !this.wasBraking &&
+          this._rng() < clamp((1 - this.skill) * 0.12, 0, 0.04)) {
         this.mistakeTimer = 0.35 + this._rng() * 0.4;
       }
       this.wasBraking = brakingZone;

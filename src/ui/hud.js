@@ -112,14 +112,36 @@ const CSS = `
 .ac-sector-dot{flex:1;text-align:center;font-size:10px;font-weight:800;letter-spacing:.1em;
   padding:2px 0;border-radius:3px;background:rgba(255,255,255,.12);color:#9aa7b4}
 .ac-sector-dot.ac-on{background:#ffd400;color:#000}   /* current sector yellow */
-.ac-sector-dot.ac-done{background:#00c853;color:#04150a} /* completed green */
+.ac-sector-dot.ac-done{background:#00c853;color:#04150a} /* completed: PB sector green */
+.ac-sector-dot.ac-slower{background:#ffd400;color:#000;opacity:.75} /* completed slower yellow */
+.ac-sector-dot.ac-best{background:#b400ff;color:#fff} /* session-best sector purple */
+.ac-time-row.ac-last .ac-val.ac-invalid{color:#ff5546}
+.ac-time-row.ac-pred .ac-val.ac-invalid{color:#5c6672}
+.ac-toast.ac-toast-best{border-left-color:#b400ff;color:#e6c2ff}
+/* Flag banner (MET recon: big flag + title in flag colour, top-centre) */
+.ac-flag-banner{display:none;margin:0 auto 10px;width:max-content;max-width:92vw;
+  align-items:center;gap:14px;padding:10px 26px 10px 18px;border-radius:6px;
+  font-size:30px;font-weight:900;font-style:italic;letter-spacing:.08em;text-transform:uppercase;
+  box-shadow:0 10px 34px rgba(0,0,0,.55)}
+.ac-flag-banner.ac-show{display:flex;animation:ac-pop .22s ease-out}
+.ac-flag-glyph{width:44px;height:30px;flex:none;border-radius:2px;position:relative;
+  box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+.ac-flag-glyph::before{content:"";position:absolute;left:-4px;top:-4px;bottom:-8px;width:3px;background:rgba(0,0,0,.55)}
+.ac-flag-yellow{background:#ffd400;color:#111}.ac-flag-yellow .ac-flag-glyph{background:#fff3b0}
+.ac-flag-blue{background:#2e7cf6;color:#fff}.ac-flag-blue .ac-flag-glyph{background:#bcd8ff}
+.ac-flag-green{background:#00c853;color:#04150a}.ac-flag-green .ac-flag-glyph{background:#b9ffd0}
+.ac-flag-black{background:#111;color:#fff;border:2px solid #fff}.ac-flag-black .ac-flag-glyph{background:#333}
+.ac-flag-white{background:#f5f5f5;color:#111}.ac-flag-white .ac-flag-glyph{background:#ddd}
+.ac-flag-chequered{background:repeating-conic-gradient(#f5f5f5 0% 25%,#111 0% 50%) 0 0/22px 22px;color:#fff}
+.ac-flag-chequered .ac-flag-title{background:rgba(0,0,0,.78);padding:2px 14px;border-radius:4px}
+.ac-flag-chequered .ac-flag-glyph{background:repeating-conic-gradient(#fff 0% 25%,#111 0% 50%) 0 0/11px 11px}
 .ac-pos-gain{animation:ac-pos-gain .9s ease-out}
 .ac-pos-loss{animation:ac-pos-loss .9s ease-out}
 @keyframes ac-pos-gain{0%{box-shadow:0 0 0 3px #2ee66b}100%{box-shadow:0 0 0 0 transparent}}
 @keyframes ac-pos-loss{0%{box-shadow:0 0 0 3px #ff4b42}100%{box-shadow:0 0 0 0 transparent}}
 
 /* ---- delta top-centre / minimap bottom-left / standings tower LEFT ---- */
-.ac-delta-slot{position:absolute;top:52px;left:50%;transform:translateX(-50%);min-width:240px;
+.ac-delta-slot{position:absolute;top:calc(11vh + 66px); /* below flag-banner zone */left:50%;transform:translateX(-50%);min-width:240px;
   display:flex;justify-content:center}
 .ac-minimap-slot{position:absolute;left:14px;bottom:14px;width:184px;height:184px;
   display:flex;align-items:center;justify-content:center}
@@ -134,7 +156,7 @@ const CSS = `
 .ac-hud .ac-apps-slot .wa-row.wa-player{background:rgba(22,104,220,.5);color:#fff}
 .ac-hud .ac-apps-slot .wa-pos{background:#1668dc;color:#fff;border-radius:3px;width:26px;
   text-align:center;padding:1px 0;font-weight:800} /* blue position chip */
-.ac-hud .ac-apps-slot .wa-row:first-child .wa-pos{background:#ffd400;color:#000} /* gold P1 */
+/* gold P1 is class-driven (.wa-p1 in apps.js), not first-child */
 .ac-hud .ac-apps-slot .wa-gap{color:#ff8c1a;font-weight:700} /* GAP orange */
 .ac-hud .ac-apps-slot .wa-name{font-weight:700}
 
@@ -213,8 +235,8 @@ const CSS = `
 .ac-assist.ac-map{background:#ffd400;color:#000} /* ACC MAP cell: only saturated strip element */
 
 /* ---- centre: countdown, toasts, warnings ---- */
-.ac-centre{position:absolute;left:50%;top:21%;transform:translateX(-50%);text-align:center;width:max-content;max-width:92vw}
-.ac-lights{display:none;gap:14px;justify-content:center;padding:16px 22px;border-radius:10px;
+.ac-centre{position:absolute;left:50%;top:11%;transform:translateX(-50%);text-align:center;width:max-content;max-width:92vw}
+.ac-lights{display:none;gap:14px;justify-content:center;padding:14px 20px;border-radius:6px;
   background:linear-gradient(180deg,rgba(8,9,12,.92),rgba(8,9,12,.78));
   border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 34px rgba(0,0,0,.55)}
 .ac-lights.ac-show{display:flex}
@@ -417,6 +439,8 @@ class Hud {
     this.lastMessageKey = '';
     this.finalLapShownFor = null;
     this.wasInvalid = false;
+    this.prevFlag = null; this.greenFlagUntil = 0;
+    this.prevBestMs = null; this.pbCache = {};
     this.prevPosition = null;
     this.prevGear = null;
     this.fuelAtLapStart = null; this.fuelLapNo = null; this.fuelPerLap = null;
@@ -512,6 +536,7 @@ class Hud {
       </section>
 
       <div class="ac-centre">
+        <div class="ac-flag-banner" data-r="flagBanner" role="status"><span class="ac-flag-glyph"></span><span class="ac-flag-title" data-r="flagTitle"></span></div>
         <div class="ac-warning" data-r="warning"><header>Warning</header><div class="ac-warn-body" data-r="warnBody"></div></div>
         <div class="ac-wrongway" data-r="wrongWay">! Wrong Way !</div>
         <div class="ac-paused" data-r="paused">Paused</div>
@@ -555,7 +580,7 @@ class Hud {
     if (this.destroyed) return;
     this.MinimapClass = mm?.Minimap || FallbackMinimap;
     try {
-      this.apps = apps?.createApps ? apps.createApps({ visible: ['standings'] }) : fallbackApps();
+      this.apps = apps?.createApps ? apps.createApps({ visible: ['standings', 'relative', 'tyres', 'damage'] }) : fallbackApps();
       if (this.apps?.element) this.r.appsSlot.appendChild(this.apps.element);
     } catch { this.apps = fallbackApps(); this.r.appsSlot.appendChild(this.apps.element); }
     try {
@@ -618,13 +643,15 @@ class Hud {
   }
 
   showToast(text, type, now) {
-    const kind = /invalid|penalt|wrong|cut|warn|disqual/i.test(text) ? 'bad'
+    const kind = /session best|fastest lap/i.test(text) ? 'best'
+      : /invalid|penalt|wrong|cut|warn|disqual/i.test(text) ? 'bad'
       : /final|last lap/i.test(text) ? 'warn'
       : /finish|best|personal|record|green|go\b/i.test(text) ? 'good' : 'info';
     const t = type || kind;
     this.setText('toast', this.r.toast, text);
     this.setClass('toastCls', this.r.toast,
-      'ac-toast ac-show' + (t === 'bad' ? ' ac-toast-bad' : t === 'good' ? ' ac-toast-good' : t === 'info' ? ' ac-toast-info' : ''));
+      'ac-toast ac-show' + (t === 'bad' ? ' ac-toast-bad' : t === 'good' ? ' ac-toast-good'
+        : t === 'best' || t === 'purple' ? ' ac-toast-best' : t === 'info' ? ' ac-toast-info' : ''));
     this.cache.toastOn = 1;
     this.toastUntil = now + 3400;
   }
@@ -666,10 +693,27 @@ class Hud {
       } else if (positions.some((p) => p && p.isPlayer === undefined)) {
         positions = positions.map((p, i) => ({ ...p, isPlayer: i === playerIndex }));
       }
-      this.minimap?.update?.(positions);
+      // Enrich with classification semantics minimap.js already supports:
+      // leader dot, heading tick, yellow-sector arc (flagSector is 0-based).
+      const byIndex = new Map(standings.map((e) => [e?.index, e]));
+      positions = positions.map((p, i) => {
+        const e = byIndex.get(i) || standings.find((s) => s?.isPlayer && p.isPlayer);
+        return { ...p, position: e?.position, isLeader: e?.position === 1,
+                 color: e?.color, inPit: e?.inPit };
+      });
+      const yellowSectors = lap.sessionFlag === 'yellow' && has(lap.flagSector)
+        ? [Math.round(+lap.flagSector)] : [];
+      this.minimap?.update?.(positions, { yellowSectors });
     } catch { /* minimap is decorative */ }
     try { this.apps?.update?.(data); } catch { /* apps are decorative */ }
-    try { this.deltaBar?.update?.(has(lap.deltaMs) ? +lap.deltaMs : null); } catch { /* decorative */ }
+    try {
+      this.deltaBar?.update?.(has(lap.deltaMs) ? +lap.deltaMs : null, {
+        invalid: isInvalid(lap, data),
+        outLap: !!(lap.awaitingStart || lap.outLap),
+        reference: 'Best',
+        pacingMsPerSec: has(lap.pacingMsPerSec) ? +lap.pacingMsPerSec : null,
+      });
+    } catch { /* decorative */ }
   }
 
   renderSpeedo(data, state, settings, carDef, lap = {}) {
@@ -816,16 +860,35 @@ class Hud {
 
     this.setText('cur', this.r.cur, fmtTime(lap.currentLapMs ?? lap.currentMs));
     this.setText('last', this.r.last, fmtTime(lap.lastLapMs ?? lap.lastMs));
-    this.setText('best', this.r.best, fmtTime(lap.bestLapMs ?? lap.bestMs));
-    this.setText('pb', this.r.pb,
-      fmtTime(lap.pbMs ?? lap.personalBestMs ?? lap.pbLapMs ?? data.pbMs ?? data.personalBestMs));
+    this.toggle('lastInvalid', this.r.last, 'ac-invalid', lap.lastLapValid === false);
+    const bestMs = lap.bestLapMs ?? lap.bestMs;
+    this.setText('best', this.r.best, fmtTime(bestMs));
+    // PB: persistent per car+track (localStorage), never worse than session best.
+    let pbMs = lap.pbMs ?? lap.personalBestMs ?? data.pbMs ?? null;
+    const pbKey = `webac-pb:${trackDef?.id || trackDef?.name || '?'}:${carDef?.id || carDef?.name || '?'}`;
+    if (this.pbCache[pbKey] === undefined) {
+      try { const v = +localStorage.getItem(pbKey); this.pbCache[pbKey] = v > 0 ? v : null; }
+      catch { this.pbCache[pbKey] = null; }
+    }
+    if (has(bestMs) && (this.pbCache[pbKey] === null || +bestMs < this.pbCache[pbKey])) {
+      this.pbCache[pbKey] = +bestMs;
+      try { localStorage.setItem(pbKey, String(Math.round(+bestMs))); } catch { /* private mode */ }
+    }
+    if (!has(pbMs)) pbMs = this.pbCache[pbKey];
+    this.setText('pb', this.r.pb, fmtTime(pbMs));
+    // New session best -> purple toast (green PB handled by message channel).
+    if (has(bestMs) && this.prevBestMs !== null && +bestMs < this.prevBestMs - 0.5) {
+      this.showToast(lap.fastestLap ? 'Session Best' : 'Personal Best',
+        lap.fastestLap ? 'best' : 'good', performance.now());
+    }
+    if (has(bestMs)) this.prevBestMs = +bestMs;
     const invalid = isInvalid(lap, data);
     this.toggle('curInvalid', this.r.cur, 'ac-invalid', invalid);
     this.toggle('invalidTag', this.r.invalidTag, 'ac-show', invalid);
     const delta = lap.deltaMs;
-    const bestMs = lap.bestLapMs ?? lap.bestMs;
     this.setText('pred', this.r.pred,
-      has(bestMs) && has(delta) ? fmtTime(+bestMs + +delta) : '--:--.---'); // PRED = ref + delta
+      has(bestMs) && has(delta) && !invalid ? fmtTime(+bestMs + +delta) : '--:--.---'); // PRED = ref + delta
+    this.toggle('predInvalid', this.r.pred, 'ac-invalid', invalid);
     const tSec = has(data.time) ? Math.max(0, +data.time) : null;
     this.setText('sessClock', this.r.sessClock, tSec === null ? '0:00'
       : `${Math.floor(tSec / 60)}:${String(Math.floor(tSec % 60)).padStart(2, '0')}`);
@@ -848,12 +911,26 @@ class Hud {
       });
       this.cache.sector = null;
     }
-    const sector = has(lap.sector) ? clamp(Math.round(+lap.sector), 0, sectorCount) : 0;
-    this.setText('sectorLabel', this.r.sectorLabel, sector ? `Sector ${sector}` : 'Sector');
-    if (this.cache.sector !== sector) {
-      this.cache.sector = sector;
+    // Director sector is 0-based (0 = S1). Completed chips: purple session-best
+    // sector, green PB sector, yellow slower (recon); current chip yellow.
+    const sector = has(lap.sector) ? clamp(Math.round(+lap.sector), 0, sectorCount - 1) : 0;
+    this.setText('sectorLabel', this.r.sectorLabel, `Sector ${sector + 1}`);
+    const curSecs = Array.isArray(lap.currentSectorsMs) ? lap.currentSectorsMs : [];
+    const bestSecs = Array.isArray(lap.bestSectorsMs) ? lap.bestSectorsMs : [];
+    const sig = `${sector}|${curSecs.map((v) => (has(v) ? Math.round(v) : '')).join(',')}|${lap.fastestLap ? 1 : 0}`;
+    if (this.cache.sector !== sig) {
+      this.cache.sector = sig;
       this.sectorDots.forEach((dot, i) => {
-        dot.className = 'ac-sector-dot' + (i + 1 < sector ? ' ac-done' : i + 1 === sector ? ' ac-on' : '');
+        let cls = 'ac-sector-dot';
+        if (i === sector) cls += ' ac-on';
+        else if (i < sector || has(curSecs[i])) {
+          const t = curSecs[i], b = bestSecs[i];
+          cls += has(t) && has(b) && +t <= +b + 0.5 ? (lap.fastestLap ? ' ac-best' : ' ac-done')
+            : has(t) ? ' ac-slower' : ' ac-done';
+          if (has(t)) dot.textContent = `S${i + 1} ${(t / 1000).toFixed(1)}`;
+        }
+        if (i >= sector && !has(curSecs[i])) dot.textContent = `S${i + 1}`;
+        dot.className = cls;
       });
     }
   }
@@ -882,23 +959,50 @@ class Hud {
     const countdown = has(data.countdown) ? +data.countdown : null;
     if ((this.prevCountdown !== null && this.prevCountdown > 0 && (countdown === null || countdown <= 0))
       || (this.prevPhase === 'countdown' && (phase === 'running' || phase === 'race'))) {
-      this.goUntil = now + 1500;
+      this.goUntil = now + 1000; // housing lingers 1s after lights-out
     }
     this.prevCountdown = countdown;
     this.prevPhase = phase;
 
+    // Start lights (vanilla AC): director.startLights is authoritative —
+    // dark housing through get-ready, reds 1..5 at 1 s intervals, random
+    // hold, ALL OUT together = GO. No green lamps, no GO! splash; housing
+    // lingers ~1 s after lights-out with lamps dark, then hides.
+    const sl = data.startLights || null;
     const counting = countdown !== null && countdown > 0;
     const go = !counting && now < this.goUntil;
-    this.toggle('lightsShow', this.r.lights, 'ac-show', counting || go);
-    this.toggle('goShow', this.r.go, 'ac-show', go);
-    const lit = counting ? clamp(6 - Math.ceil(countdown), 1, 5) : 0;
-    const lightKey = go ? 'go' : lit;
+    this.toggle('lightsShow', this.r.lights, 'ac-show', (counting || go) && (!sl || sl.total > 0));
+    this.toggle('goShow', this.r.go, 'ac-show', false);
+    const lit = counting
+      ? (sl ? clamp(Math.round(sl.lit) || 0, 0, 5) : clamp(6 - Math.ceil(countdown), 1, 5))
+      : 0;
+    const lightKey = lit;
     if (this.cache.lights !== lightKey) {
       this.cache.lights = lightKey;
       this.lights.forEach((l, i) => {
-        l.className = 'ac-light' + (go ? ' ac-green' : i < lit ? ' ac-red' : '');
+        l.className = 'ac-light' + (i < lit ? ' ac-red' : '');
       });
     }
+
+    // Flags: director lapInfo.flag/sessionFlag/flagSector (0-based sector).
+    // Priority black > chequered > blue > yellow > white; green is a brief
+    // flash on transition only (vanilla AC: no persistent green widget).
+    const flag = lap.flag || lap.sessionFlag || data.flag || null;
+    if (flag === 'green' && this.prevFlag !== 'green' && this.prevFlag !== null) {
+      this.greenFlagUntil = now + 2500;
+    }
+    if (flag !== this.prevFlag) this.prevFlag = flag;
+    const showFlag = flag && flag !== 'green' ? flag
+      : flag === 'green' && now < this.greenFlagUntil ? 'green' : null;
+    const flagText = !showFlag ? '' : showFlag === 'yellow'
+      ? `Yellow Flag${has(lap.flagSector) ? ` · Sector ${Math.round(+lap.flagSector) + 1}` : ''}`
+      : showFlag === 'blue' ? 'Blue Flag'
+      : showFlag === 'chequered' ? 'Chequered Flag'
+      : showFlag === 'black' ? 'Black Flag'
+      : showFlag === 'white' ? 'White Flag' : 'Green Flag';
+    this.setText('flagTitle', this.r.flagTitle, flagText);
+    this.setClass('flagCls', this.r.flagBanner,
+      'ac-flag-banner' + (showFlag ? ` ac-show ac-flag-${showFlag}` : ''));
 
     const wrongWay = !!(data.wrongWay || lap.wrongWay || state.wrongWay);
     this.toggle('wrongWay', this.r.wrongWay, 'ac-show', wrongWay);

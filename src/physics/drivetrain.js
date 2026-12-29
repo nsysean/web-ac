@@ -47,7 +47,7 @@ const SHIFT_TIME_BY_CLASS = Object.freeze({
   formula: 0.05,
   gt3: 0.07,
   drift: 0.15,
-  road: 0.16,
+  road: 0.10,
   classic: 0.28,
 });
 
@@ -193,6 +193,11 @@ function engineTorqueForDef(def, rpm) {
     const blend = smoothstep((x - 0.7) / 0.15);
     const capped = Math.min(torque, powerCapTorque);
     torque = torque * (1 - blend) + capped * blend;
+    // High-revving cars (torqueNm small vs powerHp/redline) would otherwise
+    // never make rated power: curve torque at redline is 0.88x peak, below
+    // the power-cap torque. Blend up to full power-cap torque by redline.
+    const topBlend = smoothstep((x - 0.85) / 0.15);
+    torque = torque * (1 - topBlend) + Math.max(torque, powerCapTorque) * topBlend;
   }
   return Math.max(0, torque);
 }
@@ -354,7 +359,9 @@ export class Drivetrain {
     if (brk < 0.2) this._brakeReverseLatch = false;
 
     // ---- auto reverse / auto neutral ---------------------------------
-    if (auto && Math.abs(speed) < 0.6 && thr < 0.2 && brk > 0.5) {
+    this._brakeHoldTimer = (Math.abs(speed) < 0.6 && thr < 0.2 && brk > 0.5)
+      ? (this._brakeHoldTimer || 0) + step : 0;
+    if (auto && this._brakeHoldTimer > 0.4) {
       if (this.gear >= 0 && !this._brakeReverseLatch) {
         // Brake held at a standstill: engage reverse. Latch until the
         // brake is released so holding it cannot flip-flop the gearbox.
@@ -540,7 +547,7 @@ export class Drivetrain {
           const taper =
             1 -
             smoothstep(
-              (speedKmh - def.topSpeedKmh * 0.95) / (def.topSpeedKmh * 0.06),
+              (speedKmh - def.topSpeedKmh * 0.99) / (def.topSpeedKmh * 0.025),
             );
           drive *= taper;
         } else if (gear < 0 && speed < 0) {

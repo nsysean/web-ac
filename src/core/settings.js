@@ -27,6 +27,10 @@ export const WEATHER_PRESETS = Object.freeze([
   'heavyFog', 'lightFog', 'clear', 'midClear',
   'lightClouds', 'midClouds', 'heavyClouds', 'rain',
 ]);
+// AC track-surface grip preset ids (CM "Track:" row, dusty -> optimum).
+export const GRIP_PRESETS = Object.freeze([
+  'dusty', 'old', 'slow', 'green', 'fast', 'optimum',
+]);
 
 function deepFreeze(obj) {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
@@ -67,16 +71,28 @@ export const DEFAULT_SETTINGS = deepFreeze({
     carId: null,
     trackId: null,
     color: null,
-    opponents: 7,
-    laps: 3,
+    // Suggested Quick Drive defaults (recon race-setup-session.md):
+    // 5 laps, full 11-opponent grid, Mid Clear, 14:00, Fast grip, 22 °C,
+    // AI strength 90% ±5, aggression 50%, same-car grid, penalties on.
+    opponents: 11,
+    laps: 5,
     timeOfDay: 'noon',
     weather: 'clear',
     // Race-setup extras: exact clock (hours, 8–18 in 30-min steps) and
     // weather preset id, so the setup form restores exactly as left.
-    // Kept consistent with timeOfDay/weather above (13:00 = noon,
+    // Kept consistent with timeOfDay/weather above (14:00 = noon,
     // midClear -> clear).
-    timeClock: 13,
+    timeClock: 14,
     weatherPreset: 'midClear',
+    startPos: 'last',
+    aiStrength: 90,
+    aiVariation: 5,
+    aiAggression: 50,
+    gridType: 'sameCar',
+    penalties: 'casual',
+    qualiMinutes: 10,
+    gripPreset: 'fast',
+    ambientC: 22,
   },
 });
 
@@ -308,6 +324,18 @@ export function validateSettings(input) {
       out.lastConfig.weatherPreset = preset !== null
         ? preset
         : (PRESET_BY_WEATHER[out.lastConfig.weather] ?? dc.weatherPreset);
+      // Opponent/conditions extras (CM Quick Drive rows): clamped to the
+      // form's ranges, unknown enums fall back to defaults.
+      out.lastConfig.startPos = enumOr(c.startPos, ['last', 'random', 'pole'], dc.startPos);
+      out.lastConfig.aiStrength = clampNumber(c.aiStrength, 80, 100, dc.aiStrength);
+      out.lastConfig.aiVariation = clampNumber(c.aiVariation, 0, 15, dc.aiVariation);
+      out.lastConfig.aiAggression = clampNumber(c.aiAggression, 0, 100, dc.aiAggression);
+      out.lastConfig.gridType = enumOr(c.gridType, ['sameCar', 'sameClass'], dc.gridType);
+      out.lastConfig.penalties = c.penalties === false
+        ? 'off' : enumOr(c.penalties, ['off', 'casual', 'strict'], dc.penalties);
+      out.lastConfig.qualiMinutes = clampInt(c.qualiMinutes, 1, 60, dc.qualiMinutes);
+      out.lastConfig.gripPreset = enumOr(c.gripPreset, GRIP_PRESETS, dc.gripPreset);
+      out.lastConfig.ambientC = clampNumber(c.ambientC, 10, 36, dc.ambientC);
     }
   } catch {
     return cloneDefaults();

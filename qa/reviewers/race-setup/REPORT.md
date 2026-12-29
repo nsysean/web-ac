@@ -1,0 +1,88 @@
+# Reviewer 4/15 — Race setup / session (Quick Drive + pause)
+
+Recon: `recon/ui/race-setup-session.md`, `loading-pause-results-deep.md`,
+`recon/modes/race-weekend-rules.md`, FIDELITY top-30 #15/#19 + §1.4,
+`recon/ui/audit-track-select-setup.md` #9–15, CM screenshot
+`recon/images/ui/car-select-06-cm-quick-drive.jpg` (ground truth labels:
+`Opponents strength: 88.0±6.0%`, `Opponents aggression: 20±15%`,
+`9 opponents`, `Starting position: Last`, `Race duration: 1 lap`,
+`Grid type: Same car`, `Penalties` checkbox, `Time: 10:17`,
+`Weather: Mid Clear`, `Track: Green`, `Temperature: 17.0 °C`, green-text
+`Go!` bottom-right).
+
+## Iter 1 — ranked mismatches (pre-fix, from code + recon; screenshot below)
+
+1. **HIGH (FIDELITY #15) No AI strength/aggression/variation rows at all.**
+   AC/CM: strength 80–100%, aggression 0–100%, ± variation. Engine AI
+   supports skill+aggression (`src/race/ai.js`) but `game.js` hard-codes
+   random skill 0.62–0.95 and never passes aggression.
+2. **HIGH (FIDELITY #19) Exact weather/time collapse.** Setup shows 7 AC
+   presets + Rain and 08:00–18:00 clock, but `start()` sends only coarse
+   enums and `_normalizeConfig` drops `timeClock`/`weatherPreset` — the
+   exact values `_newScene` tries to read from `this.config`. Heavy Fog ≡
+   Light Fog, 16:30 ≡ 18:00 in the actual race.
+3. **MED No track-grip row.** AC: Dusty/Old/Slow/Green/Fast/Optimum
+   (86%→100%, rubbering). `environment.js` implements presets; setup has
+   no `Track:` row and config never carries `gripPreset` (always Optimum).
+4. **MED No air-temperature row** (AC 10–36 °C; env supports `ambientC`).
+5. **MED No Penalties toggle / Grid type** (CM rows; director supports
+   `penalties: off|casual|strict`; opponents always random same-class,
+   CM default `Same car`).
+6. **MED Weekend has no session lengths** (practice/quali minutes; director
+   supports `practiceMinutes`/`qualiMinutes`, config drops them).
+7. **LOW Defaults**: 13:00 vs suggested 14:00; opponents 9 vs
+   min(11, pitBoxes−1). (Last-setup persistence may override; fresh profile
+   check in drive output.)
+8. **Pause**: inventory exact (`Resume/Back to pits/Restart Session/Replay/
+   Exit`, no Options in list) but footer leaks `Settings`/`Photo Mode`
+   links + invented `Paused` header (audit-loading-pause-results §6).
+   `results.js` claimed by reviewer 14 — verified here, fix left to 14
+   unless unclaimed at end.
+9. **Go!**: bottom-right, green text on dark — actually matches CM
+   screenshot; keep, do not repaint pink (that's CM-Linux picker surface,
+   reviewer 3).
+
+Already exact: mode row form, laps/opponents/start-pos/weather/time labels,
+08:00–18:00/30-min, 7 presets, opponent pit-box cap, assists presets,
+last-setup persistence, contextual solo hiding of race rows.
+
+## Iter 2 — fixes applied (replacement reviewer, from ~02:55 HKT)
+
+Prior reviewer died after iter-1 analysis + drive.mjs (no screenshots, no
+code). Baseline shot was queued behind 14 reviewers on the one-browser
+flock, so fixes landed while queued; first capture is therefore post-fix
+and labelled iter2. AI skill/aggression plumbing in game.js had already
+landed via reviewer 14 (strength−U(0,variation), aggression to
+AIController) — verified in diff, not redone.
+
+1. **Setup rows added (CM order)** in `src/ui/select.js` setup section:
+   Race duration → Qualifying duration (Weekend only) → Opponents
+   strength `90.0±5.0%` (80–100, 0.5 steps) → Strength variation ±0–15%
+   → n opponents → Opponents aggression 0–100% → Grid type
+   (Same car/Same class) → Starting position → Penalties checkbox;
+   conditions: Time, Weather (Rain relabelled `Rain (CSP)`), Track:
+   Dusty/Old/Slow/Green/Fast/Optimum, Temperature 10–36 °C.
+   Setup column density tightened (group gap 12→8, slider h 22→18).
+2. **Exact config reaches race**: `start()` now sends timeClock,
+   weatherPreset, aiStrength/aiVariation/aiAggression, gridType,
+   penalties, qualiMinutes, gripPreset, ambientC, startPos;
+   `game._normalizeConfig` validates/keeps all (was dropping
+   timeClock/weatherPreset); `_newScene(..., exactConditions)` passes
+   grip/ambient to environment only for race builds (menu backdrop no
+   longer inherits stale race conditions); Same-car grid uses player
+   model in other liveries; director receives penalties/qualiMinutes
+   via cfg. Weekend practice minutes NOT faked: engine weekend =
+   quali → race, so only the real quali-minutes row exists.
+3. **Persistence/defaults** `src/core/settings.js`: lastConfig gains
+   startPos/aiStrength/aiVariation/aiAggression/gridType/penalties/
+   qualiMinutes/gripPreset/ambientC with validation; fresh defaults =
+   recon suggested (11 opponents, 5 laps, 14:00, Mid Clear, Fast,
+   22 °C, 90±5, aggression 50, Same car, penalties casual, quali 10).
+   Node-verified clamp/fallback round-trip.
+4. **Pause bare vanilla list**: `results.js` mountPause drops invented
+   `Paused` header/kicker + Settings/Photo Mode footer links;
+   `game._showPauseFallback` now identical inventory
+   (Resume/Back to pits/Restart Session/Replay/Exit), square, near-black,
+   red hover (was Settings/Photo/Finish/Quit, rounded blue-grey).
+   (results.js was rev14-claimed, untouched since 02:48; claimed here.)
+5. Tests: `node --test tests/{smoke,timing,physics}.test.js` 38/38.
