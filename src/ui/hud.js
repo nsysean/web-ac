@@ -143,14 +143,14 @@ const CSS = `
 /* ---- delta top-centre / minimap bottom-left / standings tower LEFT ---- */
 .ac-delta-slot{position:absolute;top:calc(11vh + 66px); /* below flag-banner zone */left:50%;transform:translateX(-50%);min-width:240px;
   display:flex;justify-content:center}
-.ac-minimap-slot{position:absolute;left:14px;bottom:14px;width:184px;height:184px;
+.ac-minimap-slot{position:absolute;right:14px;top:29vh;width:168px;height:168px; /* ACC map right-mid; left column is timing+tower */
   display:flex;align-items:center;justify-content:center}
 .ac-minimap-slot>*{max-width:100%;max-height:100%}
 .ac-apps-slot{position:absolute;left:1vw;top:calc(2.2vh + 288px);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 /* Real apps module self-positions fixed right; exact-clone tower is LEFT,
    under timing and above the minimap. Inline drag position still wins. */
 .ac-hud .ac-apps-slot>*{left:1vw;right:auto;top:calc(2.2vh + 288px);width:min(17vw,300px);min-width:238px;
-  max-height:calc(100vh - 536px);min-height:0;font-family:inherit}
+  max-height:calc(100vh - 324px);min-height:0;font-family:inherit}
 .ac-hud .ac-apps-slot .wa-app{background:rgba(10,14,20,.62);border-color:rgba(255,255,255,.1)}
 .ac-hud .ac-apps-slot .wa-row:nth-child(even){background:rgba(255,255,255,.07)} /* zebra */
 .ac-hud .ac-apps-slot .wa-row.wa-player{background:rgba(22,104,220,.5);color:#fff}
@@ -305,7 +305,7 @@ const CSS = `
   .ac-time-row .ac-val{font-size:14px}.ac-time-row.ac-current .ac-val{font-size:19px}
   .ac-track-name,.ac-neighbours{display:none}
   .ac-delta-slot{top:auto;bottom:300px;min-width:180px}
-  .ac-minimap-slot{left:10px;bottom:10px;width:112px;height:112px}
+  .ac-minimap-slot{left:10px;right:auto;top:auto;bottom:10px;width:112px;height:112px}
   .ac-apps-slot{display:none}
   .ac-speedo{width:min(66vw,348px);min-width:0;padding:4px 10px 8px 4px}
   .ac-leds{margin-left:18px}.ac-led{height:8px}
