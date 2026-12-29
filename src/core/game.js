@@ -922,9 +922,10 @@ export class Game {
     this._menuBackdrop = true;
     this._newScene('dusk', 'clear');
     this.trackDef = trackDef;
-    // Backdrop only: never build the menu circuit above medium.
-    this.track = buildTrack(trackDef, this.scene, { quality: this._builderQuality('medium') });
-    try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: this._builderQuality('medium') }); } catch (e) { this.scenery = null; }
+    // Backdrop only: build the menu circuit at low — full scenery+grass
+    // behind menu panels was the menu fps killer (4fps headless).
+    this.track = buildTrack(trackDef, this.scene, { quality: 'low' });
+    try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: 'low' }); } catch (e) { this.scenery = null; }
     const pose = this._startPose();
     this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0], { quality: this._builderQuality('medium') });
     this.menuCarState = {

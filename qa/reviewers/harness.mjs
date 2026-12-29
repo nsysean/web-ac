@@ -117,7 +117,7 @@ export async function launchGame(opts = {}) {
     const executablePath = CHROME_CANDIDATES.find((p) => existsSync(p));
     if (!executablePath) throw new Error(`no chrome binary found in ${CHROME_CANDIDATES.join(', ')}`);
     browser = await puppeteer.launch({
-      executablePath, headless: true, timeout: 60000,
+      executablePath, headless: true, timeout: 60000, protocolTimeout: 180000,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu-sandbox',
              '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
              '--autoplay-policy=no-user-gesture-required', '--mute-audio',

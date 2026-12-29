@@ -13,7 +13,7 @@ try {
   }));
   console.log('boot quality:', JSON.stringify(q0), 'memAvail', memAvailableMiB());
   console.log('menu fps(4s):', await fps(s.page, 4000));
-  await shot(s.page, `qa/reviewers/${tag}-menu.png`);
+  await shot(s.page, `qa/reviewers/${tag}-menu.png`).catch((e) => console.log('menu shot failed', e.message));
   console.log('menu shot done, state', JSON.stringify(await gameState(s.page)));
 
   await s.page.evaluate(() => window.__webac.startRace({ mode: 'practice' }));
@@ -34,7 +34,7 @@ try {
     gear: window.__webac?.playerState?.gear,
   }));
   console.log('driving quality:', JSON.stringify(q1));
-  await shot(s.page, `qa/reviewers/${tag}-driving.png`);
+  await shot(s.page, `qa/reviewers/${tag}-driving.png`).catch((e) => console.log('driving shot failed', e.message));
   await s.page.keyboard.up('KeyW');
 
   // Cockpit: cycle camera with C until cockpit, screenshot (builder no-throw check)
@@ -46,7 +46,7 @@ try {
   }
   console.log('cameraMode:', await s.page.evaluate(() => window.__webac?.cameraMode));
   await sleep(1500);
-  await shot(s.page, `qa/reviewers/${tag}-cockpit.png`);
+  await shot(s.page, `qa/reviewers/${tag}-cockpit.png`).catch((e) => console.log('cockpit shot failed', e.message));
   console.log('cockpit fps(3s):', await fps(s.page, 3000));
   console.log('errors:', s.errors.length ? s.errors : 'none');
   console.log('perf warnings:', s.warnings.filter((w) => w.includes('perf') || w.includes('cockpit') || w.includes('postfx')));
