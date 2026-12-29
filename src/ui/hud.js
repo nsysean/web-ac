@@ -252,11 +252,11 @@ const CSS = `
 
 /* ---- centre: countdown, toasts, warnings ---- */
 .ac-centre{position:absolute;left:50%;top:11%;transform:translateX(-50%);text-align:center;width:max-content;max-width:92vw}
-.ac-lights{display:none;gap:14px;justify-content:center;padding:14px 20px;border-radius:6px;
+.ac-lights{display:none;gap:11px;justify-content:center;padding:11px 16px;border-radius:6px;
   background:linear-gradient(180deg,rgba(8,9,12,.92),rgba(8,9,12,.78));
   border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 34px rgba(0,0,0,.55)}
 .ac-lights.ac-show{display:flex}
-.ac-light{width:46px;height:46px;border-radius:50%;background:#2a1214;
+.ac-light{width:38px;height:38px;border-radius:50%;background:#2a1214;
   border:3px solid rgba(255,255,255,.14);box-shadow:inset 0 3px 8px rgba(0,0,0,.8)}
 .ac-light.ac-red{background:radial-gradient(circle at 38% 34%,#ff8a7a,#e10600 62%,#7d0400);
   box-shadow:0 0 26px rgba(225,6,0,.95),inset 0 2px 6px rgba(255,255,255,.35)}

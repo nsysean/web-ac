@@ -1,0 +1,7 @@
+booted true
+showroom btn {"x":330.65625,"y":301.1875}
+showroom visible: true
+shot ok qa/reviewers/car-select/iter3-showroom.png
+SHOT FAIL qa/reviewers/car-select/iter3-showroom-env.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/co
+env cycle labels: ["/ Standard showroom","/ The Beach","/ Hangar","/ Industrial","/ Sunset"]
+lights pressed after L: true

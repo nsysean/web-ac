@@ -216,7 +216,7 @@ export class RaceDirector {
       : clamp(Math.round(finite(this.config.startLights, 5)), 0, 5);
     // Start lights (vanilla AC, recon hud/minimap-flags-penalties-pit §6):
     // dark housing get-ready, 5 reds at 1.0 s intervals, random hold
-    // 0.2-1.5 s with all five lit, all extinguish together = GO (no green).
+    // 0.2-3.0 s (recon hud §6) with all five lit, all extinguish together = GO (no green).
     // An explicit countdownSec (tests/tools) keeps the old contract: total
     // is exactly that, reds fill evenly, hold carved out (capped at 40%).
     const cdExplicit = finite(this.config.countdownSec ?? this.config.countdownSeconds);
@@ -226,7 +226,7 @@ export class RaceDirector {
       if (fixed !== null) hold = Math.max(0, fixed);
       else if (this.config.randomHold !== false) {
         const lo = Math.max(0, finite(this.config.holdMinSec, 0.2));
-        const hi = Math.max(lo, finite(this.config.holdMaxSec, 1.5));
+        const hi = Math.max(lo, finite(this.config.holdMaxSec, 3.0));
         hold = lo + this._rng() * (hi - lo);
       }
     }

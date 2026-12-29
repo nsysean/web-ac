@@ -89,3 +89,6 @@ edits only; if a file is hot (mtime <2 min or claimed), wait or fix around it an
 | coordinator perf | src/core/game.js quality caps/detect/dynamic-scaler/menu-render, src/core/settings.js default quality, src/world/postfx.js medium gating, src/world/environment.js shadow sizes | perf pass 03:47 Cosmic priority: default medium, cap pixelRatio, SSGI/god-rays high-only, menu 30fps+no postfx, dynamic quality drop | 03:47 |
 | hud-timing R2 iter2 | src/race/director.js finite() null + src/ui/apps.js relative window opts + hud.js stack fit/flag-delta offset | delta fake-zero fix, 720p stack fit | 05:52 |
 | loading-countdown (6/15 r2) | src/physics/vehicle.js | ONE pinTo() method: locked grid during countdown (rev-creep jump-start bug) | 06:50 |
+| fast-circuit (11/15) R3 | src/data/tracks.js Monza + src/world/track.js Monza + src/world/scenery.js Monza + qa/reviewers/fast-circuit/* | round3 drive iter2/3, fix top visual mismatches, AI lap verify | 06:51 |
+| loading-countdown R3 (6/15) | src/core/game.js + src/race/director.js + src/ui/hud.js lights + qa/reviewers/loading-countdown/* | round3 iter2/3 verify pin/handbrake launch fwd, loading/grid/lights, fix mismatches | 06:52 |
+| cockpit (9/15) R3 | src/world/cockpit.js + src/core/cameras.js cockpit only | round3 iter2/3/4 per-class eye/dash/wheel/LCD framing vs perf5 bodywork occlusion | 06:51 |

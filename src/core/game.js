@@ -1434,13 +1434,12 @@ export class Game {
       'font-family:Inter,Roboto,system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;';
     el.innerHTML =
       '<style>@keyframes web-ac-load{from{width:2%}to{width:86%}}</style>' +
-      `<div style="position:absolute;right:-40px;top:16%;opacity:.13;transform:scale(3.4);transform-origin:top right">${outline}</div>` +
       '<div style="position:absolute;left:3%;top:6%;max-width:62vw;text-shadow:0 1px 8px rgba(0,0,0,.8)">' +
       `<div style="font-size:clamp(26px,3.4vw,44px);font-weight:300;line-height:1.12">${escHtml(carName)}</div>` +
       (spec ? `<div style="margin-top:8px;font-size:15px;color:#9a9a9a">${escHtml(spec)}</div>` : '') +
-      '<div style="display:flex;align-items:center;gap:22px;margin-top:30px">' +
+      '<div style="display:flex;align-items:center;gap:16px;margin-top:18px">' +
       `<div style="font-size:clamp(19px,2.2vw,28px);font-weight:400">${escHtml((track && track.name) || '')}</div>` +
-      `<div>${outline}</div></div></div>` +
+      `<div style="width:clamp(76px,9vw,150px);line-height:0">${outline.replace('<svg ', '<svg style="width:100%;height:auto" ')}</div></div></div>` +
       `<div data-load-status style="position:absolute;left:2%;bottom:4.5%;font-size:14px;color:#e8e8e8">` +
       `${escHtml(carName)} (car #1/${total})</div>` +
       '<div data-load-pct style="position:absolute;right:2%;bottom:4.5%;font-size:14px;color:#e8e8e8"></div>' +

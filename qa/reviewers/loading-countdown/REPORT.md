@@ -57,7 +57,19 @@ loading capture). `__webac` used only to *observe* state, never to navigate.
 
 ## Iterations
 
-(pending browser queue — screenshots + observations appended per iter)
+### Iter1 (pre-pin, HEAD before a132745) — shots iter1-{loading,grid,lights,go,launch}.png, log iter1.log
+- Loading: vanilla corner layout present (car/spec top-left, track+outline,
+  LOADING COMPLETE + 100%, bottom hairline). Mismatch: duplicated giant faint
+  outline right side dominates; small outline floats far from track name.
+- Grid/lights: 12 cars staggered, player P12, HUD+gantry reds in sync
+  (1 red grid shot, 4 reds lights shot), no green, no GO splash. Housing large.
+- BUG: holding W pre-GO crept to 2 km/h (rpm 3900), tripped
+  "Jump start — slow down" penalty at GO — false start must be impossible
+  in locked SP. Launch still forward (25→70 km/h), errors: none.
+- Fix landed by parent/coordinator in a132745: grid hold = handbrake not
+  brake (brake engaged auto-reverse) + vehicle.pinTo() locks pose/velocity
+  during countdown. Iter2 verifies: signed speed ~0 pre-GO, no jump flag,
+  forward launch at GO.
 
 ## Known remaining gaps
 
@@ -68,6 +80,4 @@ loading capture). `__webac` used only to *observe* state, never to navigate.
 - Loading backdrop is procedural gradient + faint outline, not a
   blurred photo (original-assets rule).
 
-## Status 03:30 HKT — HOLD
-
-Coordinator merging origin/main; edits + browser launches held. Queued iter1 drive killed before acquiring the browser lock (no screenshots yet). Fixes above are in WIP 4fb74a1 presumably; verify they survive merge on RESUME, then run iter1/2/3. Tests 38/38 before hold.
+## Status R3 06:52 HKT — iter2 running (flock queue), iter3 after fix pass.
