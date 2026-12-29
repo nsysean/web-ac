@@ -1,4 +1,5 @@
-import {launchGame,shot,sleep,gameState} from '../harness.mjs';
+import {launchGame,shot as rawShot,sleep,gameState} from '../harness.mjs';
+async function shot(page,path){ try{ return await rawShot(page,path); }catch(e){ console.log('SHOT FAIL',path,String(e).slice(0,120)); await sleep(2000); return rawShot(page,path).catch(e2=>{console.log('SHOT FAIL2',path,String(e2).slice(0,120));}); } }
 const iter = process.argv[2] || '1';
 async function realClickText(page, text, exact=false){
   const pt = await page.evaluate((t,ex)=>{

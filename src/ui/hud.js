@@ -234,6 +234,7 @@ const CSS = `
   font-size:15px;font-weight:700;min-height:26px;overflow:hidden}
 .ac-strip-fill{position:absolute;inset:0;transform-origin:left center;transform:scaleX(0);opacity:.55;pointer-events:none}
 .ac-strip-row>*{position:relative}
+.ac-strip-row>.ac-strip-fill{position:absolute}
 .ac-strip-cell.ac-active{background:#ffb300;color:#000;border-radius:2px;padding:0 5px}
 .ac-clutch-fill{background:#5b7fff}
 .ac-strip-label{width:66px;flex:none;font-size:13px;font-weight:700;letter-spacing:.02em;
@@ -766,8 +767,12 @@ class Hud {
     const rawFrac = shiftRpm > 0 ? rpm / shiftRpm : 0;
     // One fraction drives arc + LEDs + gear (audit: denominators were split).
     // EMA-smoothed for shape cues; numeric RPM stays raw.
+    const nowMs = performance.now();
+    const dtMs = this.shiftEmaAt === undefined ? 16 : Math.min(250, nowMs - this.shiftEmaAt);
+    this.shiftEmaAt = nowMs;
+    const alpha = 1 - Math.exp(-dtMs / 50);
     this.shiftEma = this.shiftEma === undefined ? rawFrac
-      : this.shiftEma + (rawFrac - this.shiftEma) * 0.5;
+      : this.shiftEma + (rawFrac - this.shiftEma) * alpha;
     const shiftFrac = this.shiftEma;
     this.setText('rpm', this.r.rpm, String(Math.round(rpm)));
     const offset = Math.round(ARC_LEN * (1 - clamp(shiftFrac, 0, 1)));

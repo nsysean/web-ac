@@ -65,3 +65,36 @@ to run on RESUME: launch → view hero/list/showroom vs recon → fix →
 re-launch (min 3 iterations total; iter1 done, iter2/3 pending).
 Queue history: iter1 first attempt timed out after 900s in lock queue,
 second attempt got the lock; iter2 timed out after 1700s in queue.
+
+## Round 2 (merged 232adf7 + Sean GLB/postfx baseline)
+Queue: iter2 attempt1 timed out 1500s in flock queue; attempt2 hit harness
+30m lock timeout; attempt3 killed by runtime restart while queued; attempt4
+acquired after ~62m. Fixes below were applied during queue waits on static/
+proxy evidence (chase-car iter2-select.png / iter3-select.png, same screen)
+so the iter2 shot already includes them; each is labelled as such.
+- SVG double-draw: alpha hero canvas sat over the SVG silhouette (both cars
+  visible). syncStage now hides .sel-hero-svg only when a real mesh mounted
+  (fallback kept on WebGL/mesh failure). Iter2 metrics: svgVisible=false,
+  heroCanvas 349x187.
+- Hero framing vs CM (car ~62% hero w, black void, floor #0D1114): floor disc
+  was a bright blue-white ellipse (r4.4, roughness .32, metalness .25) and car
+  ~51%w from above. Now r3.5, #0d1114, roughness .88/metalness 0, dist
+  7.6->6.3 (showroom 8.8->7.3), preset el .24->.16. Iter2 shot: car ~61%w,
+  front-3/4 nose-right, dark platform. Cabin still a black box (carMesh,
+  rev10 scope, not select.js).
+- Tags dedupe: `#Street fwd street italy` -> `#Street fwd manual italy`.
+- Filter row wrapped to 2 lines eating list height: input 128->84px, tab
+  gap/font tightened; iter2 shot shows tabs+Filter on one line.
+- List height: hero void clamp 30vh->26vh and power graph capped 88px
+  (spec column, not void, drove hero height). Iter2 metrics: carList
+  y479 h143 (iter1 h=0), 12 rows, selected 31px rgb(58,140,188)=#3A8CBC,
+  4 rows visible in shot, groupTabs exact CM set, kv Brand/Country/Class/
+  Year/Parent/Author, tags as above, swatches 4x34px square.
+- Iter2 drive then died: Page.captureScreenshot protocol timeout on the
+  post-Brands shot (SwiftShader/RAM stall; menu+select shots landed).
+  Drive hardened with safeShot retry for iter3; showroom/env/L/Esc still
+  to verify in iter3 (never yet screenshot-verified).
+Remaining vs recon: combined 3-col layout (hero void 349px=27%w vs CM modal
+64%w; deliberate Quick Drive fusion, tracks/setup share screen), 4 colour
+swatches vs CM 19 skin icons (roster has colours, no named skins), Specs
+wraps 3 lines in narrow spec column, unrated stars read white-grey.

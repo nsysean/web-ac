@@ -93,3 +93,34 @@ needs track.js y support (all circuits), not done here.
 - Recon viewed: spa-deep-01 (red/yellow runoff), brands Paddock
   (red/white kerb, gravel, banks, close Armco), ACC night headlights
   (pools + wet specular bar).
+
+## Round 2 (03:40–05:50 HKT, merged tree 232adf7+)
+- Claim appended CLAIMS.md 03:42. Sean merge diff checked: HDRI/PBR/grass/
+  wet/postfx + environment/scenery/track/carMesh changes; Spa/Brands
+  geometry, kerb palettes, scenery profiles from round 1 intact.
+- Offline re-measure (measure.mjs): Spa 7,005m net +360°, Brands 1,929m
+  net +360° (mirror fix holds on merged tree; radii still too open,
+  Bus Stop early, flat — as before). Recon re-viewed: spa-deep-01
+  red/yellow runoff, brands Paddock red/white kerb + banks/Armco.
+- FIX 1 headlights (src/core/game.js _buildRace): headlightsOn now =
+  environment.headlightsNeeded (exact clock sun-el + preset rain/fog,
+  set in _newScene before entries spawn), coarse cfg only as fallback
+  if environment failed. Fixes clear 18:00 / heavy-fog lamps-off.
+- FIX 2 pit dedup (src/world/track.js): removed track.js pit building
+  (call + buildPitBuilding fn + tex.pitBuilding texture, -39 lines);
+  scenery.js profile pit complex (garages/kit, pit-lane side +1) is
+  now the single pit building. Rev11 also claimed pit dedup; their
+  track.js edits had not landed when this was applied — no overlap
+  in tree, coordinator to note.
+- drive.mjs shortened (dropped spa-clear variant, 5s settles).
+- Tests: node --test tests/*.test.js 51/51 pass. node --check OK.
+- SCREENSHOTS STILL BLOCKED: 4 drive attempts queued on the one-browser
+  flock (iter1 25m timeout EXIT:124; iter2 harness 30m lock timeout;
+  iter2b killed by runtime restart; iter2c queued ~60m then killed to
+  finalize). Lock is poll-race (no FIFO) + RAM gate; sessions ran
+  10–17m each, ~27 drives queued. No iter*.png produced — visual
+  verification of fog/dusk/rain-night/skid/pit still outstanding.
+  Resume: `node qa/reviewers/circuits-env/drive.mjs 2` (UI Spa heavy
+  fog 08:00, Brands clear+skid, Brands clear 18:00 headlight check,
+  Brands rain-night) when queue drains; dumps include env preset/
+  clock/fog/grip/headlightsNeeded vs headlightsOn/spot intensity.
