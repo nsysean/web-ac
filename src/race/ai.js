@@ -529,8 +529,14 @@ export class AIController {
           const halfW = this.trackWidth / 2 - 1.6;
           let bestSide = 0, bestScore = -Infinity;
           for (const side of [1, -1]) {
+            // Blocked by a car alongside/behind in that lane, or a slower
+            // car ahead in it within the commit distance — checking only
+            // +-10 m let the AI move into a lane that was already occupied
+            // 20 m ahead and arrive alongside it with nowhere to go.
             const blocked = traffic.some((c) =>
-              c.lon > -6 && c.lon < 10 && c.lat * side > 1.4 && c.lat * side < 4.6);
+              c.lat * side > 1.4 && c.lat * side < 4.6 &&
+              ((c.lon > -6 && c.lon < 10) ||
+               (c.lon >= 10 && c.lon < 30 && c.speed < v + 1)));
             if (blocked) continue;
             const room = halfW - side * near.lat; // space that way from the line
             const score = room + (side === this.overtakeSide ? 1.5 : 0); // stickiness
@@ -663,13 +669,13 @@ export class AIController {
       if (brakingZone && err < 2) {
         aDes = -this.aPlan * (v / Math.max(allowed, 6)) + err * 1.4;
       } else {
-        aDes = err * 0.85;
+        aDes = err * 1.15;
       }
       aDes = clamp(aDes, -this.brakeFull * 0.92, 7);
 
-      const ff = 0.1 + 0.55 * Math.pow(v / Math.max(this.topSpeed, 20), 2); // drag feedforward
+      const ff = 0.14 + 0.6 * Math.pow(v / Math.max(this.topSpeed, 20), 2); // drag feedforward
       if (aDes >= -0.35) {
-        throttleTarget = clamp(ff + aDes / 6.5, 0, 1);
+        throttleTarget = clamp(ff + aDes / 5.8, 0, 1);
         if (err > 5) throttleTarget = 1;
         brakeTarget = 0;
       } else {

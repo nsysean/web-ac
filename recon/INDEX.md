@@ -77,3 +77,27 @@ Totals after wave 2: **60 topic md, 444 images, 43.76 MB** (ui 81, hud 78, cars 
 Note: some wave-2 images are re-encodes/crops/diagrams derived from wave-1 captures (provenance in sources JSON), not all new screenshots.
 Images are committed/pushed per Cosmic override (Pages live ensy.zip/web-ac). Key corrections: PC launcher fixed 816px stage x30.3–72.8%;
 AC FOV vertical default 56°; fuel K correction ~0.0042–0.0061 not 0.0016; career 27 series/175 events; special-event medal targets mostly unpublished.
+
+## Wave 3 — audits / gaps / numbers / fidelity (30 agents, complete 30 Dec 2026 ~02:25 HKT)
+
+Verified totals after wave 3: **89 topic markdown files + `FIDELITY.md` = 90 recon docs, 452 images, 45.14 MB, 840 merged source entries** (ui 121, hud 102, cars 231, tracks 182, physics 99, modes 105). Per team: ui 15 md/81 img/4.09 MB; hud 15/78/4.01; cars 15/70/10.84; tracks 15/96/14.46; physics 15/56/4.71; modes 14/71/7.04 (+ root `FIDELITY.md`).
+
+- **Master files:** `FIDELITY.md` (41,897 B, 663 lines — top-30 fix list ranked by player-visible impact, then checkbox sections per screen/feature with AC behaviour vs WEB-AC state vs severity) and `physics/NUMBERS.md` (52,311 B, 625 lines, 18 JS blocks, 30 conflicts C1–C30 resolved explicitly, 46 `[EST]` + 21 `[GAP-EST]` flagged).
+- **ui audits (5):** `audit-main-menu.md`, `audit-car-select.md`, `audit-track-select-setup.md`, `audit-settings.md`, `audit-loading-pause-results.md`.
+- **hud audits (5):** `audit-hud-layout-apps.md`, `audit-speedo-cluster.md`, `audit-delta-timing.md`, `audit-standings-minimap.md`, `audit-tyres-flags-messages.md`.
+- **cars gaps (5):** `gap-roster-completeness.md`, `gap-road-specs-fill.md`, `gap-race-specs-fill.md`, `gap-liveries-colours.md`, `gap-cockpit-dash.md`.
+- **tracks gaps (5):** `gap-shipped-circuits.md`, `gap-monza-spa-corners.md`, `gap-nordschleife.md`, `gap-layouts-configs.md`, `gap-remaining-scenery.md`.
+- **physics numbers (5):** `numbers-tyre-grip.md`, `numbers-assists-setup.md`, `numbers-damage-fuel-ers.md`, `numbers-ai-weather-grip.md`, `NUMBERS.md`.
+- **modes gaps (4) + fidelity (1):** `gap-career-events.md`, `gap-drift-ta-drag-hotlap.md`, `gap-race-weekend-penalties.md`, `gap-multiplayer-cm-replay-photo.md`, root `FIDELITY.md`.
+
+### Wave-3 headline mismatches (build state as audited ~02:23–02:25 HKT; recheck before fixing — build swarm is live)
+1. QA menu capture was a crash screen (`Identifier 'disp' has already been declared`); no start/title screen; boot styling is a different game; main-menu centre is an 8-row nav list instead of profile+news.
+2. No car showroom (flat SVG side profile vs CM black-void front-¾ hero); settings ~15/~110 stock rows; track picker + Quick Drive compressed into one screen at 40–60% of exact geometry.
+3. HUD: stock right-edge app bar absent, 23/28 stock apps missing, no relative widget/virtual mirror/MFD/radar; flags computed by director but HUD never reads them; delta pacing computed but never displayed.
+4. Cockpit per-class builder is dead code (undefined helpers throw, generic fallback ships; `cockpit.update` never called).
+5. Tracks: 3/45 layouts; Spa + Brands Hatch mirrored (anti-clockwise vs real clockwise), Monza Rettifilo/Lesmo/Ascari turn the wrong way; all flat (no spline Y — Spa 102 m absent); constant width; generic kerbs; pit-building side conflict between track.js and scenery.js.
+6. Physics: no car-setup system at all; grip axis dead (presets exist, no caller passes them); assist preset conflict between select and settings screens; fuel fraction-only/hp-scaled (correct GT3 K≈0.0044, not 0.0016); single-scalar damage; AI skill random 62–95 unseeded, Alien unreachable.
+7. Modes: Career is a stub aliasing to quali; Special Events/Drift/Time Attack/Drag/Content Manager/multiplayer absent; no pit system — director `inPit` only set on grid placement, never refreshed, so pit speeding can never fire and pit lane can register as a cut.
+8. Breadth: 12 cars vs AC 176 versions, 3 tracks vs 45 layouts; 5/12 cars mis-classed as road; invented 0–100 figures where AC shows `--`.
+
+Each wave-3 file ends with `Fix order for build:` (NUMBERS/FIDELITY carry their own ranked lists). FIDELITY.md was written in parallel with the wave-3 audits and does not yet incorporate them — merge pass recommended.

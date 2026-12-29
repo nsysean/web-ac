@@ -37,3 +37,22 @@
   (5) some wave-2 images are re-encodes/diagrams, not new captures.
 ## Wave 3 launching (90 total): ui-audit x5, hud-audit x5, cars-gap x5, tracks-gap x5, physics NUMBERS x5, modes-gap+FIDELITY x5.
 Cold-start: read INDEX.md top-20 + wave-2 list, this STATUS, then audit/gap files as they land. Next topics after wave 3: fill unpublished numbers via in-game/data-file sources, audio recon, camera/replay exact, per-car gear ratios.
+
+## Wave 3 complete — 30 Dec 2026 ~02:25 HKT (cold-start state)
+
+- **Agents: 90/90 complete (30 wave 1 + 30 wave 2 + 30 wave 3), zero respawns needed.**
+- **Verified on disk:** 89 topic markdown files + root `FIDELITY.md` = 90 recon docs; **452 images, 45.14 MB**; 840 merged source entries across team `sources.json` files (ui 121, hud 102, cars 231, tracks 182, physics 99, modes 105). All 30 wave-3 output files verified present, including `recon/FIDELITY.md` (41,897 B) and `recon/physics/NUMBERS.md` (52,311 B, 18 JS blocks, `node --check` clean per worker).
+- Recon coordinator did **not** git commit/push (by design); parent/build coordinator/overnight loop snapshots and pushes. GitHub Pages live at https://ensy.zip/web-ac/ per parent.
+- Build state in audits is as observed ~02:23–02:25 HKT from source inspection; `qa/` had only harness + menu proof/crash screenshot, so audits are source-measured, not screenshot-verified. Recheck file/line refs before fixing — build swarm is live and may already have fixed items.
+
+### Ranked remaining gaps (next recon topics, overnight)
+1. **QA screenshot baselines:** 1920×1080 captures of every WEB-AC screen (menu/select/setup/settings/HUD/results) to convert source audits into visual diffs; FIDELITY.md merge pass incorporating wave-3 audits.
+2. **Unpublished numbers:** exact Special Events medal targets, career championship calendars/unlock edges, per-car setup click lists, tyre LUT points, exact drift/Time Attack formulas, official track radii/kerb hex/signage inventories, Spa elevation survey — estimates in recon stay labelled `[EST]`/`[GAP-EST]`.
+3. **Audio recon** (engine/tyre/wind/UI sounds per class) — not yet covered.
+4. **Camera/replay exact** (F1–F8 cameras, trackside cams, replay transport) — partially covered in modes.
+5. **Per-car gear ratios** beyond the 16 road cars filled in wave 3; AC-UI rows still missing for Huayra BC and a few variants.
+6. **Re-audit after build fixes:** rerun ui/hud audit topics against fixed build + QA screenshots; verify mirrored-track fix (Spa/Brands `z→−z`), cockpit builder, `inPit` refresh, flags channel, grip-axis wiring.
+7. Clean vanilla loading/pause/results + ACC podium screenshots still not retrieved; layouts reconstructed from descriptions, percentages marked estimated.
+
+### Cold-start instructions for overnight loop
+Read this file + `INDEX.md` (wave-3 section) + `FIDELITY.md` top-30. Spawn light workers only (web search/fetch, small images ≤1280w JPEG q80; no headless browsers/npm/heavy processing; VM tiny/shared). Workers write only under `recon/`, no git. New topics: one agent each, output `recon/<team>/<slug>.md` ending `Fix order for build:` (audits) or `Replicate in WEB-AC:` (reference), sources in `recon/<team>/sources-<slug>.json`, then merge into team `sources.json` and update INDEX/STATUS counts with verified `ls`/`find` numbers only.

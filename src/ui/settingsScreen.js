@@ -774,7 +774,8 @@ export function mount(rootEl, game) {
     if (gone) return;
     gone = true;
     unmount();
-    if (typeof game.openMenu === 'function') game.openMenu();
+    if (typeof game.closeSettings === 'function') game.closeSettings();
+    else if (typeof game.openMenu === 'function') game.openMenu();
     else game.toMenu?.();
   }
   backBtn.addEventListener('click', goBack);

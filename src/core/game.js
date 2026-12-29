@@ -221,6 +221,7 @@ export class Game {
     this.input = new Input(this.settings);
     callFirst(this.input, ['attach', 'start'], [canvas]);
     this.cameraRig = new CameraRig(this.camera);
+    if (typeof this.cameraRig.setFov === 'function') this.cameraRig.setFov(this.settings.fov || 62);
     this.cameraMode = CAMERA_MODES.includes(this.settings.camera) ? this.settings.camera : 'chase';
     callFirst(this.cameraRig, ['setMode'], [this.cameraMode]);
 
@@ -484,6 +485,9 @@ export class Game {
     }
     if (CAMERA_MODES.includes(this.settings.camera) && this.settings.camera !== this.cameraMode) {
       this.setCamera(this.settings.camera);
+    }
+    if (this.cameraRig && typeof this.cameraRig.setFov === 'function') {
+      this.cameraRig.setFov(this.settings.fov || 62);
     }
     this.applyQuality();
     this._applyVolumes();
@@ -805,7 +809,9 @@ export class Game {
     this.scene.background = new THREE.Color(0x87a5c4);
     try {
       this.environment = new Environment(this.scene, { quality: this._builderQuality() });
-      this.environment.set(timeOfDay, weather);
+      const cfg = this.config || {};
+      this.environment.set(timeOfDay, weather,
+        { timeClock: cfg.timeClock, weatherPreset: cfg.weatherPreset });
     } catch (e) {
       this._disable('environment', e);
       this.environment = null;
@@ -879,6 +885,10 @@ export class Game {
   }
 
   _setHeadlights(mesh, on) {
+    // carMesh owns lens emissive + spot toggling; prefer its API.
+    if (mesh && mesh.userData && typeof mesh.userData.setHeadlights === 'function') {
+      try { mesh.userData.setHeadlights(!!on); return; } catch (e) { /* fall through */ }
+    }
     const lights = mesh && mesh.userData && mesh.userData.headlights;
     if (!Array.isArray(lights)) return;
     for (const l of lights) {
@@ -1259,7 +1269,7 @@ export class Game {
   // ------------------------------------------------------------ pause/photo
 
   pause() {
-    if (!this.isRacing) return;
+    if (!this.isRacing || this.photoActive) return; // photo mount pauses via state, not menu
     this._pausedRendered = false;
     this.pausedFrom = this.state;
     this._setState('paused');
@@ -1386,6 +1396,7 @@ export class Game {
       this._emit('photoMode', { on: true });
     } else {
       this.photoActive = false;
+      this._hidePause();
       this._unmountOverlay('_photoHandle');
       this._accumulator = 0;
       if (this.state === 'paused') this._setState(this.photoReturnState || 'race');
@@ -1746,7 +1757,7 @@ export class Game {
 
   _pollInputs(dt = 1 / 60) {
     try {
-      const polled = this.input.poll();
+      const polled = this.input.poll(dt, this.playerState ? this.playerState.speedKmh : 0);
       copyInput(this._playerInput, polled || NEUTRAL_INPUT);
     } catch (e) {
       console.warn('[web-ac] input.poll failed', e);
@@ -1778,7 +1789,11 @@ export class Game {
     // a fresh object per car per substep.
     let surf = null;
     try { surf = this.track.sampleSurface(x, z); } catch (e) { /* fall through */ }
-    const weatherGrip = WEATHER_GRIP[this.config ? this.config.weather : 'clear'] || 1;
+    // Vanilla AC: weather has no grip effect; environment publishes the
+    // surface-grip preset x wet-extension factor. Fallback to legacy map.
+    const weatherGrip = (this.environment && Number.isFinite(this.environment.gripFactor))
+      ? this.environment.gripFactor
+      : (WEATHER_GRIP[this.config ? this.config.weather : 'clear'] || 1);
     if (!surf) {
       out.surface = 'asphalt'; out.grip = weatherGrip;
       out.progress = 0; out.lateral = 0; out.heading = 0;
@@ -1822,13 +1837,12 @@ export class Game {
     // Camera (+ look-back flip around the player).
     const ps = this.playerState;
     if (ps) {
-      callFirst(this.cameraRig, ['update'], [dt, ps, this.track]);
-      if (this._playerInput.lookBack && this.cameraMode !== 'tv') {
-        const cam = this.camera;
-        cam.position.x = 2 * ps.x - cam.position.x;
-        cam.position.z = 2 * ps.z - cam.position.z;
-        cam.lookAt(ps.x, 1.1, ps.z);
+      // Rig owns look-back (eased flip per mode); no mirror hack here or
+      // the two flips cancel.
+      if (this.cameraRig && typeof this.cameraRig.setLookBack === 'function') {
+        this.cameraRig.setLookBack(!!this._playerInput.lookBack && this.cameraMode !== 'tv');
       }
+      callFirst(this.cameraRig, ['update'], [dt, ps, this.track]);
       this._focus.set(ps.x, 0, ps.z);
     }
 
@@ -1918,6 +1932,7 @@ export class Game {
     if (this._stepCount % 12 === 0) {
       const snapshots = states.map(snapshotState);
       this.replayFrames.push({ t: this.raceTime, states: snapshots });
+      if (this.replayFrames.length > 18000) this.replayFrames.splice(0, this.replayFrames.length - 18000);
       if (this.replayRecorder && !this._disabled.has('replayRecorder')) {
         try {
           if (typeof this.replayRecorder.record === 'function') this.replayRecorder.record(this.raceTime, snapshots);
@@ -2084,7 +2099,7 @@ export class Game {
         this.replay.playing = false;
       }
     }
-    callFirst(this.replayPlayer, ['update'], [dt * this.replay.speed]);
+    callFirst(this.replayPlayer, ['update'], [dt]); // player applies speed itself; game t is authoritative
     const states = this._replayStatesAt(this.replay.t);
     if (states) {
       this.entries.forEach((e, i) => {

@@ -1,744 +1,683 @@
 [
-  {
-    "file": "images/hud/hud-layout-deep-ac-appbar.jpg",
-    "source": "Dedoimedo AC performance-delta article (app bar crop)",
-    "topic": "AC right-edge app bar, circular icons, red chevron/tooltip edge, selected icon",
-    "url": "https://WWW.Dedoimedo.com/images/games-years/2024/assetto-perf-delta-widget.jpg",
-    "license-note": "Reference only; screenshot, all rights reserved"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-ac-delta.jpg",
-    "source": "Dedoimedo AC performance-delta article",
-    "topic": "AC Performance Delta app bar/sectors, transparent panel",
-    "url": "https://WWW.Dedoimedo.com/images/games-years/2024/assetto-perf-real-time.jpg",
-    "license-note": "Reference only; screenshot, all rights reserved"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-ac-pedals-app.jpg",
-    "source": "OverTake AC FAQ basic apps",
-    "topic": "AC stock Pedals app chrome, pin button, 4 vertical tracks",
-    "url": "https://s24.postimg.cc/x5qenu4dd/pedals.jpg",
-    "license-note": "Reference only; screenshot, all rights reserved"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-ac-gears-app.jpg",
-    "source": "OverTake AC FAQ basic apps",
-    "topic": "AC stock Gears app, RPM arc, gear/speed hierarchy",
-    "url": "https://s24.postimg.cc/jdbzs7dlt/gears.jpg",
-    "license-note": "Reference only; screenshot, all rights reserved"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-acc-full-diagram.jpg",
-    "source": "SimRacingCockpit ACC beginner guide annotated diagram",
-    "topic": "ACC full default HUD positions all widgets",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/Hud_eng-1024x576.png",
-    "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-acc-cluster-pedals.jpg",
-    "source": "SimRacingCockpit ACC beginner guide",
-    "topic": "ACC BR cluster tyres/fuel/gear/pedal-electronics strip",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/ACC-hud.png",
-    "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-acc-where-to-look.jpg",
-    "source": "SOLOX ACC HUD explained graphic",
-    "topic": "ACC HUD glance pattern",
-    "url": "https://solox.gg/images/graphics/acc-hud-where-to-look-lap.jpg",
-    "license-note": "Reference only; solox.gg graphic"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-ac-default-map.jpg",
-    "source": "Original schematic drawn for WEB-AC recon from cited measurements",
-    "topic": "AC default layout map %1920x1080",
-    "url": "",
-    "license-note": "Original diagram"
-  },
-  {
-    "file": "images/hud/hud-layout-deep-acc-default-map.jpg",
-    "source": "Original schematic drawn for WEB-AC recon from cited measurements",
-    "topic": "ACC default layout map %1920x1080",
-    "url": "",
-    "license-note": "Original diagram"
-  },
-  {
-    "file": "",
-    "source": "OverTake AC FAQ HUD/apps section",
-    "topic": "AC movable/pinnable apps, Gears/Pedals order clutch-brake-throttle-FFB, F9 position overlay, dev apps",
-    "url": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/",
-    "license-note": "Facts cited"
-  },
-  {
-    "file": "",
-    "source": "Content Manager Hub AC apps",
-    "topic": "AC right sidebar, drag/resize, layout saved per-car, built-in apps",
-    "url": "https://www.content-manager.org/assetto-corsa-apps",
-    "license-note": "Facts cited"
-  },
-  {
-    "file": "",
-    "source": "Kunos official forum FAQ 18 keyboard shortcuts",
-    "topic": "AC Ctrl+H/U, F9, F11 mirror vs menu fullscreen",
-    "url": "https://www.assettocorsa.net/forum/index.php?faq/assetto-corsa-keyboard-shortcuts.18/",
-    "license-note": "Facts cited"
-  },
-  {
-    "file": "",
-    "source": "SOLOX ACC HUD explained",
-    "topic": "ACC widget inventory, F2 cycle, Insert MFD, cannot drag widgets",
-    "url": "https://solox.gg/acc-hud-explained/",
-    "license-note": "Facts cited"
-  },
-  {
-    "file": "",
-    "source": "Steam ACC hud.json threads",
-    "topic": "ACC safezone 20/15/20/15, overallHUDScale, widget visibility field names, triple-screen safezone",
-    "url": "https://steamcommunity.com/app/805550/discussions/0/1738888024496511155/",
-    "license-note": "Facts cited"
-  },
-  {
-    "file": "",
-    "source": "OverTake ACC v1.7 changelog",
-    "topic": "ACC virtualMirrorSize/VerticalOffset, mirrorFOV",
-    "url": "https://www.overtake.gg/threads/assetto-corsa-competizione-v1-7-and-british-pack-dlc-now-available.198064/",
-    "license-note": "Facts cited"
-  },
-  {
-    "file": "",
-    "source": "Kunos forum virtual mirror FOV thread",
-    "topic": "AC [MIRRORS] FOV default 10 post-1.1, 20-30 sweet spot",
-    "url": "https://www.assettocorsa.net/forum/index.php?threads/new-virtual-mirror-adjustment.21916/",
-    "license-note": "Facts cited"
-  },
-  {
-    "file": "delta-deep-sidekick-overview.jpg",
-    "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke-overview.jpg",
-    "source": "Sidekick Extended v1.14 (nutrimatic)",
-    "license-note": "Reference only, mod author screenshot",
-    "topic": "Sidekick 2-row strip annotated, -.-- delta placeholder"
-  },
-  {
-    "file": "delta-deep-sidekick-yellow-shift.jpg",
-    "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14-yellowshiftlight.jpg",
-    "source": "Sidekick Extended",
-    "license-note": "Reference only",
-    "topic": "Big shift light yellow background"
-  },
-  {
-    "file": "delta-deep-sidekick-red-shift.jpg",
-    "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14-redshiftlight.jpg",
-    "source": "Sidekick Extended",
-    "license-note": "Reference only",
-    "topic": "Big shift light red background"
-  },
-  {
-    "file": "delta-deep-deltabar-4.jpg",
-    "url": "https://i.imgur.com/JoQoiDu.png",
-    "source": "DeltaBar README (jamessanford)",
-    "license-note": "Reference only",
-    "topic": "DeltaBar screenshot 4"
-  },
-  {
-    "file": "delta-deep-deltabar-timing-window.jpg",
-    "url": "https://i.imgur.com/fq8Ym77.png",
-    "source": "DeltaBar README",
-    "license-note": "Reference only",
-    "topic": "DeltaBar timing window sectors Last Best Opt"
-  },
-  {
-    "file": "delta-deep-acsectors-ui.jpg",
-    "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/ACSectors_v2.0_UI.jpg",
-    "source": "AC Sectors v2.0 docs (Telemetrick)",
-    "license-note": "Reference only",
-    "topic": "Sector columns Last Best Tgt micro-sectors PB Theoric"
-  },
-  {
-    "file": "delta-deep-acsectors-delta-faster.jpg",
-    "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/acsectors_delta_1.jpg",
-    "source": "AC Sectors docs",
-    "license-note": "Reference only",
-    "topic": "Delta trace faster -0.20 Session reference"
-  },
-  {
-    "file": "delta-deep-acsectors-delta-losing.jpg",
-    "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/acsectors_delta_2.jpg",
-    "source": "AC Sectors docs",
-    "license-note": "Reference only",
-    "topic": "Delta bar losing time red"
-  },
-  {
-    "file": "delta-deep-acsectors-splash.jpg",
-    "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/acsectors_splash.jpg",
-    "source": "AC Sectors docs",
-    "license-note": "Reference only",
-    "topic": "Laptime splash green/red/dark"
-  },
-  {
-    "file": "delta-deep-acc-hud-where-to-look.jpg",
-    "url": "https://solox.gg/images/graphics/acc-hud-where-to-look-lap.jpg",
-    "source": "SOLOX ACC HUD explained",
-    "license-note": "Reference only; graphic not ACC HUD capture - ACC capture FAIL recorded",
-    "topic": "ACC HUD where to look during lap"
-  },
-  {
-    "file": "images/hud/flags-deep-met-flags.jpg",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/flags.webp",
-    "source": "MET Overlay (re-encode of minimap-met-flags.jpg from earlier recon)",
-    "topic": "flags widget strip",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": "images/hud/flags-deep-met-showcase.jpg",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/showcase.jpg",
-    "source": "MET Overlay (re-encode of minimap-met-showcase.jpg)",
-    "topic": "full CSP HUD layout",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": "images/hud/flags-deep-myhud-overall-mfd.jpg",
-    "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/overall.webp",
-    "source": "MyHud GitHub (re-encode of standings-myhud-overall-mfd.jpg)",
-    "topic": "overall MFD page",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": "images/hud/flags-deep-myhud-relative-mfd.jpg",
-    "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/relative.webp",
-    "source": "MyHud GitHub (re-encode of standings-myhud-relative-mfd.jpg)",
-    "topic": "relative MFD page",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": "images/hud/flags-deep-myhud-cockpit.jpg",
-    "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/cockpit.webp",
-    "source": "MyHud GitHub (re-encode of standings-myhud-cockpit-position.jpg)",
-    "topic": "in-car HUD positions",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": "images/hud/flags-deep-lmp-ers-fuel.jpg",
-    "url": "https://github.com/dchoptiany/lmpgui/raw/main/screenshot.jpg",
-    "source": "LMP GUI OverTake (re-encode of tyres-lmp-gui-ers-fuel.jpg)",
-    "topic": "ERS/KERS/DRS/fuel dash",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": "images/hud/flags-deep-icorsa-cockpit.jpg",
-    "url": "https://overtake-data.community.forum/attachments/994/994346-4b2e89b6b18ef8bda4571cb83286f19b.jpg?hash=hZosyKlYiv",
-    "source": "iCorsa OverTake (re-encode of standings-icorsa-cockpit.jpg)",
-    "topic": "black box / pit summary layout",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": "images/hud/flags-deep-live-telemetry-engine.jpg",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-engine.webp",
-    "source": "Live Telemetry GitHub (re-encode of speedo-live-telemetry-engine.jpg)",
-    "topic": "KERS BAT/boost engine bar",
-    "license-note": "Reference only, do not ship"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/downloads/rsg-hud-%E2%80%93-real-sim-gauges-all-in-one-lua-hud-for-assetto-corsa-csp.88065/",
-    "source": "RSG HUD OverTake page (3 webp screenshots)",
-    "topic": "CSP HUD modules/flags/profiles",
-    "license-note": "FAILED download HTTP 404 direct fetch 2026-12-30, recorded"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/downloads/multi-function-display.89780/v0.4.gif",
-    "source": "MFD app OverTake",
-    "topic": "MFD pages/hide feature",
-    "license-note": "FAILED download HTTP 404 direct fetch 2026-12-30, recorded"
-  },
-  {
-    "file": "timing-ac-performance-delta-widget.jpg",
-    "url": "https://www.dedoimedo.com/images/games-years/2024/assetto-perf-delta-widget.jpg",
-    "source": "Dedoimedo AC Performance Delta article",
-    "license-note": "Reference only, copyright Dedoimedo/Kunos screenshot",
-    "topic": "AC app bar + Performance Delta tooltip"
-  },
-  {
-    "file": "timing-ac-performance-delta-realtime.jpg",
-    "url": "https://www.dedoimedo.com/images/games-years/2024/assetto-perf-real-time.jpg",
-    "source": "Dedoimedo",
-    "license-note": "Reference only",
-    "topic": "AC real-time delta results"
-  },
-  {
-    "file": "timing-ac-performance-delta-teaser.jpg",
-    "url": "https://www.dedoimedo.com/images/games-years/2024/assetto-perf-teaser.jpg",
-    "source": "Dedoimedo",
-    "license-note": "Reference only",
-    "topic": "AC cockpit HUD teaser"
-  },
-  {
-    "file": "timing-sidekick-delta-progress-bar.jpg",
-    "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14-deltabar.jpg",
-    "source": "Sidekick Extended v1.14 (nutrimatic)",
-    "license-note": "Reference only, mod author screenshot",
-    "topic": "Sidekick strip, +3.57 red delta, green/red pacing bar"
-  },
-  {
-    "file": "timing-sidekick-hud-strip.jpg",
-    "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14.jpg",
-    "source": "Sidekick Extended v1.14",
-    "license-note": "Reference only",
-    "topic": "Sidekick HUD strip layout"
-  },
-  {
-    "file": "timing-deltabar-1.jpg",
-    "url": "https://i.imgur.com/eKzydcg.png",
-    "source": "DeltaBar README (jamessanford)",
-    "license-note": "Reference only",
-    "topic": "DeltaBar iRacing-style bar screenshot 1"
-  },
-  {
-    "file": "timing-deltabar-2.jpg",
-    "url": "https://i.imgur.com/AoqH6lw.png",
-    "source": "DeltaBar README",
-    "license-note": "Reference only",
-    "topic": "DeltaBar red fill +0.74"
-  },
-  {
-    "file": "timing-deltabar-3.jpg",
-    "url": "https://i.imgur.com/hqZ4rOL.png",
-    "source": "DeltaBar README",
-    "license-note": "Reference only",
-    "topic": "DeltaBar screenshot 3"
-  },
-  {
-    "file": "minimap-steam-01.jpg",
-    "license-note": "Reference only, copyright Kunos/505, do not ship",
-    "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
-    "topic": "official screenshot track/HUD context",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.1920x1080.jpg?t=1793288663"
-  },
-  {
-    "file": "minimap-steam-02.jpg",
-    "license-note": "Reference only, copyright Kunos/505, do not ship",
-    "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
-    "topic": "official screenshot track/HUD context",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663"
-  },
-  {
-    "file": "minimap-steam-03.jpg",
-    "license-note": "Reference only, copyright Kunos/505, do not ship",
-    "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
-    "topic": "official screenshot track/HUD context",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663"
-  },
-  {
-    "file": "minimap-met-map.jpg",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/map.webp",
-    "source": "MET Overlay - Mueldursu eSport Team",
-    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
-    "topic": "track map widget all cars class colours"
-  },
-  {
-    "file": "minimap-met-flags.jpg",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/flags.webp",
-    "source": "MET Overlay - Mueldursu eSport Team",
-    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
-    "topic": "flags widget blue yellow black-white chequered penalty"
-  },
-  {
-    "file": "minimap-met-showcase.jpg",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/showcase.jpg",
-    "source": "MET Overlay - Mueldursu eSport Team",
-    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
-    "topic": "full HUD showcase in cockpit"
-  },
-  {
-    "file": "minimap-met-radar.jpg",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/radar.webp",
-    "source": "MET Overlay - Mueldursu eSport Team",
-    "license-note": "Reference only, copyright MET Overlay authors, do not ship",
-    "topic": "proximity radar adjacent to minimap"
-  },
-  {
-    "file": "images/hud/speedo-acc-hud.jpg",
-    "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved",
-    "source": "SimRacingCockpit ACC beginner guide (ACC HUD crop, via Reddit)",
-    "topic": "ACC bottom-right gear/speed/RPM arc/fuel/electronics cluster",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/ACC-hud.png"
-  },
-  {
-    "file": "images/hud/speedo-acc-diagram.jpg",
-    "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved",
-    "source": "SimRacingCockpit ACC beginner guide (annotated HUD diagram)",
-    "topic": "ACC full HUD positions, pit limiter warning, cluster footprint",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/Hud_eng-1024x576.png"
-  },
-  {
-    "file": "images/hud/speedo-live-telemetry-acc.jpg",
-    "license-note": "Reference only; overlay preview over Kunos/ACC screenshot",
-    "source": "Live Telemetry Evo OverTake/GitHub preview on ACC",
-    "topic": "ACC cluster in chase cam + overlay engine bar",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/acc.webp"
-  },
-  {
-    "file": "images/hud/speedo-live-telemetry-ac1.jpg",
-    "license-note": "Reference only; overlay preview over Kunos/AC screenshot",
-    "source": "Live Telemetry Evo OverTake/GitHub preview on AC1",
-    "topic": "AC engine bar gear/speed/RPM placement",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/ac1.webp"
-  },
-  {
-    "file": "images/hud/speedo-live-telemetry-engine.jpg",
-    "license-note": "Reference only; mod screenshot over Kunos/AC",
-    "source": "Live Telemetry (AC1) OverTake/GitHub engine window",
-    "topic": "KERS BAT bar, boost bar, HP/gear/speed/RPM row, aid chips",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-engine.webp"
-  },
-  {
-    "file": "images/hud/speedo-met-gear-ac.jpg",
-    "license-note": "Reference only; MET eSport promotional preview",
-    "source": "MET Overlay official site, Gear AC style preview (demo data)",
-    "topic": "Segmented RPM/shift bar, big gear, speed/RPM hierarchy, pedal bars",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/gear-ac.webp"
-  },
-  {
-    "file": "images/hud/speedo-met-showcase.jpg",
-    "license-note": "Reference only; MET eSport promotional preview over AC screenshot",
-    "source": "MET Overlay official site showcase (demo data)",
-    "topic": "Bottom-centre gear panel position/size in full HUD",
-    "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/showcase.jpg"
-  },
-  {
-    "file": "images/hud/speedo-horizon-gt3-designer.jpg",
-    "license-note": "Reference only; Horizon Labs product screenshot",
-    "source": "Horizon Labs GT3-style HUD designer guide",
-    "topic": "GT3 15-LED shift row 5 green/5 red/5 blue, gear window",
-    "url": "https://horizonlabshud.com/assets/shots/designer-bind.webp"
-  },
-  {
-    "file": "images/hud/standings-myhud-full-standings.jpg",
-    "license-note": "MIT repo; screenshot reference only, do not redistribute as asset",
-    "source": "MyHud GitHub README asset (xMyKell/MyHud)",
-    "topic": "full multiclass standings table, class chips, interval formatting",
-    "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/standings.webp"
-  },
-  {
-    "file": "images/hud/standings-myhud-relative-mfd.jpg",
-    "license-note": "MIT repo; screenshot reference only",
-    "source": "MyHud GitHub README asset (xMyKell/MyHud)",
-    "topic": "relative MFD 4 ahead/3 behind, +/- gap colours",
-    "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/relative.webp"
-  },
-  {
-    "file": "images/hud/standings-myhud-overall-mfd.jpg",
-    "license-note": "MIT repo; screenshot reference only",
-    "source": "MyHud GitHub README asset (xMyKell/MyHud)",
-    "topic": "class-only overall MFD, leader pinned, +laps gap",
-    "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/overall.webp"
-  },
-  {
-    "file": "images/hud/standings-myhud-cockpit-position.jpg",
-    "license-note": "MIT repo; screenshot reference only",
-    "source": "MyHud GitHub README asset (xMyKell/MyHud)",
-    "topic": "in-car layout: position chip top-left, relative bottom-left",
-    "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/cockpit.webp"
-  },
-  {
-    "file": "images/hud/standings-turbo-hud.jpg",
-    "license-note": "mod author screenshot, reference only, no reuse rights",
-    "source": "TURBO-HUD OverTake.gg download page attachment",
-    "topic": "leaderboard top-left + relative top-right layout",
-    "url": "https://overtake-data.community.forum/attachments/988/988010-692cecce00e99e7ac79e124fc51824a4.jpg?hash=Iwdf5CGCe6"
-  },
-  {
-    "file": "images/hud/standings-icorsa-cockpit.jpg",
-    "license-note": "mod author screenshot, reference only, no reuse rights",
-    "source": "iCorsa OverTake.gg download page attachment",
-    "topic": "iRacing-style standings/relative/black-box layout",
-    "url": "https://overtake-data.community.forum/attachments/994/994346-4b2e89b6b18ef8bda4571cb83286f19b.jpg?hash=hZosyKlYiv"
-  },
-  {
-    "file": "images/hud/standings-icorsa-class-colours.jpg",
-    "license-note": "mod author screenshot, reference only, no reuse rights",
-    "source": "iCorsa OverTake.gg download page attachment",
-    "topic": "per-car-model class assignment and colour picker",
-    "url": "https://overtake-data.community.forum/attachments/994/994344-01b73d8a2d604ac707f36c0bea552ac8.jpg?hash=19zGYYrWh4"
-  },
-  {
-    "failed": [
-      "No single official v1.16 roster page; triangulated Steam list + guides + dev-app threads",
-      "Essentials/Tyres/Electronics/Rankings close-up screenshots not found; FAQ app crops used instead"
-    ],
-    "images": [
-      {
-        "file": "../images/hud/stock-apps-deep-gears.jpg",
-        "source": "https://s24.postimg.cc/jdbzs7dlt/gears.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-pedals.jpg",
-        "source": "https://s24.postimg.cc/x5qenu4dd/pedals.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-timeofday.jpg",
-        "source": "https://s24.postimg.cc/ng7m50x41/timeofday.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-trackmap.jpg",
-        "source": "https://s24.postimg.cc/88rmko59d/track_map.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-onboard.jpg",
-        "source": "https://s24.postimg.cc/wzhayhkm9/onboard_settings.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-delta.jpg",
-        "source": "https://s29.postimg.cc/n4ij947lv/performance_delta.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-wings.jpg",
-        "source": "https://s29.postimg.cc/gthx6fvr7/wings_1.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-suspension.jpg",
-        "source": "https://s29.postimg.cc/dwuw65pxf/suspension_1.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-carphysics.jpg",
-        "source": "https://s2.postimg.cc/5e0vmsrsl/image.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      },
-      {
-        "file": "../images/hud/stock-apps-deep-ai.jpg",
-        "source": "https://s29.postimg.cc/q69bj2kqr/image.jpg",
-        "via": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/"
-      }
-    ],
-    "sources": [
-      {
-        "url": "https://gamegraf.com/games/assetto-corsa",
-        "use": "Steam APPS LIST 16 stock apps (Tier A roster)"
-      },
-      {
-        "url": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/",
-        "use": "basic/advanced apps, dev mode ENABLE_DEV_APPS, fields for gears/pedals/trackmap/onboard/delta/wings/suspension/render stats; screenshot originals"
-      },
-      {
-        "url": "https://steamcommunity.com/app/244210/discussions/0/618456760268249433/",
-        "use": "app bar right edge, close via AC logo, help ?, Ctrl+H, F9 position stripe, Essentials first"
-      },
-      {
-        "url": "https://videodb.org/assetto-corsa-pc-getting-started-guide-including-content-manager-sim-racing-system-the-crew-chief/759TcHZCBww",
-        "use": "Tier B: essentials, tyres, audio, help, PP filter, onboard, FFB controller, render stats, pedals, electronics, ERS, race position, virtual desktops"
-      },
-      {
-        "url": "https://steamcommunity.com/app/244210/discussions/0/618463446155043156/",
-        "use": "dev apps: suspension, wings, telemetry, engineer fields"
-      },
-      {
-        "url": "https://www.assettocorsamods.net/threads/getting-started-with-ac-app-developing.716/",
-        "use": "shipped Python samples Chat + gMeter only"
-      },
-      {
-        "url": "https://steamcommunity.com/app/244210/discussions/0/523897277915400564/",
-        "use": "gMeter maxG=2, ~1.6G display saturation"
-      },
-      {
-        "url": "https://www.assettocorsa.net/forum/index.php?threads/somebody-please-tell-me-which-cars-have-operational-drs-and-turbo-boost.22113/",
-        "use": "Electronics app ABS/TC/DRS lamps; Gears app turbo/ERS fields"
-      },
-      {
-        "url": "https://crashmods.com/guides/assetto-corsa-python-lua-apps/",
-        "use": "python.ini, UI Modules enable, right-edge bar mechanics"
-      },
-      {
-        "url": "https://modvault.space/content/guides/how-to-install-assetto-corsa-apps-python-apps-and-lua-apps",
-        "use": "Ctrl+U virtual desktops, Ctrl+H hide all"
-      },
-      {
-        "url": "https://www.content-manager.org/assetto-corsa-apps",
-        "use": "built-in tyres/AC display via right sidebar (cross-check)"
-      }
-    ],
-    "topic": "stock-apps-deep"
-  },
-  {
-    "file": "tyres-deep-acc-optimum.jpg",
-    "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_30.png",
-    "source": "Traxion ACC tyre pressures",
-    "topic": "ACC widget optimum flush middle bars DRY 50 geometry",
-    "license-note": "Reference only, resized <=1280w JPEG q80"
-  },
-  {
-    "file": "tyres-deep-acc-over.jpg",
-    "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_31.png",
-    "source": "Traxion ACC tyre pressures",
-    "topic": "ACC widget over-pressure raised middle bar",
-    "license-note": "Reference only, resized <=1280w JPEG q80"
-  },
-  {
-    "file": "tyres-deep-acc-under.jpg",
-    "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_32.png",
-    "source": "Traxion ACC tyre pressures",
-    "topic": "ACC widget under-pressure sunken middle bar cold blue brakes",
-    "license-note": "Reference only, resized <=1280w JPEG q80"
-  },
-  {
-    "file": "tyres-deep-acc-trophi.jpg",
-    "url": "https://www.trophi.ai/assets/live/blog/img/b03522ce419d.webp",
-    "source": "trophi.ai ACC pressures",
-    "topic": "ACC tyre colours teal/green/yellow-green + Fuel/Laps/Fuel-Lap fields (dash crop)",
-    "license-note": "Reference only, resized <=1280w JPEG q80"
-  },
-  {
-    "file": "tyres-deep-live-wheel.jpg",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-wheel.webp",
-    "source": "albertowd/live-telemetry GitHub",
-    "topic": "Wheel widget I/M/O core wear pressure suspension",
-    "license-note": "Reference only, resized <=1280w JPEG q80"
-  },
-  {
-    "file": "tyres-deep-live-engine-fuel.jpg",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-engine.webp",
-    "source": "albertowd/live-telemetry GitHub",
-    "topic": "Engine bar BAT boost FUEL BBIAS",
-    "license-note": "Reference only, resized <=1280w JPEG q80"
-  },
-  {
-    "file": "tyres-deep-live-full.jpg",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/screenshot.webp",
-    "source": "albertowd/live-telemetry GitHub",
-    "topic": "Full-screen corner wheel widgets % screen",
-    "license-note": "Reference only, resized 1280w JPEG q80"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/downloads/sidekick.11007/miseluk_promo.png",
-    "source": "Sidekick OverTake.gg",
-    "topic": "FAILED HTTP 404 recorded",
-    "license-note": "Failed download"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/downloads/sidekick.11007/settings.png",
-    "source": "Sidekick OverTake.gg",
-    "topic": "FAILED HTTP 404 recorded",
-    "license-note": "Failed download"
-  },
-  {
-    "file": null,
-    "url": "https://www.assettocorsa.net/forum/index.php?threads/brake-ducts-and-tyre-damage.55903/page-2",
-    "source": "Kunos forum Aris",
-    "topic": "ACC bars core/surface pressure length brake bars no wear readout pad wear",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://github.com/albertowd/live-telemetry",
-    "source": "Live Telemetry README 1.8.5",
-    "topic": "98/100/102 temp 95/100/105 pressure wear self-calibration resolutions lock 5Hz",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/downloads/sidekick.11007/",
-    "source": "Sidekick OverTake.gg",
-    "topic": "5 sections fuel tyres ERS bar wear scale setting",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/downloads/sidekick.11007/updates",
-    "source": "Sidekick updates",
-    "topic": "20C/4psi transition ranges pit-lane fuel invalidation delta psi",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/threads/raceessentials-deleted.120981/",
-    "source": "RaceEssentials thread",
-    "topic": "Wear scaled 94-100 green 98-100 yellow 96-97 red below",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://www.drivingitalia.net/forums/topic/75671-ac-protyres-info-dettagliate-sulle-gomme/",
-    "source": "proTyres description",
-    "topic": "Grip colour 98-100-98 wear 100/98/96 virtual km EOL",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://wiki.acmods.cn/en/car/instruments/inputs.html",
-    "source": "CSP instruments inputs",
-    "topic": "BODY_DAMAGE km/h SUSP/GEARBOX 0-1 ENGINE_LIFE 0-1000",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://www.patreon.com/nixrolle/posts/lapally-full-hud-159519351",
-    "source": "LapAlly Patreon",
-    "topic": "Fuel window fields rolling 5-lap saving damage tyre info",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://simrev.com/news/assetto-corsa-competizione-pitstop-workflow-guide-2026",
-    "source": "SimRev ACC fuel",
-    "topic": "Timed fuel formula ceil+1 margin worked example",
-    "license-note": "Text reference"
-  },
-  {
-    "file": null,
-    "url": "https://steamcommunity.com/games/805550/announcements/detail/3096762857494521121",
-    "source": "ACC 1.7.7 Steam",
-    "topic": "Brake pad indicator threshold 12.5mm",
-    "license-note": "Text reference"
-  },
-  {
-    "file": "tyres-live-telemetry-ac1.jpg",
-    "license-note": "Reference only, copyright holder retained, resized 1280w JPEG q80",
-    "source": "Live Telemetry Evo via OverTake.gg https://www.overtake.gg/downloads/live-telemetry-evo.84121/",
-    "topic": "AC1 corner wheel widgets tyre temp/pressure/wear damage ERS",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/ac1.webp"
-  },
-  {
-    "file": "tyres-live-telemetry-acc.jpg",
-    "license-note": "Reference only, copyright holder retained, resized 1280w JPEG q80",
-    "source": "Live Telemetry Evo via OverTake.gg https://www.overtake.gg/downloads/live-telemetry-evo.84121/",
-    "topic": "ACC overlay tyre/brake/damage",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/acc.webp"
-  },
-  {
-    "file": "tyres-live-telemetry-evo.jpg",
-    "license-note": "Reference only, copyright holder retained, resized 1280w JPEG q80",
-    "source": "Live Telemetry Evo via OverTake.gg https://www.overtake.gg/downloads/live-telemetry-evo.84121/",
-    "topic": "AC EVO overlay hybrid bar tyre widgets",
-    "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/ac-evo.webp"
-  },
-  {
-    "file": "tyres-lmp-gui-ers-fuel.jpg",
-    "license-note": "Reference only, resized 1280w JPEG q80",
-    "source": "LMP GUI OverTake.gg https://www.overtake.gg/downloads/lmp-gui.37159/ (MIT app)",
-    "topic": "LMP dash ERS/KERS charge deploy fuel laps DRS slip/lock",
-    "url": "https://github.com/dchoptiany/lmpgui/raw/main/screenshot.jpg"
-  },
-  {
-    "file": null,
-    "license-note": "FAILED download HTTP 404 direct (also with referer), recorded and moved on",
-    "source": "Sidekick OverTake.gg https://www.overtake.gg/downloads/sidekick.11007/",
-    "topic": "Sidekick bar tyres/fuel/ERS promo",
-    "url": "https://www.overtake.gg/downloads/sidekick.11007/miseluk_promo.png"
-  },
-  {
-    "file": null,
-    "license-note": "FAILED download HTTP 404 direct (also with referer), recorded and moved on",
-    "source": "GT7 HUD OverTake.gg https://www.overtake.gg/downloads/gt7-hud.56420/updates",
-    "topic": "GT7 HUD tyre widget damage ERS",
-    "url": "https://www.overtake.gg/downloads/gt7-hud.56420/tyre.png"
-  }
+ {
+  "file": "images/hud/hud-layout-deep-ac-appbar.jpg",
+  "source": "Dedoimedo AC performance-delta article (app bar crop)",
+  "topic": "AC right-edge app bar, circular icons, red chevron/tooltip edge, selected icon",
+  "url": "https://WWW.Dedoimedo.com/images/games-years/2024/assetto-perf-delta-widget.jpg",
+  "license-note": "Reference only; screenshot, all rights reserved"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-ac-delta.jpg",
+  "source": "Dedoimedo AC performance-delta article",
+  "topic": "AC Performance Delta app bar/sectors, transparent panel",
+  "url": "https://WWW.Dedoimedo.com/images/games-years/2024/assetto-perf-real-time.jpg",
+  "license-note": "Reference only; screenshot, all rights reserved"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-ac-pedals-app.jpg",
+  "source": "OverTake AC FAQ basic apps",
+  "topic": "AC stock Pedals app chrome, pin button, 4 vertical tracks",
+  "url": "https://s24.postimg.cc/x5qenu4dd/pedals.jpg",
+  "license-note": "Reference only; screenshot, all rights reserved"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-ac-gears-app.jpg",
+  "source": "OverTake AC FAQ basic apps",
+  "topic": "AC stock Gears app, RPM arc, gear/speed hierarchy",
+  "url": "https://s24.postimg.cc/jdbzs7dlt/gears.jpg",
+  "license-note": "Reference only; screenshot, all rights reserved"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-acc-full-diagram.jpg",
+  "source": "SimRacingCockpit ACC beginner guide annotated diagram",
+  "topic": "ACC full default HUD positions all widgets",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/Hud_eng-1024x576.png",
+  "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-acc-cluster-pedals.jpg",
+  "source": "SimRacingCockpit ACC beginner guide",
+  "topic": "ACC BR cluster tyres/fuel/gear/pedal-electronics strip",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/ACC-hud.png",
+  "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-acc-where-to-look.jpg",
+  "source": "SOLOX ACC HUD explained graphic",
+  "topic": "ACC HUD glance pattern",
+  "url": "https://solox.gg/images/graphics/acc-hud-where-to-look-lap.jpg",
+  "license-note": "Reference only; solox.gg graphic"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-ac-default-map.jpg",
+  "source": "Original schematic drawn for WEB-AC recon from cited measurements",
+  "topic": "AC default layout map %1920x1080",
+  "url": "",
+  "license-note": "Original diagram"
+ },
+ {
+  "file": "images/hud/hud-layout-deep-acc-default-map.jpg",
+  "source": "Original schematic drawn for WEB-AC recon from cited measurements",
+  "topic": "ACC default layout map %1920x1080",
+  "url": "",
+  "license-note": "Original diagram"
+ },
+ {
+  "file": "",
+  "source": "OverTake AC FAQ HUD/apps section",
+  "topic": "AC movable/pinnable apps, Gears/Pedals order clutch-brake-throttle-FFB, F9 position overlay, dev apps",
+  "url": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/",
+  "license-note": "Facts cited"
+ },
+ {
+  "file": "",
+  "source": "Content Manager Hub AC apps",
+  "topic": "AC right sidebar, drag/resize, layout saved per-car, built-in apps",
+  "url": "https://www.content-manager.org/assetto-corsa-apps",
+  "license-note": "Facts cited"
+ },
+ {
+  "file": "",
+  "source": "Kunos official forum FAQ 18 keyboard shortcuts",
+  "topic": "AC Ctrl+H/U, F9, F11 mirror vs menu fullscreen",
+  "url": "https://www.assettocorsa.net/forum/index.php?faq/assetto-corsa-keyboard-shortcuts.18/",
+  "license-note": "Facts cited"
+ },
+ {
+  "file": "",
+  "source": "SOLOX ACC HUD explained",
+  "topic": "ACC widget inventory, F2 cycle, Insert MFD, cannot drag widgets",
+  "url": "https://solox.gg/acc-hud-explained/",
+  "license-note": "Facts cited"
+ },
+ {
+  "file": "",
+  "source": "Steam ACC hud.json threads",
+  "topic": "ACC safezone 20/15/20/15, overallHUDScale, widget visibility field names, triple-screen safezone",
+  "url": "https://steamcommunity.com/app/805550/discussions/0/1738888024496511155/",
+  "license-note": "Facts cited"
+ },
+ {
+  "file": "",
+  "source": "OverTake ACC v1.7 changelog",
+  "topic": "ACC virtualMirrorSize/VerticalOffset, mirrorFOV",
+  "url": "https://www.overtake.gg/threads/assetto-corsa-competizione-v1-7-and-british-pack-dlc-now-available.198064/",
+  "license-note": "Facts cited"
+ },
+ {
+  "file": "",
+  "source": "Kunos forum virtual mirror FOV thread",
+  "topic": "AC [MIRRORS] FOV default 10 post-1.1, 20-30 sweet spot",
+  "url": "https://www.assettocorsa.net/forum/index.php?threads/new-virtual-mirror-adjustment.21916/",
+  "license-note": "Facts cited"
+ },
+ {
+  "file": "delta-deep-sidekick-overview.jpg",
+  "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke-overview.jpg",
+  "source": "Sidekick Extended v1.14 (nutrimatic)",
+  "license-note": "Reference only, mod author screenshot",
+  "topic": "Sidekick 2-row strip annotated, -.-- delta placeholder"
+ },
+ {
+  "file": "delta-deep-sidekick-yellow-shift.jpg",
+  "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14-yellowshiftlight.jpg",
+  "source": "Sidekick Extended",
+  "license-note": "Reference only",
+  "topic": "Big shift light yellow background"
+ },
+ {
+  "file": "delta-deep-sidekick-red-shift.jpg",
+  "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14-redshiftlight.jpg",
+  "source": "Sidekick Extended",
+  "license-note": "Reference only",
+  "topic": "Big shift light red background"
+ },
+ {
+  "file": "delta-deep-deltabar-4.jpg",
+  "url": "https://i.imgur.com/JoQoiDu.png",
+  "source": "DeltaBar README (jamessanford)",
+  "license-note": "Reference only",
+  "topic": "DeltaBar screenshot 4"
+ },
+ {
+  "file": "delta-deep-deltabar-timing-window.jpg",
+  "url": "https://i.imgur.com/fq8Ym77.png",
+  "source": "DeltaBar README",
+  "license-note": "Reference only",
+  "topic": "DeltaBar timing window sectors Last Best Opt"
+ },
+ {
+  "file": "delta-deep-acsectors-ui.jpg",
+  "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/ACSectors_v2.0_UI.jpg",
+  "source": "AC Sectors v2.0 docs (Telemetrick)",
+  "license-note": "Reference only",
+  "topic": "Sector columns Last Best Tgt micro-sectors PB Theoric"
+ },
+ {
+  "file": "delta-deep-acsectors-delta-faster.jpg",
+  "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/acsectors_delta_1.jpg",
+  "source": "AC Sectors docs",
+  "license-note": "Reference only",
+  "topic": "Delta trace faster -0.20 Session reference"
+ },
+ {
+  "file": "delta-deep-acsectors-delta-losing.jpg",
+  "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/acsectors_delta_2.jpg",
+  "source": "AC Sectors docs",
+  "license-note": "Reference only",
+  "topic": "Delta bar losing time red"
+ },
+ {
+  "file": "delta-deep-acsectors-splash.jpg",
+  "url": "https://telemetrick.jw-rs.co.uk/docs/img/acsectors/acsectors_splash.jpg",
+  "source": "AC Sectors docs",
+  "license-note": "Reference only",
+  "topic": "Laptime splash green/red/dark"
+ },
+ {
+  "file": "delta-deep-acc-hud-where-to-look.jpg",
+  "url": "https://solox.gg/images/graphics/acc-hud-where-to-look-lap.jpg",
+  "source": "SOLOX ACC HUD explained",
+  "license-note": "Reference only; graphic not ACC HUD capture - ACC capture FAIL recorded",
+  "topic": "ACC HUD where to look during lap"
+ },
+ {
+  "file": "images/hud/flags-deep-met-flags.jpg",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/flags.webp",
+  "source": "MET Overlay (re-encode of minimap-met-flags.jpg from earlier recon)",
+  "topic": "flags widget strip",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": "images/hud/flags-deep-met-showcase.jpg",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/showcase.jpg",
+  "source": "MET Overlay (re-encode of minimap-met-showcase.jpg)",
+  "topic": "full CSP HUD layout",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": "images/hud/flags-deep-myhud-overall-mfd.jpg",
+  "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/overall.webp",
+  "source": "MyHud GitHub (re-encode of standings-myhud-overall-mfd.jpg)",
+  "topic": "overall MFD page",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": "images/hud/flags-deep-myhud-relative-mfd.jpg",
+  "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/relative.webp",
+  "source": "MyHud GitHub (re-encode of standings-myhud-relative-mfd.jpg)",
+  "topic": "relative MFD page",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": "images/hud/flags-deep-myhud-cockpit.jpg",
+  "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/cockpit.webp",
+  "source": "MyHud GitHub (re-encode of standings-myhud-cockpit-position.jpg)",
+  "topic": "in-car HUD positions",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": "images/hud/flags-deep-lmp-ers-fuel.jpg",
+  "url": "https://github.com/dchoptiany/lmpgui/raw/main/screenshot.jpg",
+  "source": "LMP GUI OverTake (re-encode of tyres-lmp-gui-ers-fuel.jpg)",
+  "topic": "ERS/KERS/DRS/fuel dash",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": "images/hud/flags-deep-icorsa-cockpit.jpg",
+  "url": "https://overtake-data.community.forum/attachments/994/994346-4b2e89b6b18ef8bda4571cb83286f19b.jpg?hash=hZosyKlYiv",
+  "source": "iCorsa OverTake (re-encode of standings-icorsa-cockpit.jpg)",
+  "topic": "black box / pit summary layout",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": "images/hud/flags-deep-live-telemetry-engine.jpg",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-engine.webp",
+  "source": "Live Telemetry GitHub (re-encode of speedo-live-telemetry-engine.jpg)",
+  "topic": "KERS BAT/boost engine bar",
+  "license-note": "Reference only, do not ship"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/rsg-hud-%E2%80%93-real-sim-gauges-all-in-one-lua-hud-for-assetto-corsa-csp.88065/",
+  "source": "RSG HUD OverTake page (3 webp screenshots)",
+  "topic": "CSP HUD modules/flags/profiles",
+  "license-note": "FAILED download HTTP 404 direct fetch 2026-12-30, recorded"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/multi-function-display.89780/v0.4.gif",
+  "source": "MFD app OverTake",
+  "topic": "MFD pages/hide feature",
+  "license-note": "FAILED download HTTP 404 direct fetch 2026-12-30, recorded"
+ },
+ {
+  "file": "timing-ac-performance-delta-widget.jpg",
+  "url": "https://www.dedoimedo.com/images/games-years/2024/assetto-perf-delta-widget.jpg",
+  "source": "Dedoimedo AC Performance Delta article",
+  "license-note": "Reference only, copyright Dedoimedo/Kunos screenshot",
+  "topic": "AC app bar + Performance Delta tooltip"
+ },
+ {
+  "file": "timing-ac-performance-delta-realtime.jpg",
+  "url": "https://www.dedoimedo.com/images/games-years/2024/assetto-perf-real-time.jpg",
+  "source": "Dedoimedo",
+  "license-note": "Reference only",
+  "topic": "AC real-time delta results"
+ },
+ {
+  "file": "timing-ac-performance-delta-teaser.jpg",
+  "url": "https://www.dedoimedo.com/images/games-years/2024/assetto-perf-teaser.jpg",
+  "source": "Dedoimedo",
+  "license-note": "Reference only",
+  "topic": "AC cockpit HUD teaser"
+ },
+ {
+  "file": "timing-sidekick-delta-progress-bar.jpg",
+  "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14-deltabar.jpg",
+  "source": "Sidekick Extended v1.14 (nutrimatic)",
+  "license-note": "Reference only, mod author screenshot",
+  "topic": "Sidekick strip, +3.57 red delta, green/red pacing bar"
+ },
+ {
+  "file": "timing-sidekick-hud-strip.jpg",
+  "url": "https://www.nutrimatic.cc/wp-content/uploads/2020/04/sidekicke14.jpg",
+  "source": "Sidekick Extended v1.14",
+  "license-note": "Reference only",
+  "topic": "Sidekick HUD strip layout"
+ },
+ {
+  "file": "timing-deltabar-1.jpg",
+  "url": "https://i.imgur.com/eKzydcg.png",
+  "source": "DeltaBar README (jamessanford)",
+  "license-note": "Reference only",
+  "topic": "DeltaBar iRacing-style bar screenshot 1"
+ },
+ {
+  "file": "timing-deltabar-2.jpg",
+  "url": "https://i.imgur.com/AoqH6lw.png",
+  "source": "DeltaBar README",
+  "license-note": "Reference only",
+  "topic": "DeltaBar red fill +0.74"
+ },
+ {
+  "file": "timing-deltabar-3.jpg",
+  "url": "https://i.imgur.com/hqZ4rOL.png",
+  "source": "DeltaBar README",
+  "license-note": "Reference only",
+  "topic": "DeltaBar screenshot 3"
+ },
+ {
+  "file": "minimap-steam-01.jpg",
+  "license-note": "Reference only, copyright Kunos/505, do not ship",
+  "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
+  "topic": "official screenshot track/HUD context",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.1920x1080.jpg?t=1793288663"
+ },
+ {
+  "file": "minimap-steam-02.jpg",
+  "license-note": "Reference only, copyright Kunos/505, do not ship",
+  "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
+  "topic": "official screenshot track/HUD context",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663"
+ },
+ {
+  "file": "minimap-steam-03.jpg",
+  "license-note": "Reference only, copyright Kunos/505, do not ship",
+  "source": "Steam store page Assetto Corsa app 244210 (Kunos/505)",
+  "topic": "official screenshot track/HUD context",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663"
+ },
+ {
+  "file": "minimap-met-map.jpg",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/map.webp",
+  "source": "MET Overlay - Mueldursu eSport Team",
+  "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+  "topic": "track map widget all cars class colours"
+ },
+ {
+  "file": "minimap-met-flags.jpg",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/flags.webp",
+  "source": "MET Overlay - Mueldursu eSport Team",
+  "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+  "topic": "flags widget blue yellow black-white chequered penalty"
+ },
+ {
+  "file": "minimap-met-showcase.jpg",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/showcase.jpg",
+  "source": "MET Overlay - Mueldursu eSport Team",
+  "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+  "topic": "full HUD showcase in cockpit"
+ },
+ {
+  "file": "minimap-met-radar.jpg",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/radar.webp",
+  "source": "MET Overlay - Mueldursu eSport Team",
+  "license-note": "Reference only, copyright MET Overlay authors, do not ship",
+  "topic": "proximity radar adjacent to minimap"
+ },
+ {
+  "file": "images/hud/speedo-acc-hud.jpg",
+  "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved",
+  "source": "SimRacingCockpit ACC beginner guide (ACC HUD crop, via Reddit)",
+  "topic": "ACC bottom-right gear/speed/RPM arc/fuel/electronics cluster",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/ACC-hud.png"
+ },
+ {
+  "file": "images/hud/speedo-acc-diagram.jpg",
+  "license-note": "Reference only; Kunos/ACC screenshot, all rights reserved",
+  "source": "SimRacingCockpit ACC beginner guide (annotated HUD diagram)",
+  "topic": "ACC full HUD positions, pit limiter warning, cluster footprint",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2021/04/Hud_eng-1024x576.png"
+ },
+ {
+  "file": "images/hud/speedo-live-telemetry-acc.jpg",
+  "license-note": "Reference only; overlay preview over Kunos/ACC screenshot",
+  "source": "Live Telemetry Evo OverTake/GitHub preview on ACC",
+  "topic": "ACC cluster in chase cam + overlay engine bar",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/acc.webp"
+ },
+ {
+  "file": "images/hud/speedo-live-telemetry-ac1.jpg",
+  "license-note": "Reference only; overlay preview over Kunos/AC screenshot",
+  "source": "Live Telemetry Evo OverTake/GitHub preview on AC1",
+  "topic": "AC engine bar gear/speed/RPM placement",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/ac1.webp"
+ },
+ {
+  "file": "images/hud/speedo-live-telemetry-engine.jpg",
+  "license-note": "Reference only; mod screenshot over Kunos/AC",
+  "source": "Live Telemetry (AC1) OverTake/GitHub engine window",
+  "topic": "KERS BAT bar, boost bar, HP/gear/speed/RPM row, aid chips",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-engine.webp"
+ },
+ {
+  "file": "images/hud/speedo-met-gear-ac.jpg",
+  "license-note": "Reference only; MET eSport promotional preview",
+  "source": "MET Overlay official site, Gear AC style preview (demo data)",
+  "topic": "Segmented RPM/shift bar, big gear, speed/RPM hierarchy, pedal bars",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/gear-ac.webp"
+ },
+ {
+  "file": "images/hud/speedo-met-showcase.jpg",
+  "license-note": "Reference only; MET eSport promotional preview over AC screenshot",
+  "source": "MET Overlay official site showcase (demo data)",
+  "topic": "Bottom-centre gear panel position/size in full HUD",
+  "url": "https://www.xn--mldrsu-esport-wobc.de/images/overlay/showcase.jpg"
+ },
+ {
+  "file": "images/hud/speedo-horizon-gt3-designer.jpg",
+  "license-note": "Reference only; Horizon Labs product screenshot",
+  "source": "Horizon Labs GT3-style HUD designer guide",
+  "topic": "GT3 15-LED shift row 5 green/5 red/5 blue, gear window",
+  "url": "https://horizonlabshud.com/assets/shots/designer-bind.webp"
+ },
+ {
+  "file": "images/hud/standings-myhud-full-standings.jpg",
+  "license-note": "MIT repo; screenshot reference only, do not redistribute as asset",
+  "source": "MyHud GitHub README asset (xMyKell/MyHud)",
+  "topic": "full multiclass standings table, class chips, interval formatting",
+  "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/standings.webp"
+ },
+ {
+  "file": "images/hud/standings-myhud-relative-mfd.jpg",
+  "license-note": "MIT repo; screenshot reference only",
+  "source": "MyHud GitHub README asset (xMyKell/MyHud)",
+  "topic": "relative MFD 4 ahead/3 behind, +/- gap colours",
+  "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/relative.webp"
+ },
+ {
+  "file": "images/hud/standings-myhud-overall-mfd.jpg",
+  "license-note": "MIT repo; screenshot reference only",
+  "source": "MyHud GitHub README asset (xMyKell/MyHud)",
+  "topic": "class-only overall MFD, leader pinned, +laps gap",
+  "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/overall.webp"
+ },
+ {
+  "file": "images/hud/standings-myhud-cockpit-position.jpg",
+  "license-note": "MIT repo; screenshot reference only",
+  "source": "MyHud GitHub README asset (xMyKell/MyHud)",
+  "topic": "in-car layout: position chip top-left, relative bottom-left",
+  "url": "https://raw.githubusercontent.com/xMyKell/MyHud/main/assets/cockpit.webp"
+ },
+ {
+  "file": "images/hud/standings-turbo-hud.jpg",
+  "license-note": "mod author screenshot, reference only, no reuse rights",
+  "source": "TURBO-HUD OverTake.gg download page attachment",
+  "topic": "leaderboard top-left + relative top-right layout",
+  "url": "https://overtake-data.community.forum/attachments/988/988010-692cecce00e99e7ac79e124fc51824a4.jpg?hash=Iwdf5CGCe6"
+ },
+ {
+  "file": "images/hud/standings-icorsa-cockpit.jpg",
+  "license-note": "mod author screenshot, reference only, no reuse rights",
+  "source": "iCorsa OverTake.gg download page attachment",
+  "topic": "iRacing-style standings/relative/black-box layout",
+  "url": "https://overtake-data.community.forum/attachments/994/994346-4b2e89b6b18ef8bda4571cb83286f19b.jpg?hash=hZosyKlYiv"
+ },
+ {
+  "file": "images/hud/standings-icorsa-class-colours.jpg",
+  "license-note": "mod author screenshot, reference only, no reuse rights",
+  "source": "iCorsa OverTake.gg download page attachment",
+  "topic": "per-car-model class assignment and colour picker",
+  "url": "https://overtake-data.community.forum/attachments/994/994344-01b73d8a2d604ac707f36c0bea552ac8.jpg?hash=19zGYYrWh4"
+ },
+ {
+  "url": "https://gamegraf.com/games/assetto-corsa",
+  "use": "Steam APPS LIST 16 stock apps (Tier A roster)"
+ },
+ {
+  "url": "https://www.overtake.gg/threads/assetto-corsa-faq-game-description.91105/",
+  "use": "basic/advanced apps, dev mode ENABLE_DEV_APPS, fields for gears/pedals/trackmap/onboard/delta/wings/suspension/render stats; screenshot originals"
+ },
+ {
+  "url": "https://steamcommunity.com/app/244210/discussions/0/618456760268249433/",
+  "use": "app bar right edge, close via AC logo, help ?, Ctrl+H, F9 position stripe, Essentials first"
+ },
+ {
+  "url": "https://videodb.org/assetto-corsa-pc-getting-started-guide-including-content-manager-sim-racing-system-the-crew-chief/759TcHZCBww",
+  "use": "Tier B: essentials, tyres, audio, help, PP filter, onboard, FFB controller, render stats, pedals, electronics, ERS, race position, virtual desktops"
+ },
+ {
+  "url": "https://steamcommunity.com/app/244210/discussions/0/618463446155043156/",
+  "use": "dev apps: suspension, wings, telemetry, engineer fields"
+ },
+ {
+  "url": "https://www.assettocorsamods.net/threads/getting-started-with-ac-app-developing.716/",
+  "use": "shipped Python samples Chat + gMeter only"
+ },
+ {
+  "url": "https://steamcommunity.com/app/244210/discussions/0/523897277915400564/",
+  "use": "gMeter maxG=2, ~1.6G display saturation"
+ },
+ {
+  "url": "https://www.assettocorsa.net/forum/index.php?threads/somebody-please-tell-me-which-cars-have-operational-drs-and-turbo-boost.22113/",
+  "use": "Electronics app ABS/TC/DRS lamps; Gears app turbo/ERS fields"
+ },
+ {
+  "url": "https://crashmods.com/guides/assetto-corsa-python-lua-apps/",
+  "use": "python.ini, UI Modules enable, right-edge bar mechanics"
+ },
+ {
+  "url": "https://modvault.space/content/guides/how-to-install-assetto-corsa-apps-python-apps-and-lua-apps",
+  "use": "Ctrl+U virtual desktops, Ctrl+H hide all"
+ },
+ {
+  "url": "https://www.content-manager.org/assetto-corsa-apps",
+  "use": "built-in tyres/AC display via right sidebar (cross-check)"
+ },
+ {
+  "file": "tyres-deep-acc-optimum.jpg",
+  "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_30.png",
+  "source": "Traxion ACC tyre pressures",
+  "topic": "ACC widget optimum flush middle bars DRY 50 geometry",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-acc-over.jpg",
+  "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_31.png",
+  "source": "Traxion ACC tyre pressures",
+  "topic": "ACC widget over-pressure raised middle bar",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-acc-under.jpg",
+  "url": "https://traxion.gg/wp-content/uploads/2021/04/Screenshot_32.png",
+  "source": "Traxion ACC tyre pressures",
+  "topic": "ACC widget under-pressure sunken middle bar cold blue brakes",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-acc-trophi.jpg",
+  "url": "https://www.trophi.ai/assets/live/blog/img/b03522ce419d.webp",
+  "source": "trophi.ai ACC pressures",
+  "topic": "ACC tyre colours teal/green/yellow-green + Fuel/Laps/Fuel-Lap fields (dash crop)",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-live-wheel.jpg",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-wheel.webp",
+  "source": "albertowd/live-telemetry GitHub",
+  "topic": "Wheel widget I/M/O core wear pressure suspension",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-live-engine-fuel.jpg",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/app-engine.webp",
+  "source": "albertowd/live-telemetry GitHub",
+  "topic": "Engine bar BAT boost FUEL BBIAS",
+  "license-note": "Reference only, resized <=1280w JPEG q80"
+ },
+ {
+  "file": "tyres-deep-live-full.jpg",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry/master/resources/img/screenshot.webp",
+  "source": "albertowd/live-telemetry GitHub",
+  "topic": "Full-screen corner wheel widgets % screen",
+  "license-note": "Reference only, resized 1280w JPEG q80"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/miseluk_promo.png",
+  "source": "Sidekick OverTake.gg",
+  "topic": "FAILED HTTP 404 recorded",
+  "license-note": "Failed download"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/settings.png",
+  "source": "Sidekick OverTake.gg",
+  "topic": "FAILED HTTP 404 recorded",
+  "license-note": "Failed download"
+ },
+ {
+  "file": null,
+  "url": "https://www.assettocorsa.net/forum/index.php?threads/brake-ducts-and-tyre-damage.55903/page-2",
+  "source": "Kunos forum Aris",
+  "topic": "ACC bars core/surface pressure length brake bars no wear readout pad wear",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://github.com/albertowd/live-telemetry",
+  "source": "Live Telemetry README 1.8.5",
+  "topic": "98/100/102 temp 95/100/105 pressure wear self-calibration resolutions lock 5Hz",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/",
+  "source": "Sidekick OverTake.gg",
+  "topic": "5 sections fuel tyres ERS bar wear scale setting",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/updates",
+  "source": "Sidekick updates",
+  "topic": "20C/4psi transition ranges pit-lane fuel invalidation delta psi",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/threads/raceessentials-deleted.120981/",
+  "source": "RaceEssentials thread",
+  "topic": "Wear scaled 94-100 green 98-100 yellow 96-97 red below",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.drivingitalia.net/forums/topic/75671-ac-protyres-info-dettagliate-sulle-gomme/",
+  "source": "proTyres description",
+  "topic": "Grip colour 98-100-98 wear 100/98/96 virtual km EOL",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://wiki.acmods.cn/en/car/instruments/inputs.html",
+  "source": "CSP instruments inputs",
+  "topic": "BODY_DAMAGE km/h SUSP/GEARBOX 0-1 ENGINE_LIFE 0-1000",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://www.patreon.com/nixrolle/posts/lapally-full-hud-159519351",
+  "source": "LapAlly Patreon",
+  "topic": "Fuel window fields rolling 5-lap saving damage tyre info",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://simrev.com/news/assetto-corsa-competizione-pitstop-workflow-guide-2026",
+  "source": "SimRev ACC fuel",
+  "topic": "Timed fuel formula ceil+1 margin worked example",
+  "license-note": "Text reference"
+ },
+ {
+  "file": null,
+  "url": "https://steamcommunity.com/games/805550/announcements/detail/3096762857494521121",
+  "source": "ACC 1.7.7 Steam",
+  "topic": "Brake pad indicator threshold 12.5mm",
+  "license-note": "Text reference"
+ },
+ {
+  "file": "tyres-live-telemetry-ac1.jpg",
+  "license-note": "Reference only, copyright holder retained, resized 1280w JPEG q80",
+  "source": "Live Telemetry Evo via OverTake.gg https://www.overtake.gg/downloads/live-telemetry-evo.84121/",
+  "topic": "AC1 corner wheel widgets tyre temp/pressure/wear damage ERS",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/ac1.webp"
+ },
+ {
+  "file": "tyres-live-telemetry-acc.jpg",
+  "license-note": "Reference only, copyright holder retained, resized 1280w JPEG q80",
+  "source": "Live Telemetry Evo via OverTake.gg https://www.overtake.gg/downloads/live-telemetry-evo.84121/",
+  "topic": "ACC overlay tyre/brake/damage",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/acc.webp"
+ },
+ {
+  "file": "tyres-live-telemetry-evo.jpg",
+  "license-note": "Reference only, copyright holder retained, resized 1280w JPEG q80",
+  "source": "Live Telemetry Evo via OverTake.gg https://www.overtake.gg/downloads/live-telemetry-evo.84121/",
+  "topic": "AC EVO overlay hybrid bar tyre widgets",
+  "url": "https://raw.githubusercontent.com/albertowd/live-telemetry-evo/main/resources/previews/ac-evo.webp"
+ },
+ {
+  "file": "tyres-lmp-gui-ers-fuel.jpg",
+  "license-note": "Reference only, resized 1280w JPEG q80",
+  "source": "LMP GUI OverTake.gg https://www.overtake.gg/downloads/lmp-gui.37159/ (MIT app)",
+  "topic": "LMP dash ERS/KERS charge deploy fuel laps DRS slip/lock",
+  "url": "https://github.com/dchoptiany/lmpgui/raw/main/screenshot.jpg"
+ },
+ {
+  "file": null,
+  "license-note": "FAILED download HTTP 404 direct (also with referer), recorded and moved on",
+  "source": "Sidekick OverTake.gg https://www.overtake.gg/downloads/sidekick.11007/",
+  "topic": "Sidekick bar tyres/fuel/ERS promo",
+  "url": "https://www.overtake.gg/downloads/sidekick.11007/miseluk_promo.png"
+ },
+ {
+  "file": null,
+  "license-note": "FAILED download HTTP 404 direct (also with referer), recorded and moved on",
+  "source": "GT7 HUD OverTake.gg https://www.overtake.gg/downloads/gt7-hud.56420/updates",
+  "topic": "GT7 HUD tyre widget damage ERS",
+  "url": "https://www.overtake.gg/downloads/gt7-hud.56420/tyre.png"
+ }
 ]

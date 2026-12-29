@@ -1,1124 +1,1395 @@
 [
-  {
-    "topic": "EVERY base-game AC race/GT/formula/classic/drift/trackday car full spec table part2 exhaustive",
-    "output": "recon/cars/base-cars-race-deep.md",
-    "rows": 38,
-    "scope": "Steam GT13+GTR6+Trackday7+Open/Classic/Rally/Endurance8 + 4 track-only Supercar specials",
-    "sources": [
-      {
-        "id": 1,
-        "url": "https://solox.gg/assetto-corsa-cars-list/",
-        "use": "85 base, class groups, DLC assignment"
-      },
-      {
-        "id": 2,
-        "url": "https://bloxodes.com/wiki/assetto-corsa/cars",
-        "use": "AC hp/Nm/kg/drive; DLC mislabels recorded"
-      },
-      {
-        "id": 3,
-        "url": "recon/cars/formula-classic-drift-specs.md",
-        "use": "prior recon classic/drift/Lotus"
-      },
-      {
-        "id": 4,
-        "url": "https://assetto-db.com/car/bmw_m3_e30_dtm",
-        "use": "DTM spec"
-      },
-      {
-        "id": 5,
-        "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/mclaren-mp4-12c-gt3",
-        "use": "AC UI GT3"
-      },
-      {
-        "id": 6,
-        "url": "https://xgamingserver.com/tools/assetto-corsa/car/tatuusfa1",
-        "use": "FA01"
-      },
-      {
-        "id": 7,
-        "url": "https://en.wikipedia.org/wiki/Lotus_T125",
-        "use": "Exos T125"
-      },
-      {
-        "id": 8,
-        "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/mazda-787b",
-        "use": "787B AC UI"
-      },
-      {
-        "id": 9,
-        "url": "https://www.autoguide.com/auto-news/2009/02/pagani-zonda-r-official-specs-photos-released.html",
-        "use": "Zonda R"
-      },
-      {
-        "id": 10,
-        "url": "https://en.wikipedia.org/wiki/Lamborghini_Sesto_Elemento",
-        "use": "Sesto Elemento"
-      }
-    ],
-    "failures": [
-      "3x browser.search HTTP 429 (GTR, Lotus/KTM, quattro S1 E2 details) not retried; cells marked ~/missing",
-      "bloxodes mislabels DLC cars as Base Game; excluded via solox/Steam grouping"
-    ],
-    "images": [
-      "recon/images/cars/base-race-deep-classic-gp-grid.jpg",
-      "recon/images/cars/base-race-deep-lotus49.jpg",
-      "recon/images/cars/base-race-deep-ferrari312t.jpg",
-      "recon/images/cars/base-race-deep-2eleven.jpg",
-      "recon/images/cars/base-race-deep-exige.jpg",
-      "recon/images/cars/base-race-deep-drift-ref.jpg",
-      "recon/images/cars/base-race-deep-xbow-ref.jpg",
-      "recon/images/cars/base-race-deep-gt-grid-ref.jpg"
-    ]
-  },
-  {
-    "failures": [
-      "Parallel browser.search batch (4 queries) returned HTTP 429; recorded, not retried as batch; worked around via exact-URL browser.open and sequential searches",
-      "Huayra BC AC UI row not retrieved; real-car figures marked *",
-      "LaFerrari AC UI mass blank; recorded as missing",
-      "Alfieri gears/top/0-100/redline not found; recorded as missing",
-      "R8 V10 Plus conflict: assetto-db snippet 610hp/560Nm/1555kg vs 550/540/1620 in bloxodes+prior recon; latter used, conflict noted in md"
-    ],
-    "image_note": "6 images, <=1280w, JPEG q80, <300KB, re-encoded from existing recon images; reference only",
-    "images": [
-      "recon/images/cars/base-road-deep-mx5-na.jpg",
-      "recon/images/cars/base-road-deep-ferrari-458.jpg",
-      "recon/images/cars/base-road-deep-huracan-performante.jpg",
-      "recon/images/cars/base-road-deep-lotus-exige.jpg",
-      "recon/images/cars/base-road-deep-lotus-2eleven.jpg",
-      "recon/images/cars/base-road-deep-road-cockpit.jpg"
-    ],
-    "missing_policy": "\u2014 = not found, never estimated; * = real-car; \u2020 gears/redline real-car",
-    "output": "recon/cars/base-cars-road-deep.md",
-    "prior_recon_read": [
-      "recon/cars/road-cars-specs.md",
-      "recon/cars/roster-classes-dlc.md"
-    ],
-    "sources": [
-      {
-        "id": 1,
-        "url": "https://solox.gg/assetto-corsa-cars-list/",
-        "use": "85 base / Production 31 / Supercar 20 roster enumeration"
-      },
-      {
-        "id": 2,
-        "url": "https://bloxodes.com/wiki/assetto-corsa/cars",
-        "use": "AC UI hp/Nm/kg/drive for most rows"
-      },
-      {
-        "id": 3,
-        "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_alfa_33_stradale",
-        "use": "33 Stradale specs"
-      },
-      {
-        "id": 3,
-        "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_alfa_giulia_qv",
-        "use": "Giulia QV specs"
-      },
-      {
-        "id": 3,
-        "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_maserati_alfieri",
-        "use": "Alfieri specs, top/0-100 blank"
-      },
-      {
-        "id": 3,
-        "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_maserati_levante",
-        "use": "Levante S specs"
-      },
-      {
-        "id": 3,
-        "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_maserati_quattroporte",
-        "use": "Quattroporte GTS specs"
-      },
-      {
-        "id": 4,
-        "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_lamborghini_sesto_elemento",
-        "use": "Sesto Elemento specs"
-      },
-      {
-        "id": 4,
-        "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_nissan_gtr",
-        "use": "GT-R NISMO specs, 1750kg"
-      },
-      {
-        "id": 5,
-        "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_porsche_panamera",
-        "use": "Panamera Turbo specs"
-      },
-      {
-        "id": 5,
-        "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_porsche_cayenne",
-        "use": "Cayenne Turbo S specs"
-      },
-      {
-        "id": 5,
-        "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_porsche_macan",
-        "use": "Macan Turbo specs"
-      },
-      {
-        "id": 6,
-        "url": "https://bloxodes.com/wiki/assetto-corsa/cars/page/2",
-        "use": "Audi S1, GT86, Mustang, Corvette, R8; GT-R 1370kg treated as error"
-      },
-      {
-        "id": 7,
-        "url": "https://fastestlaps.com/models/pagani-huayra-bc",
-        "use": "Huayra BC real-car specs (AC UI not retrieved)"
-      },
-      {
-        "id": 8,
-        "url": "http://xgamingserver.com/tools/assetto-corsa/car/lotus_evora_s_s2",
-        "use": "Evora S Stage 2 specs"
-      }
-    ],
-    "topic": "base-cars-road-deep: every base-game AC Production (31) + Supercar (20) = 51 versions, part 1"
-  },
-  {
-    "topic": "ACC dash telemetry fields TC ABS map brake bias fuel delta",
-    "url": "https://racepulse.racing/acc-overlay/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "ACC telemetry channels",
-    "url": "https://www.aimtechnologies.com/aim-support/docs/AssettoCorsaCompetizione_100_eng.pdf",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "GT3 wheel buttons DDU pages PIT 60kmh NEUTRAL CHRONO FLASH",
-    "url": "https://www.instagram.com/reel/DXPTjUJD3-O/",
-    "file": null,
-    "license-note": "reference only, no branding copied"
-  },
-  {
-    "topic": "GT3 wheel rotaries TC LAT/LONG ABS BB map 12-position labels",
-    "url": "https://www.instagram.com/reel/DZaUyNGCAQV/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "F1 wheel groups LEDs display rotaries paddles marshalling",
-    "url": "https://happyhourracing.com/blogs/news/what-every-button-on-an-f1-steering-wheel-actually-does",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "F1 wheel LCD field list 4.3in 25 LEDs",
-    "url": "https://manuals.plus/m/7fe67fed5fd09fd0f39d208bed2d9bfb02a19fb992ea8dfe7d4ac031c89aa873_optim.pdf",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Prototype Dallara P217 dash pages 1-3 exact fields blue shift LEDs 8200rpm",
-    "url": "https://s100.iracing.com/wp-content/uploads/2023/10/UM-Dallara-P217-LMP2-Manual.pdf",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "AC vertical FOV formula correct values",
-    "url": "https://fov-calculator.bloggingroyale.com/assetto-corsa/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "AC default FOV 56 community",
-    "url": "https://steamcommunity.com/app/244210/discussions/0/626329820935801555/",
-    "file": null,
-    "license-note": "reference only, secondary source"
-  },
-  {
-    "topic": "AC default FOV 56 community",
-    "url": "https://steamcommunity.com/app/244210/discussions/0/618456760272861271/",
-    "file": null,
-    "license-note": "reference only, secondary source"
-  },
-  {
-    "topic": "AC default FOV 56 table",
-    "url": "https://west-games.com/horizontal-fov-calculator/",
-    "file": null,
-    "license-note": "reference only, secondary source"
-  },
-  {
-    "topic": "AC FOV ranges camera/onboard settings",
-    "url": "https://www.racedata.ai/blogposts/assetto-corsa-camera-settings-vision-guide",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "AC F11 virtual mirror top of screen",
-    "url": "https://solox.gg/assetto-corsa-keyboard-controls/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "AC camera keys F1 F6 F11 Ctrl FOV",
-    "url": "https://carcody.com/mastering-the-camera-how-to-change-camera-view-in-assetto-corsa/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Classic Lotus 49 dash labelled fields no speedo",
-    "url": "https://www.facebook.com/groups/446105439610917/permalink/1869650990589681/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Road cluster pointer instruments LCD warning lamps",
-    "url": "https://wds.psjr.org/en/e83/zinfo/RAW0302FB-621100001.htm",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Road twin dial 7in TFT 12.3in virtual cluster",
-    "url": "https://mcx30.com/car/landrover/petrol2020-2026/split_pdfs/395_Instrument Cluster Description and Operation.pdf",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Drift custom gauges toggles tall shifter handbrake",
-    "url": "https://www.japaneseclassics.com/vehicle/1991-nissan-r32-drift-car/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Drift centre gauge panel sequential hydro handbrake",
-    "url": "https://www.facebook.com/groups/e36drift/permalink/2408576849481131/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Drift vitals gauges dash A-pillar",
-    "url": "https://payments.oliverbonacini.com/blog/pro-drift-car-interior-essentials-1767647644",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "Prototype Oreca 07 cockpit LCD shift lights low seat wiper",
-    "url": "https://fastmachines.net/oreca-07-lmp2/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "LMP2 wheel buttons thumb wheels rotaries centre panel",
-    "url": "https://www.instagram.com/reel/DXBbknZDNzH/",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "AC EVO mirror enable FOV yaw pitch centre left right",
-    "url": "https://steamcommunity.com/app/3058630/discussions/0/601914904286345963",
-    "file": null,
-    "license-note": "reference only"
-  },
-  {
-    "topic": "schematic layout diagrams drawn for this spec, not screenshots",
-    "url": null,
-    "file": "cockpit-deep-gt3.jpg,cockpit-deep-formula.jpg,cockpit-deep-classic.jpg,cockpit-deep-road.jpg,cockpit-deep-drift.jpg,cockpit-deep-prototype.jpg",
-    "license-note": "original diagrams 1280x720 JPEG q80"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://bloxodes.com/wiki/assetto-corsa/cars",
-    "source": "Bloxodes 178-car index p1",
-    "license-note": "Facts cited; reference only; pack misassignment flagged in md",
-    "topic": "hp/kg/class base+some DLC"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://bloxodes.com/wiki/assetto-corsa/cars/page/2",
-    "source": "Bloxodes p2",
-    "license-note": "Facts cited; reference only",
-    "topic": "Dream/Japanese/Red/Tripl3 specs, Porsche/Ready/Ferrari class-only"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://www.gamebillet.com/assetto-corsa-porsche-pack-i",
-    "source": "Steam pack text via GameBillet",
-    "license-note": "Facts cited; reference only",
-    "topic": "Porsche I hp/kg"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://en.wikipedia.org/wiki/Porsche_919_Hybrid",
-    "source": "Wikipedia",
-    "license-note": "Facts cited",
-    "topic": "919 900hp/875kg"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://www.fanatical.com/en/dlc/assetto-corsa-porsche-pack-ii",
-    "source": "Steam pack text via Fanatical",
-    "license-note": "Facts cited; reference only",
-    "topic": "Porsche II list/hp"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://store.steampowered.com/app/619680",
-    "source": "Steam/Kunos Ready To Race",
-    "license-note": "Facts cited; reference only",
-    "topic": "Ready list, TT Cup/3-Eleven/570S specs"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://store.steampowered.com/app/675590",
-    "source": "Steam/Kunos Ferrari 70th",
-    "license-note": "Facts cited; reference only",
-    "topic": "Ferrari list/vote/F2004 865"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://store.steampowered.com/app/540711?l=hungarian",
-    "source": "Steam/Kunos Porsche III",
-    "license-note": "Facts cited; reference only",
-    "topic": "Porsche III 8 names, RSR/Cup/GT3R/R/Turbo S hp"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://store.steampowered.com/bundle/6998/",
-    "source": "Steam Ultimate bundle",
-    "license-note": "Facts cited; reference only",
-    "topic": "bundle/list prices"
-  },
-  {
-    "file": "cars/dlc-packs-deep.md",
-    "url": "https://www.mneurix.quest/news/assetto-corsa-11-dlc-packs-15-dollar-bundle/",
-    "source": "mneurix price audit 29Dec2026",
-    "license-note": "Facts cited",
-    "topic": "list vs sale prices"
-  },
-  {
-    "file": "images/cars/dlc-deep-dream-pack1.jpg",
-    "url": "local copy/resize of images/cars/roster-dream-pack1-lineup.jpg (see sources-roster-classes-dlc.json)",
-    "source": "Solox/Kunos via prior recon",
-    "license-note": "Reference only, copyright Kunos/505; do not ship",
-    "topic": "Dream Pack 1 lineup"
-  },
-  {
-    "file": "images/cars/dlc-deep-nordschleife.jpg",
-    "url": "local copy/resize of images/modes/replay-dreampack1-nordschleife.jpg (see modes/sources-replay-photo-dlc.json)",
-    "source": "Steam via prior recon",
-    "license-note": "Reference only; do not ship",
-    "topic": "Nordschleife"
-  },
-  {
-    "file": "images/cars/dlc-deep-japanese-pack.jpg",
-    "url": "local copy/resize of images/cars/roster-japanese-pack-mx5.jpg",
-    "source": "Solox/Kunos via prior recon",
-    "license-note": "Reference only; do not ship",
-    "topic": "Japanese Pack MX-5"
-  },
-  {
-    "file": "images/cars/dlc-deep-red-pack.jpg",
-    "url": "local copy/resize of images/modes/replay-red-pack.jpg",
-    "source": "Steam via prior recon",
-    "license-note": "Reference only; do not ship",
-    "topic": "Red Pack"
-  },
-  {
-    "file": "images/cars/dlc-deep-porsche-pack1.jpg",
-    "url": "local copy/resize of images/cars/roster-porsche-pack1-lineup.jpg",
-    "source": "Solox/Kunos via prior recon",
-    "license-note": "Reference only; do not ship",
-    "topic": "Porsche Pack I"
-  },
-  {
-    "file": "images/cars/dlc-deep-porsche-pack2.jpg",
-    "url": "local copy/resize of images/modes/replay-porsche-pack2.jpg",
-    "source": "Steam via prior recon",
-    "license-note": "Reference only; do not ship",
-    "topic": "Porsche Pack II"
-  },
-  {
-    "file": "images/cars/dlc-deep-ready-to-race.jpg",
-    "url": "local copy/resize of images/modes/replay-ready-to-race.jpg",
-    "source": "Steam via prior recon",
-    "license-note": "Reference only; do not ship",
-    "topic": "Ready To Race"
-  },
-  {
-    "file": "images/cars/dlc-deep-ferrari70.jpg",
-    "url": "local copy/resize of images/cars/roster-ferrari70-lineup.jpg",
-    "source": "Solox/Kunos via prior recon",
-    "license-note": "Reference only; do not ship",
-    "topic": "Ferrari 70th"
-  },
-  {
-    "file": "formula-classic-ferrari312t.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:LaudaNiki19760731Ferrari312T2.jpg",
-    "source": "Wikimedia Commons: File:LaudaNiki19760731Ferrari312T2.jpg by Lothar Spurzem",
-    "license-note": "CC BY-SA 2.0 de; reference only, resized/compressed",
-    "topic": "Ferrari 312T"
-  },
-  {
-    "file": "formula-classic-lotus49.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:1969_Lotus_Ford_R8_(31696452054).jpg",
-    "source": "Wikimedia Commons: File:1969 Lotus Ford R8 (31696452054).jpg by David Merrett from Daventry, England",
-    "license-note": "CC BY 2.0; reference only, resized/compressed",
-    "topic": "Lotus 49 Graham Hill 1969"
-  },
-  {
-    "file": "formula-classic-lotus72.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:1971_Emerson_Fittipaldi,_Lotus_72_(kl).JPG",
-    "source": "Wikimedia Commons: File:1971 Emerson Fittipaldi, Lotus 72 (kl).JPG by Lothar Spurzem",
-    "license-note": "CC BY-SA 3.0 de; reference only, resized/compressed",
-    "topic": "Lotus 72"
-  },
-  {
-    "file": "formula-drift-ae86.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:1983_Toyota_Corolla_Levin.jpg",
-    "source": "Wikimedia Commons: File:1983 Toyota Corolla Levin.jpg by TTTNIS",
-    "license-note": "Public domain; reference only, resized/compressed",
-    "topic": "Toyota AE86"
-  },
-  {
-    "file": "formula-drift-silvia-s15.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:Osaka_Auto_Messe_2014_(11)_FORMULA_DRIFT_JAPAN_-_Nissan_Silvia_(S15).JPG",
-    "source": "Wikimedia Commons: File:Osaka Auto Messe 2014 (11) FORMULA DRIFT JAPAN - Nissan Silvia (S15).JPG by Tokumeigakarinoaoshima",
-    "license-note": "CC0; reference only, resized/compressed",
-    "topic": "Nissan Silvia S15 drift Formula Drift"
-  },
-  {
-    "file": "formula-lotus-2eleven.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:Lotus_2-Eleven_Zolder.jpg",
-    "source": "Wikimedia Commons: File:Lotus 2-Eleven Zolder.jpg by alaindelaunoy;Cropped and adjusted by Mr.choppers",
-    "license-note": "CC BY-SA 3.0; reference only, resized/compressed",
-    "topic": "Lotus 2-Eleven"
-  },
-  {
-    "file": "formula-lotus-exige.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:BAS_24,_Brussels_(P1170168-RR).jpg",
-    "source": "Wikimedia Commons: File:BAS 24, Brussels (P1170168-RR).jpg by Matti Blume",
-    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
-    "topic": "Lotus Exige"
-  },
-  {
-    "file": "formula-modern-sf15t.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File:Sebastian_Vettel_2015_Malaysia_FP3.jpg",
-    "source": "Wikimedia Commons: File:Sebastian Vettel 2015 Malaysia FP3.jpg by Morio",
-    "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
-    "topic": "Ferrari SF15-T Vettel Malaysia 2015"
-  },
-  {
-    "file": "images/cars/gt-ford-mustang-gt3-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/ford-mustang-gt3-2024.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "Ford Mustang GT3 ACC showroom front 3/4 splitter wing slicks"
-  },
-  {
-    "file": "images/cars/gt-ferrari-296-gt3-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/ferrari-296-gt3-2023.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "Ferrari 296 GT3 ACC showroom swan-neck wing canards splitter"
-  },
-  {
-    "file": "images/cars/gt-mclaren-720s-gt3-evo-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/mclaren-720s-gt3-evo-2023.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "McLaren 720S GT3 Evo ACC showroom aero"
-  },
-  {
-    "file": "images/cars/gt-bmw-m4-gt3-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/bmw-m4-gt3-2022.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "BMW M4 GT3 ACC showroom front-engine GT3"
-  },
-  {
-    "file": "images/cars/gt-porsche-992-gt3r-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/porsche-911-992-gt3-r-2023.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "Porsche 992 GT3 R ACC showroom splitter wing rear-engine"
-  },
-  {
-    "file": "images/cars/gt-audi-r8-lms-evo2-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/audi-r8-lms-evo-ii-2022.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "Audi R8 LMS Evo II ACC showroom mid-engine GT3"
-  },
-  {
-    "file": "images/cars/gt-lamborghini-huracan-gt3-evo2-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/lamborghini-huracan-gt3-evo2-2023.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "Lamborghini Huracan GT3 Evo2 ACC showroom roof snorkel wing"
-  },
-  {
-    "file": "images/cars/gt-ktm-xbow-gt2-acc.jpg",
-    "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/ktm-xbow-gt2-2021.jpg",
-    "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
-    "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
-    "topic": "KTM X-Bow GT2 ACC showroom GT2 canopy splitter wing"
-  },
-  {
-    "file": "interior-formula-wheel-brawn.jpg",
-    "license-note": "CC BY 4.0 per Commons metadata; reference only, logos not to be copied",
-    "source": "Wikimedia Commons: Brawn BGP 001 Steering Wheel Silverstone Museum",
-    "topic": "formula steering wheel buttons/display",
-    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Brawn_BGP_001_Steering_Wheel_Silverstone_Museum.jpg/1280px-Brawn_BGP_001_Steering_Wheel_Silverstone_Museum.jpg"
-  },
-  {
-    "file": "interior-classic-formula-cockpit.jpg",
-    "license-note": "CC BY-SA 2.0 de per Commons metadata; reference only",
-    "source": "Wikimedia Commons: Maserati 250 F Cockpit",
-    "topic": "classic formula cockpit analogue dials thin wheel",
-    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Maserati_250_F%2C_Bj._1958%2C_Cockpit_%282011-08-13_Sp%29.JPG/1280px-Maserati_250_F%2C_Bj._1958%2C_Cockpit_%282011-08-13_Sp%29.JPG"
-  },
-  {
-    "file": "interior-formula-wheel-mclaren.jpg",
-    "license-note": "CC BY 2.0 per Commons metadata; reference only, logos not to be copied",
-    "source": "Wikimedia Commons: McLaren MP4-26 Steering Wheel",
-    "topic": "formula steering wheel rotaries/buttons",
-    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/McLaren_MP4-26_Steering_Wheel_%286708041241%29.jpg/1280px-McLaren_MP4-26_Steering_Wheel_%286708041241%29.jpg"
-  },
-  {
-    "file": "interior-bucket-seat-harness.jpg",
-    "license-note": "CC BY 2.0 per Commons metadata; reference only, logos not to be copied",
-    "source": "Wikimedia Commons: Bucket seat with six-point harness in Porsche 997 GT3 RS",
-    "topic": "bucket seat six-point harness track-day interior",
-    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Bucket_seat_with_Schroth_six-point_harness_in_a_2010_Porsche_997_GT3_RS_3.8.jpg/1280px-Bucket_seat_with_Schroth_six-point_harness_in_a_2010_Porsche_997_GT3_RS_3.8.jpg"
-  },
-  {
-    "file": "images/cars/livery-deep-ae86.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3AToyota_AE86.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Toyota_AE86.jpg/1280px-Toyota_AE86.jpg",
-    "source": "Wikimedia Commons: File:Toyota AE86.jpg",
-    "topic": "Toyota AE86 Panda white/black two-tone front-3/4",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 718,
-    "bytes": 288412
-  },
-  {
-    "file": "images/cars/livery-deep-alfa4c.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A%22_13_-_italian_sport_car_-_Alfa-Romeo_4C_front_views_Xenon_gas_discharge_headlamp.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/%22_13_-_italian_sport_car_-_Alfa-Romeo_4C_front_views_Xenon_gas_discharge_headlamp.jpg/1280px-%22_13_-_italian_sport_car_-_Alfa-Romeo_4C_front_views_Xenon_gas_discharge_headlamp.jpg",
-    "source": "Wikimedia Commons: File:\" 13 - italian sport car - Alfa-Romeo 4C front views Xenon gas discharge headlamp.jpg",
-    "topic": "Alfa Romeo 4C Rosso nose close-up (detail, not hero)",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 884,
-    "bytes": 239320
-  },
-  {
-    "file": "images/cars/livery-deep-audi-r8.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A2007_Audi_R8_V8_Track_car_1.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/2007_Audi_R8_V8_Track_car_1.jpg/1280px-2007_Audi_R8_V8_Track_car_1.jpg",
-    "source": "Wikimedia Commons: File:2007 Audi R8 V8 Track car 1.jpg",
-    "topic": "Audi R8 black rear-3/4 track car wing gunmetal wheels",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 649,
-    "bytes": 186620
-  },
-  {
-    "file": "images/cars/livery-deep-bmw-e30m3.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A03-2025_BMW-E30-M3_Sport_mirror.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/03-2025_BMW-E30-M3_Sport_mirror.jpg/1280px-03-2025_BMW-E30-M3_Sport_mirror.jpg",
-    "source": "Wikimedia Commons: File:03-2025 BMW-E30-M3 Sport mirror.jpg",
-    "topic": "BMW E30 M3 mirror/livery detail close-up (not hero)",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 853,
-    "bytes": 209424
-  },
-  {
-    "file": "images/cars/livery-deep-ferrari458-rosso.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A2009_Ferrari_458_Italia_Museo_Nazionale_dell%27Automobile_Torino_01.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/2009_Ferrari_458_Italia_Museo_Nazionale_dell%27Automobile_Torino_01.jpg/1280px-2009_Ferrari_458_Italia_Museo_Nazionale_dell%27Automobile_Torino_01.jpg",
-    "source": "Wikimedia Commons: File:2009 Ferrari 458 Italia Museo Nazionale dell'Automobile Torino 01.jpg",
-    "topic": "Ferrari 458 Giallo (not Rosso) dark museum studio front-3/4, single overhead key",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 850,
-    "bytes": 98613
-  },
-  {
-    "file": "images/cars/livery-deep-huracan.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A2015-03-03_Geneva_Motor_Show_3632.JPG",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/2015-03-03_Geneva_Motor_Show_3632.JPG/1280px-2015-03-03_Geneva_Motor_Show_3632.JPG",
-    "source": "Wikimedia Commons: File:2015-03-03 Geneva Motor Show 3632.JPG",
-    "topic": "Lamborghini Huracan silver Geneva show side/front-3/4 white floor",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 960,
-    "bytes": 191458
-  },
-  {
-    "file": "images/cars/livery-deep-lotus-exige.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A2015_Lotus_Exige_S_Premium_Roadster.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/2015_Lotus_Exige_S_Premium_Roadster.jpg/1280px-2015_Lotus_Exige_S_Premium_Roadster.jpg",
-    "source": "Wikimedia Commons: File:2015 Lotus Exige S Premium Roadster.jpg",
-    "topic": "Lotus Exige S silver front-3/4 black wheels",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 760,
-    "bytes": 285930
-  },
-  {
-    "file": "images/cars/livery-deep-mclaren-p1.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A2013-03-05_Geneva_Motor_Show_7845_%28cropped%29.JPG",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/2013-03-05_Geneva_Motor_Show_7845_%28cropped%29.JPG/1280px-2013-03-05_Geneva_Motor_Show_7845_%28cropped%29.JPG",
-    "source": "Wikimedia Commons: File:2013-03-05 Geneva Motor Show 7845 (cropped).JPG",
-    "topic": "McLaren P1 Volcano Yellow Geneva front-3/4 white floor black aero",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 644,
-    "bytes": 157620
-  },
-  {
-    "file": "images/cars/livery-deep-mustang-s550.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A2015_Ford_Mustang_Convertible_3.7L_V6_front%2C_Hagerty_6.1.19.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/2015_Ford_Mustang_Convertible_3.7L_V6_front%2C_Hagerty_6.1.19.jpg/1280px-2015_Ford_Mustang_Convertible_3.7L_V6_front%2C_Hagerty_6.1.19.jpg",
-    "source": "Wikimedia Commons: File:2015 Ford Mustang Convertible 3.7L V6 front, Hagerty 6.1.19.jpg",
-    "topic": "Ford Mustang S550 red convertible front-3/4",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 604,
-    "bytes": 191180
-  },
-  {
-    "file": "images/cars/livery-deep-mx5na.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3A1990_Mazda_MX-5_Miata_in_Classic_Red%2C_Front_Left%2C_05-29-2022.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/1990_Mazda_MX-5_Miata_in_Classic_Red%2C_Front_Left%2C_05-29-2022.jpg/1280px-1990_Mazda_MX-5_Miata_in_Classic_Red%2C_Front_Left%2C_05-29-2022.jpg",
-    "source": "Wikimedia Commons: File:1990 Mazda MX-5 Miata in Classic Red, Front Left, 05-29-2022.jpg",
-    "topic": "Mazda MX-5 NA Classic Red front-left gold mesh wheels",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 705,
-    "bytes": 220617
-  },
-  {
-    "file": "images/cars/livery-deep-porsche991.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3APorsche_911_991_Carrera_S.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Porsche_911_991_Carrera_S.jpg/1280px-Porsche_911_991_Carrera_S.jpg",
-    "source": "Wikimedia Commons: File:Porsche 911 991 Carrera S.jpg",
-    "topic": "Porsche 911 991 dark blue front-3/4 silver wheels",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q70 <300KB",
-    "width": 1280,
-    "height": 839,
-    "bytes": 236189
-  },
-  {
-    "file": "images/cars/livery-deep-r34gtr.jpg",
-    "url": "https://commons.wikimedia.org/wiki/File%3ANissan_Skyline_GT-R_R34.jpg",
-    "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Nissan_Skyline_GT-R_R34.jpg/1280px-Nissan_Skyline_GT-R_R34.jpg",
-    "source": "Wikimedia Commons: File:Nissan Skyline GT-R R34.jpg",
-    "topic": "Nissan Skyline GT-R R34 silver front-3/4, Bayside Blue car behind",
-    "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
-    "width": 1280,
-    "height": 776,
-    "bytes": 220207
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://deepwiki.com/gro-ove/actools/7.2-showroom-and-preview-generation",
-    "source": "deepwiki.com",
-    "topic": "CM DarkPreviewsOptions defaults camera/FOV/output",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://deepwiki.com/gro-ove/actools/7-rendering-engine",
-    "source": "deepwiki.com",
-    "topic": "CM preview pipelines DarkPreviewsAcUpdater vs custom showroom",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://crashmods.com/guides/installing-assetto-corsa-car-skins-guide/",
-    "source": "crashmods.com",
-    "topic": "AC skin folder preview.jpg livery.png ui_skin.json",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.gtplanet.net/forum/threads/studio-grey-showroom-preview-setting.430279/",
-    "source": "www.gtplanet.net",
-    "topic": "Studio Grey CM preview preset FOV/CSP notes",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.overtake.gg/downloads/categories/ac-misc.10/?page=277",
-    "source": "www.overtake.gg",
-    "topic": "Studio Black Showroom listing",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.instagram.com/p/Dc8s8xMj8Kh/",
-    "source": "www.instagram.com",
-    "topic": "ACC car selection rotating platform dark studio angles",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://updatecrazy.com/assetto-corsa-competizione-acc-update-1-8-7-1-patch-notes/",
-    "source": "updatecrazy.com",
-    "topic": "ACC monochrome black showroom patch notes",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://evoforge.fr/en/guides/assetto-corsa-evo-3d-car-showroom/",
-    "source": "evoforge.fr",
-    "topic": "AC EVO showroom camera presets rooms paint preview",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://autotrimdb.com/mazda/mx-5-miata/na/",
-    "source": "autotrimdb.com",
-    "topic": "MX-5 NA factory colours codes",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.hagerty.co.uk/articles/spotters-guide-mazda-mx-5/",
-    "source": "www.hagerty.co.uk",
-    "topic": "MX-5 NA colours BRG Neo Green Le Mans",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.hagerty.com/media/buying-and-selling/1990-97-mazda-miata-buyers-guide/",
-    "source": "www.hagerty.com",
-    "topic": "MX-5 NA launch colours",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://jdmcars.net/toyota-ae86-corolla-levin-sprinter-trueno-registry/",
-    "source": "jdmcars.net",
-    "topic": "AE86 two-tone colour codes production",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.jdmmeikan.com/cars/ae86",
-    "source": "www.jdmmeikan.com",
-    "topic": "AE86 Panda GT-Apex history",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.e30zone.net/e30wiki/index.php/M3",
-    "source": "www.e30zone.net",
-    "topic": "BMW E30 M3 paint names codes periods",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://s14.de/en/the-colours-of-the-special-editions-bmw-m3-e30/",
-    "source": "s14.de",
-    "topic": "E30 M3 special edition colours",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.automotivetouchup.com/touch-up-paint/alfa-romeo/2018/4c/",
-    "source": "www.automotivetouchup.com",
-    "topic": "Alfa 4C colour codes",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.automotivetouchup.com/touch-up-paint/alfa-romeo/2021/giulia/1-504-818-2334",
-    "source": "www.automotivetouchup.com",
-    "topic": "Alfa Giulia colour codes",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://autocarmalaysia.com/alfa-romeo-giulia-four-new-variants-in-singapore/",
-    "source": "autocarmalaysia.com",
-    "topic": "Giulia palette Trofeo White Competizione Red QV",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://colori.info/",
-    "source": "colori.info",
-    "topic": "Ferrari sampled hex Rosso Corsa Giallo Modena Blu TdF",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://coloracci.ai/blog/ferrari-rosso-corsa-pantone",
-    "source": "coloracci.ai",
-    "topic": "Rosso Corsa screen hex D40000",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://colorcodeguide.com/official/ferrari",
-    "source": "colorcodeguide.com",
-    "topic": "Ferrari brand hex FF2800 FFCC00",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://coloracci.ai/blog/supercar-paint-codes",
-    "source": "coloracci.ai",
-    "topic": "Huracan hex Verde Mantis Giallo Inti Nero Nemesis",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.automotivetouchup.com/touch-up-paint/lamborghini/2017/huracan/",
-    "source": "www.automotivetouchup.com",
-    "topic": "Huracan colour codes",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.eggradients.com/blog/lamborghini-colors",
-    "source": "www.eggradients.com",
-    "topic": "Lamborghini illustrative hex approximations",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://colors.stuttcars.com/models/718",
-    "source": "colors.stuttcars.com",
-    "topic": "Porsche hex Guards Red Lava Orange Miami Blue Racing Yellow",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.instagram.com/reel/DdAFKx1zxnM/",
-    "source": "www.instagram.com",
-    "topic": "Porsche iconic colour hex list",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://buildmywhip.com/paint/brand/porsche",
-    "source": "buildmywhip.com",
-    "topic": "Porsche paint codes",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.pistonheads.com/gassing/topic.asp?h=0&f=242&t=2070231&i=60",
-    "source": "www.pistonheads.com",
-    "topic": "McLaren paint codes Volcano Mantis Papaya",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://720smanual.com/pdf/2445.pdf",
-    "source": "720smanual.com",
-    "topic": "Papaya Spark MCL3965 composition",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://colorcodeguide.com/official/mclaren",
-    "source": "colorcodeguide.com",
-    "topic": "McLaren Papaya Orange hex FF8700",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://fordmasterx.com/ford-mustang-paint-code-chart/",
-    "source": "fordmasterx.com",
-    "topic": "Mustang paint codes Race Red Grabber Blue Triple Yellow",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://es.ford.com/cars/mustang/models/gt-fastback/",
-    "source": "es.ford.com",
-    "topic": "Mustang stripes colours calipers",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.gtrusablog.com/2010/02/nissan-skyline-gt-r-r34-production.html",
-    "source": "www.gtrusablog.com",
-    "topic": "R34 paint codes Bayside Blue TV2",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://autotrimdb.com/nissan/gt-r/r34/",
-    "source": "autotrimdb.com",
-    "topic": "R34 colours production Bayside 25%",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "https://www.2009gtr.com/2011/08/nissan-gt-r-and-skyline-gt-r-paint.html",
-    "source": "www.2009gtr.com",
-    "topic": "GT-R paint codes EY0 dispute JP2 wheel gold",
-    "license-note": "reference only, facts"
-  },
-  {
-    "file": "cars/preview-liveries-deep.md",
-    "url": "",
-    "source": "fail record",
-    "topic": "Commons full-text search cirrussearch-too-busy; guessed categories empty (Porsche 991 Carrera S, R34, AE86, Mustang S550, Audi R8 Type 42) recovered via variants/allimages; no AC/CM screenshot sourced (copyright); Audi/Lotus/KTM/R35 not deep-searched, hex estimated",
-    "license-note": "fail=record"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "Bloxodes AC car list",
-    "topic": "road cars power torque mass drivetrain pack",
-    "url": "https://bloxodes.com/wiki/assetto-corsa/cars"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "Bloxodes AC car list p2",
-    "topic": "Mustang Corvette GT86 R8 specs",
-    "url": "https://bloxodes.com/wiki/assetto-corsa/cars/page/2"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "United Corsa (AC UI metadata)",
-    "topic": "M3 E92 top speed 0-100",
-    "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/bmw-m3-e92"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "United Corsa (AC UI metadata)",
-    "topic": "458 Italia specs",
-    "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/ferrari-458-italia"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "Assetto Corsa Database",
-    "topic": "Alfa 4C specs",
-    "url": "https://assetto-db.com/car/ks_alfa_romeo_4c"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "Assetto Corsa Database",
-    "topic": "McLaren P1 specs",
-    "url": "https://assetto-db.com/car/ks_mclaren_p1"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "XGamingServer AC specs",
-    "topic": "GT-R NISMO specs",
-    "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_nissan_gtr"
-  },
-  {
-    "file": "road-cars-specs.md",
-    "license-note": "reference only, facts/specs",
-    "source": "Kunos Porsche Pack I description",
-    "topic": "911 Carrera S 420hp 3.9s 308km/h",
-    "url": "https://www.gamebillet.com/assetto-corsa-porsche-pack-i"
-  },
-  {
-    "file": "images/cars/road-ferrari-458.jpg",
-    "license-note": "CC-licensed via Commons/Flickr transfer; check file page before reuse; resized 1024w q80",
-    "source": "Wikimedia Commons, Charles from Port Chester",
-    "topic": "Ferrari 458 Italia road car",
-    "url": "https://commons.wikimedia.org/wiki/File:Ferrari_458_Italia_(2010)_(52454885355).jpg"
-  },
-  {
-    "file": "images/cars/road-mazda-mx5-na.jpg",
-    "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
-    "source": "Wikimedia Commons, Alexander Migl",
-    "topic": "Mazda MX-5 NA",
-    "url": "https://commons.wikimedia.org/wiki/File:Mazda_MX-5_(NA)_IMG_0206.jpg"
-  },
-  {
-    "file": "images/cars/road-alfa-4c.jpg",
-    "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
-    "source": "Wikimedia Commons category (2014 Alfa Romeo 4C.jpg)",
-    "topic": "Alfa Romeo 4C",
-    "url": "https://commons.wikimedia.org/wiki/Category:Alfa_Romeo_4C_Coup%C3%A9"
-  },
-  {
-    "file": "images/cars/road-huracan-performante.jpg",
-    "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
-    "source": "Wikimedia Commons, Alexander Migl",
-    "topic": "Huracan Performante",
-    "url": "https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_IMG_0145.jpg"
-  },
-  {
-    "file": "images/cars/road-porsche-911.jpg",
-    "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
-    "source": "Wikimedia Commons, Calreyn88",
-    "topic": "Porsche 911 991 Carrera S",
-    "url": "https://commons.wikimedia.org/wiki/File:Porsche_911_991_Carrera_S.jpg"
-  },
-  {
-    "file": "images/cars/roster-classic-gp-grid.jpg",
-    "url": "https://solox.gg/images/cars/assetto-corsa-classic-grand-prix-cars.jpg",
-    "source": "Solox / credited Kunos Simulazioni, Steam",
-    "license-note": "Reference only, copyright Kunos/505; do not ship",
-    "topic": "classic GP class grid"
-  },
-  {
-    "file": "images/cars/roster-dream-pack1-lineup.jpg",
-    "url": "https://solox.gg/images/cars/assetto-corsa-dream-pack-1-cars.jpg",
-    "source": "Solox / credited Kunos Simulazioni, Steam",
-    "license-note": "Reference only, copyright Kunos/505; do not ship",
-    "topic": "Dream Pack 1 lineup GT3/DTM/Group C"
-  },
-  {
-    "file": "images/cars/roster-japanese-pack-mx5.jpg",
-    "url": "https://solox.gg/images/cars/assetto-corsa-japanese-pack-mazda-mx-5-2015.jpg",
-    "source": "Solox / credited Kunos Simulazioni, Steam",
-    "license-note": "Reference only, copyright Kunos/505; do not ship",
-    "topic": "Japanese Pack production roadster"
-  },
-  {
-    "file": "images/cars/roster-porsche-pack1-lineup.jpg",
-    "url": "https://solox.gg/images/cars/assetto-corsa-porsche-pack-1-cars.jpg",
-    "source": "Solox / credited Kunos Simulazioni, Steam",
-    "license-note": "Reference only, copyright Kunos/505; do not ship",
-    "topic": "Porsche Pack I brand-pack lineup"
-  },
-  {
-    "file": "images/cars/roster-ferrari70-lineup.jpg",
-    "url": "https://solox.gg/images/cars/assetto-corsa-ferrari-70th-anniversary-pack-cars.jpg",
-    "source": "Solox / credited Kunos Simulazioni, Steam",
-    "license-note": "Reference only, copyright Kunos/505; do not ship",
-    "topic": "Ferrari 70th heritage timeline lineup"
-  },
-  {
-    "file": "cars/roster-classes-dlc.md",
-    "url": "https://solox.gg/assetto-corsa-cars-list/",
-    "source": "Solox (Steam lists summed)",
-    "license-note": "Facts/counts cited; reference only",
-    "topic": "176 total, 85 base classes, 11 DLC packs, GT3 list"
-  },
-  {
-    "file": "cars/roster-classes-dlc.md",
-    "url": "https://store.steampowered.com/dlc/244210/Assetto_Corsa/?l=english",
-    "source": "Steam/Kunos",
-    "license-note": "Facts cited; reference only",
-    "topic": "11 DLC packs dates/descriptions"
-  },
-  {
-    "file": "cars/roster-classes-dlc.md",
-    "url": "https://www.drifted.com/assetto-corsa-car-list/",
-    "source": "Drifted",
-    "license-note": "Facts cited; reference only",
-    "topic": "178 total, 24 brands, 16 free, 69 DLC models"
-  },
-  {
-    "file": "cars/roster-classes-dlc.md",
-    "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-car-list-console-version.378141/",
-    "source": "GTPlanet",
-    "license-note": "Facts cited; direct fetch failed 429, snippet only",
-    "topic": "per-brand counts"
-  }
+ {
+  "id": 1,
+  "url": "https://solox.gg/assetto-corsa-cars-list/",
+  "use": "85 base, class groups, DLC assignment"
+ },
+ {
+  "id": 2,
+  "url": "https://bloxodes.com/wiki/assetto-corsa/cars",
+  "use": "AC hp/Nm/kg/drive; DLC mislabels recorded"
+ },
+ {
+  "id": 3,
+  "url": "recon/cars/formula-classic-drift-specs.md",
+  "use": "prior recon classic/drift/Lotus"
+ },
+ {
+  "id": 4,
+  "url": "https://assetto-db.com/car/bmw_m3_e30_dtm",
+  "use": "DTM spec"
+ },
+ {
+  "id": 5,
+  "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/mclaren-mp4-12c-gt3",
+  "use": "AC UI GT3"
+ },
+ {
+  "id": 6,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/tatuusfa1",
+  "use": "FA01"
+ },
+ {
+  "id": 7,
+  "url": "https://en.wikipedia.org/wiki/Lotus_T125",
+  "use": "Exos T125"
+ },
+ {
+  "id": 8,
+  "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/mazda-787b",
+  "use": "787B AC UI"
+ },
+ {
+  "id": 9,
+  "url": "https://www.autoguide.com/auto-news/2009/02/pagani-zonda-r-official-specs-photos-released.html",
+  "use": "Zonda R"
+ },
+ {
+  "id": 10,
+  "url": "https://en.wikipedia.org/wiki/Lamborghini_Sesto_Elemento",
+  "use": "Sesto Elemento"
+ },
+ {
+  "id": 3,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_alfa_33_stradale",
+  "use": "33 Stradale specs"
+ },
+ {
+  "id": 3,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_alfa_giulia_qv",
+  "use": "Giulia QV specs"
+ },
+ {
+  "id": 3,
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_maserati_alfieri",
+  "use": "Alfieri specs, top/0-100 blank"
+ },
+ {
+  "id": 3,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_maserati_levante",
+  "use": "Levante S specs"
+ },
+ {
+  "id": 3,
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_maserati_quattroporte",
+  "use": "Quattroporte GTS specs"
+ },
+ {
+  "id": 4,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_lamborghini_sesto_elemento",
+  "use": "Sesto Elemento specs"
+ },
+ {
+  "id": 4,
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_nissan_gtr",
+  "use": "GT-R NISMO specs, 1750kg"
+ },
+ {
+  "id": 5,
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_porsche_panamera",
+  "use": "Panamera Turbo specs"
+ },
+ {
+  "id": 5,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/ks_porsche_cayenne",
+  "use": "Cayenne Turbo S specs"
+ },
+ {
+  "id": 5,
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_porsche_macan",
+  "use": "Macan Turbo specs"
+ },
+ {
+  "id": 6,
+  "url": "https://bloxodes.com/wiki/assetto-corsa/cars/page/2",
+  "use": "Audi S1, GT86, Mustang, Corvette, R8; GT-R 1370kg treated as error"
+ },
+ {
+  "id": 7,
+  "url": "https://fastestlaps.com/models/pagani-huayra-bc",
+  "use": "Huayra BC real-car specs (AC UI not retrieved)"
+ },
+ {
+  "id": 8,
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/lotus_evora_s_s2",
+  "use": "Evora S Stage 2 specs"
+ },
+ {
+  "topic": "ACC dash telemetry fields TC ABS map brake bias fuel delta",
+  "url": "https://racepulse.racing/acc-overlay/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "ACC telemetry channels",
+  "url": "https://www.aimtechnologies.com/aim-support/docs/AssettoCorsaCompetizione_100_eng.pdf",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "GT3 wheel buttons DDU pages PIT 60kmh NEUTRAL CHRONO FLASH",
+  "url": "https://www.instagram.com/reel/DXPTjUJD3-O/",
+  "file": null,
+  "license-note": "reference only, no branding copied"
+ },
+ {
+  "topic": "GT3 wheel rotaries TC LAT/LONG ABS BB map 12-position labels",
+  "url": "https://www.instagram.com/reel/DZaUyNGCAQV/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "F1 wheel groups LEDs display rotaries paddles marshalling",
+  "url": "https://happyhourracing.com/blogs/news/what-every-button-on-an-f1-steering-wheel-actually-does",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "F1 wheel LCD field list 4.3in 25 LEDs",
+  "url": "https://manuals.plus/m/7fe67fed5fd09fd0f39d208bed2d9bfb02a19fb992ea8dfe7d4ac031c89aa873_optim.pdf",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Prototype Dallara P217 dash pages 1-3 exact fields blue shift LEDs 8200rpm",
+  "url": "https://s100.iracing.com/wp-content/uploads/2023/10/UM-Dallara-P217-LMP2-Manual.pdf",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "AC vertical FOV formula correct values",
+  "url": "https://fov-calculator.bloggingroyale.com/assetto-corsa/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "AC default FOV 56 community",
+  "url": "https://steamcommunity.com/app/244210/discussions/0/626329820935801555/",
+  "file": null,
+  "license-note": "reference only, secondary source"
+ },
+ {
+  "topic": "AC default FOV 56 community",
+  "url": "https://steamcommunity.com/app/244210/discussions/0/618456760272861271/",
+  "file": null,
+  "license-note": "reference only, secondary source"
+ },
+ {
+  "topic": "AC default FOV 56 table",
+  "url": "https://west-games.com/horizontal-fov-calculator/",
+  "file": null,
+  "license-note": "reference only, secondary source"
+ },
+ {
+  "topic": "AC FOV ranges camera/onboard settings",
+  "url": "https://www.racedata.ai/blogposts/assetto-corsa-camera-settings-vision-guide",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "AC F11 virtual mirror top of screen",
+  "url": "https://solox.gg/assetto-corsa-keyboard-controls/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "AC camera keys F1 F6 F11 Ctrl FOV",
+  "url": "https://carcody.com/mastering-the-camera-how-to-change-camera-view-in-assetto-corsa/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Classic Lotus 49 dash labelled fields no speedo",
+  "url": "https://www.facebook.com/groups/446105439610917/permalink/1869650990589681/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Road cluster pointer instruments LCD warning lamps",
+  "url": "https://wds.psjr.org/en/e83/zinfo/RAW0302FB-621100001.htm",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Road twin dial 7in TFT 12.3in virtual cluster",
+  "url": "https://mcx30.com/car/landrover/petrol2020-2026/split_pdfs/395_Instrument Cluster Description and Operation.pdf",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Drift custom gauges toggles tall shifter handbrake",
+  "url": "https://www.japaneseclassics.com/vehicle/1991-nissan-r32-drift-car/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Drift centre gauge panel sequential hydro handbrake",
+  "url": "https://www.facebook.com/groups/e36drift/permalink/2408576849481131/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Drift vitals gauges dash A-pillar",
+  "url": "https://payments.oliverbonacini.com/blog/pro-drift-car-interior-essentials-1767647644",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "Prototype Oreca 07 cockpit LCD shift lights low seat wiper",
+  "url": "https://fastmachines.net/oreca-07-lmp2/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "LMP2 wheel buttons thumb wheels rotaries centre panel",
+  "url": "https://www.instagram.com/reel/DXBbknZDNzH/",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "AC EVO mirror enable FOV yaw pitch centre left right",
+  "url": "https://steamcommunity.com/app/3058630/discussions/0/601914904286345963",
+  "file": null,
+  "license-note": "reference only"
+ },
+ {
+  "topic": "schematic layout diagrams drawn for this spec, not screenshots",
+  "url": null,
+  "file": "cockpit-deep-gt3.jpg,cockpit-deep-formula.jpg,cockpit-deep-classic.jpg,cockpit-deep-road.jpg,cockpit-deep-drift.jpg,cockpit-deep-prototype.jpg",
+  "license-note": "original diagrams 1280x720 JPEG q80"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://bloxodes.com/wiki/assetto-corsa/cars",
+  "source": "Bloxodes 178-car index p1",
+  "license-note": "Facts cited; reference only; pack misassignment flagged in md",
+  "topic": "hp/kg/class base+some DLC"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://bloxodes.com/wiki/assetto-corsa/cars/page/2",
+  "source": "Bloxodes p2",
+  "license-note": "Facts cited; reference only",
+  "topic": "Dream/Japanese/Red/Tripl3 specs, Porsche/Ready/Ferrari class-only"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://www.gamebillet.com/assetto-corsa-porsche-pack-i",
+  "source": "Steam pack text via GameBillet",
+  "license-note": "Facts cited; reference only",
+  "topic": "Porsche I hp/kg"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://en.wikipedia.org/wiki/Porsche_919_Hybrid",
+  "source": "Wikipedia",
+  "license-note": "Facts cited",
+  "topic": "919 900hp/875kg"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://www.fanatical.com/en/dlc/assetto-corsa-porsche-pack-ii",
+  "source": "Steam pack text via Fanatical",
+  "license-note": "Facts cited; reference only",
+  "topic": "Porsche II list/hp"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://store.steampowered.com/app/619680",
+  "source": "Steam/Kunos Ready To Race",
+  "license-note": "Facts cited; reference only",
+  "topic": "Ready list, TT Cup/3-Eleven/570S specs"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://store.steampowered.com/app/675590",
+  "source": "Steam/Kunos Ferrari 70th",
+  "license-note": "Facts cited; reference only",
+  "topic": "Ferrari list/vote/F2004 865"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://store.steampowered.com/app/540711?l=hungarian",
+  "source": "Steam/Kunos Porsche III",
+  "license-note": "Facts cited; reference only",
+  "topic": "Porsche III 8 names, RSR/Cup/GT3R/R/Turbo S hp"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://store.steampowered.com/bundle/6998/",
+  "source": "Steam Ultimate bundle",
+  "license-note": "Facts cited; reference only",
+  "topic": "bundle/list prices"
+ },
+ {
+  "file": "cars/dlc-packs-deep.md",
+  "url": "https://www.mneurix.quest/news/assetto-corsa-11-dlc-packs-15-dollar-bundle/",
+  "source": "mneurix price audit 29Dec2026",
+  "license-note": "Facts cited",
+  "topic": "list vs sale prices"
+ },
+ {
+  "file": "images/cars/dlc-deep-dream-pack1.jpg",
+  "url": "local copy/resize of images/cars/roster-dream-pack1-lineup.jpg (see sources-roster-classes-dlc.json)",
+  "source": "Solox/Kunos via prior recon",
+  "license-note": "Reference only, copyright Kunos/505; do not ship",
+  "topic": "Dream Pack 1 lineup"
+ },
+ {
+  "file": "images/cars/dlc-deep-nordschleife.jpg",
+  "url": "local copy/resize of images/modes/replay-dreampack1-nordschleife.jpg (see modes/sources-replay-photo-dlc.json)",
+  "source": "Steam via prior recon",
+  "license-note": "Reference only; do not ship",
+  "topic": "Nordschleife"
+ },
+ {
+  "file": "images/cars/dlc-deep-japanese-pack.jpg",
+  "url": "local copy/resize of images/cars/roster-japanese-pack-mx5.jpg",
+  "source": "Solox/Kunos via prior recon",
+  "license-note": "Reference only; do not ship",
+  "topic": "Japanese Pack MX-5"
+ },
+ {
+  "file": "images/cars/dlc-deep-red-pack.jpg",
+  "url": "local copy/resize of images/modes/replay-red-pack.jpg",
+  "source": "Steam via prior recon",
+  "license-note": "Reference only; do not ship",
+  "topic": "Red Pack"
+ },
+ {
+  "file": "images/cars/dlc-deep-porsche-pack1.jpg",
+  "url": "local copy/resize of images/cars/roster-porsche-pack1-lineup.jpg",
+  "source": "Solox/Kunos via prior recon",
+  "license-note": "Reference only; do not ship",
+  "topic": "Porsche Pack I"
+ },
+ {
+  "file": "images/cars/dlc-deep-porsche-pack2.jpg",
+  "url": "local copy/resize of images/modes/replay-porsche-pack2.jpg",
+  "source": "Steam via prior recon",
+  "license-note": "Reference only; do not ship",
+  "topic": "Porsche Pack II"
+ },
+ {
+  "file": "images/cars/dlc-deep-ready-to-race.jpg",
+  "url": "local copy/resize of images/modes/replay-ready-to-race.jpg",
+  "source": "Steam via prior recon",
+  "license-note": "Reference only; do not ship",
+  "topic": "Ready To Race"
+ },
+ {
+  "file": "images/cars/dlc-deep-ferrari70.jpg",
+  "url": "local copy/resize of images/cars/roster-ferrari70-lineup.jpg",
+  "source": "Solox/Kunos via prior recon",
+  "license-note": "Reference only; do not ship",
+  "topic": "Ferrari 70th"
+ },
+ {
+  "file": "formula-classic-ferrari312t.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:LaudaNiki19760731Ferrari312T2.jpg",
+  "source": "Wikimedia Commons: File:LaudaNiki19760731Ferrari312T2.jpg by Lothar Spurzem",
+  "license-note": "CC BY-SA 2.0 de; reference only, resized/compressed",
+  "topic": "Ferrari 312T"
+ },
+ {
+  "file": "formula-classic-lotus49.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:1969_Lotus_Ford_R8_(31696452054).jpg",
+  "source": "Wikimedia Commons: File:1969 Lotus Ford R8 (31696452054).jpg by David Merrett from Daventry, England",
+  "license-note": "CC BY 2.0; reference only, resized/compressed",
+  "topic": "Lotus 49 Graham Hill 1969"
+ },
+ {
+  "file": "formula-classic-lotus72.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:1971_Emerson_Fittipaldi,_Lotus_72_(kl).JPG",
+  "source": "Wikimedia Commons: File:1971 Emerson Fittipaldi, Lotus 72 (kl).JPG by Lothar Spurzem",
+  "license-note": "CC BY-SA 3.0 de; reference only, resized/compressed",
+  "topic": "Lotus 72"
+ },
+ {
+  "file": "formula-drift-ae86.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:1983_Toyota_Corolla_Levin.jpg",
+  "source": "Wikimedia Commons: File:1983 Toyota Corolla Levin.jpg by TTTNIS",
+  "license-note": "Public domain; reference only, resized/compressed",
+  "topic": "Toyota AE86"
+ },
+ {
+  "file": "formula-drift-silvia-s15.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Osaka_Auto_Messe_2014_(11)_FORMULA_DRIFT_JAPAN_-_Nissan_Silvia_(S15).JPG",
+  "source": "Wikimedia Commons: File:Osaka Auto Messe 2014 (11) FORMULA DRIFT JAPAN - Nissan Silvia (S15).JPG by Tokumeigakarinoaoshima",
+  "license-note": "CC0; reference only, resized/compressed",
+  "topic": "Nissan Silvia S15 drift Formula Drift"
+ },
+ {
+  "file": "formula-lotus-2eleven.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Lotus_2-Eleven_Zolder.jpg",
+  "source": "Wikimedia Commons: File:Lotus 2-Eleven Zolder.jpg by alaindelaunoy;Cropped and adjusted by Mr.choppers",
+  "license-note": "CC BY-SA 3.0; reference only, resized/compressed",
+  "topic": "Lotus 2-Eleven"
+ },
+ {
+  "file": "formula-lotus-exige.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:BAS_24,_Brussels_(P1170168-RR).jpg",
+  "source": "Wikimedia Commons: File:BAS 24, Brussels (P1170168-RR).jpg by Matti Blume",
+  "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+  "topic": "Lotus Exige"
+ },
+ {
+  "file": "formula-modern-sf15t.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File:Sebastian_Vettel_2015_Malaysia_FP3.jpg",
+  "source": "Wikimedia Commons: File:Sebastian Vettel 2015 Malaysia FP3.jpg by Morio",
+  "license-note": "CC BY-SA 4.0; reference only, resized/compressed",
+  "topic": "Ferrari SF15-T Vettel Malaysia 2015"
+ },
+ {
+  "id": 1,
+  "url": "https://supercarnostalgia.com/blog/ford-gt40-mk1-65"
+ },
+ {
+  "id": 2,
+  "url": "https://www.christies.com/en/lot/lot-3959983"
+ },
+ {
+  "id": 3,
+  "url": "https://monotuerca.com/vehicle-submodels/1965-ford-gt40-coupe/"
+ },
+ {
+  "id": 4,
+  "url": "https://www.supercars.net/blog/1968-ford-gt40-mark-gulf-oil/"
+ },
+ {
+  "id": 5,
+  "url": "https://www.ferrari.com/en-US/auto/488-gt"
+ },
+ {
+  "id": 6,
+  "url": "https://automobile.fandom.com/wiki/Ferrari_FXX-K"
+ },
+ {
+  "id": 7,
+  "url": "https://en.wikipedia.org/wiki/Porsche_911_(991"
+ },
+ {
+  "id": 8,
+  "url": "https://www.stuttcars.com/porsche-911-carrera-rsr-3-0-1974-1975-specifications-performance/"
+ },
+ {
+  "id": 9,
+  "url": "https://skiddmark.com/porsche-917/"
+ },
+ {
+  "id": 10,
+  "url": "https://www.pistonheads.com/gassing/topic.asp?h=0&f=23&t=1362645"
+ },
+ {
+  "id": 11,
+  "url": "https://sportscardigest.com/porsche-917-30-can-am-spyder-car-profile/2/"
+ },
+ {
+  "id": 12,
+  "url": "https://FastestLaps.com/comparisons/ukiuk34tc171"
+ },
+ {
+  "id": 13,
+  "url": "https://www.supercars.net/blog/1960-porsche-718-rs60-spyder/"
+ },
+ {
+  "id": 14,
+  "url": "https://en.wikipedia.org/wiki/Porsche_Boxster_and_Cayman_(981"
+ },
+ {
+  "id": 15,
+  "url": "http://newsroom.porsche.com/en/products/porsche-911-gt3-cup-2016-new-edition-racing-car-motorsports-13026.html"
+ },
+ {
+  "id": 16,
+  "url": "https://www.stuttcars.com/porsche-911-gt3-r-991-1-2016-2018-specifications-performance/"
+ },
+ {
+  "id": 17,
+  "url": "https://en.wikipedia.org/wiki/Porsche_908"
+ },
+ {
+  "id": 18,
+  "url": "https://en.m.wikipedia.org/wiki/Porsche_917#1970"
+ },
+ {
+  "id": 19,
+  "url": "https://theautoatlas.com/en/sports-cars/supercars/porsche-917/"
+ },
+ {
+  "id": 20,
+  "url": "https://www.supercars.net/blog/2016-audi-r8-lms/"
+ },
+ {
+  "id": 21,
+  "url": "https://www.adac-motorsport.de/en/adac-gt-masters/news/2015/audi-reveals-new-r8-lms-for-2016-the-second-generation-of-the-successful-gt3-sports-car-is-on-its-way"
+ },
+ {
+  "id": 22,
+  "url": "https://www.assettoworld.com/car/audi-tt-rs-vln2"
+ },
+ {
+  "id": 23,
+  "url": "https://en.wikipedia.org/wiki/Audi_R18"
+ },
+ {
+  "id": 24,
+  "url": "https://www.onlymanuals.com/maserati/mc12/maserati_mc12_gt1_brochure_2004_2004"
+ },
+ {
+  "id": 25,
+  "url": "https://www.yourcar360.com/mclaren-p1-gtr-specs-360-interactive"
+ },
+ {
+  "id": 26,
+  "url": "https://vehicpulse.com/exterior-accessories/mclaren-p1-gtr-when-a-903bhp-mclaren-isnt-hot-enough"
+ },
+ {
+  "id": 27,
+  "url": "https://fitment.tokyo/en/cars/toyota/zzt230/st205"
+ },
+ {
+  "id": 28,
+  "url": "https://en.wikipedia.org/wiki/Toyota_TS050_Hybrid"
+ },
+ {
+  "id": 29,
+  "url": "https://www.ferrari.com/en-EN/auto/250-gto"
+ },
+ {
+  "id": 30,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_250_GTO"
+ },
+ {
+  "id": 31,
+  "url": "https://www.tuttelerosse.com/model/330p4/"
+ },
+ {
+  "id": 32,
+  "url": "https://www.motor-car.net/ferrari/item/15345-ferrari-330-p3-4"
+ },
+ {
+  "id": 33,
+  "url": "http://modelcardatabase.com/model/ferrari-312-f1-gp-replicas-gp30b-197167"
+ },
+ {
+  "id": 34,
+  "url": "https://www.tuttelerosse.com/model/312/"
+ },
+ {
+  "id": 35,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_288_GTO"
+ },
+ {
+  "id": 36,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_F2004"
+ },
+ {
+  "id": 37,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_812"
+ },
+ {
+  "id": 38,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_SF70H"
+ },
+ {
+  "id": 39,
+  "url": "https://pgf1.co.uk/2017/02/new-ferrari-sf70h-tech-info-press-release/"
+ },
+ {
+  "id": 40,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_P4/5_by_Pininfarina"
+ },
+ {
+  "id": 41,
+  "url": "https://www.forza-mag.com/issues/111/articles/iconoclast"
+ },
+ {
+  "id": 42,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_F430"
+ },
+ {
+  "id": 43,
+  "url": "https://motor-car.net/audi-related/item/10804-quattro-s1-e2-1984-86"
+ },
+ {
+  "id": 44,
+  "url": "https://www.motorgrail.com/profiles/audi-sport-quattro/"
+ },
+ {
+  "id": 45,
+  "url": "https://monju.me/cars/1985-audi-ag-quattro-sport-quattro-s1-e2/"
+ },
+ {
+  "id": 46,
+  "url": "http://www.supercars.net/blog/1985-audi-sport-quattro-s1/"
+ },
+ {
+  "id": 47,
+  "url": "https://www.gtplanet.net/forum/threads/the-gearing-guide.282712/"
+ },
+ {
+  "id": 48,
+  "url": "https://www.slideshare.net/slideshow/25ym3tecspeengpdf-10625432/10625432"
+ },
+ {
+  "id": 49,
+  "url": "https://tech-racingcars.wikidot.com/porsche-996-gt3-cup"
+ },
+ {
+  "id": 50,
+  "url": "https://www.mecum.com/lots/1121979/f_auto/"
+ },
+ {
+  "n": 1,
+  "url": "https://en.wikipedia.org/wiki/LaFerrari",
+  "used_for": "LaFerrari dry 1255 / kerb 1585 conflict"
+ },
+ {
+  "n": 2,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/ferrari_laferrari",
+  "used_for": "AC UI LaFerrari mass blank, 963hp/350/3.0"
+ },
+ {
+  "n": 3,
+  "url": "https://seriouswheels.com/2014-maserati-alfieri-concept.html",
+  "used_for": "Alfieri Maserati press: 6-sp MC Shift, 460bhp@7000"
+ },
+ {
+  "n": 5,
+  "url": "https://www.dreamcargarage.app/cars/pagani-huayra-bc",
+  "used_for": "Huayra BC Pagani page 764CV/1000Nm, top est 354"
+ },
+ {
+  "n": 6,
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/lotus_elise_sc_s2",
+  "used_for": "AC UI Elise SC Step2 4.6/235"
+ },
+ {
+  "n": 7,
+  "url": "https://fastestlaps.com/models/abarth-595-ss",
+  "used_for": "Classic 595 SS 26.3s/118kmh"
+ },
+ {
+  "n": 8,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/ferrari_458_s3",
+  "used_for": "AC UI 458 Stage3 top 325"
+ },
+ {
+  "n": 9,
+  "url": "https://en.wikipedia.org/wiki/Ferrari_458_Italia",
+  "used_for": "458 gear ratios + final 5.14"
+ },
+ {
+  "n": 10,
+  "url": "https://www.dreamcargarage.app/cars/lotus-evora-s",
+  "used_for": "Evora S 4.8s/277 vs 286 conflict"
+ },
+ {
+  "n": 11,
+  "url": "https://xgamingserver.com/tools/assetto-corsa/car/lotus_2_eleven_gt4",
+  "used_for": "AC UI 2-Eleven GT4 3.7/260"
+ },
+ {
+  "n": 12,
+  "url": "https://www.media.stellantis.com/em-en/alfa-romeo/press/the-quadrifoglio-verde-is-back-on-giulietta-and-mito",
+  "used_for": "Giulietta QV LE 240hp 6DCT 6.0s >240"
+ },
+ {
+  "n": 13,
+  "url": "https://progetto33.ch/en/portfolio-items/alfa-romeo-33-stradale/",
+  "used_for": "33 Stradale claim 5.5-5.6, period test 4.9"
+ },
+ {
+  "n": 14,
+  "url": "https://mx5-performanceclub.com/en/knowledge/specs-gearbox-diff-ratios/",
+  "used_for": "MX-5 NA ratios, 1.8 final 4.10"
+ },
+ {
+  "n": 15,
+  "url": "https://data.toyobaru.es/docs/Brochure_TMG_GT86_CS-V3.pdf",
+  "used_for": "GT86 manual ratios + final 4.10"
+ },
+ {
+  "n": 16,
+  "url": "https://geariron.com/transmission-gear-ratio-calculator/",
+  "used_for": "Mustang MT82 ratios"
+ },
+ {
+  "n": 17,
+  "url": "https://corvettestory.com/specs/2015-Corvette-specs-options.php",
+  "used_for": "Corvette C7 ratios + final 3.42, Z51 set"
+ },
+ {
+  "n": 18,
+  "url": "https://docslib.org/download/1125210/2019-alfa-romeo-giulia-specifications",
+  "used_for": "Giulia QV 8HP75 ratios + final 3.09"
+ },
+ {
+  "n": 19,
+  "url": "https://www.supercars.net/blog/2010-bmw-1-series-m-coupe/",
+  "used_for": "BMW 1M ratios + final 3.154"
+ },
+ {
+  "n": 20,
+  "url": "https://www.thecarconnection.com/specifications/audi_r8_2014",
+  "used_for": "R8 gen1 7DCT ratios + final 4.46"
+ },
+ {
+  "n": 21,
+  "url": "https://www.dragtimes.com/blog/lamborghini-huracan-lp610-4-gear-ratios-and-speeds-in-each-gear",
+  "used_for": "Huracan ratios + dual finals 4.89/3.94"
+ },
+ {
+  "n": 22,
+  "url": "https://www.manualpdf.in/mclaren/12c/manual?p=257",
+  "used_for": "MP4-12C manual ratios/final, speeds in gear"
+ },
+ {
+  "n": 23,
+  "url": "https://www.2009gtr.com/p/r35-gt-r-specifications.html",
+  "used_for": "GT-R ratios, rear final 3.70 front 2.937"
+ },
+ {
+  "n": 24,
+  "url": "https://www.maximum-cars.com/Cars/Car.php?carnumber=336",
+  "used_for": "F40 ratios + final 2.90"
+ },
+ {
+  "n": 25,
+  "url": "https://www.supercars.net/blog/2008-fiat-abarth-500-essessse/",
+  "used_for": "Abarth 500 EsseEsse ratios + final 3.35"
+ },
+ {
+  "n": 26,
+  "url": "https://wiki.seloc.tv/a/Toyota_Gearboxes",
+  "used_for": "Lotus C64 ratios + final 4.529"
+ },
+ {
+  "n": 27,
+  "url": "https://en.wikipedia.org/wiki/Pagani_Huayra",
+  "used_for": "Huayra BC 764PS/754hp, dry 1218"
+ },
+ {
+  "file": "images/cars/gt-ford-mustang-gt3-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/ford-mustang-gt3-2024.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "Ford Mustang GT3 ACC showroom front 3/4 splitter wing slicks"
+ },
+ {
+  "file": "images/cars/gt-ferrari-296-gt3-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/ferrari-296-gt3-2023.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "Ferrari 296 GT3 ACC showroom swan-neck wing canards splitter"
+ },
+ {
+  "file": "images/cars/gt-mclaren-720s-gt3-evo-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/mclaren-720s-gt3-evo-2023.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "McLaren 720S GT3 Evo ACC showroom aero"
+ },
+ {
+  "file": "images/cars/gt-bmw-m4-gt3-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/bmw-m4-gt3-2022.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "BMW M4 GT3 ACC showroom front-engine GT3"
+ },
+ {
+  "file": "images/cars/gt-porsche-992-gt3r-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/porsche-911-992-gt3-r-2023.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "Porsche 992 GT3 R ACC showroom splitter wing rear-engine"
+ },
+ {
+  "file": "images/cars/gt-audi-r8-lms-evo2-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/audi-r8-lms-evo-ii-2022.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "Audi R8 LMS Evo II ACC showroom mid-engine GT3"
+ },
+ {
+  "file": "images/cars/gt-lamborghini-huracan-gt3-evo2-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/lamborghini-huracan-gt3-evo2-2023.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "Lamborghini Huracan GT3 Evo2 ACC showroom roof snorkel wing"
+ },
+ {
+  "file": "images/cars/gt-ktm-xbow-gt2-acc.jpg",
+  "url": "https://simracingcockpit.gg/wp-content/uploads/2026/08/ktm-xbow-gt2-2021.jpg",
+  "source": "SimRacingCockpit ACC car list; image credited Kunos Simulazioni / Assetto Corsa Competizione",
+  "license-note": "Reference only, all rights reserved by Kunos/manufacturer; resized 1280w JPEG q80, do not ship in WEB-AC",
+  "topic": "KTM X-Bow GT2 ACC showroom GT2 canopy splitter wing"
+ },
+ {
+  "file": "interior-formula-wheel-brawn.jpg",
+  "license-note": "CC BY 4.0 per Commons metadata; reference only, logos not to be copied",
+  "source": "Wikimedia Commons: Brawn BGP 001 Steering Wheel Silverstone Museum",
+  "topic": "formula steering wheel buttons/display",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Brawn_BGP_001_Steering_Wheel_Silverstone_Museum.jpg/1280px-Brawn_BGP_001_Steering_Wheel_Silverstone_Museum.jpg"
+ },
+ {
+  "file": "interior-classic-formula-cockpit.jpg",
+  "license-note": "CC BY-SA 2.0 de per Commons metadata; reference only",
+  "source": "Wikimedia Commons: Maserati 250 F Cockpit",
+  "topic": "classic formula cockpit analogue dials thin wheel",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Maserati_250_F%2C_Bj._1958%2C_Cockpit_%282011-08-13_Sp%29.JPG/1280px-Maserati_250_F%2C_Bj._1958%2C_Cockpit_%282011-08-13_Sp%29.JPG"
+ },
+ {
+  "file": "interior-formula-wheel-mclaren.jpg",
+  "license-note": "CC BY 2.0 per Commons metadata; reference only, logos not to be copied",
+  "source": "Wikimedia Commons: McLaren MP4-26 Steering Wheel",
+  "topic": "formula steering wheel rotaries/buttons",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/McLaren_MP4-26_Steering_Wheel_%286708041241%29.jpg/1280px-McLaren_MP4-26_Steering_Wheel_%286708041241%29.jpg"
+ },
+ {
+  "file": "interior-bucket-seat-harness.jpg",
+  "license-note": "CC BY 2.0 per Commons metadata; reference only, logos not to be copied",
+  "source": "Wikimedia Commons: Bucket seat with six-point harness in Porsche 997 GT3 RS",
+  "topic": "bucket seat six-point harness track-day interior",
+  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Bucket_seat_with_Schroth_six-point_harness_in_a_2010_Porsche_997_GT3_RS_3.8.jpg/1280px-Bucket_seat_with_Schroth_six-point_harness_in_a_2010_Porsche_997_GT3_RS_3.8.jpg"
+ },
+ {
+  "file": "images/cars/livery-deep-ae86.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3AToyota_AE86.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Toyota_AE86.jpg/1280px-Toyota_AE86.jpg",
+  "source": "Wikimedia Commons: File:Toyota AE86.jpg",
+  "topic": "Toyota AE86 Panda white/black two-tone front-3/4",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 718,
+  "bytes": 288412
+ },
+ {
+  "file": "images/cars/livery-deep-alfa4c.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A%22_13_-_italian_sport_car_-_Alfa-Romeo_4C_front_views_Xenon_gas_discharge_headlamp.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/%22_13_-_italian_sport_car_-_Alfa-Romeo_4C_front_views_Xenon_gas_discharge_headlamp.jpg/1280px-%22_13_-_italian_sport_car_-_Alfa-Romeo_4C_front_views_Xenon_gas_discharge_headlamp.jpg",
+  "source": "Wikimedia Commons: File:\" 13 - italian sport car - Alfa-Romeo 4C front views Xenon gas discharge headlamp.jpg",
+  "topic": "Alfa Romeo 4C Rosso nose close-up (detail, not hero)",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 884,
+  "bytes": 239320
+ },
+ {
+  "file": "images/cars/livery-deep-audi-r8.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A2007_Audi_R8_V8_Track_car_1.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/2007_Audi_R8_V8_Track_car_1.jpg/1280px-2007_Audi_R8_V8_Track_car_1.jpg",
+  "source": "Wikimedia Commons: File:2007 Audi R8 V8 Track car 1.jpg",
+  "topic": "Audi R8 black rear-3/4 track car wing gunmetal wheels",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 649,
+  "bytes": 186620
+ },
+ {
+  "file": "images/cars/livery-deep-bmw-e30m3.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A03-2025_BMW-E30-M3_Sport_mirror.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/03-2025_BMW-E30-M3_Sport_mirror.jpg/1280px-03-2025_BMW-E30-M3_Sport_mirror.jpg",
+  "source": "Wikimedia Commons: File:03-2025 BMW-E30-M3 Sport mirror.jpg",
+  "topic": "BMW E30 M3 mirror/livery detail close-up (not hero)",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 853,
+  "bytes": 209424
+ },
+ {
+  "file": "images/cars/livery-deep-ferrari458-rosso.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A2009_Ferrari_458_Italia_Museo_Nazionale_dell%27Automobile_Torino_01.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/2009_Ferrari_458_Italia_Museo_Nazionale_dell%27Automobile_Torino_01.jpg/1280px-2009_Ferrari_458_Italia_Museo_Nazionale_dell%27Automobile_Torino_01.jpg",
+  "source": "Wikimedia Commons: File:2009 Ferrari 458 Italia Museo Nazionale dell'Automobile Torino 01.jpg",
+  "topic": "Ferrari 458 Giallo (not Rosso) dark museum studio front-3/4, single overhead key",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 850,
+  "bytes": 98613
+ },
+ {
+  "file": "images/cars/livery-deep-huracan.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A2015-03-03_Geneva_Motor_Show_3632.JPG",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/2015-03-03_Geneva_Motor_Show_3632.JPG/1280px-2015-03-03_Geneva_Motor_Show_3632.JPG",
+  "source": "Wikimedia Commons: File:2015-03-03 Geneva Motor Show 3632.JPG",
+  "topic": "Lamborghini Huracan silver Geneva show side/front-3/4 white floor",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 960,
+  "bytes": 191458
+ },
+ {
+  "file": "images/cars/livery-deep-lotus-exige.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A2015_Lotus_Exige_S_Premium_Roadster.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/2015_Lotus_Exige_S_Premium_Roadster.jpg/1280px-2015_Lotus_Exige_S_Premium_Roadster.jpg",
+  "source": "Wikimedia Commons: File:2015 Lotus Exige S Premium Roadster.jpg",
+  "topic": "Lotus Exige S silver front-3/4 black wheels",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 760,
+  "bytes": 285930
+ },
+ {
+  "file": "images/cars/livery-deep-mclaren-p1.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A2013-03-05_Geneva_Motor_Show_7845_%28cropped%29.JPG",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/2013-03-05_Geneva_Motor_Show_7845_%28cropped%29.JPG/1280px-2013-03-05_Geneva_Motor_Show_7845_%28cropped%29.JPG",
+  "source": "Wikimedia Commons: File:2013-03-05 Geneva Motor Show 7845 (cropped).JPG",
+  "topic": "McLaren P1 Volcano Yellow Geneva front-3/4 white floor black aero",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 644,
+  "bytes": 157620
+ },
+ {
+  "file": "images/cars/livery-deep-mustang-s550.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A2015_Ford_Mustang_Convertible_3.7L_V6_front%2C_Hagerty_6.1.19.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/2015_Ford_Mustang_Convertible_3.7L_V6_front%2C_Hagerty_6.1.19.jpg/1280px-2015_Ford_Mustang_Convertible_3.7L_V6_front%2C_Hagerty_6.1.19.jpg",
+  "source": "Wikimedia Commons: File:2015 Ford Mustang Convertible 3.7L V6 front, Hagerty 6.1.19.jpg",
+  "topic": "Ford Mustang S550 red convertible front-3/4",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 604,
+  "bytes": 191180
+ },
+ {
+  "file": "images/cars/livery-deep-mx5na.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3A1990_Mazda_MX-5_Miata_in_Classic_Red%2C_Front_Left%2C_05-29-2022.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/1990_Mazda_MX-5_Miata_in_Classic_Red%2C_Front_Left%2C_05-29-2022.jpg/1280px-1990_Mazda_MX-5_Miata_in_Classic_Red%2C_Front_Left%2C_05-29-2022.jpg",
+  "source": "Wikimedia Commons: File:1990 Mazda MX-5 Miata in Classic Red, Front Left, 05-29-2022.jpg",
+  "topic": "Mazda MX-5 NA Classic Red front-left gold mesh wheels",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 705,
+  "bytes": 220617
+ },
+ {
+  "file": "images/cars/livery-deep-porsche991.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3APorsche_911_991_Carrera_S.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Porsche_911_991_Carrera_S.jpg/1280px-Porsche_911_991_Carrera_S.jpg",
+  "source": "Wikimedia Commons: File:Porsche 911 991 Carrera S.jpg",
+  "topic": "Porsche 911 991 dark blue front-3/4 silver wheels",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q70 <300KB",
+  "width": 1280,
+  "height": 839,
+  "bytes": 236189
+ },
+ {
+  "file": "images/cars/livery-deep-r34gtr.jpg",
+  "url": "https://commons.wikimedia.org/wiki/File%3ANissan_Skyline_GT-R_R34.jpg",
+  "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Nissan_Skyline_GT-R_R34.jpg/1280px-Nissan_Skyline_GT-R_R34.jpg",
+  "source": "Wikimedia Commons: File:Nissan Skyline GT-R R34.jpg",
+  "topic": "Nissan Skyline GT-R R34 silver front-3/4, Bayside Blue car behind",
+  "license-note": "CC-licensed via Commons; check file page before reuse; reference only, logos not to be copied; resized 1280w JPEG q80 <300KB",
+  "width": 1280,
+  "height": 776,
+  "bytes": 220207
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://deepwiki.com/gro-ove/actools/7.2-showroom-and-preview-generation",
+  "source": "deepwiki.com",
+  "topic": "CM DarkPreviewsOptions defaults camera/FOV/output",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://deepwiki.com/gro-ove/actools/7-rendering-engine",
+  "source": "deepwiki.com",
+  "topic": "CM preview pipelines DarkPreviewsAcUpdater vs custom showroom",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://crashmods.com/guides/installing-assetto-corsa-car-skins-guide/",
+  "source": "crashmods.com",
+  "topic": "AC skin folder preview.jpg livery.png ui_skin.json",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.gtplanet.net/forum/threads/studio-grey-showroom-preview-setting.430279/",
+  "source": "www.gtplanet.net",
+  "topic": "Studio Grey CM preview preset FOV/CSP notes",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.overtake.gg/downloads/categories/ac-misc.10/?page=277",
+  "source": "www.overtake.gg",
+  "topic": "Studio Black Showroom listing",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.instagram.com/p/Dc8s8xMj8Kh/",
+  "source": "www.instagram.com",
+  "topic": "ACC car selection rotating platform dark studio angles",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://updatecrazy.com/assetto-corsa-competizione-acc-update-1-8-7-1-patch-notes/",
+  "source": "updatecrazy.com",
+  "topic": "ACC monochrome black showroom patch notes",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://evoforge.fr/en/guides/assetto-corsa-evo-3d-car-showroom/",
+  "source": "evoforge.fr",
+  "topic": "AC EVO showroom camera presets rooms paint preview",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://autotrimdb.com/mazda/mx-5-miata/na/",
+  "source": "autotrimdb.com",
+  "topic": "MX-5 NA factory colours codes",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.hagerty.co.uk/articles/spotters-guide-mazda-mx-5/",
+  "source": "www.hagerty.co.uk",
+  "topic": "MX-5 NA colours BRG Neo Green Le Mans",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.hagerty.com/media/buying-and-selling/1990-97-mazda-miata-buyers-guide/",
+  "source": "www.hagerty.com",
+  "topic": "MX-5 NA launch colours",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://jdmcars.net/toyota-ae86-corolla-levin-sprinter-trueno-registry/",
+  "source": "jdmcars.net",
+  "topic": "AE86 two-tone colour codes production",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.jdmmeikan.com/cars/ae86",
+  "source": "www.jdmmeikan.com",
+  "topic": "AE86 Panda GT-Apex history",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.e30zone.net/e30wiki/index.php/M3",
+  "source": "www.e30zone.net",
+  "topic": "BMW E30 M3 paint names codes periods",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://s14.de/en/the-colours-of-the-special-editions-bmw-m3-e30/",
+  "source": "s14.de",
+  "topic": "E30 M3 special edition colours",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.automotivetouchup.com/touch-up-paint/alfa-romeo/2018/4c/",
+  "source": "www.automotivetouchup.com",
+  "topic": "Alfa 4C colour codes",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.automotivetouchup.com/touch-up-paint/alfa-romeo/2021/giulia/1-504-818-2334",
+  "source": "www.automotivetouchup.com",
+  "topic": "Alfa Giulia colour codes",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://autocarmalaysia.com/alfa-romeo-giulia-four-new-variants-in-singapore/",
+  "source": "autocarmalaysia.com",
+  "topic": "Giulia palette Trofeo White Competizione Red QV",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://colori.info/",
+  "source": "colori.info",
+  "topic": "Ferrari sampled hex Rosso Corsa Giallo Modena Blu TdF",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://coloracci.ai/blog/ferrari-rosso-corsa-pantone",
+  "source": "coloracci.ai",
+  "topic": "Rosso Corsa screen hex D40000",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://colorcodeguide.com/official/ferrari",
+  "source": "colorcodeguide.com",
+  "topic": "Ferrari brand hex FF2800 FFCC00",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://coloracci.ai/blog/supercar-paint-codes",
+  "source": "coloracci.ai",
+  "topic": "Huracan hex Verde Mantis Giallo Inti Nero Nemesis",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.automotivetouchup.com/touch-up-paint/lamborghini/2017/huracan/",
+  "source": "www.automotivetouchup.com",
+  "topic": "Huracan colour codes",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.eggradients.com/blog/lamborghini-colors",
+  "source": "www.eggradients.com",
+  "topic": "Lamborghini illustrative hex approximations",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://colors.stuttcars.com/models/718",
+  "source": "colors.stuttcars.com",
+  "topic": "Porsche hex Guards Red Lava Orange Miami Blue Racing Yellow",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.instagram.com/reel/DdAFKx1zxnM/",
+  "source": "www.instagram.com",
+  "topic": "Porsche iconic colour hex list",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://buildmywhip.com/paint/brand/porsche",
+  "source": "buildmywhip.com",
+  "topic": "Porsche paint codes",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.pistonheads.com/gassing/topic.asp?h=0&f=242&t=2070231&i=60",
+  "source": "www.pistonheads.com",
+  "topic": "McLaren paint codes Volcano Mantis Papaya",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://720smanual.com/pdf/2445.pdf",
+  "source": "720smanual.com",
+  "topic": "Papaya Spark MCL3965 composition",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://colorcodeguide.com/official/mclaren",
+  "source": "colorcodeguide.com",
+  "topic": "McLaren Papaya Orange hex FF8700",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://fordmasterx.com/ford-mustang-paint-code-chart/",
+  "source": "fordmasterx.com",
+  "topic": "Mustang paint codes Race Red Grabber Blue Triple Yellow",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://es.ford.com/cars/mustang/models/gt-fastback/",
+  "source": "es.ford.com",
+  "topic": "Mustang stripes colours calipers",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.gtrusablog.com/2010/02/nissan-skyline-gt-r-r34-production.html",
+  "source": "www.gtrusablog.com",
+  "topic": "R34 paint codes Bayside Blue TV2",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://autotrimdb.com/nissan/gt-r/r34/",
+  "source": "autotrimdb.com",
+  "topic": "R34 colours production Bayside 25%",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "https://www.2009gtr.com/2011/08/nissan-gt-r-and-skyline-gt-r-paint.html",
+  "source": "www.2009gtr.com",
+  "topic": "GT-R paint codes EY0 dispute JP2 wheel gold",
+  "license-note": "reference only, facts"
+ },
+ {
+  "file": "cars/preview-liveries-deep.md",
+  "url": "",
+  "source": "fail record",
+  "topic": "Commons full-text search cirrussearch-too-busy; guessed categories empty (Porsche 991 Carrera S, R34, AE86, Mustang S550, Audi R8 Type 42) recovered via variants/allimages; no AC/CM screenshot sourced (copyright); Audi/Lotus/KTM/R35 not deep-searched, hex estimated",
+  "license-note": "fail=record"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "Bloxodes AC car list",
+  "topic": "road cars power torque mass drivetrain pack",
+  "url": "https://bloxodes.com/wiki/assetto-corsa/cars"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "Bloxodes AC car list p2",
+  "topic": "Mustang Corvette GT86 R8 specs",
+  "url": "https://bloxodes.com/wiki/assetto-corsa/cars/page/2"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "United Corsa (AC UI metadata)",
+  "topic": "M3 E92 top speed 0-100",
+  "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/bmw-m3-e92"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "United Corsa (AC UI metadata)",
+  "topic": "458 Italia specs",
+  "url": "https://unitedcorsa.wiki/en/discover/assetto-corsa/cars/ferrari-458-italia"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "Assetto Corsa Database",
+  "topic": "Alfa 4C specs",
+  "url": "https://assetto-db.com/car/ks_alfa_romeo_4c"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "Assetto Corsa Database",
+  "topic": "McLaren P1 specs",
+  "url": "https://assetto-db.com/car/ks_mclaren_p1"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "XGamingServer AC specs",
+  "topic": "GT-R NISMO specs",
+  "url": "http://xgamingserver.com/tools/assetto-corsa/car/ks_nissan_gtr"
+ },
+ {
+  "file": "road-cars-specs.md",
+  "license-note": "reference only, facts/specs",
+  "source": "Kunos Porsche Pack I description",
+  "topic": "911 Carrera S 420hp 3.9s 308km/h",
+  "url": "https://www.gamebillet.com/assetto-corsa-porsche-pack-i"
+ },
+ {
+  "file": "images/cars/road-ferrari-458.jpg",
+  "license-note": "CC-licensed via Commons/Flickr transfer; check file page before reuse; resized 1024w q80",
+  "source": "Wikimedia Commons, Charles from Port Chester",
+  "topic": "Ferrari 458 Italia road car",
+  "url": "https://commons.wikimedia.org/wiki/File:Ferrari_458_Italia_(2010)_(52454885355).jpg"
+ },
+ {
+  "file": "images/cars/road-mazda-mx5-na.jpg",
+  "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
+  "source": "Wikimedia Commons, Alexander Migl",
+  "topic": "Mazda MX-5 NA",
+  "url": "https://commons.wikimedia.org/wiki/File:Mazda_MX-5_(NA)_IMG_0206.jpg"
+ },
+ {
+  "file": "images/cars/road-alfa-4c.jpg",
+  "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
+  "source": "Wikimedia Commons category (2014 Alfa Romeo 4C.jpg)",
+  "topic": "Alfa Romeo 4C",
+  "url": "https://commons.wikimedia.org/wiki/Category:Alfa_Romeo_4C_Coup%C3%A9"
+ },
+ {
+  "file": "images/cars/road-huracan-performante.jpg",
+  "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
+  "source": "Wikimedia Commons, Alexander Migl",
+  "topic": "Huracan Performante",
+  "url": "https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_IMG_0145.jpg"
+ },
+ {
+  "file": "images/cars/road-porsche-911.jpg",
+  "license-note": "CC-licensed via Commons; check file page before reuse; resized 1024w q80",
+  "source": "Wikimedia Commons, Calreyn88",
+  "topic": "Porsche 911 991 Carrera S",
+  "url": "https://commons.wikimedia.org/wiki/File:Porsche_911_991_Carrera_S.jpg"
+ },
+ {
+  "file": "images/cars/roster-classic-gp-grid.jpg",
+  "url": "https://solox.gg/images/cars/assetto-corsa-classic-grand-prix-cars.jpg",
+  "source": "Solox / credited Kunos Simulazioni, Steam",
+  "license-note": "Reference only, copyright Kunos/505; do not ship",
+  "topic": "classic GP class grid"
+ },
+ {
+  "file": "images/cars/roster-dream-pack1-lineup.jpg",
+  "url": "https://solox.gg/images/cars/assetto-corsa-dream-pack-1-cars.jpg",
+  "source": "Solox / credited Kunos Simulazioni, Steam",
+  "license-note": "Reference only, copyright Kunos/505; do not ship",
+  "topic": "Dream Pack 1 lineup GT3/DTM/Group C"
+ },
+ {
+  "file": "images/cars/roster-japanese-pack-mx5.jpg",
+  "url": "https://solox.gg/images/cars/assetto-corsa-japanese-pack-mazda-mx-5-2015.jpg",
+  "source": "Solox / credited Kunos Simulazioni, Steam",
+  "license-note": "Reference only, copyright Kunos/505; do not ship",
+  "topic": "Japanese Pack production roadster"
+ },
+ {
+  "file": "images/cars/roster-porsche-pack1-lineup.jpg",
+  "url": "https://solox.gg/images/cars/assetto-corsa-porsche-pack-1-cars.jpg",
+  "source": "Solox / credited Kunos Simulazioni, Steam",
+  "license-note": "Reference only, copyright Kunos/505; do not ship",
+  "topic": "Porsche Pack I brand-pack lineup"
+ },
+ {
+  "file": "images/cars/roster-ferrari70-lineup.jpg",
+  "url": "https://solox.gg/images/cars/assetto-corsa-ferrari-70th-anniversary-pack-cars.jpg",
+  "source": "Solox / credited Kunos Simulazioni, Steam",
+  "license-note": "Reference only, copyright Kunos/505; do not ship",
+  "topic": "Ferrari 70th heritage timeline lineup"
+ },
+ {
+  "file": "cars/roster-classes-dlc.md",
+  "url": "https://solox.gg/assetto-corsa-cars-list/",
+  "source": "Solox (Steam lists summed)",
+  "license-note": "Facts/counts cited; reference only",
+  "topic": "176 total, 85 base classes, 11 DLC packs, GT3 list"
+ },
+ {
+  "file": "cars/roster-classes-dlc.md",
+  "url": "https://store.steampowered.com/dlc/244210/Assetto_Corsa/?l=english",
+  "source": "Steam/Kunos",
+  "license-note": "Facts cited; reference only",
+  "topic": "11 DLC packs dates/descriptions"
+ },
+ {
+  "file": "cars/roster-classes-dlc.md",
+  "url": "https://www.drifted.com/assetto-corsa-car-list/",
+  "source": "Drifted",
+  "license-note": "Facts cited; reference only",
+  "topic": "178 total, 24 brands, 16 free, 69 DLC models"
+ },
+ {
+  "file": "cars/roster-classes-dlc.md",
+  "url": "https://www.gtplanet.net/forum/threads/assetto-corsa-car-list-console-version.378141/",
+  "source": "GTPlanet",
+  "license-note": "Facts cited; direct fetch failed 429, snippet only",
+  "topic": "per-brand counts"
+ }
 ]

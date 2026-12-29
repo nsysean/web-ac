@@ -106,7 +106,7 @@ const CSS = `
 /* ---- wordmark + section title, left of rail ---- */
 /* logo badge above rail (74x47 @ y80-127) + section title left of rail */
 .acm-side{position:absolute;left:0;top:44px;width:74px;animation:acm-fade .18s ease-out both}
-.acm-wordmark{width:74px;height:47px;display:flex;flex-direction:column;justify-content:center;
+.acm-wordmark{width:74px;height:47px;display:flex;flex-direction:row;align-items:center;white-space:nowrap;
   font-size:17px;font-weight:200;letter-spacing:.1em;line-height:1.05;color:#fff;white-space:nowrap}
 .acm-wordmark b{font-weight:600}
 .acm-wordmark .acm-dash{color:var(--acm-red-bright);font-weight:600}

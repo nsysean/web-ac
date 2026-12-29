@@ -1,0 +1,147 @@
+{
+  "file": "gap-road-specs-fill.md",
+  "topic": "road-car spec gaps + gear ratios/final drive",
+  "sources": [
+    {
+      "n": 1,
+      "url": "https://en.wikipedia.org/wiki/LaFerrari",
+      "used_for": "LaFerrari dry 1255 / kerb 1585 conflict"
+    },
+    {
+      "n": 2,
+      "url": "https://xgamingserver.com/tools/assetto-corsa/car/ferrari_laferrari",
+      "used_for": "AC UI LaFerrari mass blank, 963hp/350/3.0"
+    },
+    {
+      "n": 3,
+      "url": "https://seriouswheels.com/2014-maserati-alfieri-concept.html",
+      "used_for": "Alfieri Maserati press: 6-sp MC Shift, 460bhp@7000"
+    },
+    {
+      "n": 4,
+      "url": "https://fastestlaps.com/models/pagani-huayra-bc",
+      "used_for": "Huayra BC 1218kg, 0-100 est 3.0"
+    },
+    {
+      "n": 5,
+      "url": "https://www.dreamcargarage.app/cars/pagani-huayra-bc",
+      "used_for": "Huayra BC Pagani page 764CV/1000Nm, top est 354"
+    },
+    {
+      "n": 6,
+      "url": "http://xgamingserver.com/tools/assetto-corsa/car/lotus_elise_sc_s2",
+      "used_for": "AC UI Elise SC Step2 4.6/235"
+    },
+    {
+      "n": 7,
+      "url": "https://fastestlaps.com/models/abarth-595-ss",
+      "used_for": "Classic 595 SS 26.3s/118kmh"
+    },
+    {
+      "n": 8,
+      "url": "https://xgamingserver.com/tools/assetto-corsa/car/ferrari_458_s3",
+      "used_for": "AC UI 458 Stage3 top 325"
+    },
+    {
+      "n": 9,
+      "url": "https://en.wikipedia.org/wiki/Ferrari_458_Italia",
+      "used_for": "458 gear ratios + final 5.14"
+    },
+    {
+      "n": 10,
+      "url": "https://www.dreamcargarage.app/cars/lotus-evora-s",
+      "used_for": "Evora S 4.8s/277 vs 286 conflict"
+    },
+    {
+      "n": 11,
+      "url": "https://xgamingserver.com/tools/assetto-corsa/car/lotus_2_eleven_gt4",
+      "used_for": "AC UI 2-Eleven GT4 3.7/260"
+    },
+    {
+      "n": 12,
+      "url": "https://www.media.stellantis.com/em-en/alfa-romeo/press/the-quadrifoglio-verde-is-back-on-giulietta-and-mito",
+      "used_for": "Giulietta QV LE 240hp 6DCT 6.0s >240"
+    },
+    {
+      "n": 13,
+      "url": "https://progetto33.ch/en/portfolio-items/alfa-romeo-33-stradale/",
+      "used_for": "33 Stradale claim 5.5-5.6, period test 4.9"
+    },
+    {
+      "n": 14,
+      "url": "https://mx5-performanceclub.com/en/knowledge/specs-gearbox-diff-ratios/",
+      "used_for": "MX-5 NA ratios, 1.8 final 4.10"
+    },
+    {
+      "n": 15,
+      "url": "https://data.toyobaru.es/docs/Brochure_TMG_GT86_CS-V3.pdf",
+      "used_for": "GT86 manual ratios + final 4.10"
+    },
+    {
+      "n": 16,
+      "url": "https://geariron.com/transmission-gear-ratio-calculator/",
+      "used_for": "Mustang MT82 ratios"
+    },
+    {
+      "n": 17,
+      "url": "https://corvettestory.com/specs/2015-Corvette-specs-options.php",
+      "used_for": "Corvette C7 ratios + final 3.42, Z51 set"
+    },
+    {
+      "n": 18,
+      "url": "https://docslib.org/download/1125210/2019-alfa-romeo-giulia-specifications",
+      "used_for": "Giulia QV 8HP75 ratios + final 3.09"
+    },
+    {
+      "n": 19,
+      "url": "https://www.supercars.net/blog/2010-bmw-1-series-m-coupe/",
+      "used_for": "BMW 1M ratios + final 3.154"
+    },
+    {
+      "n": 20,
+      "url": "https://www.thecarconnection.com/specifications/audi_r8_2014",
+      "used_for": "R8 gen1 7DCT ratios + final 4.46"
+    },
+    {
+      "n": 21,
+      "url": "https://www.dragtimes.com/blog/lamborghini-huracan-lp610-4-gear-ratios-and-speeds-in-each-gear",
+      "used_for": "Huracan ratios + dual finals 4.89/3.94"
+    },
+    {
+      "n": 22,
+      "url": "https://www.manualpdf.in/mclaren/12c/manual?p=257",
+      "used_for": "MP4-12C manual ratios/final, speeds in gear"
+    },
+    {
+      "n": 23,
+      "url": "https://www.2009gtr.com/p/r35-gt-r-specifications.html",
+      "used_for": "GT-R ratios, rear final 3.70 front 2.937"
+    },
+    {
+      "n": 24,
+      "url": "https://www.maximum-cars.com/Cars/Car.php?carnumber=336",
+      "used_for": "F40 ratios + final 2.90"
+    },
+    {
+      "n": 25,
+      "url": "https://www.supercars.net/blog/2008-fiat-abarth-500-essessse/",
+      "used_for": "Abarth 500 EsseEsse ratios + final 3.35"
+    },
+    {
+      "n": 26,
+      "url": "https://wiki.seloc.tv/a/Toyota_Gearboxes",
+      "used_for": "Lotus C64 ratios + final 4.529"
+    },
+    {
+      "n": 27,
+      "url": "https://en.wikipedia.org/wiki/Pagani_Huayra",
+      "used_for": "Huayra BC 764PS/754hp, dry 1218"
+    }
+  ],
+  "prior_recon": [
+    "recon/cars/base-cars-road-deep.md",
+    "recon/cars/road-cars-specs.md"
+  ],
+  "images_added": [],
+  "notes": "Estimates/conflicts flagged per-cell in md; Huayra/LaFerrari gear ratios derived, not published. Rejected AI-spec-site ratio sets listed in md section 3."
+}

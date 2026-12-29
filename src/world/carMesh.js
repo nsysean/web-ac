@@ -635,6 +635,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   ud.brakeLights = body.brakeLights || [];
   ud.headlights = body.headlights || [];
   ud.cockpit = cockpit?.group || null;
+  ud.cockpitUpdate = (cockpit && typeof cockpit.update === 'function') ? cockpit.update : null;
   ud.display = display;
   ud.bodyGroup = bodyGroup;
   ud.carDef = carDef;
@@ -684,6 +685,8 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
 export function syncCarMesh(group, state, dt) {
   if (!group || !state) return;
   const ud = group.userData || {};
+  // Cockpit dash/LEDs/needles (canvas throttled inside cockpit.js).
+  if (ud.cockpitUpdate) { try { ud.cockpitUpdate(state); } catch (e) { ud.cockpitUpdate = null; } }
   const step = clamp(num(dt, 1 / 60), 0, 0.1);
 
   group.position.set(num(state.x, group.position.x), num(state.y, 0), num(state.z, group.position.z));

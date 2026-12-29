@@ -1,799 +1,651 @@
 [
-  {
-    "topic": "Assetto Corsa career tiers/series/events enumerated (WEB-AC R6) - reference only, recon/ only",
-    "generated": "2026-12-30",
-    "images": [
-      {
-        "file": "recon/images/modes/career-deep-02-menu-novice-page.jpg",
-        "url": "https://i.ytimg.com/vi/nP07oVCUmEw/maxresdefault.jpg",
-        "source": "YouTube thumbnail via existing recon events-career-menu.jpg, re-encoded JPEG q80",
-        "licence": "Copyright Kunos Simulazioni/505 Games and video creator - reference only, do not ship",
-        "topic": "Console career home Novice page UI measurements",
-        "dimensions": [
-          1280,
-          720
-        ],
-        "bytes": 107236
-      },
-      {
-        "file": "recon/images/modes/career-deep-03-championship-standings.jpg",
-        "url": "https://vitacorsa.github.io/_astro/cup-standings.L_BfM_GJ_Z9a466.webp",
-        "source": "Vita Corsa fan mod for AC EVO, re-encoded JPEG q80",
-        "licence": "Fan-mod screenshot - reference only, do not ship",
-        "topic": "Championship standings table presentation",
-        "dimensions": [
-          1280,
-          719
-        ],
-        "bytes": 102489
-      },
-      {
-        "file": "recon/images/modes/career-deep-04-career-home-modern.jpg",
-        "url": "https://simdeckos.com/shots/rc-career.webp",
-        "source": "SimDeckOS licence-school screenshot, re-encoded JPEG q80",
-        "licence": "SimDeckOS screenshot - reference only, do not ship",
-        "topic": "Modern career-home UI comparison (not Kunos content)",
-        "dimensions": [
-          1280,
-          800
-        ],
-        "bytes": 127417
-      },
-      {
-        "file": null,
-        "url": "https://overtake-data.community.forum/attachments/373/373335-7f65a717fa172a2e4b64415792a866c7.jpg?hash=f2WnF_oXKi",
-        "source_page": "https://www.overtake.gg/downloads/assetto-corsa-career-mode-tree.33021/",
-        "licence": "n/a",
-        "topic": "FAIL: career unlock-tree diagram downloaded at 69x100 px thumbnail, unreadable, deleted; no career-deep-01 image kept",
-        "status": "failed"
-      }
-    ],
-    "text_sources": [
-      {
-        "url": "https://www.speedrun.com/assetto_corsa/guides/2b925",
-        "topic": "Medal minimums, points goals, series order/counts"
-      },
-      {
-        "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/8",
-        "topic": "Novice/Intermediate events and quotas"
-      },
-      {
-        "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/9",
-        "topic": "Trofeo/Trofeo Advanced rounds, win points, early-exit quirk"
-      },
-      {
-        "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/10",
-        "topic": "Hypercars/GT1/Formula composition"
-      },
-      {
-        "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough",
-        "topic": "Walkthrough index"
-      },
-      {
-        "url": "https://www.trueachievements.com/a220258/pro-driver-achievement",
-        "topic": "Pro Driver = gold all 57 single events"
-      },
-      {
-        "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/pro-driver",
-        "topic": "Pro Driver corroboration"
-      },
-      {
-        "url": "https://trophieshunter.com/games/assetto-corsa-kp-ps4/achievements/novice-driver",
-        "topic": "Novice quotas"
-      },
-      {
-        "url": "https://www.trueachievements.com/a220257/gt-extreme-achievement",
-        "topic": "GT Extreme five series"
-      },
-      {
-        "url": "https://trophieshunter.com/games/assetto-corsa-kp-ps4/achievements/gt-extreme",
-        "topic": "GT Extreme (contains erroneous six-series list, corrected in doc)"
-      },
-      {
-        "url": "https://trophieshunter.com/games/assetto-corsa-ps4-25479/achievements/formula",
-        "topic": "Formula quota/type composition"
-      },
-      {
-        "url": "https://psnprofiles.com/guide/21698-assetto-corsa-ultimate-edition-trophy-guide",
-        "topic": "Career structure, early-exit claim"
-      },
-      {
-        "url": "https://www.overtake.gg/downloads/assetto-corsa-career-mode-tree.33021/",
-        "topic": "Career unlock tree (image download failed, see images)"
-      },
-      {
-        "url": "https://github-wiki-see.page/m/ZArk749/Carriera-Plus/wiki/2-%E2%80%90-Career-Files-Documentation",
-        "topic": "Career file REQUIRES/REQUIRESANY format"
-      },
-      {
-        "url": "https://github-wiki-see.page/m/ZArk749/Carriera-Plus/wiki/1-%E2%80%90-Career-Modding-Quick-Guide",
-        "topic": "Career modding quick guide"
-      },
-      {
-        "url": "https://simdeckos.com/docs/rc/career",
-        "topic": "SimDeckOS AC Classic career description"
-      },
-      {
-        "url": "https://www.letsplayindex.com/channels/102899-jun-choi/videos/assetto-corsa-2014",
-        "topic": "Jun Choi numbered event car/track video titles"
-      },
-      {
-        "url": "https://www.letsplayindex.com/channels/102899-jun-choi/longest-videos/assetto-corsa-2014/top-200",
-        "topic": "Jun Choi titles, round counts/durations"
-      },
-      {
-        "url": "https://www.letsplayindex.com/channels/102899-jun-choi/most-controversial/assetto-corsa-2014/top-200",
-        "topic": "Jun Choi titles"
-      },
-      {
-        "url": "https://www.letsplayindex.com/channels/102899-jun-choi/most-comments/assetto-corsa-2014/top-200",
-        "topic": "Jun Choi titles"
-      },
-      {
-        "url": "https://www.letsplayindex.com/channels/102899-jun-choi/most-views/assetto-corsa-2014",
-        "topic": "Jun Choi titles"
-      },
-      {
-        "url": "https://www.youtube.com/watch?v=_g8ElQpU8Qw",
-        "topic": "N4 itinerary (event 2 type conflict)"
-      },
-      {
-        "url": "https://www.youtube.com/watch?v=RYnHu9vQbbo",
-        "topic": "N3 itinerary"
-      },
-      {
-        "url": "https://www.youtube.com/watch?v=QwOcOlgJXQA",
-        "topic": "T1 itinerary/calendar"
-      }
-    ]
-  },
-  {
-    "file": "career-ac-classic-simdeck.jpg",
-    "url": "https://simdeckos.com/shots/rc-career.webp",
-    "source": "SimDeckOS Race Control docs",
-    "license-note": "Reference only; screenshot of SimDeckOS app, rights holder SimDeckOS/Kunos content",
-    "topic": "career UI licence school AC Classic"
-  },
-  {
-    "file": "career-licence-tests-vita.jpg",
-    "url": "https://vitacorsa.github.io/_astro/licence-tests.BHrvtRnz_zavhV.webp",
-    "source": "Vita Corsa (AC EVO fan career mod)",
-    "license-note": "Reference only; unofficial fan mod screenshot",
-    "topic": "licence tests bronze silver gold UI"
-  },
-  {
-    "file": "career-cup-standings-vita.jpg",
-    "url": "https://vitacorsa.github.io/_astro/cup-standings.L_BfM_GJ_Z9a466.webp",
-    "source": "Vita Corsa",
-    "license-note": "Reference only; unofficial fan mod screenshot",
-    "topic": "championship standings points title calculator UI"
-  },
-  {
-    "file": "career-race-result-vita.jpg",
-    "url": "https://vitacorsa.github.io/_astro/race-result.BfCsMzgg_G1cqs.webp",
-    "source": "Vita Corsa",
-    "license-note": "Reference only; unofficial fan mod screenshot",
-    "topic": "race result medal points UI"
-  },
-  {
-    "file": "career-driver-card-vita.jpg",
-    "url": "https://vitacorsa.github.io/_astro/driver-card.Bayc9BzO_1RtDzC.webp",
-    "source": "Vita Corsa",
-    "license-note": "Reference only; unofficial fan mod screenshot",
-    "topic": "driver card licence reputation UI"
-  },
-  {
-    "file": "career-milestones-vita.jpg",
-    "url": "https://vitacorsa.github.io/_astro/milestones.BJD3jjRo_4cqUK.webp",
-    "source": "Vita Corsa",
-    "license-note": "Reference only; unofficial fan mod screenshot",
-    "topic": "career milestones trophies UI"
-  },
-  {
-    "file": "career-steam-01.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.600x338.jpg?t=1793288663",
-    "source": "Steam store app 244210 (Kunos/505)",
-    "license-note": "Reference only; official press screenshot, copyright Kunos Simulazioni",
-    "topic": "Assetto Corsa gameplay"
-  },
-  {
-    "file": "career-steam-02.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.600x338.jpg?t=1793288663",
-    "source": "Steam store app 244210 (Kunos/505)",
-    "license-note": "Reference only; official press screenshot, copyright Kunos Simulazioni",
-    "topic": "Assetto Corsa gameplay"
-  },
-  {
-    "file": "images/modes/drift-deep-hud-console-level19.jpg",
-    "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg",
-    "topic": "console drift HUD LEVEL19 (copied from events-drift-hud-level19.jpg, prior recon)",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-hud-pc-topbar.jpg",
-    "url": "https://i.ytimg.com/vi/80z2MrKaSFQ/maxresdefault.jpg",
-    "topic": "PC drift HUD top bar Level 6 (copied from events-drift-hud-cockpit.jpg)",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-ae86-chase.jpg",
-    "url": "https://i.ytimg.com/vi/i_UUWDrJvSM/maxresdefault.jpg",
-    "topic": "AE86 drift chase (copied from events-drift-ae86.jpg)",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-track-silverstone-int.jpg",
-    "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Silverstoneint.jpg?resize=1024%2C576",
-    "topic": "Silverstone International drift",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-track-highlands-short.jpg",
-    "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Highland-Short.jpg?resize=1024%2C576",
-    "topic": "Highlands Short drift",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-track-magione.jpg",
-    "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Magione.jpg?resize=1024%2C576",
-    "topic": "Magione drift",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-track-vallelunga.jpg",
-    "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Vallelunga.jpg?resize=1024%2C576",
-    "topic": "Vallelunga drift",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-track-highlands-drift.jpg",
-    "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Highlandsdrift.jpg?resize=1024%2C576",
-    "topic": "Highlands Drift layout",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-track-blackcat-short.jpg",
-    "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Black-Cat-Country-short.jpg?resize=1024%2C576",
-    "topic": "Black Cat County Short drift",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": "images/modes/drift-deep-track-drift.jpg",
-    "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Drift.jpg?resize=1024%2C576",
-    "topic": "Kunos Drift track",
-    "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
-  },
-  {
-    "file": null,
-    "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/drift-master",
-    "topic": "combo/banking/level-time/120k-to-L50/Silverstone+E30/snaking/controller settings/Supra ST tyres",
-    "license-note": "facts cited, no asset copied"
-  },
-  {
-    "file": null,
-    "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/5",
-    "topic": "angle+speed points law, snaking, central oval, timer-zero chain survival, 50 combo",
-    "license-note": "facts cited"
-  },
-  {
-    "file": null,
-    "url": "https://progameguides.com/assetto-corsa/best-drift-tracks-in-assetto-corsa/",
-    "topic": "7 base drift tracks/layouts descriptions + images",
-    "license-note": "reference only"
-  },
-  {
-    "file": null,
-    "url": "https://www.overtake.gg/news/assetto-corsa-drift-setup-guide-beginners-edition.2203/",
-    "topic": "E30 Drift setup: SV tyres, 31/34psi, camber 2.4/0.5, toe 20/5, 900deg",
-    "license-note": "facts cited"
-  },
-  {
-    "file": null,
-    "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2984712533",
-    "topic": "basic drift setup: compounds, pressure deltas, diff power/coast/preload, gearing, ARB, brake bias",
-    "license-note": "facts cited"
-  },
-  {
-    "file": null,
-    "url": "https://www.modland.net/assetto-corsa-mods/tracks/drift-track-racing-layouts.html",
-    "topic": "Drift track scale: trioval 0.8km/3 corners, karting 1.3km/14 turns",
-    "license-note": "facts cited"
-  },
-  {
-    "file": null,
-    "url": "https://www.facebook.com/reel/1110132695305007/",
-    "topic": "OBSERVED anchor: Level2-3, ~25s, 234-665pts, x2-x3 SMOKE, Supra (search summary)",
-    "license-note": "facts cited"
-  },
-  {
-    "file": null,
-    "url": "https://www.facebook.com/reel/1095475463165479/",
-    "topic": "OBSERVED anchor: TIME LEFT from ~58s E30 (search summary)",
-    "license-note": "facts cited"
-  },
-  {
-    "file": null,
-    "url": null,
-    "topic": "FAILED: browser_search HTTP 429 on follow-up queries (CSP drift source, achievements, track lengths, medals) - not retried",
-    "license-note": "failure record"
-  },
-  {
-    "file": "images/modes/mp-ai-01-cm-server-browser.jpg",
-    "license-note": "Reference only; repo screenshot, licence not verified - do not redistribute/ship",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Content Manager-style online server browser UI",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/online.png"
-  },
-  {
-    "file": "images/modes/mp-ai-02-acc-seven-ratings.jpg",
-    "license-note": "Reference only; publisher graphic, all rights reserved - do not ship",
-    "source": "SOLOX ACC driver rating system article og:image (https://solox.gg/acc-driver-rating-system/)",
-    "topic": "ACC seven ratings TR CN CC PC SA RC CP",
-    "url": "https://solox.gg/images/graphics/acc-driver-rating-system-seven-ratings.jpg"
-  },
-  {
-    "file": "images/modes/mp-ai-03-acc-mp-server-types.jpg",
-    "license-note": "Reference only; publisher graphic, all rights reserved - do not ship",
-    "source": "SOLOX ACC multiplayer guide og:image (https://solox.gg/acc-multiplayer-guide/)",
-    "topic": "ACC public/competition/private server types",
-    "url": "https://solox.gg/images/graphics/acc-multiplayer-server-types.jpg"
-  },
-  {
-    "file": "images/modes/mp-ai-04-lfm-platform.jpg",
-    "license-note": "Reference only; publisher image, all rights reserved - do not ship",
-    "source": "Brook Raceworks LFM beginner guide featured image (https://brookraceworks.com/low-fuel-motorsport-guide/)",
-    "topic": "Low Fuel Motorsport ranked platform",
-    "url": "https://brookraceworks.com/wp-content/uploads/2026/11/low-fuel-motorsport-getting-started-featured.webp"
-  },
-  {
-    "file": "images/modes/mp-ai-05-ac-online-join.jpg",
-    "license-note": "Reference only; publisher image, all rights reserved - do not ship",
-    "source": "AssettoCorsaMods servers guide og:image (https://www.assettocorsamods.org/assetto-corsa-servers/)",
-    "topic": "Joining an AC online server via Content Manager",
-    "url": "https://www.assettocorsamods.org/wp-content/uploads/2026/10/1793027258746_Sim-racer-preparing-to-join-an-online-race.jpeg"
-  },
-  {
-    "file": "images/modes/mp-ai-06-ac-online-cover.jpg",
-    "license-note": "Reference only; publisher/Kunos artwork, all rights reserved - do not ship",
-    "source": "HolyMod AC servers guide og:image (https://holymod.com/en/assetto-corsa/guias/assetto-corsa-servers-online/)",
-    "topic": "Assetto Corsa online cover art",
-    "url": "https://holymod.com/wp-content/plugins/holymod-core/assets/og/juego-assetto-corsa-en.jpg"
-  },
-  {
-    "file": "images/modes/cm-deep-01-quick-drive.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Quick Drive layout",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/quick-drive.png"
-  },
-  {
-    "file": "images/modes/cm-deep-02-online-browser.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Online server browser columns/filters",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/online.png"
-  },
-  {
-    "file": "images/modes/cm-deep-03-cars-content.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Content cars",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/cars.png"
-  },
-  {
-    "file": "images/modes/cm-deep-04-tracks.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Content tracks",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/tracks.png"
-  },
-  {
-    "file": "images/modes/cm-deep-05-car-picker.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Car picker",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/picker.png"
-  },
-  {
-    "file": "images/modes/cm-deep-06-game-settings.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Game settings",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/game-settings.png"
-  },
-  {
-    "file": "images/modes/cm-deep-07-csp-settings.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "CSP settings",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/csp-settings.png"
-  },
-  {
-    "file": "images/modes/cm-deep-08-installed-mods.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Installed mods",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/installed-mods.png"
-  },
-  {
-    "file": "images/modes/cm-deep-09-track-picker.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Track picker",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/track-picker.png"
-  },
-  {
-    "file": "images/modes/cm-deep-10-career.jpg",
-    "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
-    "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
-    "topic": "Career",
-    "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/career.png"
-  },
-  {
-    "file": "weekend-ac-1.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.1920x1080.jpg?t=1793288663",
-    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
-    "license-note": "Copyright Kunos/505; reference only, do not ship",
-    "topic": "race weekend / grid / race / pit reference"
-  },
-  {
-    "file": "weekend-ac-2.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663",
-    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
-    "license-note": "Copyright Kunos/505; reference only, do not ship",
-    "topic": "race weekend / grid / race / pit reference"
-  },
-  {
-    "file": "weekend-ac-3.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663",
-    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
-    "license-note": "Copyright Kunos/505; reference only, do not ship",
-    "topic": "race weekend / grid / race / pit reference"
-  },
-  {
-    "file": "weekend-ac-4.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_276544bf9b71fe701254f1d065e97c0be74f65e2.1920x1080.jpg?t=1793288663",
-    "source": "Steam store screenshots, Assetto Corsa (app 244210)",
-    "license-note": "Copyright Kunos/505; reference only, do not ship",
-    "topic": "race weekend / grid / race / pit reference"
-  },
-  {
-    "file": "weekend-acc-1.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/ae39ccca56617ec8e3cf9495e84bee15c9a2dce1/ss_ae39ccca56617ec8e3cf9495e84bee15c9a2dce1.1920x1080.jpg?t=1793287213",
-    "source": "Steam store screenshots, Assetto Corsa Competizione (app 805550)",
-    "license-note": "Copyright Kunos/505; reference only, do not ship",
-    "topic": "race weekend / grid / race / pit reference"
-  },
-  {
-    "file": "weekend-acc-2.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/b6f40edeb91d14d78b5fb38311af236458dab35f/ss_b6f40edeb91d14d78b5fb38311af236458dab35f.1920x1080.jpg?t=1793287213",
-    "source": "Steam store screenshots, Assetto Corsa Competizione (app 805550)",
-    "license-note": "Copyright Kunos/505; reference only, do not ship",
-    "topic": "race weekend / grid / race / pit reference"
-  },
-  {
-    "file": "replay-base.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663",
-    "source": "Steam store screenshot: Assetto Corsa base",
-    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
-    "topic": "replay-photo-dlc"
-  },
-  {
-    "file": "replay-dreampack1-nordschleife.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/347990/ss_1c01741cb018febe91fa0ff72c9025e204c0613e.1920x1080.jpg?t=1782208864",
-    "source": "Steam store screenshot: Dream Pack 1",
-    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
-    "topic": "replay-photo-dlc"
-  },
-  {
-    "file": "replay-japanese-pack.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/467980/ss_15a65e52a2342a4d46c1826a77fe2d9f2dd347cf.1920x1080.jpg?t=1782208923",
-    "source": "Steam store screenshot: Assetto corsa - Japanese Pack",
-    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
-    "topic": "replay-photo-dlc"
-  },
-  {
-    "file": "replay-red-pack.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/493190/ss_6eac0776e9a4890a4e456abe6d8f80eb5340214f.1920x1080.jpg?t=1782209101",
-    "source": "Steam store screenshot: Assetto Corsa - Red Pack",
-    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
-    "topic": "replay-photo-dlc"
-  },
-  {
-    "file": "replay-porsche-pack2.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/540710/ss_0714b49343e034f171fd51c70d391941166242d2.1920x1080.jpg?t=1479835015",
-    "source": "Steam store screenshot: Assetto Corsa - Porsche Pack II",
-    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
-    "topic": "replay-photo-dlc"
-  },
-  {
-    "file": "replay-ferrari-70th.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/675590/ss_f65d3608ab119cee4e93c4d9ea2a4d9c3a0d0829.1920x1080.jpg?t=1782209063",
-    "source": "Steam store screenshot: Assetto Corsa - Ferrari 70th Anniversary Pack",
-    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
-    "topic": "replay-photo-dlc"
-  },
-  {
-    "file": "replay-ready-to-race.jpg",
-    "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/619680/ss_06a6ae5c1b2f87fff1bc56ce036e0de35d911621.1920x1080.jpg?t=1782209087",
-    "source": "Steam store screenshot: Assetto Corsa - Ready To Race Pack",
-    "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
-    "topic": "replay-photo-dlc"
-  },
-  {
-    "file": "images/modes/events-deep-01-grid.jpg",
-    "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png",
-    "source": "PeakD/Steemit post via prior recon (events-special-events-grid.jpg), re-saved q80",
-    "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
-    "topic": "special events grid 4x2 cards, paging dots, family labels"
-  },
-  {
-    "file": "images/modes/events-deep-02-card-crop.jpg",
-    "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png",
-    "source": "Crop of events-deep-01-grid.jpg (prior recon image)",
-    "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
-    "topic": "event card detail: photo, name/car/track band, family label"
-  },
-  {
-    "file": "images/modes/events-deep-03-assists-preset.jpg",
-    "url": "https://images.steamusercontent.com/ugc/16423272758216737/5F339D3D8AC198FFB9CA644EA7B24EE4C29394C3/",
-    "source": "Steam guide 3395204451 embedded image",
-    "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
-    "topic": "assists preset for gold hotlaps: TC/ABS Factory, damage/fuel off, tyre blankets"
-  },
-  {
-    "file": "images/modes/events-deep-04-drift-hud.jpg",
-    "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg",
-    "source": "Prior recon events-drift-hud-level19.jpg, re-saved q80",
-    "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
-    "topic": "drift HUD LEVEL/TIME LEFT/POINTS/+BONUS/COMBO"
-  },
-  {
-    "file": "images/modes/events-deep-05-timeattack.jpg",
-    "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg",
-    "source": "Prior recon events-timeattack-checkpoint.jpg, re-saved q80",
-    "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
-    "topic": "time attack checkpoint HUD"
-  },
-  {
-    "file": "images/modes/events-deep-06-hotlap.jpg",
-    "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg",
-    "source": "Prior recon events-hotlap-hud.jpg, re-saved q80",
-    "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
-    "topic": "hotlap HUD delta/best"
-  },
-  {
-    "file": null,
-    "url": "https://www.trueachievements.com/a220267/you-are-special-achievement",
-    "source": "TrueAchievements You Are Special! guide",
-    "license-note": "Reference only; facts cited, no text copied",
-    "topic": "82-event achievement set: drift9/TA9/hotlap35/race29 car/track"
-  },
-  {
-    "file": null,
-    "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/13",
-    "source": "TrueAchievements walkthrough pt13",
-    "license-note": "Reference only",
-    "topic": "TA+drift base lists cross-check"
-  },
-  {
-    "file": null,
-    "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/drift-king",
-    "source": "TrophiesHunter Drift King",
-    "license-note": "Reference only",
-    "topic": "drift gold 25000 pts each event; Rolling=Mugello conflict"
-  },
-  {
-    "file": null,
-    "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/outatime",
-    "source": "TrophiesHunter OutATime",
-    "license-note": "Reference only",
-    "topic": "TA gold method, no score targets published"
-  },
-  {
-    "file": null,
-    "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3395204451",
-    "source": "Steam guide Special Events-Hotlap Gold Guide & Setup",
-    "license-note": "Reference only",
-    "topic": "achieved-gold hotlap times incl DLC; assists preset"
-  },
-  {
-    "file": null,
-    "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=667670024",
-    "source": "Steam guide Special Event Achievement Guide Gold",
-    "license-note": "Reference only",
-    "topic": "achieved-gold times + DLC race/hotlap names car/track"
-  },
-  {
-    "file": null,
-    "url": "http://steamcommunity.com/app/244210/discussions/0/604147460574631485",
-    "source": "Steam forum thread God of Wind / Drying the Lake",
-    "license-note": "Reference only",
-    "topic": "ONLY exact B/S/G triples found: 1:27/1:25/1:24 and 1:30/1:28/1:27"
-  },
-  {
-    "file": null,
-    "url": "https://gamefaqs.gamespot.com:443/pc/655568-assetto-corsa/achievements",
-    "source": "GameFAQs PC achievements (search snippet only; page open rate-limited 429)",
-    "license-note": "Reference only",
-    "topic": "PC per-event B/S/G achievements; Drift Legend PC=E30 Group A @ Imola"
-  },
-  {
-    "file": "images/modes/events-drift-hud-level19.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
-    "source": "YouTube thumbnail via image-search; page https://mavink.com/post/E47A2A4D12D756B4CA1278790B470B2ABAAMB82285/AC41CEB0FB023B5915EEDA9E9094D8E89FAMF727BE",
-    "topic": "drift HUD LEVEL/TIME LEFT/POINTS/+BONUS/COMBO",
-    "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg"
-  },
-  {
-    "file": "images/modes/events-drift-hud-cockpit.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
-    "source": "YouTube thumbnail via image-search; page https://jespico.weebly.com/blog/previous/2",
-    "topic": "drift cockpit HUD combo/level bar",
-    "url": "https://i.ytimg.com/vi/80z2MrKaSFQ/maxresdefault.jpg"
-  },
-  {
-    "file": "images/modes/events-drift-ae86.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
-    "source": "YouTube thumbnail via image-search; page https://mavink.com/post/AC41CEB0FB023B5915EEDA9E9094D8E89FAMF727BE/76A6C1CED99D9AC030C39A90B302DF431AAM207C64",
-    "topic": "drift chase cam AE86",
-    "url": "https://i.ytimg.com/vi/i_UUWDrJvSM/maxresdefault.jpg"
-  },
-  {
-    "file": "images/modes/events-special-events-grid.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and poster; do not redistribute or ship in WEB-AC",
-    "source": "PeakD/Steemit post via image-search; page https://steemit.com/hive-148441/@franz54/mi-top5-de-los-mejores-juegos-de-carreras-my-top5-racing-games-esp-eng",
-    "topic": "special events grid menu",
-    "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png"
-  },
-  {
-    "file": "images/modes/events-special-events-menu.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and poster; do not redistribute or ship in WEB-AC",
-    "source": "Bahamut via image-search; page https://home.gamer.com.tw/artwork.php?sn=4575590",
-    "topic": "special events menu options",
-    "url": "https://truth.bahamut.com.tw/s01/201910/32e05a59a72212eebbbdb3fd09aa9042.JPG"
-  },
-  {
-    "file": "images/modes/events-career-menu.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
-    "source": "YouTube thumbnail via image-search; page https://monetyinfo.ru/post/70569474/",
-    "topic": "career menu",
-    "url": "https://i.ytimg.com/vi/nP07oVCUmEw/maxresdefault.jpg"
-  },
-  {
-    "file": "images/modes/events-timeattack-checkpoint.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and site; do not redistribute or ship in WEB-AC",
-    "source": "RomStation via image-search; page https://www.romstation.fr/profile/1295914-drissax/",
-    "topic": "time attack CHECKPOINT HUD overlay",
-    "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg"
-  },
-  {
-    "file": "images/modes/events-hotlap-hud.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
-    "source": "YouTube thumbnail via image-search; page https://minresrus.ru/fashion-video/\u0432\u0441\u0435-\u043e\u0431-\u043e\u0434\u0435\u0436\u0434\u0435-\u0438-\u043c\u043e\u0434\u0435-Imola-Mclaren-650s-GT3-HotLap-SETUP",
-    "topic": "hotlap HUD delta/best lap",
-    "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg"
-  },
-  {
-    "file": "images/modes/ta-deep-timeattack-checkpoint.jpg",
-    "topic": "TA checkpoint HUD 48.652/2578pt/-22/+3.1s/+819pt measured",
-    "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and site; do not ship"
-  },
-  {
-    "file": "images/modes/ta-deep-hotlap-hud.jpg",
-    "topic": "Timing apps HUD (online session, prior-wave mislabel noted)",
-    "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg",
-    "license-note": "Reference only, copyright Kunos/505 and video creator; do not ship"
-  },
-  {
-    "file": "images/modes/ta-deep-dragracepro-tree.jpg",
-    "topic": "DragRacePro drag HUD timeslip panels/stage/tree",
-    "url": "https://i.ytimg.com/vi/IGkvLp0fJ9Q/maxresdefault.jpg",
-    "license-note": "Reference only, copyright DragRacePro/video creator; do not ship"
-  },
-  {
-    "file": "images/modes/ta-deep-tree-diagram.jpg",
-    "topic": "Christmas tree diagram original",
-    "url": "original diagram generated for recon, NHRA timing values",
-    "license-note": "Original, free to use as reference"
-  },
-  {
-    "file": "images/modes/ta-deep-gates-diagram.jpg",
-    "topic": "TA 3 gates diagram original",
-    "url": "original diagram generated for recon",
-    "license-note": "Original"
-  },
-  {
-    "file": "images/modes/ta-deep-ghost-fade-diagram.jpg",
-    "topic": "Ghost fade 12m-4m diagram original",
-    "url": "original diagram, GhostLab defaults https://github.com/bilelky/GhostLab",
-    "license-note": "Original"
-  },
-  {
-    "file": "images/modes/ta-deep-drag-splits-diagram.jpg",
-    "topic": "Drag splits diagram original",
-    "url": "original diagram generated for recon",
-    "license-note": "Original"
-  },
-  {
-    "topic": "TA gates/bonus/penalties",
-    "url": "https://steamcommunity.com/app/244210/discussions/0/558747287779496655/"
-  },
-  {
-    "topic": "TA improvement mechanism",
-    "url": "https://steamcommunity.com/app/244210/discussions/0/619569340997351308/?l=greek"
-  },
-  {
-    "topic": "TA 10 laps 1-2s improvement",
-    "url": "https://www.trueachievements.com/a220238/time-attack-master-achievement"
-  },
-  {
-    "topic": "TA 3 checkpoints",
-    "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/first-time-attack"
-  },
-  {
-    "topic": "TA gold slow method 60mph floor",
-    "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/outatime"
-  },
-  {
-    "topic": "Vanilla drag 400m/1000m EA0.4",
-    "url": "https://store.steampowered.com/news/posts/?feed=steam_community_announcements&appids=244210&enddate=1392395628"
-  },
-  {
-    "topic": "Vanilla drag AI RT 1.2s",
-    "url": "https://www.avforums.com/threads/assetto-corsa.1563598/page-25"
-  },
-  {
-    "topic": "DragRacePro tree/splits/bracket",
-    "url": "https://www.dragracepro.com/"
-  },
-  {
-    "topic": "NHRA tree staging RT ET trap",
-    "url": "https://classiccarsarena.com/magazine/features/how-drag-racing-works-christmas-tree"
-  },
-  {
-    "topic": "Drag rules overview",
-    "url": "https://web-wp.archive.org/web/20221003043228/https://infogalactic.com/info/Drag_racing"
-  },
-  {
-    "topic": "Ghost MAX_OPACITY",
-    "url": "https://steamcommunity.com/app/244210/discussions/0/2217311444337781474/"
-  },
-  {
-    "topic": "Ghost CM advantage/opacity hotlap only",
-    "url": "https://www.overtake.gg/threads/cant-see-ghost-car.201143/"
-  },
-  {
-    "topic": "CSP ghost rework 5 best/5 last",
-    "url": "https://acstuff.club/patch/?info=0.3.0"
-  },
-  {
-    "topic": "GhostLab fade defaults",
-    "url": "https://github.com/bilelky/GhostLab"
-  },
-  {
-    "topic": "Invalid lap practice/hotlap/quali only",
-    "url": "https://steamcommunity.com/app/244210/discussions/0/618456760260003944/"
-  },
-  {
-    "topic": "ALLOWED_TYRES_OUT START_RULE",
-    "url": "https://knowledge.wslatl.com/article/assetto-corsa/server-settings-explained"
-  },
-  {
-    "topic": "Practice vs hotlap ACC",
-    "url": "https://docs.google.com/document/u/0/d/1wevnHhQrHjM78iN_v4B7yge21dr5VfDOO8t4D3dJUSY/mobilebasic"
-  },
-  {
-    "topic": "Trackday AI flood vs practice traffic planner",
-    "url": "https://acmods.net/guides/how-to-add-traffic-in-assetto-corsa/"
-  },
-  {
-    "topic": "Trackday AI settings strength/fuel/damage",
-    "url": "https://www.modland.net/assetto-corsa-mods/tracks/la-canyons.html"
-  },
-  {
-    "topic": "Realistic trackday yield CM modes",
-    "url": "https://www.gtplanet.net/forum/downloads/assetto-corsa-realistic-trackday.7387/"
-  }
+ {
+  "file": "career-ac-classic-simdeck.jpg",
+  "url": "https://simdeckos.com/shots/rc-career.webp",
+  "source": "SimDeckOS Race Control docs",
+  "license-note": "Reference only; screenshot of SimDeckOS app, rights holder SimDeckOS/Kunos content",
+  "topic": "career UI licence school AC Classic"
+ },
+ {
+  "file": "career-licence-tests-vita.jpg",
+  "url": "https://vitacorsa.github.io/_astro/licence-tests.BHrvtRnz_zavhV.webp",
+  "source": "Vita Corsa (AC EVO fan career mod)",
+  "license-note": "Reference only; unofficial fan mod screenshot",
+  "topic": "licence tests bronze silver gold UI"
+ },
+ {
+  "file": "career-cup-standings-vita.jpg",
+  "url": "https://vitacorsa.github.io/_astro/cup-standings.L_BfM_GJ_Z9a466.webp",
+  "source": "Vita Corsa",
+  "license-note": "Reference only; unofficial fan mod screenshot",
+  "topic": "championship standings points title calculator UI"
+ },
+ {
+  "file": "career-race-result-vita.jpg",
+  "url": "https://vitacorsa.github.io/_astro/race-result.BfCsMzgg_G1cqs.webp",
+  "source": "Vita Corsa",
+  "license-note": "Reference only; unofficial fan mod screenshot",
+  "topic": "race result medal points UI"
+ },
+ {
+  "file": "career-driver-card-vita.jpg",
+  "url": "https://vitacorsa.github.io/_astro/driver-card.Bayc9BzO_1RtDzC.webp",
+  "source": "Vita Corsa",
+  "license-note": "Reference only; unofficial fan mod screenshot",
+  "topic": "driver card licence reputation UI"
+ },
+ {
+  "file": "career-milestones-vita.jpg",
+  "url": "https://vitacorsa.github.io/_astro/milestones.BJD3jjRo_4cqUK.webp",
+  "source": "Vita Corsa",
+  "license-note": "Reference only; unofficial fan mod screenshot",
+  "topic": "career milestones trophies UI"
+ },
+ {
+  "file": "career-steam-01.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.600x338.jpg?t=1793288663",
+  "source": "Steam store app 244210 (Kunos/505)",
+  "license-note": "Reference only; official press screenshot, copyright Kunos Simulazioni",
+  "topic": "Assetto Corsa gameplay"
+ },
+ {
+  "file": "career-steam-02.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.600x338.jpg?t=1793288663",
+  "source": "Steam store app 244210 (Kunos/505)",
+  "license-note": "Reference only; official press screenshot, copyright Kunos Simulazioni",
+  "topic": "Assetto Corsa gameplay"
+ },
+ {
+  "file": "images/modes/drift-deep-hud-console-level19.jpg",
+  "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg",
+  "topic": "console drift HUD LEVEL19 (copied from events-drift-hud-level19.jpg, prior recon)",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-hud-pc-topbar.jpg",
+  "url": "https://i.ytimg.com/vi/80z2MrKaSFQ/maxresdefault.jpg",
+  "topic": "PC drift HUD top bar Level 6 (copied from events-drift-hud-cockpit.jpg)",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-ae86-chase.jpg",
+  "url": "https://i.ytimg.com/vi/i_UUWDrJvSM/maxresdefault.jpg",
+  "topic": "AE86 drift chase (copied from events-drift-ae86.jpg)",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-track-silverstone-int.jpg",
+  "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Silverstoneint.jpg?resize=1024%2C576",
+  "topic": "Silverstone International drift",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-track-highlands-short.jpg",
+  "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Highland-Short.jpg?resize=1024%2C576",
+  "topic": "Highlands Short drift",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-track-magione.jpg",
+  "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Magione.jpg?resize=1024%2C576",
+  "topic": "Magione drift",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-track-vallelunga.jpg",
+  "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Vallelunga.jpg?resize=1024%2C576",
+  "topic": "Vallelunga drift",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-track-highlands-drift.jpg",
+  "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Highlandsdrift.jpg?resize=1024%2C576",
+  "topic": "Highlands Drift layout",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-track-blackcat-short.jpg",
+  "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Black-Cat-Country-short.jpg?resize=1024%2C576",
+  "topic": "Black Cat County Short drift",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": "images/modes/drift-deep-track-drift.jpg",
+  "url": "https://progameguides.com/wp-content/uploads/2022/02/Assetto-Corsa-Best-Drift-Tracks-Drift.jpg?resize=1024%2C576",
+  "topic": "Kunos Drift track",
+  "license-note": "Reference only, copyright Kunos/505 and creator; do not redistribute or ship in WEB-AC"
+ },
+ {
+  "file": null,
+  "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/drift-master",
+  "topic": "combo/banking/level-time/120k-to-L50/Silverstone+E30/snaking/controller settings/Supra ST tyres",
+  "license-note": "facts cited, no asset copied"
+ },
+ {
+  "file": null,
+  "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/5",
+  "topic": "angle+speed points law, snaking, central oval, timer-zero chain survival, 50 combo",
+  "license-note": "facts cited"
+ },
+ {
+  "file": null,
+  "url": "https://progameguides.com/assetto-corsa/best-drift-tracks-in-assetto-corsa/",
+  "topic": "7 base drift tracks/layouts descriptions + images",
+  "license-note": "reference only"
+ },
+ {
+  "file": null,
+  "url": "https://www.overtake.gg/news/assetto-corsa-drift-setup-guide-beginners-edition.2203/",
+  "topic": "E30 Drift setup: SV tyres, 31/34psi, camber 2.4/0.5, toe 20/5, 900deg",
+  "license-note": "facts cited"
+ },
+ {
+  "file": null,
+  "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2984712533",
+  "topic": "basic drift setup: compounds, pressure deltas, diff power/coast/preload, gearing, ARB, brake bias",
+  "license-note": "facts cited"
+ },
+ {
+  "file": null,
+  "url": "https://www.modland.net/assetto-corsa-mods/tracks/drift-track-racing-layouts.html",
+  "topic": "Drift track scale: trioval 0.8km/3 corners, karting 1.3km/14 turns",
+  "license-note": "facts cited"
+ },
+ {
+  "file": null,
+  "url": "https://www.facebook.com/reel/1110132695305007/",
+  "topic": "OBSERVED anchor: Level2-3, ~25s, 234-665pts, x2-x3 SMOKE, Supra (search summary)",
+  "license-note": "facts cited"
+ },
+ {
+  "file": null,
+  "url": "https://www.facebook.com/reel/1095475463165479/",
+  "topic": "OBSERVED anchor: TIME LEFT from ~58s E30 (search summary)",
+  "license-note": "facts cited"
+ },
+ {
+  "file": null,
+  "url": null,
+  "topic": "FAILED: browser_search HTTP 429 on follow-up queries (CSP drift source, achievements, track lengths, medals) - not retried",
+  "license-note": "failure record"
+ },
+ {
+  "file": "images/modes/mp-ai-01-cm-server-browser.jpg",
+  "license-note": "Reference only; repo screenshot, licence not verified - do not redistribute/ship",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Content Manager-style online server browser UI",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/online.png"
+ },
+ {
+  "file": "images/modes/mp-ai-02-acc-seven-ratings.jpg",
+  "license-note": "Reference only; publisher graphic, all rights reserved - do not ship",
+  "source": "SOLOX ACC driver rating system article og:image (https://solox.gg/acc-driver-rating-system/)",
+  "topic": "ACC seven ratings TR CN CC PC SA RC CP",
+  "url": "https://solox.gg/images/graphics/acc-driver-rating-system-seven-ratings.jpg"
+ },
+ {
+  "file": "images/modes/mp-ai-03-acc-mp-server-types.jpg",
+  "license-note": "Reference only; publisher graphic, all rights reserved - do not ship",
+  "source": "SOLOX ACC multiplayer guide og:image (https://solox.gg/acc-multiplayer-guide/)",
+  "topic": "ACC public/competition/private server types",
+  "url": "https://solox.gg/images/graphics/acc-multiplayer-server-types.jpg"
+ },
+ {
+  "file": "images/modes/mp-ai-04-lfm-platform.jpg",
+  "license-note": "Reference only; publisher image, all rights reserved - do not ship",
+  "source": "Brook Raceworks LFM beginner guide featured image (https://brookraceworks.com/low-fuel-motorsport-guide/)",
+  "topic": "Low Fuel Motorsport ranked platform",
+  "url": "https://brookraceworks.com/wp-content/uploads/2026/11/low-fuel-motorsport-getting-started-featured.webp"
+ },
+ {
+  "file": "images/modes/mp-ai-05-ac-online-join.jpg",
+  "license-note": "Reference only; publisher image, all rights reserved - do not ship",
+  "source": "AssettoCorsaMods servers guide og:image (https://www.assettocorsamods.org/assetto-corsa-servers/)",
+  "topic": "Joining an AC online server via Content Manager",
+  "url": "https://www.assettocorsamods.org/wp-content/uploads/2026/10/1793027258746_Sim-racer-preparing-to-join-an-online-race.jpeg"
+ },
+ {
+  "file": "images/modes/mp-ai-06-ac-online-cover.jpg",
+  "license-note": "Reference only; publisher/Kunos artwork, all rights reserved - do not ship",
+  "source": "HolyMod AC servers guide og:image (https://holymod.com/en/assetto-corsa/guias/assetto-corsa-servers-online/)",
+  "topic": "Assetto Corsa online cover art",
+  "url": "https://holymod.com/wp-content/plugins/holymod-core/assets/og/juego-assetto-corsa-en.jpg"
+ },
+ {
+  "file": "images/modes/cm-deep-01-quick-drive.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Quick Drive layout",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/quick-drive.png"
+ },
+ {
+  "file": "images/modes/cm-deep-02-online-browser.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Online server browser columns/filters",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/online.png"
+ },
+ {
+  "file": "images/modes/cm-deep-03-cars-content.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Content cars",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/cars.png"
+ },
+ {
+  "file": "images/modes/cm-deep-04-tracks.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Content tracks",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/tracks.png"
+ },
+ {
+  "file": "images/modes/cm-deep-05-car-picker.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Car picker",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/picker.png"
+ },
+ {
+  "file": "images/modes/cm-deep-06-game-settings.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Game settings",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/game-settings.png"
+ },
+ {
+  "file": "images/modes/cm-deep-07-csp-settings.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "CSP settings",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/csp-settings.png"
+ },
+ {
+  "file": "images/modes/cm-deep-08-installed-mods.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Installed mods",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/installed-mods.png"
+ },
+ {
+  "file": "images/modes/cm-deep-09-track-picker.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Track picker",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/track-picker.png"
+ },
+ {
+  "file": "images/modes/cm-deep-10-career.jpg",
+  "license-note": "Reference only; cm-rs clone repo screenshot, licence not verified - do not redistribute/ship; NOT original Content Manager",
+  "source": "Hy4ri/content-manager-linux GitHub README screenshot (via https://github.com/Hy4ri/content-manager-linux)",
+  "topic": "Career",
+  "url": "https://raw.githubusercontent.com/Hy4ri/content-manager-linux/main/docs/screenshots/career.png"
+ },
+ {
+  "file": "weekend-ac-1.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_cc532907a14b12117825c609b9c941768ce87e51.1920x1080.jpg?t=1793288663",
+  "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+  "license-note": "Copyright Kunos/505; reference only, do not ship",
+  "topic": "race weekend / grid / race / pit reference"
+ },
+ {
+  "file": "weekend-ac-2.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663",
+  "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+  "license-note": "Copyright Kunos/505; reference only, do not ship",
+  "topic": "race weekend / grid / race / pit reference"
+ },
+ {
+  "file": "weekend-ac-3.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_131963607a54afaf64688397d9742af37149148d.1920x1080.jpg?t=1793288663",
+  "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+  "license-note": "Copyright Kunos/505; reference only, do not ship",
+  "topic": "race weekend / grid / race / pit reference"
+ },
+ {
+  "file": "weekend-ac-4.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_276544bf9b71fe701254f1d065e97c0be74f65e2.1920x1080.jpg?t=1793288663",
+  "source": "Steam store screenshots, Assetto Corsa (app 244210)",
+  "license-note": "Copyright Kunos/505; reference only, do not ship",
+  "topic": "race weekend / grid / race / pit reference"
+ },
+ {
+  "file": "weekend-acc-1.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/ae39ccca56617ec8e3cf9495e84bee15c9a2dce1/ss_ae39ccca56617ec8e3cf9495e84bee15c9a2dce1.1920x1080.jpg?t=1793287213",
+  "source": "Steam store screenshots, Assetto Corsa Competizione (app 805550)",
+  "license-note": "Copyright Kunos/505; reference only, do not ship",
+  "topic": "race weekend / grid / race / pit reference"
+ },
+ {
+  "file": "weekend-acc-2.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/805550/b6f40edeb91d14d78b5fb38311af236458dab35f/ss_b6f40edeb91d14d78b5fb38311af236458dab35f.1920x1080.jpg?t=1793287213",
+  "source": "Steam store screenshots, Assetto Corsa Competizione (app 805550)",
+  "license-note": "Copyright Kunos/505; reference only, do not ship",
+  "topic": "race weekend / grid / race / pit reference"
+ },
+ {
+  "file": "replay-base.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/244210/ss_b97afb7a10ad6455c01d0e2a191e105007cf7504.1920x1080.jpg?t=1793288663",
+  "source": "Steam store screenshot: Assetto Corsa base",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-dreampack1-nordschleife.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/347990/ss_1c01741cb018febe91fa0ff72c9025e204c0613e.1920x1080.jpg?t=1782208864",
+  "source": "Steam store screenshot: Dream Pack 1",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-japanese-pack.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/467980/ss_15a65e52a2342a4d46c1826a77fe2d9f2dd347cf.1920x1080.jpg?t=1782208923",
+  "source": "Steam store screenshot: Assetto corsa - Japanese Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-red-pack.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/493190/ss_6eac0776e9a4890a4e456abe6d8f80eb5340214f.1920x1080.jpg?t=1782209101",
+  "source": "Steam store screenshot: Assetto Corsa - Red Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-porsche-pack2.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/540710/ss_0714b49343e034f171fd51c70d391941166242d2.1920x1080.jpg?t=1479835015",
+  "source": "Steam store screenshot: Assetto Corsa - Porsche Pack II",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-ferrari-70th.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/675590/ss_f65d3608ab119cee4e93c4d9ea2a4d9c3a0d0829.1920x1080.jpg?t=1782209063",
+  "source": "Steam store screenshot: Assetto Corsa - Ferrari 70th Anniversary Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "replay-ready-to-race.jpg",
+  "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/619680/ss_06a6ae5c1b2f87fff1bc56ce036e0de35d911621.1920x1080.jpg?t=1782209087",
+  "source": "Steam store screenshot: Assetto Corsa - Ready To Race Pack",
+  "license-note": "Reference only; Kunos/505 Games press/store asset, do not ship",
+  "topic": "replay-photo-dlc"
+ },
+ {
+  "file": "images/modes/events-deep-01-grid.jpg",
+  "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png",
+  "source": "PeakD/Steemit post via prior recon (events-special-events-grid.jpg), re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "special events grid 4x2 cards, paging dots, family labels"
+ },
+ {
+  "file": "images/modes/events-deep-02-card-crop.jpg",
+  "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png",
+  "source": "Crop of events-deep-01-grid.jpg (prior recon image)",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "event card detail: photo, name/car/track band, family label"
+ },
+ {
+  "file": "images/modes/events-deep-03-assists-preset.jpg",
+  "url": "https://images.steamusercontent.com/ugc/16423272758216737/5F339D3D8AC198FFB9CA644EA7B24EE4C29394C3/",
+  "source": "Steam guide 3395204451 embedded image",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "assists preset for gold hotlaps: TC/ABS Factory, damage/fuel off, tyre blankets"
+ },
+ {
+  "file": "images/modes/events-deep-04-drift-hud.jpg",
+  "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg",
+  "source": "Prior recon events-drift-hud-level19.jpg, re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "drift HUD LEVEL/TIME LEFT/POINTS/+BONUS/COMBO"
+ },
+ {
+  "file": "images/modes/events-deep-05-timeattack.jpg",
+  "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg",
+  "source": "Prior recon events-timeattack-checkpoint.jpg, re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "time attack checkpoint HUD"
+ },
+ {
+  "file": "images/modes/events-deep-06-hotlap.jpg",
+  "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg",
+  "source": "Prior recon events-hotlap-hud.jpg, re-saved q80",
+  "license-note": "Reference only; copyright Kunos/505 and poster/guide author; do not redistribute or ship in WEB-AC",
+  "topic": "hotlap HUD delta/best"
+ },
+ {
+  "file": null,
+  "url": "https://www.trueachievements.com/a220267/you-are-special-achievement",
+  "source": "TrueAchievements You Are Special! guide",
+  "license-note": "Reference only; facts cited, no text copied",
+  "topic": "82-event achievement set: drift9/TA9/hotlap35/race29 car/track"
+ },
+ {
+  "file": null,
+  "url": "https://www.trueachievements.com/game/Assetto-Corsa/walkthrough/13",
+  "source": "TrueAchievements walkthrough pt13",
+  "license-note": "Reference only",
+  "topic": "TA+drift base lists cross-check"
+ },
+ {
+  "file": null,
+  "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/drift-king",
+  "source": "TrophiesHunter Drift King",
+  "license-note": "Reference only",
+  "topic": "drift gold 25000 pts each event; Rolling=Mugello conflict"
+ },
+ {
+  "file": null,
+  "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/outatime",
+  "source": "TrophiesHunter OutATime",
+  "license-note": "Reference only",
+  "topic": "TA gold method, no score targets published"
+ },
+ {
+  "file": null,
+  "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3395204451",
+  "source": "Steam guide Special Events-Hotlap Gold Guide & Setup",
+  "license-note": "Reference only",
+  "topic": "achieved-gold hotlap times incl DLC; assists preset"
+ },
+ {
+  "file": null,
+  "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=667670024",
+  "source": "Steam guide Special Event Achievement Guide Gold",
+  "license-note": "Reference only",
+  "topic": "achieved-gold times + DLC race/hotlap names car/track"
+ },
+ {
+  "file": null,
+  "url": "http://steamcommunity.com/app/244210/discussions/0/604147460574631485",
+  "source": "Steam forum thread God of Wind / Drying the Lake",
+  "license-note": "Reference only",
+  "topic": "ONLY exact B/S/G triples found: 1:27/1:25/1:24 and 1:30/1:28/1:27"
+ },
+ {
+  "file": null,
+  "url": "https://gamefaqs.gamespot.com:443/pc/655568-assetto-corsa/achievements",
+  "source": "GameFAQs PC achievements (search snippet only; page open rate-limited 429)",
+  "license-note": "Reference only",
+  "topic": "PC per-event B/S/G achievements; Drift Legend PC=E30 Group A @ Imola"
+ },
+ {
+  "file": "images/modes/events-drift-hud-level19.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+  "source": "YouTube thumbnail via image-search; page https://mavink.com/post/E47A2A4D12D756B4CA1278790B470B2ABAAMB82285/AC41CEB0FB023B5915EEDA9E9094D8E89FAMF727BE",
+  "topic": "drift HUD LEVEL/TIME LEFT/POINTS/+BONUS/COMBO",
+  "url": "https://i.ytimg.com/vi/vf-WoldH6NI/maxresdefault.jpg"
+ },
+ {
+  "file": "images/modes/events-drift-hud-cockpit.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+  "source": "YouTube thumbnail via image-search; page https://jespico.weebly.com/blog/previous/2",
+  "topic": "drift cockpit HUD combo/level bar",
+  "url": "https://i.ytimg.com/vi/80z2MrKaSFQ/maxresdefault.jpg"
+ },
+ {
+  "file": "images/modes/events-drift-ae86.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+  "source": "YouTube thumbnail via image-search; page https://mavink.com/post/AC41CEB0FB023B5915EEDA9E9094D8E89FAMF727BE/76A6C1CED99D9AC030C39A90B302DF431AAM207C64",
+  "topic": "drift chase cam AE86",
+  "url": "https://i.ytimg.com/vi/i_UUWDrJvSM/maxresdefault.jpg"
+ },
+ {
+  "file": "images/modes/events-special-events-grid.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and poster; do not redistribute or ship in WEB-AC",
+  "source": "PeakD/Steemit post via image-search; page https://steemit.com/hive-148441/@franz54/mi-top5-de-los-mejores-juegos-de-carreras-my-top5-racing-games-esp-eng",
+  "topic": "special events grid menu",
+  "url": "https://files.peakd.com/file/peakd-hive/franz54/jbOuYWBo-image.png"
+ },
+ {
+  "file": "images/modes/events-special-events-menu.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and poster; do not redistribute or ship in WEB-AC",
+  "source": "Bahamut via image-search; page https://home.gamer.com.tw/artwork.php?sn=4575590",
+  "topic": "special events menu options",
+  "url": "https://truth.bahamut.com.tw/s01/201910/32e05a59a72212eebbbdb3fd09aa9042.JPG"
+ },
+ {
+  "file": "images/modes/events-career-menu.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+  "source": "YouTube thumbnail via image-search; page https://monetyinfo.ru/post/70569474/",
+  "topic": "career menu",
+  "url": "https://i.ytimg.com/vi/nP07oVCUmEw/maxresdefault.jpg"
+ },
+ {
+  "file": "images/modes/events-timeattack-checkpoint.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and site; do not redistribute or ship in WEB-AC",
+  "source": "RomStation via image-search; page https://www.romstation.fr/profile/1295914-drissax/",
+  "topic": "time attack CHECKPOINT HUD overlay",
+  "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg"
+ },
+ {
+  "file": "images/modes/events-hotlap-hud.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and video creator; do not redistribute or ship in WEB-AC",
+  "source": "YouTube thumbnail via image-search; page https://minresrus.ru/fashion-video/\u0432\u0441\u0435-\u043e\u0431-\u043e\u0434\u0435\u0436\u0434\u0435-\u0438-\u043c\u043e\u0434\u0435-Imola-Mclaren-650s-GT3-HotLap-SETUP",
+  "topic": "hotlap HUD delta/best lap",
+  "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg"
+ },
+ {
+  "file": "images/modes/ta-deep-timeattack-checkpoint.jpg",
+  "topic": "TA checkpoint HUD 48.652/2578pt/-22/+3.1s/+819pt measured",
+  "url": "https://www.romstation.fr/uploads/monthly_2019_01/20190117215914_1.jpg.bc54f03176d5ee4fe97ccb7ebe7c68c5.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and site; do not ship"
+ },
+ {
+  "file": "images/modes/ta-deep-hotlap-hud.jpg",
+  "topic": "Timing apps HUD (online session, prior-wave mislabel noted)",
+  "url": "https://img.youtube.com/vi/ee_MP22edm8/maxresdefault.jpg",
+  "license-note": "Reference only, copyright Kunos/505 and video creator; do not ship"
+ },
+ {
+  "file": "images/modes/ta-deep-dragracepro-tree.jpg",
+  "topic": "DragRacePro drag HUD timeslip panels/stage/tree",
+  "url": "https://i.ytimg.com/vi/IGkvLp0fJ9Q/maxresdefault.jpg",
+  "license-note": "Reference only, copyright DragRacePro/video creator; do not ship"
+ },
+ {
+  "file": "images/modes/ta-deep-tree-diagram.jpg",
+  "topic": "Christmas tree diagram original",
+  "url": "original diagram generated for recon, NHRA timing values",
+  "license-note": "Original, free to use as reference"
+ },
+ {
+  "file": "images/modes/ta-deep-gates-diagram.jpg",
+  "topic": "TA 3 gates diagram original",
+  "url": "original diagram generated for recon",
+  "license-note": "Original"
+ },
+ {
+  "file": "images/modes/ta-deep-ghost-fade-diagram.jpg",
+  "topic": "Ghost fade 12m-4m diagram original",
+  "url": "original diagram, GhostLab defaults https://github.com/bilelky/GhostLab",
+  "license-note": "Original"
+ },
+ {
+  "file": "images/modes/ta-deep-drag-splits-diagram.jpg",
+  "topic": "Drag splits diagram original",
+  "url": "original diagram generated for recon",
+  "license-note": "Original"
+ },
+ {
+  "topic": "TA gates/bonus/penalties",
+  "url": "https://steamcommunity.com/app/244210/discussions/0/558747287779496655/"
+ },
+ {
+  "topic": "TA improvement mechanism",
+  "url": "https://steamcommunity.com/app/244210/discussions/0/619569340997351308/?l=greek"
+ },
+ {
+  "topic": "TA 10 laps 1-2s improvement",
+  "url": "https://www.trueachievements.com/a220238/time-attack-master-achievement"
+ },
+ {
+  "topic": "TA 3 checkpoints",
+  "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/first-time-attack"
+ },
+ {
+  "topic": "TA gold slow method 60mph floor",
+  "url": "https://trophieshunter.com/games/assetto-corsa-xbox/achievements/outatime"
+ },
+ {
+  "topic": "Vanilla drag 400m/1000m EA0.4",
+  "url": "https://store.steampowered.com/news/posts/?feed=steam_community_announcements&appids=244210&enddate=1392395628"
+ },
+ {
+  "topic": "Vanilla drag AI RT 1.2s",
+  "url": "https://www.avforums.com/threads/assetto-corsa.1563598/page-25"
+ },
+ {
+  "topic": "DragRacePro tree/splits/bracket",
+  "url": "https://www.dragracepro.com/"
+ },
+ {
+  "topic": "NHRA tree staging RT ET trap",
+  "url": "https://classiccarsarena.com/magazine/features/how-drag-racing-works-christmas-tree"
+ },
+ {
+  "topic": "Drag rules overview",
+  "url": "https://web-wp.archive.org/web/20221003043228/https://infogalactic.com/info/Drag_racing"
+ },
+ {
+  "topic": "Ghost MAX_OPACITY",
+  "url": "https://steamcommunity.com/app/244210/discussions/0/2217311444337781474/"
+ },
+ {
+  "topic": "Ghost CM advantage/opacity hotlap only",
+  "url": "https://www.overtake.gg/threads/cant-see-ghost-car.201143/"
+ },
+ {
+  "topic": "CSP ghost rework 5 best/5 last",
+  "url": "https://acstuff.club/patch/?info=0.3.0"
+ },
+ {
+  "topic": "GhostLab fade defaults",
+  "url": "https://github.com/bilelky/GhostLab"
+ },
+ {
+  "topic": "Invalid lap practice/hotlap/quali only",
+  "url": "https://steamcommunity.com/app/244210/discussions/0/618456760260003944/"
+ },
+ {
+  "topic": "ALLOWED_TYRES_OUT START_RULE",
+  "url": "https://knowledge.wslatl.com/article/assetto-corsa/server-settings-explained"
+ },
+ {
+  "topic": "Practice vs hotlap ACC",
+  "url": "https://docs.google.com/document/u/0/d/1wevnHhQrHjM78iN_v4B7yge21dr5VfDOO8t4D3dJUSY/mobilebasic"
+ },
+ {
+  "topic": "Trackday AI flood vs practice traffic planner",
+  "url": "https://acmods.net/guides/how-to-add-traffic-in-assetto-corsa/"
+ },
+ {
+  "topic": "Trackday AI settings strength/fuel/damage",
+  "url": "https://www.modland.net/assetto-corsa-mods/tracks/la-canyons.html"
+ },
+ {
+  "topic": "Realistic trackday yield CM modes",
+  "url": "https://www.gtplanet.net/forum/downloads/assetto-corsa-realistic-trackday.7387/"
+ }
 ]
