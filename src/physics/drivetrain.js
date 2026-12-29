@@ -24,9 +24,9 @@
 //     throttle. Wide hysteresis + 0.3 s anti-hunt: it cannot hunt.
 //     Paddles still work in auto and suppress auto shifting briefly.
 //   * Auto reverse: in auto mode, holding the brake at a standstill
-//     (throttle off) engages reverse; the THROTTLE then drives the car
-//     backwards and the brake still brakes. A fresh brake tap at a
-//     standstill in reverse toggles back to 1st. requestReverse()
+//     (throttle off) engages reverse; vehicle.js then swaps the pedals
+//     so the brake keeps driving backwards and the throttle brakes /
+//     re-engages 1st at a standstill. requestReverse()
 //     toggles R<->1 directly (manual mode too) when nearly stopped.
 //     In manual mode gearDown steps 1 -> N -> R (R refused while still
 //     rolling forward faster than ~2 m/s, likewise 1st while reversing).
@@ -361,25 +361,15 @@ export class Drivetrain {
     // ---- auto reverse / auto neutral ---------------------------------
     this._brakeHoldTimer = (Math.abs(speed) < 0.6 && thr < 0.2 && brk > 0.5)
       ? (this._brakeHoldTimer || 0) + step : 0;
-    if (auto && this._brakeHoldTimer > 0.4) {
-      if (this.gear >= 0 && !this._brakeReverseLatch) {
-        // Brake held at a standstill: engage reverse. Latch until the
-        // brake is released so holding it cannot flip-flop the gearbox.
-        if (this._shiftTo(-1)) shifted = true;
-        this._brakeReverseLatch = true;
-        this._pendingManual = 0;
-      } else if (
-        this.gear === -1 &&
-        !this._brakeReverseLatch &&
-        this._prevBrake <= 0.5
-      ) {
-        // Fresh brake tap at a standstill in reverse: back to 1st.
-        // (Requiring a rising edge means braking to a stop while
-        // reversing does not toggle you into 1st.)
-        if (this._shiftTo(1)) shifted = true;
-        this._brakeReverseLatch = true;
-        this._pendingManual = 0;
-      }
+    if (auto && this._brakeHoldTimer > 0.25 && this.gear >= 0 && !this._brakeReverseLatch) {
+      // Brake held at a standstill: engage reverse. Latch until the
+      // brake is released so holding it cannot flip-flop the gearbox.
+      // (Back to 1st is vehicle.js: throttle held at a standstill in
+      // reverse, since the pedals swap there — a brake tap must NOT
+      // toggle, or every fresh S press would select 1st instead.)
+      if (this._shiftTo(-1)) shifted = true;
+      this._brakeReverseLatch = true;
+      this._pendingManual = 0;
     }
     if (auto && this.gear === 0 && thr > 0.05) {
       if (this._shiftTo(1)) shifted = true;

@@ -349,9 +349,26 @@ export class Vehicle {
     return this.state;
   }
 
-  _substep(h, inp, surf, gearUp, gearDown) {
+  _substep(h, rawInp, surf, gearUp, gearDown) {
     const d = this.carDef;
     const assists = this.assists;
+    // Arcade auto-gearbox pedals: in reverse, S drives backwards and W
+    // brakes the reverse motion, then re-engages 1st at a standstill.
+    // (Manual gearbox keeps AC behaviour: select R, throttle drives.)
+    // Without this, holding S engaged reverse but never moved the car.
+    let inp = rawInp;
+    if (assists.autoGear && this._gear < 0) {
+      inp = { ...rawInp, throttle: rawInp.brake, brake: rawInp.throttle };
+      const wantForward = rawInp.throttle > 0.5 && rawInp.brake < 0.2
+        && Math.abs(this._u) < 0.6;
+      this._forwardHoldT = wantForward ? (this._forwardHoldT || 0) + h : 0;
+      if (this._forwardHoldT > 0.25) {
+        this.drivetrain.requestForward();
+        this._forwardHoldT = 0;
+      }
+    } else {
+      this._forwardHoldT = 0;
+    }
     this._time += h;
     let u = this._u;
     let s = this._s;
@@ -369,7 +386,7 @@ export class Vehicle {
 
     // --- Drivetrain: rpm / gear / drive force at the wheels. ---
     const out = this.drivetrain.update(
-      h, u, this._fuel > 0 ? inp.throttle : 0, gearUp, gearDown, assists.autoGear, inp.brake,
+      h, u, this._fuel > 0 ? inp.throttle : 0, gearUp, gearDown, assists.autoGear, rawInp.brake,
     ) || {};
     const shifted = !!out.shifted;
     if (shifted) this._shiftCut = 0.04;
@@ -682,7 +699,7 @@ export class Vehicle {
       this._wheelSpin[i] += (clamp(fin(targets[i], 0), -400, 400) - this._wheelSpin[i]) * spinBlend;
     }
 
-    this._syncState(inp, surf, {
+    this._syncState(rawInp, surf, {
       vx, vz, alphaF, alphaR, absActive, tcActive, wheelLoads,
       driveForceN: driveForce, downforceN: downforce,
     });

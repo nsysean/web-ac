@@ -636,7 +636,7 @@ export class Input {
       step = this._lastPollMs == null ? 1 / 60 : (t - this._lastPollMs) / 1000;
     }
     this._lastPollMs = t;
-    step = clamp(step, 0, 0.1); // tab-switch / hitch guard
+    step = clamp(step, 0, 0.2); // tab-switch / hitch guard (matches game MAX_FRAME_DT)
 
     // Smooth speed so a reset/teleport doesn't snap the steering lock.
     // Rates are far above physical accel/braking, so real driving is 1:1.

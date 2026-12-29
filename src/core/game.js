@@ -46,8 +46,11 @@ import * as photoUI from '../ui/photoMode.js';
 import * as replayUI from '../ui/replayUI.js';
 
 const PHYSICS_DT = 1 / 120;
-const MAX_FRAME_DT = 0.1;
-const MAX_STEPS_PER_FRAME = 14;
+// Generous frame budget: at low fps the old 0.1 s clamp + 14 steps ran
+// the simulation in slow motion (controls felt broken). Physics is cheap
+// next to rendering, so simulate up to 0.2 s of real time per frame.
+const MAX_FRAME_DT = 0.2;
+const MAX_STEPS_PER_FRAME = 28;
 const CAMERA_MODES = ['chase', 'cockpit', 'hood', 'bumper', 'chaseFar', 'tv'];
 const WEATHER_GRIP = { clear: 1, overcast: 0.98, rain: 0.72, fog: 0.95 };
 const AI_NAMES = [
@@ -2066,8 +2069,11 @@ export class Game {
         // Hold the grid: brakes on, player may rev, no launch before GO.
         // Shared scratch object; vehicle.step reads it synchronously.
         copyInput(this._countdownInput, e.isPlayer ? input : NEUTRAL_INPUT);
-        this._countdownInput.brake = 1;
-        this._countdownInput.handbrake = false;
+        // Handbrake hold, NOT brake=1: holding the brake at a standstill
+        // engages auto-reverse, so the old hold put every car in reverse
+        // during the lights and GO launched them backwards.
+        this._countdownInput.brake = 0;
+        this._countdownInput.handbrake = true;
         this._countdownInput.gearUp = false;
         this._countdownInput.gearDown = false;
         input = this._countdownInput;
