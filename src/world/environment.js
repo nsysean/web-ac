@@ -36,6 +36,7 @@
 // headlightsNeeded/headlightFactor here for the on/off + strength decision.
 
 import * as THREE from 'three';
+import { getHDRI } from './assetLoader.js';
 
 export const TIMES = ['dawn', 'morning', 'noon', 'afternoon', 'sunset', 'dusk', 'night', 'midnight'];
 // AC vanilla preset ids (UI select.js spelling) + rain extension tiers.
@@ -171,13 +172,25 @@ const WEATHER_PRESETS = {
 };
 
 const QUALITY = {
-  high:   { shadow: 2048, rain: 1500, stars: 900, clouds: 140, shadowExtent: 95 },
-  medium: { shadow: 1024, rain: 900,  stars: 550, clouds: 95,  shadowExtent: 80 },
+  high:   { shadow: 4096, rain: 1500, stars: 900, clouds: 140, shadowExtent: 65 },
+  medium: { shadow: 2048, rain: 900,  stars: 550, clouds: 95,  shadowExtent: 58 },
   low:    { shadow: 0,    rain: 400,  stars: 300, clouds: 55,  shadowExtent: 0 },
 };
 
+// Weather presets that read as full cloud cover / murk for the HDRI pick.
+const OVERCAST_WEATHERS = new Set(['midClouds', 'heavyClouds', 'lightFog', 'heavyFog',
+  'lightRain', 'rain', 'heavyRain', 'storm']);
+// Background look per HDRI (intensity base, blurriness base).
+const BG_LOOK = {
+  day:      { i: 0.88, blur: 0.0 },
+  sunset:   { i: 0.85, blur: 0.06 },
+  night:    { i: 0.62, blur: 0.04 },
+  overcast: { i: 0.78, blur: 0.26 },
+};
+
 const NUM_KEYS = ['sunI', 'hemiI', 'ambI', 'fogDensity', 'stars', 'flood',
-  'cloud', 'cloudOp', 'rain', 'discScale', 'discOp', 'envI', 'shadowI', 'mist'];
+  'cloud', 'cloudOp', 'rain', 'discScale', 'discOp', 'envI', 'shadowI', 'mist',
+  'bgI', 'bgBlur'];
 const COL_KEYS = ['sun', 'top', 'horizon', 'bottom', 'hemiSky', 'hemiGround',
   'amb', 'fog', 'disc', 'cloudCol'];
 
@@ -389,6 +402,10 @@ export class Environment {
     this._pmrem = null;
     this._envRT = null;
     this._envTex = null;
+    this._envCache = new Map();   // HDRI name -> PMREM RenderTarget
+    this._envKey = null;          // selected HDRI key ('day'|'sunset'|'night'|'overcast')
+    this._envIsHDRI = false;
+    this._hdriTex = null;         // shared, owned by assetLoader — never dispose
     this._disposed = false;
     this._time = 0;
     this._focus = new THREE.Vector3();
@@ -426,11 +443,11 @@ export class Environment {
       this.sun.shadow.mapSize.set(q.shadow, q.shadow);
       const c = this.sun.shadow.camera, e = q.shadowExtent;
       c.left = -e; c.right = e; c.top = e; c.bottom = -e;
-      c.near = 20; c.far = 480;
+      c.near = 10; c.far = 320;
       c.updateProjectionMatrix();
-      this.sun.shadow.bias = -0.0004;
-      this.sun.shadow.normalBias = 0.03;
-      this.sun.shadow.radius = 2;
+      this.sun.shadow.bias = -0.00025;
+      this.sun.shadow.normalBias = 0.02;
+      this.sun.shadow.radius = 2.5;
     }
     scene.add(this.sun);
     scene.add(this.sun.target);
@@ -604,33 +621,107 @@ export class Environment {
     this.group.add(this._mist);
 
     // ---- preset state: snap to the initial preset, no transition ------------
+    // Environment first so _compute() knows whether HDRI IBL is active.
+    this._buildEnvMap();
     this._cur = this._compute();
     this._target = this._compute();
     this._publishGameplay();
     this._apply();
     this._placeSkyAndSun();
     this._updateClouds(0);
-    this._buildEnvMap();
   }
 
-  // ---- image-based lighting (PMREM from a procedural sky equirect) ---------
+  // ---- HDRI selection --------------------------------------------------------
+  _pickHDRIKey() {
+    if (this.isNightLike(this._timePreset)
+      || this.timeOfDay === 'night' || this.timeOfDay === 'midnight') return 'night';
+    if (OVERCAST_WEATHERS.has(this.weatherPreset)) return 'overcast';
+    if (this.timeOfDay === 'dawn' || this.timeOfDay === 'sunset'
+      || this.timeOfDay === 'dusk') return 'sunset';
+    return 'day';
+  }
+
+  // ---- image-based lighting + background ------------------------------------
+  // Real HDRI (equirect -> background + cached PMREM env) when assetLoader has
+  // it; procedural equirect fallback otherwise (headless/node/offline).
   _buildEnvMap() {
-    if (!this._renderer || this._disposed) return;
+    if (this._disposed) return;
+    const key = this._pickHDRIKey();
+    let hdri = null;
+    try { hdri = getHDRI(key); } catch { hdri = null; }
+    if (hdri && hdri.isTexture && this._renderer) {
+      if (this._envKey !== key || !this._envIsHDRI || this._hdriTex !== hdri) {
+        try {
+          let entry = this._envCache.get(key);
+          if (!entry || !entry.rt) {
+            if (!this._pmrem) this._pmrem = new THREE.PMREMGenerator(this._renderer);
+            const rt = this._pmrem.fromEquirectangular(hdri);
+            entry = { rt };
+            this._envCache.set(key, entry);
+          }
+          // Drop the procedural fallback texture/RT now that HDRI is active.
+          if (this._envTex) { this._envTex.dispose(); this._envTex = null; }
+          if (this._envRT && this._envRT !== entry.rt && !this._isCachedRT(this._envRT)) {
+            this._envRT.dispose();
+          }
+          this._envRT = entry.rt;
+          this._hdriTex = hdri;
+          this._envKey = key;
+          this._envIsHDRI = true;
+          this.scene.environment = entry.rt.texture;
+          this.scene.background = hdri;
+        } catch (e) {
+          // IBL is an enhancement; direct lights keep the scene lit without it.
+          this._envIsHDRI = false;
+          this._hdriTex = null;
+        }
+      }
+      if (this._envIsHDRI) {
+        const c = this._cur || this._target;
+        if (c) this._applyBackground(c);
+        return;
+      }
+    }
+    // ---- procedural fallback ------------------------------------------------
+    this._envIsHDRI = false;
+    this._envKey = key;
+    if (!this._renderer) {
+      if (this.scene.background === this._hdriTex) this.scene.background = this._bg;
+      this._hdriTex = null;
+      return;
+    }
     try {
-      const tex = buildEnvTexture(this._target);
+      const src = this._target || this._compute();
+      const tex = buildEnvTexture(src);
       if (!tex) return;
       if (!this._pmrem) this._pmrem = new THREE.PMREMGenerator(this._renderer);
       const rt = this._pmrem.fromEquirectangular(tex);
-      if (this._envRT) this._envRT.dispose();
+      if (this._envRT && !this._isCachedRT(this._envRT)) this._envRT.dispose();
       if (this._envTex) this._envTex.dispose();
       this._envTex = tex;
       this._envRT = rt;
+      this._hdriTex = null;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = this._cur ? this._cur.envI : this._target.envI;
+      this.scene.background = this._bg;
+      this.scene.environmentIntensity = src.envI;
     } catch (e) {
-      // IBL is an enhancement; direct lights keep the scene lit without it.
       this._envRT = null;
     }
+  }
+
+  _isCachedRT(rt) {
+    for (const entry of this._envCache.values()) {
+      if (entry && entry.rt === rt) return true;
+    }
+    return false;
+  }
+
+  _applyBackground(c) {
+    if (!this._envIsHDRI || !this._hdriTex) return;
+    try {
+      this.scene.backgroundIntensity = c.bgI;
+      this.scene.backgroundBlurriness = c.bgBlur;
+    } catch { /* older three */ }
   }
 
   // -- preset maths -----------------------------------------------------------
@@ -683,15 +774,26 @@ export class Environment {
       return c.lerp(g, f);
     };
     const horizon = grey(t.horizon);
+    const nightLike = this.isNightLike(t);
     const cloudCol = new THREE.Color(0xffffff)
       .lerp(new THREE.Color(0x59626e), w.cloudDark)
-      .lerp(new THREE.Color(t.horizon), this.isNightLike(t) ? 0.55 : 0.22);
+      .lerp(new THREE.Color(t.horizon), nightLike ? 0.55 : 0.22);
+
+    // HDRI IBL already carries strong diffuse+specular sky light, so direct
+    // fill lights are cut back to avoid a washed-out, overbright image.
+    const hdri = this._envIsHDRI;
+    const key = this._pickHDRIKey();
+    const bgLook = BG_LOOK[key] || BG_LOOK.day;
+    const bgI = clamp(bgLook.i * (1 - w.grey * 0.32) * (1 - w.rain * 0.12), 0.2, 1.05);
+    const bgBlur = clamp(bgLook.blur + w.cloud * 0.1 + w.rain * 0.12
+      + Math.max(0, w.fogAdd - 0.002) * 14, 0, 0.6);
 
     return {
       sunDir,
-      sunI: t.sunI * w.sunF,
-      hemiI: t.hemiI * w.hemiF,               // rain = darker hemisphere (wet look)
-      ambI: t.ambI * (0.6 + 0.4 * w.hemiF),
+      sunI: t.sunI * w.sunF * (hdri ? 0.9 : 1),
+      // rain = darker hemisphere (wet look)
+      hemiI: t.hemiI * w.hemiF * (hdri ? 0.4 : 1),
+      ambI: t.ambI * (0.6 + 0.4 * w.hemiF) * (hdri ? 0.35 : 1),
       fogDensity: Math.min(t.fogBase + w.fogAdd, 0.016),
       stars: t.stars * w.starF,
       flood: clamp(t.flood + w.floodAdd, 0, 1),
@@ -700,8 +802,11 @@ export class Environment {
       discScale: t.discScale,
       // Sun/moon disc is occluded by cloud cover, not just greyed.
       discOp: (1 - w.grey * 0.7) * (1 - w.cloud * 0.88)
-        * (this.isNightLike(t) ? 0.95 : 1),
-      envI: clamp(w.hemiF * (this.isNightLike(t) ? 0.35 : 1), 0.1, 1),
+        * (nightLike ? 0.95 : 1),
+      envI: hdri
+        ? clamp((nightLike ? 0.62 : 0.95) * (0.55 + 0.45 * w.hemiF), 0.06, 1.05)
+        : clamp(w.hemiF * (nightLike ? 0.35 : 1), 0.1, 1),
+      bgI, bgBlur,
       shadowI: clamp(t.shadowF * w.shadowI, 0, 1),
       // Ground mist: rain spray haze, plus fog banks in fog presets.
       mist: clamp(w.rain * 0.07 + Math.max(0, w.fogAdd - 0.002) * 6, 0, 0.11),
@@ -779,14 +884,28 @@ export class Environment {
       this.scene.fog.color.copy(c.fog);
       this.scene.fog.density = c.fogDensity;
     }
-    this._bg.copy(c.horizon); // background matches the horizon line
-    // Wet-look: dim image-based lighting if the integrator set an environment.
+    // Background: real HDRI when active (intensity/blur lerp with weather),
+    // else the gradient colour matching the horizon line.
+    if (this._envIsHDRI && this._hdriTex) {
+      this._applyBackground(c);
+    } else {
+      this._bg.copy(c.horizon);
+      if (this.scene.background !== this._bg && this.scene.background === this._hdriTex) {
+        this.scene.background = this._bg;
+      }
+      try {
+        this.scene.backgroundIntensity = 1;
+        this.scene.backgroundBlurriness = 0;
+      } catch { /* older three */ }
+    }
+    this._sky.visible = !this._envIsHDRI; // procedural dome is fallback only
     try { this.scene.environmentIntensity = c.envI; } catch { /* older three */ }
 
     this._discMat.color.copy(c.disc);
     this._discMat.opacity = c.discOp;
     this._disc.scale.setScalar(c.discScale);
-    this._disc.visible = c.discOp > 0.02;
+    // HDRI already contains the sun/moon; avoid a mismatched second disc.
+    this._disc.visible = c.discOp > 0.02 && !this._envIsHDRI;
 
     this._starMat.opacity = c.stars;
     this._stars.visible = c.stars > 0.01;
@@ -810,8 +929,8 @@ export class Environment {
       this.sun.shadow.intensity = c.shadowI;
       this.sun.shadow.radius = 2 + (1 - c.shadowI) * 7;
       const el = Math.max(this._timePreset.el, 4);
-      this.sun.shadow.normalBias = 0.03 + clamp((18 - el) / 18, 0, 1) * 0.09;
-      const want = (this._q.shadowExtent || 80) * (el < 16 ? 1.4 : 1);
+      this.sun.shadow.normalBias = 0.02 + clamp((18 - el) / 18, 0, 1) * 0.06;
+      const want = (this._q.shadowExtent || 58) * (el < 16 ? 1.3 : 1);
       if (Math.abs(want - (this._shadowExtentCur || 0)) > 2) {
         this._shadowExtentCur = want;
         const cam = this.sun.shadow.camera;
@@ -839,12 +958,12 @@ export class Environment {
 
     // Sun + shadow frustum follow the focus, snapped to shadow-texel steps
     // so shadow edges don't shimmer as the car moves.
-    const e = this._shadowExtentCur || this._q.shadowExtent || 80;
+    const e = this._shadowExtentCur || this._q.shadowExtent || 58;
     const snap = this._q.shadow ? (e * 2) / this._q.shadow : 1;
     const fx = Math.round(this._focus.x / snap) * snap;
     const fz = Math.round(this._focus.z / snap) * snap;
     this.sun.target.position.set(fx, 0, fz);
-    this.sun.position.set(fx, 0, fz).addScaledVector(this._cur.sunDir, 220);
+    this.sun.position.set(fx, 0, fz).addScaledVector(this._cur.sunDir, 190);
     this.sun.target.updateMatrixWorld();
   }
 
@@ -929,7 +1048,14 @@ export class Environment {
     const changed = this.timeOfDay !== prevTime || this.weather !== prevWeather
       || this.clockHour !== prevClock || this.weatherPreset !== prevPreset;
     this._publishGameplay();
-    if (changed) this._buildEnvMap();
+    if (changed) {
+      const before = `${this._envIsHDRI}|${this._envKey}|${this._hdriTex ? 1 : 0}`;
+      this._buildEnvMap();
+      if (before !== `${this._envIsHDRI}|${this._envKey}|${this._hdriTex ? 1 : 0}`) {
+        // HDRI vs procedural changes the lighting balance; recompute target.
+        this._target = this._compute();
+      }
+    }
     if (opts && opts.instant) {
       this._cur = this._compute();
       this._apply();
@@ -987,13 +1113,27 @@ export class Environment {
     this._disposed = true;
     this.scene.remove(this.sun, this.sun.target, this.hemi, this.ambient, this.group);
     if (this.scene.fog && this.scene.fog.isFogExp2) this.scene.fog = null;
-    if (this.scene.background === this._bg) this.scene.background = null;
+    if (this.scene.background === this._bg || this.scene.background === this._hdriTex) {
+      this.scene.background = null;
+    }
     if (this._envRT && this.scene.environment === this._envRT.texture) {
       this.scene.environment = null;
     }
-    if (this._envRT) { this._envRT.dispose(); this._envRT = null; }
+    // Dispose only resources we own: PMREM render targets, the procedural
+    // canvas texture, and the generator. The shared HDRI DataTexture from
+    // assetLoader stays cached for other scenes.
+    const cached = this._isCachedRT(this._envRT);
+    if (this._envRT && !cached) this._envRT.dispose();
+    for (const entry of this._envCache.values()) {
+      if (entry && entry.rt) entry.rt.dispose();
+    }
+    this._envCache.clear();
+    this._envRT = null;
     if (this._envTex) { this._envTex.dispose(); this._envTex = null; }
     if (this._pmrem) { this._pmrem.dispose(); this._pmrem = null; }
+    this._hdriTex = null;
+    this._envIsHDRI = false;
+    this._envKey = null;
     this.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);

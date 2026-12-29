@@ -15,6 +15,7 @@
 // (|lateral| must exceed barrierLateral + 4), otherwise by exact distance
 // to the sampled centreline segments. All branding is fictional.
 import * as THREE from 'three';
+import { buildGrass } from './grass.js';
 
 /* ------------------------------------------------------------------ utils */
 
@@ -1467,7 +1468,7 @@ function placeStructure(ctx, group, obj, progress, preferredSide, lateral, halfW
  *                           racingLine, sampleSurface…)
  * @param {THREE.Scene} [scene]  added to when provided
  * @param {object} [opts]  {quality:'low'|'medium'|'high'|'ultra'|number, seed}
- * @returns {{group:THREE.Group, dispose:Function, stats:object, theme:string}}
+ * @returns {{group:THREE.Group, dispose:Function, update:Function, stats:object, theme:string}}
  */
 export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = {}) {
   const ctx = makeContext(trackDef, trackObj, opts);
@@ -1535,6 +1536,22 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
   Object.assign(stats, buildHorizon(ctx, group));
   stats.blimp = buildBlimp(ctx, group);
 
+  /* Instanced 3D grass blades on the grass runoff (self-animating wind; the
+     returned update(dt, elapsed) can drive the wind clock explicitly). */
+  let grass = null;
+  try {
+    grass = buildGrass(trackDef, trackObj, null, { quality: opts.quality, seed: `${trackDef?.id ?? 'web-ac'}:grass` });
+    group.add(grass.group);
+    stats.grass = grass.count;
+  } catch (e) {
+    console.warn('[web-ac] grass build failed', e);
+    grass = null;
+    stats.grass = 0;
+  }
+  function update(dt, elapsed) {
+    if (grass) grass.update(dt, elapsed);
+  }
+
   if (scene && typeof scene.add === 'function') scene.add(group);
 
   let disposed = false;
@@ -1542,18 +1559,22 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
     if (disposed) return;
     disposed = true;
     group.removeFromParent();
+    if (grass) { try { grass.dispose(); } catch { /* ignore */ } grass = null; }
     const done = new Set();
     const kill = (o) => { if (o && !done.has(o)) { done.add(o); o.dispose?.(); } };
     for (const d of ctx.disposables) kill(d);
     group.traverse((o) => {
       kill(o.geometry);
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of mats) { kill(m.map); kill(m.emissiveMap); kill(m); }
+      for (const m of mats) {
+        kill(m.map); kill(m.normalMap); kill(m.roughnessMap); kill(m.metalnessMap);
+        kill(m.aoMap); kill(m.emissiveMap); kill(m);
+      }
       if (o.isInstancedMesh) kill(o);
     });
     group.clear();
   }
-  return { group, dispose, stats, theme: ctx.themeName };
+  return { group, dispose, update, stats, theme: ctx.themeName };
 }
 
 export default buildScenery;

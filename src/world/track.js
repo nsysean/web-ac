@@ -11,6 +11,7 @@
 // can reuse it. buildTrack() adds the meshes and the fast surface sampler.
 
 import * as THREE from 'three';
+import { getTextureSet } from './assetLoader.js';
 
 export const SURFACE_GRIP = { asphalt: 1.0, kerb: 0.85, pit: 0.95, grass: 0.45, gravel: 0.3 };
 
@@ -430,6 +431,42 @@ function buildTextures(quality, trackName, palette) {
   return tex;
 }
 
+// Real PBR sets from assetLoader are shared singletons, so each material gets
+// its own texture clones (sharing the underlying GPU image) with its own repeat.
+function safeTextureSet(name) {
+  try { return getTextureSet(name) || null; } catch { return null; }
+}
+
+function applyPbrSet(mat, set, {
+  repeatX = 1, repeatY = 1, aniso = 8, normal = 0.8, roughness = 1, ao = true,
+} = {}) {
+  if (!mat || !set || !set.map) return false;
+  const clone = (src) => {
+    const t = src.clone();
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    t.anisotropy = aniso;
+    t.needsUpdate = true;
+    return t;
+  };
+  mat.map = clone(set.map);
+  if (set.normalMap) {
+    mat.normalMap = clone(set.normalMap);
+    if (mat.normalScale) mat.normalScale.set(normal, normal);
+  }
+  if (set.arm) {
+    const armTex = clone(set.arm); // R = AO, G = roughness, B = metalness
+    mat.roughnessMap = armTex;
+    if (ao) mat.aoMap = armTex; // aoMap reads channel 0 (uv) in r188
+  }
+  mat.roughness = roughness;
+  mat.metalness = 0;
+  mat.color.setHex(0xffffff);
+  mat.userData.pbr = true;
+  mat.needsUpdate = true;
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Geometry helpers (merged ribbons / quad soups; no per-segment meshes)
 // ---------------------------------------------------------------------------
@@ -680,18 +717,46 @@ export function buildTrack(trackDef, scene, opts = {}) {
   function buildGeometry() {
     const palette = trackPalette(trackDef);
     const tex = buildTextures(quality, trackDef.name, palette);
+    const aniso = quality === 0 ? 2 : quality === 1 ? 4 : 8;
+    const pbr = { asphalt: safeTextureSet('asphalt'), grass: safeTextureSet('grass'), gravel: safeTextureSet('gravel') };
     const std = (params) => new THREE.MeshStandardMaterial(params);
     const flat = (params) => new THREE.MeshStandardMaterial({
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...params,
     });
+
+    // Grass ground bounds are needed for the ground texture tiling below.
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of samples) {
+      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
+      if (s.z < minZ) minZ = s.z; if (s.z > maxZ) maxZ = s.z;
+    }
+    const groundSize = Math.max(maxX - minX, maxZ - minZ) + 900;
+
     const matAsphalt = flat({ map: tex.asphalt, color: tex.asphalt ? 0xffffff : 0x333336, roughness: 0.94, name: 'trackAsphalt' });
     matAsphalt.userData.isRoad = true;
+    // Road ribbon u spans the width (0..1) and v repeats every 12 m.
+    // Tile the 1024px asphalt ~4 m across and ~4 m along (repeat.y = 12/4).
+    if (applyPbrSet(matAsphalt, pbr.asphalt, {
+      repeatX: Math.max(1, Math.round(width / 4)), repeatY: 3, aniso, normal: 0.65, roughness: 0.92,
+    }) && tex.asphalt) tex.asphalt.dispose();
     materials.asphalt = matAsphalt;
     const matKerb = flat({ map: tex.kerb, color: tex.kerb ? 0xffffff : 0xc0272d, roughness: 0.85 });
     const matApron = flat({ map: tex.apron, color: tex.apron ? 0xffffff : 0x1e7a46, roughness: 0.92 });
     const matPit = flat({ map: tex.concrete, color: tex.concrete ? 0xffffff : 0xa9a9a2, roughness: 0.95 });
     const matGrass = std({ map: tex.grass, color: tex.grass ? 0xffffff : 0x4a7a34, roughness: 1 });
+    const GRASS_TILE_M = 6.5; // ~6.5 m per grass texture tile reads detailed from the chase camera
+    if (applyPbrSet(matGrass, pbr.grass, {
+      repeatX: groundSize / GRASS_TILE_M, repeatY: groundSize / GRASS_TILE_M, aniso, normal: 0.85, roughness: 1,
+    })) {
+      if (tex.grass) tex.grass.dispose();
+    } else if (tex.grass) {
+      tex.grass.repeat.set(groundSize / 22, groundSize / 22);
+    }
     const matGravel = flat({ map: tex.gravel, color: tex.gravel ? 0xffffff : 0xb39a72, roughness: 1 });
+    // Gravel UVs are already in metres/8, so a 1.5x repeat gives ~5.3 m tiles.
+    if (applyPbrSet(matGravel, pbr.gravel, {
+      repeatX: 1.5, repeatY: 1.5, aniso, normal: 0.9, roughness: 1,
+    }) && tex.gravel) tex.gravel.dispose();
     const matWhite = flat({ color: 0xececea, roughness: 0.8 });
     const matArmco = std({ map: tex.armco, color: tex.armco ? 0xffffff : 0x9aa0a4, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide });
     const matConcrete = std({ color: 0xb9b7b0, roughness: 0.95, side: THREE.DoubleSide });
@@ -720,13 +785,6 @@ export function buildTrack(trackDef, scene, opts = {}) {
     });
 
     // Grass ground: one huge plane under everything.
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const s of samples) {
-      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
-      if (s.z < minZ) minZ = s.z; if (s.z > maxZ) maxZ = s.z;
-    }
-    const groundSize = Math.max(maxX - minX, maxZ - minZ) + 900;
-    if (tex.grass) tex.grass.repeat.set(groundSize / 22, groundSize / 22);
     const ground = addMesh(new THREE.PlaneGeometry(groundSize, groundSize), matGrass);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -1182,7 +1240,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
       if (obj.geometry) obj.geometry.dispose();
       const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
       for (const mat of mats) {
-        if (mat.map) mat.map.dispose();
+        const texs = new Set([mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap,
+          mat.aoMap, mat.emissiveMap, mat.alphaMap].filter(Boolean));
+        for (const t of texs) t.dispose?.();
         mat.dispose();
       }
       if (obj.isInstancedMesh && obj.dispose) obj.dispose();

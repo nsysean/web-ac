@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import * as parts from './carMeshParts.js';
 import * as cockpitModule from './cockpit.js';
+import * as carModel from './carModel.js';
 
 // ---------------------------------------------------------------- helpers
 
@@ -493,24 +494,50 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   bodyGroup.add(sprung);
   root.add(bodyGroup);
 
-  // --- body via parts team, fallback on any failure ---
-  let body = null;
-  try {
-    if (typeof parts.buildBody === 'function') body = parts.buildBody(carDef, color);
-  } catch (err) { console.warn('[carMesh] buildBody failed, using fallback', err); }
-  if (!body || !body.group) {
-    try { body = fallbackBody(carDef, color, dims); }
-    catch (err) { console.warn('[carMesh] fallback body failed', err); body = null; }
+  // --- body: real GLB for closed-body cars, procedural otherwise/fallback ---
+  // The formula class and the 312T keep their procedural open-wheel bodies.
+  const useModelPath = carDef.class !== 'formula' && carDef.id !== 'ferrari-312t'
+    && !carDef.noModel;
+  let modelResult = null;
+  if (useModelPath) {
+    try {
+      if (typeof carModel.buildCarFromModel === 'function') {
+        modelResult = carModel.buildCarFromModel(carDef, color, { quality, number });
+      }
+    } catch (err) {
+      console.warn('[carMesh] carModel failed, using procedural body', err);
+      modelResult = null;
+    }
   }
-  if (!body || !body.group) { // last resort: never return empty
-    const g = new THREE.Group();
-    g.add(box(dims.widthM, 0.55, dims.lengthM, paintMaterial(color), 0, 0.45, 0));
-    body = { group: g, brakeLights: [], headlights: [], materials: {} };
+  let body = null;
+  if (modelResult && modelResult.group) {
+    body = {
+      group: modelResult.group,
+      brakeLights: modelResult.brakeLights || [],
+      headlights: modelResult.headlights || [],
+      materials: modelResult.materials || {},
+      usedModel: true,
+    };
+  } else {
+    modelResult = null;
+    try {
+      if (typeof parts.buildBody === 'function') body = parts.buildBody(carDef, color);
+    } catch (err) { console.warn('[carMesh] buildBody failed, using fallback', err); }
+    if (!body || !body.group) {
+      try { body = fallbackBody(carDef, color, dims); }
+      catch (err) { console.warn('[carMesh] fallback body failed', err); body = null; }
+    }
+    if (!body || !body.group) { // last resort: never return empty
+      const g = new THREE.Group();
+      g.add(box(dims.widthM, 0.55, dims.lengthM, paintMaterial(color), 0, 0.45, 0));
+      body = { group: g, brakeLights: [], headlights: [], materials: {} };
+    }
   }
   sprung.add(body.group);
 
   // --- livery / number roundels (defensive; parts may already liveried) ---
-  if (number != null && typeof parts.makeLiveryTexture === 'function') {
+  // The model path places its own door roundels when opts.number is given.
+  if (!body.usedModel && number != null && typeof parts.makeLiveryTexture === 'function') {
     try {
       const tex = parts.makeLiveryTexture(carDef, color, number);
       if (tex) {
@@ -589,8 +616,8 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   const halfBase = dims.wheelbaseM / 2;
   const trackOf = (front) => Math.max(0.3,
     dims.widthM / 2 - tune.inset[front ? 0 : 1] - tyreWidthOf(carDef, front) / 2);
-  const trackF = trackOf(true);
-  const trackR = trackOf(false);
+  let trackF = trackOf(true);
+  let trackR = trackOf(false);
   const corners = [
     { x: -trackF, z: -halfBase, front: true },   // fl
     { x: trackF, z: -halfBase, front: true },    // fr
@@ -599,31 +626,82 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   ];
   const wheels = [];
   const steerPivots = [];
-  for (const c of corners) {
-    const pivot = new THREE.Group();
-    pivot.rotation.order = 'YXZ'; // steer yaw outside, camber inside
-    // Hub at loaded radius; squash lives on the (non-spinning) pivot so
-    // the contact patch stays planted instead of orbiting with the wheel.
-    pivot.position.set(c.x, dims.wheelRadius * tune.squash, c.z);
-    pivot.scale.y = tune.squash;
-    const camber = THREE.MathUtils.degToRad(tune.camber[c.front ? 0 : 1]);
-    pivot.rotation.z = Math.sign(c.x) * camber; // top of tyre leans inboard
-    pivot.userData.side = Math.sign(c.x);
-    pivot.userData.camber = pivot.rotation.z;
-    let wheel = null;
+  let modelWheelsWired = false;
+  if (body.usedModel && modelResult && Array.isArray(modelResult.wheels)
+      && modelResult.wheels.length === 4 && Array.isArray(modelResult.steerPivots)
+      && modelResult.steerPivots.length === 2) {
     try {
-      if (typeof parts.buildWheel === 'function') wheel = parts.buildWheel(carDef, c.front);
-    } catch (err) { console.warn('[carMesh] buildWheel failed, using fallback', err); }
-    if (!wheel) {
-      try { wheel = fallbackWheel(carDef, c.front, dims); }
-      catch { wheel = new THREE.Group(); }
+      const pivots = [];
+      for (const w of modelResult.wheels) {
+        const pivot = w && w.parent; // spin group -> pivot group
+        if (!pivot) throw new Error('wheel missing pivot');
+        pivots.push(pivot);
+      }
+      for (const p of pivots) {
+        // Reparent pivots from the sprung body to the car root so the model
+        // shell rolls/pitches around the wheels while the tyres stay planted.
+        if (p.parent !== root) root.add(p);
+        const sign = Math.sign(p.position.x) || 1;
+        p.userData = p.userData || {};
+        p.userData.side = sign;
+        if (!Number.isFinite(p.userData.camber)) p.userData.camber = 0;
+      }
+      // carModel orders wheels/pivots [fl, fr, rl, rr] (front first, x asc).
+      for (const w of modelResult.wheels) wheels.push(w);
+      for (const p of modelResult.steerPivots) steerPivots.push(p);
+      trackF = Math.max(0.3,
+        (Math.abs(pivots[0].position.x) + Math.abs(pivots[1].position.x)) / 2);
+      trackR = Math.max(0.3,
+        (Math.abs(pivots[2].position.x) + Math.abs(pivots[3].position.x)) / 2);
+      modelWheelsWired = true;
+    } catch (err) {
+      console.warn('[carMesh] model wheel integration failed, using procedural wheels', err);
+      for (const w of wheels) {
+        try { w.parent?.parent?.removeFromParent?.(); } catch { /* ignore */ }
+      }
+      wheels.length = 0;
+      steerPivots.length = 0;
+      modelWheelsWired = false;
     }
-    // No mirroring: parts/fallback wheels are finished on both faces, and
-    // a -1 scale flips winding/normals for no visual gain.
-    pivot.add(wheel);
-    root.add(pivot);
-    wheels.push(wheel);
-    if (c.front) steerPivots.push(pivot);
+  }
+  if (!modelWheelsWired) {
+    for (const c of corners) {
+      const pivot = new THREE.Group();
+      pivot.rotation.order = 'YXZ'; // steer yaw outside, camber inside
+      // Hub at loaded radius; squash lives on the (non-spinning) pivot so
+      // the contact patch stays planted instead of orbiting with the wheel.
+      pivot.position.set(c.x, dims.wheelRadius * tune.squash, c.z);
+      pivot.scale.y = tune.squash;
+      const camber = THREE.MathUtils.degToRad(tune.camber[c.front ? 0 : 1]);
+      pivot.rotation.z = Math.sign(c.x) * camber; // top of tyre leans inboard
+      pivot.userData.side = Math.sign(c.x);
+      pivot.userData.camber = pivot.rotation.z;
+      let wheel = null;
+      try {
+        if (typeof parts.buildWheel === 'function') wheel = parts.buildWheel(carDef, c.front);
+      } catch (err) { console.warn('[carMesh] buildWheel failed, using fallback', err); }
+      if (!wheel) {
+        try { wheel = fallbackWheel(carDef, c.front, dims); }
+        catch { wheel = new THREE.Group(); }
+      }
+      // No mirroring: parts/fallback wheels are finished on both faces, and
+      // a -1 scale flips winding/normals for no visual gain.
+      pivot.add(wheel);
+      root.add(pivot);
+      wheels.push(wheel);
+      if (c.front) steerPivots.push(pivot);
+    }
+  }
+
+  // Visual wheelbase of the real model (scaled), used for Ackermann and the
+  // blob-shadow contact patches; physics dims stay authoritative elsewhere.
+  let udDims = dims;
+  if (modelWheelsWired && steerPivots.length === 2 && wheels.length === 4) {
+    const rearPivot = wheels[2]?.parent?.parent;
+    if (rearPivot) {
+      const wb = Math.abs(rearPivot.position.z - steerPivots[0].position.z);
+      if (wb > 1.2 && wb < 4.5) udDims = { ...dims, wheelbaseM: wb };
+    }
   }
 
   // --- lights ---
@@ -647,7 +725,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   }
 
   if (opts.blobShadow !== false && typeof document !== 'undefined') {
-    try { root.add(makeBlobShadow(dims, trackF, trackR)); } catch { /* grounding aid only */ }
+    try { root.add(makeBlobShadow(udDims, trackF, trackR)); } catch { /* grounding aid only */ }
   }
 
   setShadows(root, castShadows);
@@ -669,7 +747,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   ud.carDef = carDef;
   ud.colorHex = color;
   ud.number = number;
-  ud.dims = dims;
+  ud.dims = udDims;
   ud.materials = body.materials || {};
   ud.headlightsOn = false;
   ud._brakeRecords = brakeRecords;
@@ -864,14 +942,41 @@ export function syncCarMesh(group, state, dt) {
 /** Free geometries/materials/textures owned by a built car group. */
 export function disposeCarMesh(group) {
   if (!group) return;
-  group.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-    for (const m of mats) {
-      if (m.map && ![...blobCache.values()].includes(m.map)) m.map.dispose();
-      m.dispose();
+  const blobTextures = new Set(blobCache.values());
+  const disposedGeo = new Set();
+  const disposedMat = new Set();
+  const disposedTex = new Set();
+  const disposeGeom = (g) => {
+    if (!g || disposedGeo.has(g)) return;
+    disposedGeo.add(g);
+    // Model geometries are clone-shared with the template: never free them.
+    if (g.userData && g.userData.__sharedGeometry) return;
+    g.dispose();
+  };
+  const disposeMat = (m) => {
+    if (!m || disposedMat.has(m)) return;
+    disposedMat.add(m);
+    // Static upgraded materials are cached across every car on the grid.
+    if (m.userData && m.userData.__sharedMaterial) return;
+    const map = m.map;
+    if (map && !blobTextures.has(map) && !(map.userData && map.userData.__shared)
+        && !disposedTex.has(map)) {
+      disposedTex.add(map);
+      try { map.dispose(); } catch { /* ignore */ }
     }
+    m.dispose();
+  };
+  group.traverse((o) => {
+    if (o.geometry) disposeGeom(o.geometry);
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) disposeMat(m);
   });
+  // Light materials cloned by collectLights replace the original per-car
+  // mesh materials, so free the originals through the materials map too.
+  const mats = group.userData && group.userData.materials;
+  if (mats && typeof mats === 'object') {
+    for (const m of Object.values(mats)) disposeMat(m);
+  }
 }
 
 export default buildCarMesh;

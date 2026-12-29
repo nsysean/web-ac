@@ -10,13 +10,19 @@
 //
 // Pipeline (enabled):
 //   1. scene -> RGBA16F HalfFloat RT (+ DepthTexture), linear HDR
-//   2. half-res depth SSAO (12/8 samples, hash rotation) + 3x3 blur
-//   3. quarter-res screen-space god rays (radial blur of far-depth bright mask)
-//   4. composite: AO (0.7) + exponential height fog w/ HG sun in-scatter + god rays
-//   5. HDR bloom: threshold+soft-knee extract, separable Gaussian (half),
+//   2. half-res depth SSAO (20/10 samples, hemisphere kernel, adaptive radius,
+//      fade) + short sun contact-shadow march (high only) + 2-pass depth-aware blur
+//   3. low-res SSGI approximation: quarter/eighth-res blurred scene colour,
+//      injected as bounced light modulated by AO
+//   4. quarter-res screen-space god rays (radial blur of sky/far bright mask,
+//      32/18 jittered steps) + additive sun glare/veil halo in composite
+//   5. composite: AO + SSGI bounce + exponential height fog w/ HG sun in-scatter
+//      + god rays + glare
+//   6. HDR bloom: threshold+soft-knee extract, separable Gaussian (half),
 //      wider quarter-res blur (high only)
-//   6. ACES filmic (three fit) + linear->sRGB + vignette + dither -> LDR RT
-//   7. light FXAA -> screen
+//   7. ACES filmic (three fit) + linear->sRGB + CA + filmic S-curve/vibrance
+//      + vignette + dither -> LDR RT
+//   8. sharpen + light FXAA -> screen
 //
 // Any WebGL2 / float-RT / shader failure self-disables and falls back to
 // renderer.setRenderTarget(null); renderer.render(scene, camera).
@@ -24,8 +30,8 @@
 import * as THREE from 'three';
 
 const EMPTY_PARAMS = { dt: 0, environment: null };
-const SSAO_MAX = 12;
-const GOD_MAX = 24;
+const SSAO_MAX = 24;
+const GOD_MAX = 32;
 const FAIL = { postfx: 'failed' };
 
 const FS_VERT = /* glsl */`
@@ -55,6 +61,9 @@ uniform float uRadius;
 uniform float uBias;
 uniform float uPower;
 uniform int uSamples;
+uniform vec3 uSunDirView;
+uniform float uContact;
+uniform float uContactDist;
 varying vec2 vUv;
 
 ${HASH_GLSL}
@@ -88,6 +97,14 @@ void main() {
   n = nl > 1e-12 ? n / nl : vec3(0.0, 0.0, 1.0);
   if (dot(n, -p) < 0.0) n = -n;
 
+  // Adaptive radius/bias: wider footprint and softer contacts with distance,
+  // which keeps SSAO stable on far geometry without haloing near geometry.
+  float depthAbs = abs(p.z);
+  float depthScale = clamp(depthAbs * 0.02, 0.0, 2.5);
+  float radius = uRadius * (1.0 + depthScale * 0.6);
+  float bias = uBias * (1.0 + depthScale * 1.5);
+  float fade = 1.0 - smoothstep(30.0, 110.0, depthAbs);
+
   float rnd = hash12(gl_FragCoord.xy) * 6.28318530718;
   float cs = cos(rnd);
   float sn = sin(rnd);
@@ -111,8 +128,8 @@ void main() {
     float ry = sx * sn + sy * cs;
     vec3 dir = t * rx + b * ry + n * sz;
 
-    float scale = mix(0.25, 1.0, t01);
-    vec3 sp = p + dir * (uRadius * scale);
+    float scale = mix(0.2, 1.0, t01 * t01);
+    vec3 sp = p + n * bias + dir * (radius * scale);
 
     vec4 clip = uProj * vec4(sp, 1.0);
     if (clip.w <= 0.0) continue;
@@ -121,28 +138,92 @@ void main() {
 
     float sd = texture2D(tDepth, suv).x;
     float geomZ = -linDepth(sd);
-    float rangeCheck = smoothstep(0.0, 1.0, uRadius / max(abs(p.z - geomZ), 1e-4));
-    if (geomZ > sp.z + uBias) occ += rangeCheck;
+    float rangeCheck = smoothstep(0.0, 1.0, radius / max(abs(p.z - geomZ), 1e-4));
+    if (geomZ > sp.z + bias) occ += rangeCheck;
   }
 
   float ao = clamp(1.0 - occ * invSamples, 0.0, 1.0);
-  ao = pow(ao, uPower);
+  ao = mix(1.0, pow(ao, uPower), fade);
+
+  // Short screen-space contact shadow march toward the sun (high quality).
+  if (uContact > 0.001 && uSunDirView.z < -0.05) {
+    vec3 origin = p + n * (bias * 1.5);
+    float stepLen = uContactDist / 6.0;
+    float occC = 0.0;
+    for (int j = 0; j < 6; j++) {
+      float dist = (float(j) + 0.5) * stepLen;
+      vec3 rp = origin + uSunDirView * dist;
+      vec4 clip = uProj * vec4(rp, 1.0);
+      if (clip.w <= 0.0) break;
+      vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
+      if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) break;
+      float gz = -linDepth(texture2D(tDepth, suv).x);
+      float diff = gz - rp.z;
+      if (diff > 0.015 && diff < uContactDist * 0.75) {
+        occC += 1.0 - dist / uContactDist;
+      }
+    }
+    occC = clamp(occC / 3.0, 0.0, 1.0);
+    ao *= 1.0 - occC * uContact;
+  }
+
   gl_FragColor = vec4(vec3(ao), 1.0);
 }
 `;
 
 const AO_BLUR_FRAG = /* glsl */`
 uniform sampler2D tAO;
+uniform sampler2D tDepth;
+uniform vec2 uDirection;
+uniform float uNear;
+uniform float uFar;
+varying vec2 vUv;
+
+float linDepth(float d) {
+  float z = d * 2.0 - 1.0;
+  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
+}
+
+void main() {
+  float d0 = texture2D(tDepth, vUv).x;
+  if (d0 >= 0.9999) {
+    gl_FragColor = vec4(1.0);
+    return;
+  }
+  float z0 = linDepth(d0);
+  float tol = max(0.1, z0 * 0.03);
+  float sum = 0.0;
+  float wsum = 0.0;
+  for (int i = -2; i <= 2; i++) {
+    float fi = float(i);
+    vec2 uv = vUv + uDirection * fi;
+    float di = texture2D(tDepth, uv).x;
+    float w = exp(-fi * fi * 0.35);
+    if (di < 0.9999) {
+      float zi = linDepth(di);
+      w *= exp(-abs(zi - z0) / tol);
+    } else {
+      w *= 0.05;
+    }
+    sum += texture2D(tAO, uv).r * w;
+    wsum += w;
+  }
+  gl_FragColor = vec4(vec3(sum / max(wsum, 1e-4)), 1.0);
+}
+`;
+
+const SSGI_DOWN_FRAG = /* glsl */`
+uniform sampler2D tScene;
 uniform vec2 uTexel;
 varying vec2 vUv;
 void main() {
-  float sum = 0.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      sum += texture2D(tAO, vUv + vec2(float(x), float(y)) * uTexel).r;
-    }
-  }
-  gl_FragColor = vec4(vec3(sum / 9.0), 1.0);
+  vec2 o = uTexel;
+  vec3 c = texture2D(tScene, vUv + vec2(-o.x, -o.y)).rgb;
+  c += texture2D(tScene, vUv + vec2(o.x, -o.y)).rgb;
+  c += texture2D(tScene, vUv + vec2(-o.x, o.y)).rgb;
+  c += texture2D(tScene, vUv + vec2(o.x, o.y)).rgb;
+  c *= 0.25;
+  gl_FragColor = vec4(min(c, vec3(6.0)), 1.0);
 }
 `;
 
@@ -178,8 +259,8 @@ void main() {
     if (d >= 0.9999) {
       vec3 c = texture2D(tScene, p).rgb;
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      float bright = smoothstep(0.25, 1.5, lum);
-      acc += min(c, vec3(6.0)) * (bright * w);
+      float bright = smoothstep(0.28, 1.8, lum);
+      acc += min(c, vec3(12.0)) * (bright * w);
     }
   }
   acc /= max(wsum, 1e-4);
@@ -192,6 +273,7 @@ uniform sampler2D tScene;
 uniform sampler2D tDepth;
 uniform sampler2D tAO;
 uniform sampler2D tGod;
+uniform sampler2D tSSGI;
 uniform mat4 uProjInv;
 uniform mat4 uCamWorld;
 uniform vec3 uCamPos;
@@ -206,6 +288,12 @@ uniform float uSunHaze;
 uniform float uAOAmount;
 uniform vec3 uGodColor;
 uniform float uGodStrength;
+uniform vec3 uBounceTint;
+uniform float uSSGIAmount;
+uniform vec2 uSunUV;
+uniform vec3 uGlareColor;
+uniform float uGlareStrength;
+uniform float uAspect;
 varying vec2 vUv;
 
 void main() {
@@ -215,6 +303,15 @@ void main() {
   if (d < 0.9999) {
     float ao = texture2D(tAO, vUv).r;
     col *= mix(1.0, ao, uAOAmount);
+
+    // SSGI approximation: blurred local radiance injected into occluded areas,
+    // art-directed by uBounceTint (ground + sun mix).
+    if (uSSGIAmount > 0.001) {
+      vec3 bounce = min(texture2D(tSSGI, vUv).rgb, vec3(5.0));
+      float occ = clamp(1.0 - ao, 0.0, 1.0);
+      float mask = mix(0.15, 1.0, occ);
+      col += bounce * uBounceTint * (mask * uSSGIAmount);
+    }
 
     vec4 vp = uProjInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
     vec3 viewPos = vp.xyz / vp.w;
@@ -251,6 +348,25 @@ void main() {
 
   if (uGodStrength > 0.001) {
     col += texture2D(tGod, vUv).rgb * uGodColor * uGodStrength;
+  }
+
+  // Soft sun glare / veil halo around the projected sun, occluded by depth.
+  if (uGlareStrength > 0.001) {
+    float vis = 1.0;
+    if (uSunUV.x > 0.0 && uSunUV.x < 1.0 && uSunUV.y > 0.0 && uSunUV.y < 1.0) {
+      vec2 o = vec2(0.015, 0.015);
+      float vs = step(0.9999, texture2D(tDepth, uSunUV).x);
+      vs += step(0.9999, texture2D(tDepth, uSunUV + vec2(o.x, 0.0)).x);
+      vs += step(0.9999, texture2D(tDepth, uSunUV - vec2(o.x, 0.0)).x);
+      vs += step(0.9999, texture2D(tDepth, uSunUV + vec2(0.0, o.y)).x);
+      vs += step(0.9999, texture2D(tDepth, uSunUV - vec2(0.0, o.y)).x);
+      vis = vs / 5.0;
+    }
+    vec2 gd = (vUv - uSunUV) * vec2(uAspect, 1.0);
+    float g2 = dot(gd, gd);
+    float halo = exp(-g2 * 6.5) * 0.55 + 0.45 / (1.0 + g2 * 22.0);
+    halo *= 1.0 - smoothstep(0.75, 1.7, sqrt(g2));
+    col += uGlareColor * (halo * uGlareStrength * vis);
   }
 
   gl_FragColor = vec4(col, 1.0);
@@ -306,6 +422,10 @@ uniform float uBloomA;
 uniform float uBloomB;
 uniform float uVignette;
 uniform float uTime;
+uniform float uCA;
+uniform float uContrast;
+uniform float uSaturation;
+uniform float uVibrance;
 varying vec2 vUv;
 
 ${HASH_GLSL}
@@ -344,15 +464,45 @@ vec3 linearToSRGB(vec3 c) {
   return mix(hi, lo, 1.0 - step(vec3(0.0031308), c));
 }
 
+vec3 fetchHDR(vec2 uv) {
+  vec3 c = texture2D(tScene, uv).rgb;
+  c += texture2D(tBloomA, uv).rgb * uBloomA;
+  c += texture2D(tBloomB, uv).rgb * uBloomB;
+  return c;
+}
+
 void main() {
-  vec3 c = texture2D(tScene, vUv).rgb;
-  c += texture2D(tBloomA, vUv).rgb * uBloomA;
-  c += texture2D(tBloomB, vUv).rgb * uBloomB;
+  vec2 q = vUv - 0.5;
+  float r2 = dot(q, q);
+
+  // Edge-only chromatic aberration, sampled in linear HDR before tonemap.
+  vec3 c;
+  if (uCA > 0.00001) {
+    vec2 off = q * (r2 * uCA);
+    c.r = fetchHDR(vUv + off).r;
+    c.g = fetchHDR(vUv).g;
+    c.b = fetchHDR(vUv - off).b;
+  } else {
+    c = fetchHDR(vUv);
+  }
+
   c = acesFilmic(c);
   c = linearToSRGB(c);
   c = saturate3(c);
 
-  vec2 q = vUv - 0.5;
+  // Filmic grade in display space (single sRGB encode above, none after).
+  vec3 sc = c * c * (3.0 - 2.0 * c);
+  c = mix(c, sc, uContrast);
+  c = c * 0.99 + 0.006;
+
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, uSaturation);
+  float mx = max(c.r, max(c.g, c.b));
+  float mn = min(c.r, min(c.g, c.b));
+  float sat = (mx - mn) / max(mx, 1e-4);
+  c = mix(vec3(l), c, 1.0 + uVibrance * (1.0 - sat));
+  c = saturate3(c);
+
   float vig = 1.0 - dot(q, q) * uVignette;
   c *= saturate1(vig);
 
@@ -365,6 +515,7 @@ void main() {
 const FXAA_FRAG = /* glsl */`
 uniform sampler2D tImage;
 uniform vec2 uTexel;
+uniform float uSharpen;
 varying vec2 vUv;
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -402,7 +553,19 @@ void main() {
     texture2D(tImage, vUv + dir * 0.5).rgb
   );
   float lB = luma(rgbB);
-  gl_FragColor = vec4((lB < lMin || lB > lMax) ? rgbA : rgbB, 1.0);
+  vec3 outCol = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+
+  // Subtle unsharp mask on the final image.
+  if (uSharpen > 0.0001) {
+    vec3 nb = (
+      texture2D(tImage, vUv + vec2(uTexel.x, 0.0)).rgb +
+      texture2D(tImage, vUv - vec2(uTexel.x, 0.0)).rgb +
+      texture2D(tImage, vUv + vec2(0.0, uTexel.y)).rgb +
+      texture2D(tImage, vUv - vec2(0.0, uTexel.y)).rgb
+    ) * 0.25;
+    outCol += (outCol - nb) * uSharpen;
+  }
+  gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
 }
 `;
 
@@ -416,6 +579,11 @@ function isColorLike(c) {
 
 function isNum(n) {
   return typeof n === 'number' && isFinite(n);
+}
+
+function smoothstepJS(e0, e1, x) {
+  const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1);
+  return t * t * (3 - 2 * t);
 }
 
 export class PostFX {
@@ -432,14 +600,18 @@ export class PostFX {
     this._time = 0;
     this._rt = null;
     this._fbChecked = false;
+    this._aspect = 1;
 
     this._halfW = 1;
     this._halfH = 1;
     this._quarterW = 1;
     this._quarterH = 1;
+    this._ssgiW = 1;
+    this._ssgiH = 1;
 
     this._camPos = new THREE.Vector3();
     this._sunDir = new THREE.Vector3(0.35, 0.55, 0.45).normalize();
+    this._viewSunDir = new THREE.Vector3(0, 0, -1);
     this._sunUV = new THREE.Vector2(0.5, 0.5);
     this._vA = new THREE.Vector3();
     this._vB = new THREE.Vector3();
@@ -447,6 +619,9 @@ export class PostFX {
     this._sunColor = new THREE.Color().setRGB(1.0, 0.82, 0.62);
     this._fogColor = new THREE.Color().setRGB(0.42, 0.48, 0.56);
     this._godColor = new THREE.Color();
+    this._bounceTint = new THREE.Color().setRGB(0.5, 0.48, 0.4);
+    this._glareColor = new THREE.Color();
+    this._warmColor = new THREE.Color();
     this._camWorld = new THREE.Matrix4();
 
     this._prevOnShaderError = null;
@@ -463,6 +638,8 @@ export class PostFX {
     this._fsScene.add(this._quad);
 
     this._mSSAO = null;
+    this._mAOBlur = null;
+    this._mSSGI = null;
     this._mBlur = null;
     this._mGod = null;
     this._mComposite = null;
@@ -558,10 +735,26 @@ export class PostFX {
       uTexel: { value: new THREE.Vector2(0.001, 0.001) },
       uNear: { value: 0.1 },
       uFar: { value: 1000 },
-      uRadius: { value: 1.2 },
+      uRadius: { value: 1.15 },
       uBias: { value: 0.03 },
-      uPower: { value: 1.5 },
+      uPower: { value: 1.55 },
       uSamples: { value: SSAO_MAX },
+      uSunDirView: { value: new THREE.Vector3(0, 0, -1) },
+      uContact: { value: 0 },
+      uContactDist: { value: 1.6 },
+    });
+
+    this._mAOBlur = mk(AO_BLUR_FRAG, {
+      tAO: { value: null },
+      tDepth: { value: null },
+      uDirection: { value: new THREE.Vector2() },
+      uNear: { value: 0.1 },
+      uFar: { value: 1000 },
+    });
+
+    this._mSSGI = mk(SSGI_DOWN_FRAG, {
+      tScene: { value: null },
+      uTexel: { value: new THREE.Vector2(0.001, 0.001) },
     });
 
     this._mBlur = mk(BLUR_FRAG, {
@@ -583,6 +776,7 @@ export class PostFX {
       tDepth: { value: null },
       tAO: { value: null },
       tGod: { value: null },
+      tSSGI: { value: null },
       uProjInv: { value: new THREE.Matrix4() },
       uCamWorld: { value: new THREE.Matrix4() },
       uCamPos: { value: new THREE.Vector3() },
@@ -594,9 +788,15 @@ export class PostFX {
       uSunColor: { value: new THREE.Color(1.0, 0.82, 0.62) },
       uSunI: { value: 1 },
       uSunHaze: { value: 0.5 },
-      uAOAmount: { value: 0.7 },
+      uAOAmount: { value: 0.72 },
       uGodColor: { value: new THREE.Color(1, 1, 1) },
       uGodStrength: { value: 0 },
+      uBounceTint: { value: new THREE.Color(0.5, 0.48, 0.4) },
+      uSSGIAmount: { value: 0.2 },
+      uSunUV: { value: new THREE.Vector2(0.5, 0.5) },
+      uGlareColor: { value: new THREE.Color(1, 0.9, 0.75) },
+      uGlareStrength: { value: 0 },
+      uAspect: { value: 1 },
     });
 
     this._mBright = mk(BRIGHT_FRAG, {
@@ -615,19 +815,28 @@ export class PostFX {
       uBloomB: { value: 0.45 },
       uVignette: { value: 0.5 },
       uTime: { value: 0 },
+      uCA: { value: 0.0035 },
+      uContrast: { value: 0.16 },
+      uSaturation: { value: 1.07 },
+      uVibrance: { value: 0.12 },
     });
 
     this._mFXAA = mk(FXAA_FRAG, {
       tImage: { value: null },
       uTexel: { value: new THREE.Vector2(0.001, 0.001) },
+      uSharpen: { value: 0.22 },
     });
+  }
+
+  _materialList() {
+    return [this._mSSAO, this._mAOBlur, this._mSSGI, this._mBlur, this._mGod,
+      this._mComposite, this._mBright, this._mTonemap, this._mFXAA];
   }
 
   _precompile() {
     const r = this._renderer;
     if (!r || typeof r.compile !== 'function') return;
-    const mats = [this._mSSAO, this._mBlur, this._mGod, this._mComposite,
-      this._mBright, this._mTonemap, this._mFXAA];
+    const mats = this._materialList();
     this._guard = true;
     try {
       for (let i = 0; i < mats.length; i++) {
@@ -645,10 +854,23 @@ export class PostFX {
   _applyQuality() {
     if (!this._mSSAO || !this._mGod || !this._mComposite) return;
     const high = this._quality === 'high';
-    this._mSSAO.uniforms.uSamples.value = high ? 12 : 8;
-    this._mSSAO.uniforms.uRadius.value = high ? 1.2 : 1.35;
-    this._mGod.uniforms.uSteps.value = high ? 22 : 16;
-    this._mComposite.uniforms.uAOAmount.value = 0.7;
+    const u = this._mSSAO.uniforms;
+    u.uSamples.value = high ? 20 : 10;
+    u.uRadius.value = high ? 1.15 : 1.35;
+    u.uPower.value = high ? 1.55 : 1.35;
+    this._mGod.uniforms.uSteps.value = high ? 32 : 18;
+    this._mComposite.uniforms.uAOAmount.value = high ? 0.74 : 0.66;
+    this._mComposite.uniforms.uSSGIAmount.value = high ? 0.2 : 0.09;
+    if (this._mTonemap) {
+      const tm = this._mTonemap.uniforms;
+      tm.uCA.value = high ? 0.0035 : 0.0;
+      tm.uContrast.value = high ? 0.16 : 0.1;
+      tm.uSaturation.value = high ? 1.07 : 1.04;
+      tm.uVibrance.value = high ? 0.12 : 0.06;
+    }
+    if (this._mFXAA) {
+      this._mFXAA.uniforms.uSharpen.value = high ? 0.22 : 0.1;
+    }
   }
 
   _initialSize() {
@@ -757,13 +979,12 @@ export class PostFX {
     if (this._disposed) return;
     this._disposed = true;
     this._disposeRTs();
-    const mats = [this._mSSAO, this._mBlur, this._mGod, this._mComposite,
-      this._mBright, this._mTonemap, this._mFXAA];
+    const mats = this._materialList();
     for (let i = 0; i < mats.length; i++) {
       if (mats[i] && typeof mats[i].dispose === 'function') mats[i].dispose();
     }
-    this._mSSAO = this._mBlur = this._mGod = this._mComposite = null;
-    this._mBright = this._mTonemap = this._mFXAA = null;
+    this._mSSAO = this._mAOBlur = this._mSSGI = this._mBlur = this._mGod = null;
+    this._mComposite = this._mBright = this._mTonemap = this._mFXAA = null;
     if (this._quad) {
       if (this._quad.geometry) this._quad.geometry.dispose();
       if (this._fsScene) this._fsScene.remove(this._quad);
@@ -805,6 +1026,9 @@ export class PostFX {
     const hh = Math.max(1, h >> 1);
     const qw = Math.max(1, w >> 2);
     const qh = Math.max(1, h >> 2);
+    const high = this._quality === 'high';
+    const sw = Math.max(1, high ? qw : (w >> 3));
+    const sh = Math.max(1, high ? qh : (h >> 3));
 
     try {
       const scene = this._mkRT(w, h, THREE.HalfFloatType, true);
@@ -817,6 +1041,9 @@ export class PostFX {
         scene,
         ssao: this._mkRT(hw, hh, THREE.UnsignedByteType, false),
         ssaoBlur: this._mkRT(hw, hh, THREE.UnsignedByteType, false),
+        ssaoBlur2: this._mkRT(hw, hh, THREE.UnsignedByteType, false),
+        ssgiA: this._mkRT(sw, sh, THREE.HalfFloatType, false),
+        ssgiB: this._mkRT(sw, sh, THREE.HalfFloatType, false),
         god: this._mkRT(qw, qh, THREE.HalfFloatType, false),
         lit: this._mkRT(w, h, THREE.HalfFloatType, false),
         bright: this._mkRT(hw, hh, THREE.HalfFloatType, false),
@@ -827,7 +1054,7 @@ export class PostFX {
         ldr: this._mkRT(w, h, THREE.UnsignedByteType, false),
       };
 
-      if (this._quality === 'high') {
+      if (high) {
         rt.bloomQTmp = this._mkRT(qw, qh, THREE.HalfFloatType, false);
         rt.bloomQ = this._mkRT(qw, qh, THREE.HalfFloatType, false);
       }
@@ -837,6 +1064,8 @@ export class PostFX {
       this._halfH = hh;
       this._quarterW = qw;
       this._quarterH = qh;
+      this._ssgiW = sw;
+      this._ssgiH = sh;
       this._fbChecked = false;
     } catch (e) {
       this._fail();
@@ -900,6 +1129,7 @@ export class PostFX {
     const rt = this._rt;
     const w = this._w;
     const h = this._h;
+    this._aspect = w / Math.max(1, h);
 
     const dt = isNum(params.dt) ? Math.min(Math.max(params.dt, 0), 0.1) : 0;
     this._time += dt;
@@ -918,6 +1148,9 @@ export class PostFX {
     } else {
       this._sunDir.set(0.35, 0.55, 0.45).normalize();
     }
+
+    // Low-sun factor (1 at horizon/sunrise/sunset, 0 at high noon).
+    const lowSun = 1 - smoothstepJS(0.06, 0.42, this._sunDir.y);
 
     // Sun colour / intensity / sky occlusion.
     const sunC = cur && isColorLike(cur.sun) ? cur.sun : null;
@@ -943,30 +1176,49 @@ export class PostFX {
     else if (cur && isNum(cur.fogDensity)) fogDensity = cur.fogDensity;
     fogDensity = Math.min(Math.max(fogDensity, 0), 0.05);
 
+    // SSGI bounce tint: ground bounce mixed with sun colour, dimmed at night.
+    const ground = (cur && isColorLike(cur.hemiGround)) ? cur.hemiGround : null;
+    const gr = ground ? ground.r : 0.40;
+    const gg = ground ? ground.g : 0.45;
+    const gb = ground ? ground.b : 0.33;
+    const sr = Math.min(this._sunColor.r, 1.5);
+    const sg = Math.min(this._sunColor.g, 1.5);
+    const sb = Math.min(this._sunColor.b, 1.5);
+    const nightK = isNight ? 0.55 : 1.0;
+    this._bounceTint.setRGB(
+      (gr * 0.55 + sr * 0.45) * 0.9 * nightK,
+      (gg * 0.55 + sg * 0.45) * 0.9 * nightK,
+      (gb * 0.55 + sb * 0.45) * 0.9 * nightK
+    );
+
     // Camera data.
     camera.getWorldPosition(this._camPos);
     this._camWorld.copy(camera.matrixWorld);
-    let near = isNum(camera.near) && camera.near > 0 ? camera.near : 0.1;
-    let far = isNum(camera.far) && camera.far > near ? camera.far : 4000;
+    const near = isNum(camera.near) && camera.near > 0 ? camera.near : 0.1;
+    const far = isNum(camera.far) && camera.far > near ? camera.far : 4000;
 
-    // Sun visibility for god rays.
+    // Sun visibility for god rays + glare/veil halo.
     let godStrength = 0;
+    let glareStrength = 0;
     const heavyWeather = weather === 'rain' || weather === 'overcast' || cloudOp > 0.85;
-    if (!heavyWeather && discOp > 0.02) {
-      this._vA.setFromMatrixColumn(camera.matrixWorld, 2).negate();
-      const facing = this._vA.dot(this._sunDir);
-      if (facing > 0.03) {
-        this._vB.copy(this._sunDir).multiplyScalar(1000).add(this._camPos).project(camera);
-        if (isFinite(this._vB.x) && isFinite(this._vB.y) && this._vB.z < 1.5) {
-          let sx = this._vB.x * 0.5 + 0.5;
-          let sy = this._vB.y * 0.5 + 0.5;
-          if (sx < -0.5) sx = -0.5; else if (sx > 1.5) sx = 1.5;
-          if (sy < -0.5) sy = -0.5; else if (sy > 1.5) sy = 1.5;
-          this._sunUV.set(sx, sy);
+    this._vA.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+    const facing = this._vA.dot(this._sunDir);
+    if (!heavyWeather && discOp > 0.02 && facing > 0.0) {
+      this._vB.copy(this._sunDir).multiplyScalar(1000).add(this._camPos).project(camera);
+      if (isFinite(this._vB.x) && isFinite(this._vB.y) && this._vB.z < 1.5) {
+        let sx = this._vB.x * 0.5 + 0.5;
+        let sy = this._vB.y * 0.5 + 0.5;
+        if (sx < -0.5) sx = -0.5; else if (sx > 1.5) sx = 1.5;
+        if (sy < -0.5) sy = -0.5; else if (sy > 1.5) sy = 1.5;
+        this._sunUV.set(sx, sy);
+        if (facing > 0.03) {
           godStrength = discOp * (1 - cloudOp * 0.6) * (isNight ? 0.35 : 1.0)
             * Math.min(1, Math.max(0, (facing - 0.03) / 0.12));
           if (godStrength < 0.01) godStrength = 0;
         }
+        glareStrength = discOp * (1 - cloudOp * 0.65) * (isNight ? 0.25 : 1.0)
+          * smoothstepJS(0.0, 0.2, facing) * (0.7 + 0.6 * lowSun);
+        if (glareStrength < 0.01) glareStrength = 0;
       }
     }
     const sunHaze = Math.min(1, Math.max(0,
@@ -990,7 +1242,7 @@ export class PostFX {
       this._guard = false;
       r.render(scene, camera);
 
-      // 2. SSAO + blur (half res).
+      // 2. SSAO + 2-pass depth-aware blur (half res).
       const uSSAO = this._mSSAO.uniforms;
       uSSAO.tDepth.value = rt.scene.depthTexture;
       uSSAO.uProjInv.value.copy(camera.projectionMatrixInverse);
@@ -998,12 +1250,24 @@ export class PostFX {
       uSSAO.uTexel.value.set(1 / w, 1 / h);
       uSSAO.uNear.value = near;
       uSSAO.uFar.value = far;
+      this._viewSunDir.copy(this._sunDir).transformDirection(camera.matrixWorldInverse);
+      uSSAO.uSunDirView.value.copy(this._viewSunDir);
+      const contactOn = this._quality === 'high' && !heavyWeather && !isNight
+        && this._sunDir.y > 0.02 && this._viewSunDir.z < -0.05;
+      uSSAO.uContact.value = contactOn ? 0.55 : 0;
+      uSSAO.uContactDist.value = 1.6;
       this._pass(this._mSSAO, rt.ssao);
 
-      const uBlur = this._mBlur.uniforms;
-      uBlur.tColor.value = rt.ssao.texture;
-      uBlur.uDirection.value.set(1 / this._halfW, 1 / this._halfH);
-      this._pass(this._mBlur, rt.ssaoBlur);
+      const uAOB = this._mAOBlur.uniforms;
+      uAOB.tAO.value = rt.ssao.texture;
+      uAOB.tDepth.value = rt.scene.depthTexture;
+      uAOB.uNear.value = near;
+      uAOB.uFar.value = far;
+      uAOB.uDirection.value.set(1 / this._halfW, 0);
+      this._pass(this._mAOBlur, rt.ssaoBlur);
+      uAOB.tAO.value = rt.ssaoBlur.texture;
+      uAOB.uDirection.value.set(0, 1 / this._halfH);
+      this._pass(this._mAOBlur, rt.ssaoBlur2);
 
       // 3. Screen-space god rays (quarter res).
       if (godStrength > 0.001) {
@@ -1016,12 +1280,42 @@ export class PostFX {
         this._pass(this._mGod, rt.god);
       }
 
-      // 4. Composite: AO + height fog + sun in-scatter + god rays.
+      // 3b. SSGI approximation: blurred low-res scene colour.
+      const uBlur = this._mBlur.uniforms;
+      if (rt.ssgiA && rt.ssgiB) {
+        const uDown = this._mSSGI.uniforms;
+        uDown.tScene.value = rt.scene.texture;
+        uDown.uTexel.value.set(1 / w, 1 / h);
+        this._pass(this._mSSGI, rt.ssgiA);
+
+        const sw = this._ssgiW;
+        const sh = this._ssgiH;
+        uBlur.tColor.value = rt.ssgiA.texture;
+        uBlur.uDirection.value.set(1 / sw, 0);
+        this._pass(this._mBlur, rt.ssgiB);
+
+        uBlur.tColor.value = rt.ssgiB.texture;
+        uBlur.uDirection.value.set(0, 1 / sh);
+        this._pass(this._mBlur, rt.ssgiA);
+
+        if (this._quality === 'high') {
+          uBlur.tColor.value = rt.ssgiA.texture;
+          uBlur.uDirection.value.set(2 / sw, 0);
+          this._pass(this._mBlur, rt.ssgiB);
+
+          uBlur.tColor.value = rt.ssgiB.texture;
+          uBlur.uDirection.value.set(0, 2 / sh);
+          this._pass(this._mBlur, rt.ssgiA);
+        }
+      }
+
+      // 4. Composite: AO + SSGI + height fog + sun in-scatter + god rays + glare.
       const uComp = this._mComposite.uniforms;
       uComp.tScene.value = rt.scene.texture;
       uComp.tDepth.value = rt.scene.depthTexture;
-      uComp.tAO.value = rt.ssaoBlur.texture;
+      uComp.tAO.value = rt.ssaoBlur2.texture;
       uComp.tGod.value = rt.god.texture;
+      uComp.tSSGI.value = rt.ssgiA ? rt.ssgiA.texture : null;
       uComp.uProjInv.value.copy(camera.projectionMatrixInverse);
       uComp.uCamWorld.value.copy(this._camWorld);
       uComp.uCamPos.value.copy(this._camPos);
@@ -1033,12 +1327,25 @@ export class PostFX {
       uComp.uSunColor.value.copy(this._sunColor);
       uComp.uSunI.value = sunI;
       uComp.uSunHaze.value = sunHaze;
+      uComp.uBounceTint.value.copy(this._bounceTint);
+      uComp.uAspect.value = this._aspect;
       if (godStrength > 0.001) {
         this._godColor.copy(this._sunColor).multiplyScalar(0.8 + Math.min(sunI, 3) * 0.2);
+        this._warmColor.setRGB(1.0, 0.55, 0.28);
+        this._godColor.lerp(this._warmColor, lowSun * 0.35);
+        this._godColor.multiplyScalar(1.0 + 0.35 * lowSun);
         uComp.uGodColor.value.copy(this._godColor);
-        uComp.uGodStrength.value = 1.25;
+        uComp.uGodStrength.value = 1.25 * (0.85 + 0.45 * lowSun);
       } else {
         uComp.uGodStrength.value = 0;
+      }
+      if (glareStrength > 0.001) {
+        uComp.uSunUV.value.copy(this._sunUV);
+        this._glareColor.copy(this._sunColor).multiplyScalar(0.55 + Math.min(sunI, 3) * 0.18);
+        uComp.uGlareColor.value.copy(this._glareColor);
+        uComp.uGlareStrength.value = glareStrength;
+      } else {
+        uComp.uGlareStrength.value = 0;
       }
       this._pass(this._mComposite, rt.lit);
 
@@ -1068,7 +1375,7 @@ export class PostFX {
         this._pass(this._mBlur, rt.bloomQ);
       }
 
-      // 6. ACES + sRGB + vignette + dither -> LDR RT.
+      // 6. ACES + sRGB + CA + grade + vignette + dither -> LDR RT.
       const uTM = this._mTonemap.uniforms;
       uTM.tScene.value = rt.lit.texture;
       uTM.tBloomA.value = rt.bloomHalf.texture;
@@ -1085,7 +1392,7 @@ export class PostFX {
       uTM.uTime.value = time;
       this._pass(this._mTonemap, rt.ldr);
 
-      // 7. FXAA -> screen.
+      // 7. Sharpen + FXAA -> screen.
       const uFX = this._mFXAA.uniforms;
       uFX.tImage.value = rt.ldr.texture;
       uFX.uTexel.value.set(1 / w, 1 / h);
