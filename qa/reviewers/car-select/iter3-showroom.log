@@ -5,3 +5,19 @@ shot ok qa/reviewers/car-select/iter3-showroom.png
 SHOT FAIL qa/reviewers/car-select/iter3-showroom-env.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/co
 env cycle labels: ["/ Standard showroom","/ The Beach","/ Hangar","/ Industrial","/ Sunset"]
 lights pressed after L: true
+SHOT FAIL qa/reviewers/car-select/iter3-showroom-lights.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/co
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108
+    #error = new ProtocolError();
+             ^
+
+ProtocolError: Input.dispatchKeyEvent timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+    at <instance_members_initializer> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+    at new Callback (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+    at CallbackRegistry.create (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+    at Connection._rawSend (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+    at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:72:14)
+    at CdpKeyboard.up (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Input.js:116:28)
+    at CdpKeyboard.press (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Input.js:156:20)
+    at async file:///home/hatch/workspace/web-ac/qa/reviewers/car-select/drive-showroom.mjs:28:3
+
+Node.js v24.22.1

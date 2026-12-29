@@ -867,8 +867,8 @@ export function mount(rootEl, game, opts = {}) {
     fill.position.set(-3.5, 2.0, -5.0);
     scene.add(hemi, key, rim, fill);
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(3.5, 56),
-      new THREE.MeshStandardMaterial({ color: 0x0d1114, roughness: 0.88, metalness: 0.0 }));
+      new THREE.CircleGeometry(3.0, 56),
+      new THREE.MeshStandardMaterial({ color: 0x070a0e, roughness: 0.88, metalness: 0.0 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.012;
     scene.add(floor);
@@ -935,7 +935,7 @@ export function mount(rootEl, game, opts = {}) {
     st.hemi.intensity = env.hemi[2];
     st.key.color.setHex(env.key[0]); st.key.intensity = env.key[1];
     st.rim.color.setHex(env.rim[0]); st.rim.intensity = env.rim[1];
-    st.floor.material.color.setHex(showroom.open && env.id === 'beach' ? 0xcbb489 : 0x0d1114);
+    st.floor.material.color.setHex(showroom.open && env.id === 'beach' ? 0xcbb489 : 0x070a0e);
     st.dirty = true;
   }
 
@@ -1007,7 +1007,7 @@ export function mount(rootEl, game, opts = {}) {
     ensureShowroom();
     showroom.open = true;
     showroomEl.hidden = false;
-    if (stage) stage.dist = 7.3;
+    if (stage) stage.dist = 6.6;
     renderShowroomInfo();
     syncStage();
   }

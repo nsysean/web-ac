@@ -145,6 +145,31 @@ try {
       bestLapMs: r.bestLapMs, lastLapMs: r.lastLapMs,
       totalProgress: r.totalProgress != null ? +r.totalProgress.toFixed(3) : null,
     }))).catch(() => null)));
+  // Optional same-session AI lap verification (avoids a second lock queue):
+  // AI_CHECK=1 node drive.mjs iterN — race 5 opponents, player parked,
+  // poll standings until an AI completes a lap or 420 s.
+  if (process.env.AI_CHECK) {
+    console.log('AI check: startRace race monza 5 opponents');
+    await page.evaluate(() => window.__webac.startRace(
+      { mode: 'race', trackId: 'monza', opponents: 5, laps: 3 }));
+    const at0 = Date.now(); let aiDone = false, aiRows = null;
+    while ((Date.now() - at0) / 1000 < 420) {
+      await sleep(5000);
+      const st = await page.evaluate(() => {
+        const g = window.__webac;
+        return { phase: g.director?.phase, trackLen: g.track?.lengthM,
+          rows: (g.standings || []).map((r) => ({ pos: r.position,
+            player: !!r.isPlayer, lap: r.lap ?? null,
+            totalProgress: r.totalProgress != null ? +r.totalProgress.toFixed(3) : null,
+            bestLapMs: r.bestLapMs ?? null, lastLapMs: r.lastLapMs ?? null })) };
+      }).catch((e) => ({ error: String(e) }));
+      console.log(`ai t=${Math.round((Date.now() - at0) / 1000)}s`, JSON.stringify(st));
+      const ai = (st.rows || []).filter((r) => !r.player);
+      if (ai.some((r) => (r.lap ?? 0) >= 2 || r.bestLapMs > 0)) { aiDone = true; aiRows = ai; break; }
+    }
+    await safeShot(page, `${dir}/${iter}-ai-check.png`);
+    console.log('AI_LAP_DONE', aiDone, JSON.stringify(aiRows));
+  }
   console.log('errors', s.errors.length ? s.errors.slice(0, 20) : 'none');
 } finally { await setKeys([]).catch(() => {}); await s.close(); }
 console.log('closed');

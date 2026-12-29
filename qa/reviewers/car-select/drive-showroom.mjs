@@ -14,6 +14,11 @@ try{
   await s.page.mouse.click(sr.x,sr.y); await sleep(1200);
   console.log('showroom visible:', await s.page.evaluate(()=>{const e=document.querySelector('.sel-showroom');return e?!e.hidden:false;}));
   await safeShot(s.page,`qa/reviewers/car-select/iter${iter}-showroom.png`);
+  await s.page.keyboard.press('Escape'); await sleep(700);
+  console.log('showroom closed after Esc:', await s.page.evaluate(()=>document.querySelector('.sel-showroom')?.hidden));
+  console.log('hero canvas back:', await s.page.evaluate(()=>!!document.querySelector('.sel-hero-void .sel-hero-canvas')));
+  await s.page.mouse.click(sr.x,sr.y); await sleep(900);
+  console.log('showroom reopened:', await s.page.evaluate(()=>{const e=document.querySelector('.sel-showroom');return e?!e.hidden:false;}));
   const envs=[];
   for(let i=0;i<5;i++){
     envs.push(await s.page.evaluate(()=>document.querySelector('[data-role="showroom-env"]')?.textContent.trim()));

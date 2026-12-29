@@ -1,0 +1,19 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[35.30s] booted=true state={"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+[37.44s] click Quick Race -> Quick RaceGrid start against AI
+[40.89s] select probe {"state":"select","countdownT":0,"dirLights":null,"hold":null,"speedKmh":null,"signedKmh":null,"x":null,"z":null,"jump":null,"aiSigned":[],"rpm":null,"entries":0,"loading":false,"housingShown":null,"hudLights":[],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":null}
+[45.49s] shot loading ERR attempt=1 Protocol error (Page.captureScreenshot): Target closed
+[46.50s] shot loading ERR attempt=2 Protocol error (Page.captureScreenshot): Session closed. Most likely the page has been closed.
+[47.50s] loading probe {"probeError":"Error: Attempted to use detached Frame 'ED2D5736BB777FFB111AF9BE0EFF79E3'."}
+[47.50s] click Go! -> Go!
+[47.50s] closed
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:69
+            return Promise.reject(new TargetCloseError(`Protocol error (${method}): Session closed. Most likely the ${this.#targetType} has been closed.`));
+                                  ^
+
+TargetCloseError: Protocol error (Input.dispatchKeyEvent): Session closed. Most likely the page has been closed.
+    at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:69:35)
+    at CdpKeyboard.down (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Input.js:34:28)
+    at file:///home/hatch/workspace/web-ac/qa/reviewers/loading-countdown/drive.mjs:61:25
+
+Node.js v24.22.1
