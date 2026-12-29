@@ -59,13 +59,23 @@ try {
   }
   await sleep(1500);
 
-  const milestones = [
+  // Milestones keyed to iter arg: iter1 = shipped geometry, iter2+ = design3
+  // geometry (Rettifilo .157, Grande .213, Roggia .379, Lesmo .440/.500,
+  // Serraglio .628, Ascari .697, Parabolica .905).
+  const milestones = iter === 'iter1' ? [
     [0.03, 'pit-straight'], [0.10, 'rettifilo-approach'], [0.145, 'rettifilo'],
     [0.20, 'grande-entry'], [0.26, 'grande-exit'], [0.315, 'roggia-approach'],
     [0.345, 'roggia-exit'], [0.385, 'lesmo'], [0.44, 'serraglio'],
     [0.52, 'ascari-approach'], [0.575, 'ascari'], [0.66, 'back-straight'],
     [0.75, 'parabolica-entry'], [0.83, 'parabolica'], [0.92, 'pit-entry'],
     [0.985, 'start-gantry'],
+  ] : [
+    [0.03, 'pit-straight'], [0.12, 'rettifilo-approach'], [0.155, 'rettifilo'],
+    [0.20, 'grande-entry'], [0.245, 'grande-exit'], [0.345, 'roggia-approach'],
+    [0.385, 'roggia-exit'], [0.44, 'lesmo1'], [0.50, 'lesmo2'],
+    [0.63, 'serraglio'], [0.67, 'ascari-approach'], [0.705, 'ascari'],
+    [0.80, 'back-straight'], [0.885, 'parabolica-entry'], [0.915, 'parabolica'],
+    [0.97, 'pit-entry'], [0.995, 'start-gantry'],
   ];
   let mi = 0, lastProgress = 0, laps = 0, maxSpeed = 0, offTrack = 0, samples = 0;
   const t0 = Date.now();

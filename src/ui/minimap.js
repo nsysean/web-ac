@@ -176,6 +176,9 @@ export class Minimap {
 
     this._positions = [];
     this._yellowSectors = [];
+    // Director sectors are checkpoint-defined (world/track checkpoints
+    // [.25,.5,.75] => 4 sectors), NOT thirds; hud passes lap.sectorCount.
+    this._sectorCount = clamp(Math.round(finiteOr(opts.sectorCount, 3)), 1, 12);
     this._lastSignature = null;
     this._lastDraw = -Infinity;
     this._timer = null;
@@ -252,12 +255,20 @@ export class Minimap {
     if (!this._mounted) return;
     this._positions = Array.isArray(positions) ? positions.slice() : [];
     if (opts && typeof opts === 'object') {
+      if (Number.isFinite(opts.sectorCount)) {
+        const n = clamp(Math.round(opts.sectorCount), 1, 12);
+        if (n !== this._sectorCount) {
+          this._sectorCount = n;
+          this._rebuildTransform(); // sector ticks move with the count
+          this._lastSignature = null;
+        }
+      }
       const raw = Array.isArray(opts.yellowSectors)
         ? opts.yellowSectors
         : (opts.yellowSector != null ? [opts.yellowSector] : []);
       this._yellowSectors = [...new Set(raw
         .map((v) => Math.floor(v))
-        .filter((v) => v >= 0 && v <= 2))];
+        .filter((v) => v >= 0 && v < this._sectorCount))];
     }
     // Idle/paused: identical quantized state (incl. DPR, so a zoom or
     // monitor move still repaints crisp) needs no repaint at all.
@@ -384,9 +395,10 @@ export class Minimap {
       this._start = null;
     }
 
-    // Sector split ticks at 1/3 and 2/3 of lap distance from the start
-    // line (mod-style sector marks; no sector data ships in trackDef).
-    this._sectorTicks = [1 / 3, 2 / 3].map((f) => {
+    // Sector split ticks at k/sectorCount of lap distance from the start
+    // line (director checkpoints are evenly spaced quarters by default).
+    const nSec = this._sectorCount || 3;
+    this._sectorTicks = Array.from({ length: nSec - 1 }, (_, i) => (i + 1) / nSec).map((f) => {
       const pt = pointAtProgress(this._outline, this._startProgress + f);
       if (!pt) return null;
       const [sx, sy] = this._toScreen(pt.x, pt.z);
@@ -395,12 +407,13 @@ export class Minimap {
     }).filter(Boolean);
   }
 
-  /** Screen-space Path2D (or point list) for sector k (0..2) of the lap. */
+  /** Screen-space Path2D (or point list) for sector k of the lap. */
   _sectorStroke(ctx, k) {
     if (!this._cumFrac) return;
     const m = this._outline.length;
-    const from = ((this._startProgress + k / 3) % 1 + 1) % 1;
-    const span = 1 / 3;
+    const nSec = this._sectorCount || 3;
+    const from = ((this._startProgress + k / nSec) % 1 + 1) % 1;
+    const span = 1 / nSec;
     ctx.beginPath();
     let started = false;
     // Walk in arc order starting at the first vertex at/after `from`

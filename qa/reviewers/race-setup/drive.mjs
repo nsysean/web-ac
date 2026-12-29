@@ -87,6 +87,9 @@ try {
   console.log('grip select', await setSelect(s.page, 'grip', 'dusty'));
   console.log('grid select', await setSelect(s.page, 'grid-type', 'sameClass'));
   console.log('grid back', await setSelect(s.page, 'grid-type', 'sameCar'));
+  console.log('ai-aggression-variation slider', await clickSlider(s.page, 'ai-aggression-variation', 0.5));
+  console.log('wind slider', await clickSlider(s.page, 'wind', 0.4));
+  console.log('jump-start select', await setSelect(s.page, 'jump-start', 'time5'));
   // Penalties toggle off -> on (ends ON = casual in race)
   console.log('penalties off ->', await realClickText(s.page, 'Penalties'));
   await sleep(200);
@@ -112,10 +115,10 @@ try {
     return {
       config: g?.config ?? null,
       env: e ? { clockHour: e.clockHour, weatherPreset: e.weatherPreset, weather: e.weather,
-                 gripPreset: e.gripPreset, gripPercent: e.gripPercent, ambientC: e.ambientC } : null,
+                 gripPreset: e.gripPreset, gripPercent: e.gripPercent, ambientC: e.ambientC, windMs: e.windMs, windDirDeg: e.windDirDeg } : null,
       entries: (g?.entries || []).map((x) => ({ name: x.name, skill: +x.skill?.toFixed(3),
         aggression: x.ai ? +x.ai.aggression?.toFixed(3) : null })),
-      directorPenalties: g?.director?.penaltiesMode ?? null,
+      directorPenalties: g?.director?.penaltiesMode ?? null, startRule: g?.director?.startRule ?? null, playerGridPosition: g?.config?.gridPosition ?? null,
       qualiMs: g?.director?.qualiMs ?? null,
       entryCarIds: (g?.entries || []).map((x) => x.carId),
       lastConfig: g?.settings?.lastConfig ?? null,

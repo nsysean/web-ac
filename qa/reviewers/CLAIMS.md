@@ -69,3 +69,20 @@ edits only; if a file is hot (mtime <2 min or claimed), wait or fix around it an
 | race-setup (4/15 repl) | src/core/game.js | _showPauseFallback inventory/labels/tokens match primary pause only | 03:02 |
 | hud-speedo (7/15 repl) | src/ui/hud.js | reviewer7 speedo strip n/12+MAP/FF/BB, arc/LED single-frac+hysteresis, steer-dot % (shared rev8 timing/flags, rev6 lights) | 02:56 |
 | car-select (2/15) | src/ui/select.js | reviewer2 amendment: .sel-main column widths only (cars wider, tracks/setup narrower) so car list is visible at 720p (was h=0) | 03:01 |
+| hud-timing R2 (8/15) | src/ui/hud.js,deltaBar.js,minimap.js,apps.js,src/race/timing.js,director.js | round2 verify delta/flags/standings/minimap on merged 232adf7, fix remaining | 03:41 |
+| main-menu (1/15) r2 | src/ui/menu.js + qa/reviewers/main-menu/* | round2 iter2 capture/fix/iter3, drive safeShot recursion fix | 03:40 |
+| car-select (2/15) round2 | src/ui/select.js | reviewer2 iter2/3 hero/list/showroom/env/L/Esc fixes only (not track/setup rev3/4) | 03:41 |
+| track-select (3/15) round2 | src/ui/select.js track sections + src/data/tracks.js rev3 fields only | round2 iter2/3 verify/fix on merged 232adf7 | 03:41 |
+| fast-circuit (11/15) R2 | src/data/tracks.js | reviewer11 R2 Monza geometry apply (design3) only | 03:41 |
+| fast-circuit (11/15) R2 | src/world/track.js | reviewer11 R2 Monza tricolore kerbs/plain Armco/chicane sausages/boards/pit dedup | 03:41 |
+| fast-circuit (11/15) R2 | src/world/scenery.js | reviewer11 R2 Monza profile only (houses/blimp/flood/billboard/Lesmo stands/no Grande bank) | 03:41 |
+| loading-countdown (6/15 r2) | src/core/game.js + src/race/director.js + src/ui/hud.js | round2 verify/fix loading+lights sync on merged tree | 03:41 |
+| circuits-env (12/15) R2 | src/core/game.js headlightsOn line only + qa/reviewers/circuits-env/* | round2 headlightsNeeded wiring; pit dedup coordinated w/ rev11 claim (track.js) | 03:42 |
+| settings (5/15) R2 | src/ui/settingsScreen.js + src/core/settings.js (assists/schema, not lastConfig) + qa/reviewers/settings/* | round2 iter1/2/3 verify/fix tri-state/FOV/controls/profile/general/video/audio/geometry on merged 232adf7 | 03:41 |
+| mobile-pages (15/15) | src/main.js | reviewer15 post-merge boot: asset preload blocking (~25MB) vs menu-first | 03:42 |
+| mobile-pages (15/15) | src/ui/ui.css + touchControls.js | reviewer15 iter4 verify on merged tree | 03:42 |
+| race-setup (4/15) R2 | src/ui/select.js setup rows + src/core/game.js config/pause-fallback + src/core/settings.js lastConfig + src/ui/results.js pause + qa/reviewers/race-setup/* | round2 iter2 capture vs CM, iter3 polish on merged 232adf7 | 03:42 |
+| chase-car (10/15) R2 | src/world/carMesh.js + carMeshParts.js + src/core/cameras.js (non-cockpit) + cameraEffects.js + qa/reviewers/chase-car/* | round2 iter1 before, apply caliper/roundel/plate/steer-travel/paint fixes, iter2 GT3 iter3 formula/drift on merged 232adf7 | 03:43 |
+| hud-speedo (7/15) R2 | src/ui/hud.js speedo section only + qa/reviewers/hud-speedo/* | round2 apply prepared fix (clip/arc/single-frac+hysteresis/TC-ABS n/12/BB/MAP+FF/steer%/Laps), iter2/iter3 drive on merged 232adf7 | 03:44 |
+| cockpit (9/15 repl) | src/world/cockpit.js + src/core/cameras.js + src/core/game.js 1-line | RESUME rebase: per-class eye/driverX/wheelY, formula in-wheel LCD, classic centre tach | 03:41 |
+| chase-car (10/15) R2 | src/world/carModel.js | round2 GLB paint finish + race-class roundels (Sean GLB path, caliper=disc-only) | 03:47 |

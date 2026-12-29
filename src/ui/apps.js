@@ -862,7 +862,14 @@ export function createApps(opts = {}) {
     const wrap = (d) => d - Math.round(d);
     const scaleSec = (() => {
       const b = num(pick(me, ['bestLapMs'])) || num(pick(lapInfo, ['bestLapMs', 'sessionBestLapMs']));
-      return Number.isFinite(b) && b > 10000 ? b / 1000 : 90;
+      if (Number.isFinite(b) && b > 10000) return b / 1000;
+      // No lap time yet: estimate from track length at ~45 m/s average
+      // (Brands 1.93km -> ~43s, Monza 5.79km -> ~129s) instead of flat 90s,
+      // which inflated short-circuit relative gaps ~2x on lap 1.
+      const len = num(pick(data.trackDef, ['lengthM']))
+        || (num(pick(data.trackDef, ['lengthKm'])) * 1000);
+      return Number.isFinite(len) && len > 500
+        ? Math.min(200, Math.max(30, len / 45)) : 90;
     })();
     const rel = entries.map((e) => ({
       e, d: e === me ? 0 : wrap(num(pick(e, ['progress']), myProg) - myProg),

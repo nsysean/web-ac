@@ -1108,6 +1108,7 @@ export class Game {
     if (token !== this._raceToken) { this._hideLoading(); return false; }
     try {
       this._buildRace(cfg);
+      this.cameraRig?.setCarClass?.(this.player?.carDef?.class); // cockpit eye per class (rev9)
     } catch (e) {
       this._hideLoading();
       this.showError(e, 'Failed to build race');

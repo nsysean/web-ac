@@ -28,6 +28,15 @@
 import * as THREE from 'three';
 
 export const CAMERA_MODES = ['chase', 'chaseFar', 'cockpit', 'hood', 'bumper', 'tv'];
+/** Per-class cockpit eye + gaze pitch (recon cockpit-dash-deep §1).
+ *  Mirrors COCKPIT_EYES in world/cockpit.js — keep in sync. */
+export const COCKPIT_EYES = {
+  road: { x: -0.38, y: 1.10, z: 0.15, pitchDeg: 5 },
+  gt3: { x: -0.35, y: 1.05, z: 0.15, pitchDeg: 4 },
+  formula: { x: 0, y: 0.85, z: 0.20, pitchDeg: 2 },
+  classic: { x: 0, y: 0.95, z: 0.15, pitchDeg: 3 },
+  drift: { x: -0.38, y: 1.05, z: 0.15, pitchDeg: 5 },
+};
 export const ALL_CAMERA_MODES = [...CAMERA_MODES, 'orbit'];
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -98,6 +107,7 @@ export class CameraRig {
     this._eyeLat = 0;
     this._eyeLong = 0;
     this._eyeDip = 0;
+    this.carClass = COCKPIT_EYES[opts.carClass] ? opts.carClass : 'road';
 
     // TV trackside cameras (built lazily per track object).
     this._tvTrack = null;
@@ -157,6 +167,12 @@ export class CameraRig {
     const i = CAMERA_MODES.indexOf(this.mode);
     // From orbit (menu) cycling drops into chase; otherwise step the list.
     return this.setMode(i < 0 ? 'chase' : CAMERA_MODES[(i + 1) % CAMERA_MODES.length]);
+  }
+
+  /** Per-class cockpit eye (formula/classic sit centreline, lower). */
+  setCarClass(cls) {
+    if (COCKPIT_EYES[cls]) this.carClass = cls;
+    return this.carClass;
   }
 
   setFov(deg) {
@@ -481,9 +497,10 @@ export class CameraRig {
 
     // Driver eye, left-hand drive. Look-back shifts it toward the centre
     // and up a touch — turning over the shoulder, not spinning in place.
-    const lx = lerp(-0.36 + this._eyeLat, -0.08, lb);
-    const ly = 1.12 - this._eyeDip + lb * 0.04;
-    const lz = 0.15 + this._eyeLong;
+    const eye = COCKPIT_EYES[s.carClass] || COCKPIT_EYES[this.carClass] || COCKPIT_EYES.road;
+    const lx = lerp(eye.x + this._eyeLat, eye.x * 0.25, lb);
+    const ly = eye.y - this._eyeDip + lb * 0.04;
+    const lz = eye.z + this._eyeLong;
     this._localToWorld(s, lx, ly, lz, this._pos);
 
     // Tiny speed vibration only as fallback — CameraEffects owns it when
@@ -508,7 +525,8 @@ export class CameraRig {
       + (steer * (0.16 + speedT * 0.3) + slipGaze) * (1 - lb);
     this._look.set(
       this._pos.x + Math.sin(gaze) * 30,
-      this._pos.y - 0.5 + clamp(this._gLong, -1.5, 1) * 0.18 * (1 - lb),
+      this._pos.y - Math.tan(eye.pitchDeg * Math.PI / 180) * 30
+        + clamp(this._gLong, -1.5, 1) * 0.18 * (1 - lb),
       this._pos.z - Math.cos(gaze) * 30,
     );
 

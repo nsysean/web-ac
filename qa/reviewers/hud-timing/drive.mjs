@@ -19,7 +19,13 @@ const probe = async (tag) => {
         pos: li.position, gap: li.gapSec, flag: li.flag, sessionFlag: li.sessionFlag, flagSector: li.flagSector,
         invalid: li.invalid, awaitingStart: li.awaitingStart ?? null, penalty: li.penalty },
       timingPanel: vis('.ac-timing'), deltaSlot: vis('.ac-delta-slot'),
+      deltaBar: (() => { const e = document.querySelector('.wac-delta'); return e
+        ? { cls: e.className, ...vis('.wac-delta') } : null; })(),
       deltaChip: txt('.ac-delta-chip'), flagBanner: vis('.ac-flag-banner') ?? vis('[data-r=flagBanner]'),
+      sections: [...document.querySelectorAll('[data-app]')].map(e => ({
+        app: e.dataset.app, hidden: e.hidden,
+        rows: [...e.querySelectorAll('.wa-row')].filter(r => !r.hidden)
+          .map(r => r.textContent.trim().replace(/\s+/g, ' ')).slice(0, 16) })),
       toast: vis('.ac-toast'), warning: vis('.ac-warning'),
       standingsRows: [...document.querySelectorAll('.wa-row')].slice(0, 14).map(e => e.textContent.trim().replace(/\s+/g, ' ')),
       towerHead: txt('.wa-tower-head') ?? txt('.wa-head'),

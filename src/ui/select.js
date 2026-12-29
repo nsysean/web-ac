@@ -241,7 +241,7 @@ export function mount(rootEl, game, opts = {}) {
     groupMode: 'categories', // CM grouping tab (§7)
     carQuery: '',
     trackQuery: '',
-    trackSort: 'name', // name | length
+    trackSort: storeGet('webac.trackSort','name')==='length'?'length':'name', // name|length, persisted (deep §9)
     trackCols: clamp(Math.round(num(storeGet('webac.trackCols', 2), 2)), 1, 3),
   };
   state.color = validColor(pickCar, opts.color ?? last.color);
@@ -1121,6 +1121,7 @@ export function mount(rootEl, game, opts = {}) {
     else if (act?.dataset.act === 'back') back();
     else if (act?.dataset.act === 'sort') {
       state.trackSort = state.trackSort === 'name' ? 'length' : 'name';
+      storeSet('webac.trackSort', state.trackSort);
       renderTracks();
     } else if (act?.dataset.act === 'view') {
       state.trackCols = state.trackCols >= 3 ? 1 : state.trackCols + 1;
@@ -1219,6 +1220,7 @@ export function mount(rootEl, game, opts = {}) {
     }
     if ((e.key === 'x' || e.key === 'X') && !inField) {
       state.trackSort = state.trackSort === 'name' ? 'length' : 'name';
+      storeSet('webac.trackSort', state.trackSort);
       renderTracks();
       return;
     }
@@ -1500,7 +1502,7 @@ function trackPreview(t) {
 // Styles — CM palette: window #252525, recess #1B1B1B, hero void #000,
 // selected car row #3A8CBC, bookmark #DD5911, chips #333331, power
 // #E53935 / torque #F5E216, track cards #1B1B20 on #0F1012, selected
-// 2px #FF2E4D, Go! green #8BC34A text. Square CM chrome; rounded
+// 3px #F83150 (2px in 720p source, deep §4), Go! green #8BC34A text. Square CM chrome; rounded
 // CM-Linux track cards/photos/outline chip only.
 // ---------------------------------------------------------------------------
 

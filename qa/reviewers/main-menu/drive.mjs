@@ -6,7 +6,7 @@ import { launchGame, shot, sleep, gameState } from '../harness.mjs';
 const iter = process.argv[2] ?? '1';
 const base = `qa/reviewers/main-menu/iter${iter}`;
 const s = await launchGame();
-const safeShot = async (path) => { for (let i=0;i<2;i++) { try { await safeShot(path); console.log('shot', path); return; } catch(e){ console.log('shot retry', path, String(e).slice(0,80)); await sleep(2000);} } console.log('shot FAILED', path); };
+const safeShot = async (path) => { for (let i=0;i<2;i++) { try { await shot(s.page, path); console.log('shot', path); return; } catch(e){ console.log('shot retry', path, String(e).slice(0,80)); await sleep(2000);} } console.log('shot FAILED', path); };
 try {
   console.log('booted', s.booted, JSON.stringify(await gameState(s.page)));
   await safeShot(`${base}.png`);

@@ -16,7 +16,7 @@ function fmtTime(ms) {
 }
 function fmtDelta(ms) {
   if (!has(ms)) return '--.---';
-  const sign = +ms < 0 ? '-' : '+';
+  const sign = Math.round(+ms) < 0 ? '-' : '+'; // never -0.000
   const a = Math.abs(+ms);
   if (a >= 60000) return sign + fmtTime(a);
   return `${sign}${(a / 1000).toFixed(3)}`;
@@ -161,8 +161,8 @@ const CSS = `
 .ac-hud .ac-apps-slot .wa-name{font-weight:700}
 
 /* ---- bottom-right ACC cluster: huge gear, speed right, RPM arc + LEDs ---- */
-.ac-speedo{position:absolute;right:0;bottom:0;width:min(30vw,480px);min-width:352px;
-  padding:6px 14px 10px 8px;isolation:isolate;color:#fff}
+.ac-speedo{position:absolute;right:0;bottom:0;width:min(32vw,460px);min-width:372px;
+  padding:6px 16px 10px 8px;isolation:isolate;color:#fff;box-sizing:border-box}
 .ac-speedo-back{position:absolute;inset:-22px 0 0 -34px;z-index:-1;pointer-events:none;
   clip-path:polygon(13% 0,100% 0,100% 100%,0 100%); /* slanted left edge */
   background:linear-gradient(102deg,transparent 0,rgba(0,0,0,.40) 27%,rgba(0,0,0,.60) 62%,rgba(0,0,0,.54)),
@@ -179,18 +179,18 @@ const CSS = `
 @keyframes ac-led-flash{0%,49%{background:#2979ff;box-shadow:0 0 14px rgba(41,121,255,1)}
   50%,100%{background:#12315e;box-shadow:none}}
 .ac-cluster{display:flex;align-items:flex-end;gap:4px}
-.ac-fuel-block{width:88px;flex:none;padding-bottom:26px;font-size:14px;font-weight:700;
+.ac-fuel-block{width:80px;flex:none;padding-bottom:26px;font-size:14px;font-weight:700;
   text-shadow:0 1px 4px rgba(0,0,0,.7)}
 .ac-fuel-block .ac-label{font-size:10px}
 .ac-fuel-block .ac-bar{height:5px;margin:3px 0 7px}
-.ac-dial{position:relative;width:196px;height:196px;flex:none;margin-left:-6px}
+.ac-dial{position:relative;width:172px;height:172px;flex:none;margin-left:-4px}
 .ac-dial svg{position:absolute;inset:0;width:100%;height:100%}
 .ac-rpm-track{stroke:rgba(255,255,255,.28)}
 .ac-rpm-arc{stroke:#fff;transition:stroke .08s}
 .ac-rpm-arc.ac-hot{stroke:#ff1744}
 .ac-rpm-arc.ac-arc-flash{animation:ac-blink .125s steps(2,start) infinite}
 .ac-gear{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);width:1.15ch;text-align:center;
-  font-size:clamp(88px,11vh,124px);font-weight:700;line-height:.9;color:#fff;
+  font-size:clamp(76px,11vh,124px);font-weight:700;line-height:.9;color:#fff;
   text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .ac-gear.ac-reverse{color:#ffb300}
 .ac-gear.ac-limiter{color:#2979ff} /* blue at shift optimum, matches LED flash */
@@ -198,7 +198,7 @@ const CSS = `
 .ac-gear.ac-pop-down{animation:ac-gear-pop-down .16s ease-out}
 @keyframes ac-gear-pop-up{40%{transform:translate(-50%,-52%) scale(1.14);color:#ff1744}}
 @keyframes ac-gear-pop-down{40%{transform:translate(-50%,-52%) scale(1.14);color:#fff}}
-.ac-speed-block{flex:1;min-width:96px;text-align:right;padding-bottom:38px;
+.ac-speed-block{flex:1;min-width:82px;text-align:right;padding-bottom:34px;
   text-shadow:0 2px 6px rgba(0,0,0,.6)}
 .ac-rpm-num{font-size:19px;font-weight:700;line-height:1.1}
 .ac-rpm-num small{display:block;font-size:10px;font-weight:600;letter-spacing:.14em;color:rgba(255,255,255,.65)}
@@ -206,8 +206,8 @@ const CSS = `
 .ac-speed{font-size:clamp(38px,4.6vh,52px);font-weight:700;line-height:1}
 .ac-bar{height:8px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden}
 .ac-bar-fill{height:100%;width:100%;transform-origin:left center;transform:scaleX(0);border-radius:2px}
-.ac-throttle-fill{background:linear-gradient(90deg,#159947,#2ee66b)}
-.ac-brake-fill{background:linear-gradient(90deg,#a1120c,#ff4b42)}
+.ac-throttle-fill{background:#00c853}
+.ac-brake-fill{background:#e10600}
 .ac-fuel-fill{background:linear-gradient(90deg,#c98a00,#ffd23e)}
 .ac-damage-fill{background:linear-gradient(90deg,#159947,#ffb400 60%,#ff2a20)}
 .ac-low{color:#ff4b42!important;animation:ac-blink .7s steps(2,start) infinite}
@@ -223,16 +223,19 @@ const CSS = `
 .ac-strip-fill{position:absolute;inset:0;transform-origin:left center;transform:scaleX(0);opacity:.55;pointer-events:none}
 .ac-strip-row>*{position:relative}
 .ac-strip-cell.ac-active{background:#ffb300;color:#000;border-radius:2px;padding:0 5px}
-.ac-clutch-fill{background:linear-gradient(90deg,#2b4bd8,#5b7fff)}
-.ac-strip-label{width:62px;flex:none;font-size:11px;font-weight:700;letter-spacing:.08em;
-  text-transform:uppercase;color:rgba(255,255,255,.82)}
+.ac-clutch-fill{background:#5b7fff}
+.ac-strip-label{width:66px;flex:none;font-size:13px;font-weight:700;letter-spacing:.02em;
+  color:rgba(255,255,255,.88)}
 .ac-strip-row .ac-bar{flex:1}
-.ac-strip-cell{flex:none;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.ac-strip-cell{flex:none;min-width:58px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ac-assists{display:flex;gap:5px;align-items:center;flex:1;min-height:16px}
 .ac-assist{font-size:10px;font-weight:800;letter-spacing:.1em;padding:2px 7px;border-radius:2px;
   background:rgba(255,255,255,.13);color:#8b98a5}
 .ac-assist.ac-on{background:rgba(255,255,255,.26);color:#fff}
-.ac-assist.ac-map{background:#ffd400;color:#000} /* ACC MAP cell: only saturated strip element */
+.ac-assist.ac-map{background:#ffd400;color:#000;font-size:13px;padding:2px 8px} /* ACC MAP cell: only saturated strip element */
+.ac-assist.ac-ff{background:rgba(255,255,255,.20);color:#fff;font-size:13px;padding:2px 8px}
+/* ui.css .ac-bar-fill (width:var(--val)) must not halve HUD fills */
+.ac-speedo .ac-bar-fill{width:100%;transition:none}
 
 /* ---- centre: countdown, toasts, warnings ---- */
 .ac-centre{position:absolute;left:50%;top:11%;transform:translateX(-50%);text-align:center;width:max-content;max-width:92vw}
@@ -422,7 +425,7 @@ function fallbackApps() {
 
 const ARC_R = 92;
 const ARC_C = 2 * Math.PI * ARC_R;
-const ARC_LEN = ARC_C * (220 / 360); // ~220° ACC sweep, left/below gear up over the top
+const ARC_LEN = ARC_C * (200 / 360); // ~200° ACC sweep from ~7 o'clock up the left side
 
 class Hud {
   constructor(rootEl, game) {
@@ -505,11 +508,11 @@ class Hud {
           </div>
           <div class="ac-dial">
             <svg viewBox="0 0 220 220" aria-hidden="true">
-              <circle class="ac-rpm-track" cx="110" cy="110" r="${ARC_R}" fill="none" stroke-width="11"
+              <circle class="ac-rpm-track" cx="110" cy="110" r="${ARC_R}" fill="none" stroke-width="8"
                 stroke-linecap="round" stroke-dasharray="${ARC_LEN} ${ARC_C}"
                 transform="rotate(120 110 110)"/>
               <circle class="ac-rpm-arc" data-r="rpmArc" cx="110" cy="110" r="${ARC_R}" fill="none"
-                stroke-width="11" stroke-linecap="round" stroke-dasharray="${ARC_LEN} ${ARC_C}"
+                stroke-width="8" stroke-linecap="round" stroke-dasharray="${ARC_LEN} ${ARC_C}"
                 stroke-dashoffset="${ARC_LEN}" transform="rotate(120 110 110)"/>
             </svg>
             <div class="ac-gear ac-num" data-r="gear">N</div>
@@ -703,14 +706,16 @@ class Hud {
       });
       const yellowSectors = lap.sessionFlag === 'yellow' && has(lap.flagSector)
         ? [Math.round(+lap.flagSector)] : [];
-      this.minimap?.update?.(positions, { yellowSectors });
+      this.minimap?.update?.(positions,
+        { yellowSectors, sectorCount: has(lap.sectorCount) ? +lap.sectorCount : 3 });
     } catch { /* minimap is decorative */ }
     try { this.apps?.update?.(data); } catch { /* apps are decorative */ }
     try {
       this.deltaBar?.update?.(has(lap.deltaMs) ? +lap.deltaMs : null, {
         invalid: isInvalid(lap, data),
         outLap: !!(lap.awaitingStart || lap.outLap),
-        reference: 'Best',
+        // Reference always named + timed (recon anti-pattern: unlabelled bar).
+        reference: has(lap.bestLapMs) ? `Best ${fmtTime(lap.bestLapMs)}` : 'Best',
         pacingMsPerSec: has(lap.pacingMsPerSec) ? +lap.pacingMsPerSec : null,
       });
     } catch { /* decorative */ }
@@ -733,10 +738,14 @@ class Hud {
     const shiftRpm = has(carDef.shiftRpm) ? +carDef.shiftRpm
       : has(state.shiftRpm) ? +state.shiftRpm : redline * 0.97;
     const rpm = clamp(num(state.rpm), 0, redline * 1.08);
-    const rpmFrac = redline > 0 ? rpm / redline : 0;
-    const shiftFrac = shiftRpm > 0 ? rpm / shiftRpm : 0;
+    const rawFrac = shiftRpm > 0 ? rpm / shiftRpm : 0;
+    // One fraction drives arc + LEDs + gear (audit: denominators were split).
+    // EMA-smoothed for shape cues; numeric RPM stays raw.
+    this.shiftEma = this.shiftEma === undefined ? rawFrac
+      : this.shiftEma + (rawFrac - this.shiftEma) * 0.5;
+    const shiftFrac = this.shiftEma;
     this.setText('rpm', this.r.rpm, String(Math.round(rpm)));
-    const offset = Math.round(ARC_LEN * (1 - clamp(rpmFrac, 0, 1)));
+    const offset = Math.round(ARC_LEN * (1 - clamp(shiftFrac, 0, 1)));
     if (this.cache.arc !== offset) {
       this.cache.arc = offset;
       this.r.rpmArc.style.strokeDashoffset = String(offset);
@@ -745,7 +754,11 @@ class Hud {
     this.toggle('arcFlash', this.r.rpmArc, 'ac-arc-flash', shiftFrac >= 1 && gear !== 'N' && gear !== 'R');
     // Shift LEDs from 70% of shift point: 5 green -> 5 red -> 5 blue,
     // all-blue 8Hz flash at >=99% (optimum). See recon thresholds table.
-    const lit = shiftFrac < 0.70 ? 0 : clamp(Math.floor((shiftFrac - 0.70) / 0.02) + 1, 0, 15);
+    let lit = shiftFrac < 0.70 ? 0 : clamp(Math.floor((shiftFrac - 0.70) / 0.02) + 1, 0, 15);
+    // 1.5% falling-edge hysteresis so LEDs don't flicker on the limiter.
+    if (lit < (this.cache.leds || 0) && shiftFrac >= 0.70 + (this.cache.leds - 1) * 0.02 - 0.015) {
+      lit = this.cache.leds;
+    }
     if (this.cache.leds !== lit) {
       this.cache.leds = lit;
       this.leds.forEach((led, i) => led.classList.toggle('ac-on', i < lit));
@@ -784,8 +797,7 @@ class Hud {
     }
     const estLaps = fuelNow !== null && this.fuelPerLap ? fuelNow / this.fuelPerLap : null;
     this.setText('lapsLeft', this.r.lapsLeft,
-      estLaps !== null ? estLaps.toFixed(1)
-        : totalLaps > 0 ? String(Math.max(0, totalLaps - lapNo + 1)) : '--');
+      estLaps !== null ? estLaps.toFixed(1) : '--');
     this.toggle('lapsLow', this.r.lapsLeft, 'ac-low',
       estLaps !== null && totalLaps > 0 && estLaps < totalLaps - lapNo + 1);
     this.setText('fuelLap', this.r.fuelLap,
@@ -804,10 +816,11 @@ class Hud {
 
     const steer = has(state.steeringAngle) ? clamp(+state.steeringAngle / 0.55, -1, 1)
       : has(inp.steer) ? clamp(+inp.steer, -1, 1) : 0;
-    const steerPx = Math.round(steer * 52);
-    if (this.cache.steer !== steerPx) {
-      this.cache.steer = steerPx;
-      this.r.steerDot.style.transform = `translate(calc(-50% + ${steerPx}px),-50%)`;
+    const steerPct = Math.round(steer * 460) / 10; // % of track width, +-46%
+    if (this.cache.steer !== steerPct) {
+      this.cache.steer = steerPct;
+      this.r.steerDot.style.left = `calc(50% + ${steerPct}%)`;
+      this.r.steerDot.style.transform = 'translate(-50%,-50%)';
     }
 
     const capacity = carDef.fuelCapacityL ?? carDef.fuelCapacity ?? carDef.tankCapacityL ?? carDef.tankCapacity;
@@ -825,13 +838,25 @@ class Hud {
     this.toggle('dmgBad', this.r.damageVal, 'ac-bad', damage !== null && damage > 0.6);
 
     const a = data.assists || settings.assists || this.game.settings?.assists || settings;
+    // ACC strip format is always n/12. WEB-AC assists are boolean, so ON maps
+    // to the ACC mid default 6/12 and OFF to 0/12; numeric levels pass through.
     const cell = (name, v) => (v === undefined ? `${name}: --`
-      : typeof v === 'number' ? `${name}: ${v}` : `${name}: ${v ? 'ON' : 'OFF'}`);
+      : typeof v === 'number' ? `${name}: ${clamp(Math.round(v), 0, 12)} / 12`
+      : `${name}: ${v ? '6 / 12' : '0 / 12'}`);
     this.setText('tcCell', this.r.tcCell, cell('TC', a.tc ?? a.tractionControl));
     this.setText('absCell', this.r.absCell, cell('ABS', a.abs));
-    const bb = a.brakeBalance ?? a.bb;
+    // BB from data if supplied, else the physics class bias (vehicle.js
+    // brakeBias, FWD floored at 0.68) so the cell is never a blank hole.
+    const classBias = { road: 0.63, gt3: 0.60, formula: 0.57, classic: 0.62, drift: 0.60 };
+    let bb = a.brakeBalance ?? a.bb ?? state.brakeBias;
+    if (!has(bb) && classBias[carDef.class] !== undefined) {
+      bb = (carDef.drivetrain === 'FWD' ? Math.max(classBias[carDef.class], 0.68)
+        : classBias[carDef.class]) * 100;
+    }
+    if (has(bb) && +bb <= 1) bb = +bb * 100; // fraction or percent both accepted
     this.setText('bbCell', this.r.bbCell, has(bb) ? `BB: ${(+bb).toFixed(1)} %` : '');
-    const mapVal = a.map ?? a.ecuMap ?? a.engineMap;
+    // MAP is a fixed yellow row-3 cell in ACC; default 1/12 when no map data.
+    const mapVal = a.map ?? a.ecuMap ?? a.engineMap ?? 1;
     const pills = [
       ['AUTO', a.autoGear ?? a.autoShift],
       ['STM', has(a.stability) ? +a.stability > 0 : a.stability],
@@ -839,8 +864,11 @@ class Hud {
     const sig = pills.map(([n, v]) => n + (v ? 1 : 0)).join(',') + '|MAP:' + (mapVal ?? '');
     if (this.cache.assists !== sig) {
       this.cache.assists = sig;
-      this.r.assists.innerHTML = (mapVal !== undefined && mapVal !== null
-        ? `<span class="ac-assist ac-map">MAP: ${String(mapVal).replace(/[<>&"]/g, '')}</span>` : '')
+      const mapTxt = typeof mapVal === 'number'
+        ? `MAP: ${clamp(Math.round(mapVal), 0, 12)} / 12`
+        : `MAP: ${String(mapVal).replace(/[<>&"]/g, '')}`;
+      this.r.assists.innerHTML = `<span class="ac-assist ac-map">${mapTxt}</span>`
+        + '<span class="ac-assist ac-ff">FF</span>'
         + pills.map(([n, v]) => `<span class="ac-assist${v ? ' ac-on' : ''}">${n}</span>`).join('');
     }
   }
@@ -863,6 +891,8 @@ class Hud {
     this.toggle('lastInvalid', this.r.last, 'ac-invalid', lap.lastLapValid === false);
     const bestMs = lap.bestLapMs ?? lap.bestMs;
     this.setText('best', this.r.best, fmtTime(bestMs));
+    // Purple = session-fastest in the field, not merely own best (recon).
+    this.toggle('bestPurple', this.r.best.parentElement, 'ac-best', !!lap.fastestLap);
     // PB: persistent per car+track (localStorage), never worse than session best.
     let pbMs = lap.pbMs ?? lap.personalBestMs ?? data.pbMs ?? null;
     const pbKey = `webac-pb:${trackDef?.id || trackDef?.name || '?'}:${carDef?.id || carDef?.name || '?'}`;
@@ -896,7 +926,7 @@ class Hud {
     this.setText('sessLap', this.r.sessLap, total > 0 ? `Lap ${Math.min(lapNo, total)}/${total}` : `Lap ${lapNo}`);
     this.setText('delta', this.r.delta, fmtDelta(delta));
     this.setClass('deltaCls', this.r.delta,
-      'ac-delta-val ac-num ' + (!has(delta) || Math.abs(+delta) < 20 ? 'ac-neutral'
+      'ac-delta-val ac-num ' + (!has(delta) || Math.abs(+delta) < 30 ? 'ac-neutral' // 30ms even band = deltaBar
         : +delta < 0 ? 'ac-good' : 'ac-bad')); // negative = faster = green
 
     const sectorCount = clamp(has(lap.sectorCount) ? Math.round(+lap.sectorCount) : 3, 1, 9);

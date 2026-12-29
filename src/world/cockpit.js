@@ -34,7 +34,15 @@
 import * as THREE from 'three';
 
 /** Driver eye point this interior is composed around (metres, car space). */
-export const COCKPIT_EYE = { x: -0.36, y: 1.12, z: 0.15 };
+export const COCKPIT_EYE = { x: -0.38, y: 1.10, z: 0.15 };
+/** Per-class driver eye (recon cockpit-dash-deep §1 seat table). */
+export const COCKPIT_EYES = {
+  road: { x: -0.38, y: 1.10, z: 0.15 },
+  gt3: { x: -0.35, y: 1.05, z: 0.15 },
+  formula: { x: 0, y: 0.85, z: 0.20 },
+  classic: { x: 0, y: 0.95, z: 0.15 },
+  drift: { x: -0.38, y: 1.05, z: 0.15 },
+};
 
 const KNOWN_CLASSES = ['road', 'gt3', 'formula', 'classic', 'drift'];
 
@@ -306,12 +314,15 @@ export function buildCockpit(carDef, colorHex) {
     () => new THREE.CylinderGeometry(rt, rb, h, seg));
   const sphGeo = (r) => cached('s' + r, () => new THREE.SphereGeometry(r, 12, 9));
 
+  const eye = COCKPIT_EYES[cls];
+  const driverX = eye.x;
+  const wheelY = isFormula ? 0.84 : isClassic ? 0.90 : isGT3 ? 0.93 : 0.95;
   const group = new THREE.Group();          // car-space authoring group
   group.name = 'cockpitCarSpace';
-  group.position.set(-COCKPIT_EYE.x, -COCKPIT_EYE.y, -COCKPIT_EYE.z);
+  group.position.set(-eye.x, -eye.y, -eye.z);
   const root = new THREE.Group();           // returned group, at the eye
   root.name = 'cockpit';
-  root.position.set(COCKPIT_EYE.x, COCKPIT_EYE.y, COCKPIT_EYE.z);
+  root.position.set(eye.x, eye.y, eye.z);
   root.add(group);
 
   function place(mesh, parent, x, y, z, rx, ry, rz) {
@@ -380,7 +391,8 @@ export function buildCockpit(carDef, colorHex) {
   }
 
   // Pedals (driver footwell) + dead pedal.
-  const pedalXs = isClassic || cls === 'road' ? [-0.50, -0.385, -0.27] : [-0.46, -0.30];
+  const pedalXs = (isClassic || isRoad ? [-0.14, -0.025, 0.09] : [-0.10, 0.06])
+    .map((o) => driverX + o);
   for (const px of pedalXs) {
     bar(group, px, 0.66, -0.98, px, 0.50, -0.93, 0.011, M.steelDark, 8);
     box(group, 0.075, 0.13, 0.018, M.alu, px, 0.47, -0.925, -0.45, 0, 0);
@@ -440,15 +452,16 @@ export function buildCockpit(carDef, colorHex) {
     }
     return seat;
   }
-  buildSeat(-0.36, true);
+  buildSeat(driverX, true);
   if (isRoad || isDrift) buildSeat(0.36, false);
 
   // ============================================================== dashboard
   // Display geometry per class (also drives binnacle / bezel size).
-  const disp = isGT3 ? { w: 0.36, h: 0.21, x: -0.36, y: 1.00, z: -0.84 }
-    : isFormula ? { w: 0.29, h: 0.17, x: -0.36, y: 0.98, z: -0.81 }
-    : isClassic ? { w: 0.23, h: 0.135, x: 0.02, y: 0.90, z: -0.845 }
-    : { w: 0.31, h: 0.18, x: -0.36, y: 0.99, z: -0.85 };
+  const disp = isGT3 ? { w: 0.36, h: 0.21, x: driverX, y: 1.00, z: -0.84 }
+    : isFormula ? { w: 0.150, h: 0.105, x: 0, y: 0, z: 0.040 } // in-wheel LCD
+    : isClassic ? { w: 0.20, h: 0.09, x: 0.44, y: 0.79, z: -0.84 }
+    : isDrift ? { w: 0.26, h: 0.16, x: -0.18, y: 0.95, z: -0.85 }
+    : { w: 0.31, h: 0.18, x: driverX, y: 0.99, z: -0.85 };
 
   const needles = { rpm: null, speed: null, aux: null };
 
@@ -492,8 +505,8 @@ export function buildCockpit(carDef, colorHex) {
 
   if (isFormula) {
     // Minimal carbon cowl, body-colour top, sloping cheeks. No full dash.
-    box(group, 0.95, 0.20, 0.58, M.carbon, -0.10, 0.84, -0.96, -0.08, 0, 0);
-    box(group, 0.85, 0.05, 0.50, M.body, -0.10, 0.955, -0.98, -0.08, 0, 0);
+    box(group, 0.95, 0.20, 0.58, M.carbon, 0, 0.72, -0.96, -0.08, 0, 0);
+    box(group, 0.85, 0.05, 0.50, M.body, 0, 0.835, -0.98, -0.08, 0, 0);
     for (const s of [-1, 1]) {
       box(group, 0.34, 0.16, 0.52, M.carbon, s * 0.52, 0.78, -0.94, -0.08, 0, s * 0.38);
     }
@@ -506,11 +519,11 @@ export function buildCockpit(carDef, colorHex) {
     box(group, 1.56, 0.09, 0.42, M.dashTop, 0, 1.005, -0.93, -0.07, 0, 0);
     box(group, 1.50, 0.30, 0.16, M.trim, 0, 0.63, -0.95);
     box(group, 1.46, 0.022, 0.02, M.chrome, 0, 0.745, -0.805);
-    needles.speed = buildDial(group, -0.53, 0.92, -0.80, 0.082, M.dialFace, 13);
-    needles.rpm = buildDial(group, -0.36, 0.94, -0.80, 0.088, M.dialFace, 13);
-    needles.aux = buildDial(group, -0.19, 0.92, -0.80, 0.082, M.dialFace, 10);
-    buildDial(group, 0.34, 0.92, -0.80, 0.052, M.dialFace, 9);
-    buildDial(group, 0.48, 0.92, -0.80, 0.052, M.dialFace, 9);
+    needles.rpm = buildDial(group, 0, 0.93, -0.80, 0.095, M.dialFace, 14);
+    needles.aux = buildDial(group, -0.24, 0.92, -0.80, 0.060, M.dialFace, 10);
+    buildDial(group, 0.24, 0.92, -0.80, 0.060, M.dialFace, 10);
+    buildDial(group, -0.42, 0.92, -0.80, 0.052, M.dialFace, 9);
+    buildDial(group, 0.42, 0.92, -0.80, 0.052, M.dialFace, 9);
     // Toggle switches + glovebox.
     for (let i = 0; i < 5; i++) {
       const tx = -0.12 + i * 0.07;
@@ -625,11 +638,11 @@ export function buildCockpit(carDef, colorHex) {
     box(group, 0.10, 0.05, 0.03, M.btnRed, 0, 0.67, -0.12);              // kill switch guard
   } else if (isClassic) {
     // Exposed H-pattern lever in an open gate, right of the seat.
-    box(group, 0.16, 0.10, 0.42, M.aluPanel, -0.02, 0.52, -0.18);
-    box(group, 0.10, 0.02, 0.34, M.dialDark, -0.02, 0.575, -0.18);
-    bar(group, -0.02, 0.56, -0.20, -0.02, 0.86, -0.13, 0.010, M.chrome, 8);
-    ball(group, 0.030, M.wood, -0.02, 0.885, -0.125, 1, 1.1, 1);
-    bar(group, -0.02, 0.56, -0.20, -0.16, 0.44, -0.55, 0.008, M.steelDark, 6); // linkage
+    box(group, 0.16, 0.10, 0.42, M.aluPanel, 0.34, 0.52, -0.18);
+    box(group, 0.10, 0.02, 0.34, M.dialDark, 0.34, 0.575, -0.18);
+    bar(group, 0.34, 0.56, -0.20, 0.34, 0.86, -0.13, 0.010, M.chrome, 8);
+    ball(group, 0.030, M.wood, 0.34, 0.885, -0.125, 1, 1.1, 1);
+    bar(group, 0.34, 0.56, -0.20, 0.20, 0.44, -0.55, 0.008, M.steelDark, 6); // linkage
   } else {
     box(group, 0.32, 0.24, 1.10, M.plastic, 0, 0.57, -0.24);
     box(group, 0.27, 0.04, 1.00, M.carbon, 0, 0.70, -0.24, 0.035, 0, 0);
@@ -684,10 +697,10 @@ export function buildCockpit(carDef, colorHex) {
     for (let i = 0; i < 5; i++) {
       const a = (i - 2) * 0.42;
       const seg = box(group, 0.30, 0.20, 0.006, M.glass,
-        -0.36 + Math.sin(a) * 0.62, 1.04, -0.72 - Math.cos(a) * 0.10 + 0.10, -0.32, a, 0);
+        driverX + Math.sin(a) * 0.62, 1.04, -0.72 - Math.cos(a) * 0.10 + 0.10, -0.32, a, 0);
       seg.receiveShadow = false;
     }
-    box(group, 0.34, 0.30, 0.50, M.body, -0.36, 0.98, 0.88, 0.18, 0, 0);
+    box(group, 0.34, 0.30, 0.50, M.body, driverX, 0.98, 0.88, 0.18, 0, 0);
   } else {
     const caged = isGT3 || isDrift;
     const pillarMat = caged ? M.cage : M.headliner;
@@ -778,8 +791,8 @@ export function buildCockpit(carDef, colorHex) {
   // ============================================================ steering wheel
   // Column + shroud + stalks (static), then a tilted mount whose child is
   // the returned spin group: steeringWheel.rotation.z steers the rim.
-  bar(group, -0.36, 0.87, -0.88, -0.36, 0.945, -0.58, 0.032, M.trim, 12);
-  box(group, 0.13, 0.11, 0.24, M.plastic, -0.36, 0.905, -0.72, -0.22, 0, 0);
+  bar(group, driverX, wheelY - 0.08, -0.88, driverX, wheelY - 0.005, -0.58, 0.032, M.trim, 12);
+  box(group, 0.13, 0.11, 0.24, M.plastic, driverX, wheelY - 0.045, -0.72, -0.22, 0, 0);
   if (isRoad || isDrift) {
     bar(group, -0.41, 0.92, -0.66, -0.53, 0.95, -0.63, 0.009, M.trim, 8); // indicator stalk
     ball(group, 0.016, M.trim, -0.545, 0.952, -0.628);
@@ -789,7 +802,7 @@ export function buildCockpit(carDef, colorHex) {
 
   const wheelMount = new THREE.Group();
   wheelMount.name = 'steeringWheelMount';
-  wheelMount.position.set(-0.36, 0.95, -0.55);
+  wheelMount.position.set(driverX, wheelY, -0.55);
   wheelMount.rotation.x = isFormula || isGT3 ? 0.38 : 0.30;   // top toward driver
   group.add(wheelMount);
 
@@ -997,7 +1010,7 @@ export function buildCockpit(carDef, colorHex) {
       color: 0x2a0d0d, roughness: 0.35, emissive: 0xff2a2a, emissiveIntensity: 0.04,
     });
     const lamp = isClassic
-      ? ball(group, 0.014, lm, -0.36, 1.035, -0.835)          // dash warning lamp
+      ? ball(group, 0.014, lm, 0, 1.045, -0.82)               // dash warning lamp
       : ball(dispGroup, 0.013, lm, 0, disp.h / 2 + 0.028, 0.075); // drift shift light
     lamp.receiveShadow = false;
     if (isDrift) box(dispGroup, 0.05, 0.032, 0.02, M.dialDark, 0, disp.h / 2 + 0.028, 0.062);
@@ -1277,7 +1290,7 @@ export function buildCockpit(carDef, colorHex) {
 
   root.userData = {
     steeringWheel, display, update,
-    eye: { x: COCKPIT_EYE.x, y: COCKPIT_EYE.y, z: COCKPIT_EYE.z },
+    eye: { x: eye.x, y: eye.y, z: eye.z },
     carClass: cls,
     ledCount: leds.length,
   };

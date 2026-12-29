@@ -812,6 +812,9 @@ export class RaceDirector {
 
     e.lateral = s.lateral;
     e.surface = s.surface;
+    // inPit must track the live surface, not the spawn surface: pit-speed
+    // penalty, cut exemption and standings/relative PIT tags all read it.
+    e.inPit = s.surface === 'pit';
     e.speedKmh = s.speedKmh;
 
     // A progress jump far beyond what the car's speed explains is a cut

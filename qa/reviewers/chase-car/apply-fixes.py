@@ -53,29 +53,48 @@ sub(P, "    group, dims, carDef: def, colorHex, model: modelOf(def),",
        "    group, dims, carDef: def, colorHex, number, model: modelOf(def),")
 
 # --- 4. paint finish by colour family (metallic silver/grey, pearl white) ---
+# Adapted post-merge: Sean's paint is metalness~0.27/rough~0.26/cc1.0/ccR.04
+# for every colour; keep that gloss for saturated solid, differentiate others.
 sub(P, """function makePaintMaterial(color) {
+  let lum = 0.5;
+  try {
+    const c = color && color.isColor ? color : new THREE.Color(color);
+    lum = clamp(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, 0, 1);
+  } catch { /* keep neutral luminance */ }
+  // Dark paint reads slightly deeper (a hair smoother); light metallics get
+  // a touch more roughness so highlights stay broad instead of mirror-like.
   const opts = {
-    color, metalness: 0.15, roughness: 0.32,
-    clearcoat: 0.7, clearcoatRoughness: 0.25, envMapIntensity: 1.0,
+    color, metalness: 0.30 - (1 - lum) * 0.06, roughness: 0.24 + lum * 0.04,
+    clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.35,
+    ior: 1.5, specularIntensity: 1.0,
   };""",
-"""function makePaintMaterial(color) {
+"""export function paintFinish(color) {
   // Finish inferred from the colour itself (roster has no finish field):
   // near-neutral mid/light = metallic, near-white = pearl, near-black =
   // satin, saturated = solid gloss. Judged in sRGB, not linear working space.
-  const srgb = color.clone().convertLinearToSRGB();
+  const srgb = (color && color.isColor ? color.clone() : new THREE.Color(color))
+    .convertLinearToSRGB();
   const mx = Math.max(srgb.r, srgb.g, srgb.b), mn = Math.min(srgb.r, srgb.g, srgb.b);
   const lum = 0.2126 * srgb.r + 0.7152 * srgb.g + 0.0722 * srgb.b;
   const sat = mx - mn;
-  let finish = { metalness: 0.12, roughness: 0.30, clearcoat: 0.9, clearcoatRoughness: 0.12 };
   if (lum > 0.82 && sat < 0.10) {
-    finish = { metalness: 0.10, roughness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.08,
-               iridescence: 0.35, iridescenceIOR: 1.3 };
-  } else if (sat < 0.09 && lum > 0.16) {
-    finish = { metalness: 0.85, roughness: 0.30, clearcoat: 0.6, clearcoatRoughness: 0.18 };
-  } else if (lum <= 0.05) {
-    finish = { metalness: 0.30, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.30 };
+    return { metalness: 0.10, roughness: 0.26, clearcoat: 1.0, clearcoatRoughness: 0.04,
+             iridescence: 0.35, iridescenceIOR: 1.3 };
   }
-  const opts = { color, ...finish, envMapIntensity: 1.0 };""")
+  if (sat < 0.09 && lum > 0.16) {
+    return { metalness: 0.85, roughness: 0.30, clearcoat: 0.7, clearcoatRoughness: 0.10 };
+  }
+  if (lum <= 0.05) {
+    return { metalness: 0.30, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.14 };
+  }
+  return { metalness: 0.27, roughness: 0.26, clearcoat: 1.0, clearcoatRoughness: 0.04 };
+}
+
+function makePaintMaterial(color) {
+  const opts = {
+    color, ...paintFinish(color), envMapIntensity: 1.35,
+    ior: 1.5, specularIntensity: 1.0,
+  };""")
 
 # --- 5. mSide stripes legible on blue/red bases (contrast backing band) ---
 sub(P, """    if (pattern === 'mSide') { // three parallel slashes, light→dark→red
@@ -110,7 +129,8 @@ sub(P, "  group.userData = { wheelRadius: R, width, front: !!front };",
 sub(M, "    if (typeof parts.buildBody === 'function') body = parts.buildBody(carDef, color);",
        "    if (typeof parts.buildBody === 'function') body = parts.buildBody(carDef, color, number);")
 sub(M, """  // --- livery / number roundels (defensive; parts may already liveried) ---
-  if (number != null && typeof parts.makeLiveryTexture === 'function') {
+  // The model path places its own door roundels when opts.number is given.
+  if (!body.usedModel && number != null && typeof parts.makeLiveryTexture === 'function') {
     try {
       const tex = parts.makeLiveryTexture(carDef, color, number);
       if (tex) {
@@ -161,4 +181,27 @@ for old, new in [("wheelHalfDeg: 420", "wheelHalfDeg: 450"),
     sub(M, old, new)
 sub(M, "const ratio = clamp(tune.wheelHalfDeg / Math.max(THREE.MathUtils.radToDeg(lock), 8), 1.5, 12);",
        "const ratio = clamp(tune.wheelHalfDeg / Math.max(THREE.MathUtils.radToDeg(lock), 8), 1.5, 16);")
+# --- 8. Sean GLB path (carModel.js): same paint finish + race roundels ---
+# GLB 'brake' mesh is disc-only (metal_gray, no caliper mesh in ferrari.glb),
+# so no caliper extraction needed there. But game.js never passes opts.number,
+# so GLB GT3/drift cars shipped with NO door roundels, and GLB paint was one
+# finish (m0.35/r0.28) for every colour.
+CM = "src/world/carModel.js"
+sub(CM, """    const paint = physical({
+      color: paintColor, metalness: 0.35, roughness: 0.28,
+      clearcoat: 1.0, clearcoatRoughness: 0.04,
+      ior: 1.5, specularIntensity: 1.0, envMapIntensity: 1.3,
+    });""",
+"""    const paint = physical({
+      color: paintColor,
+      ...(typeof parts.paintFinish === 'function'
+        ? parts.paintFinish(paintColor)
+        : { metalness: 0.35, roughness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.04 }),
+      ior: 1.5, specularIntensity: 1.0, envMapIntensity: 1.3,
+    });""")
+sub(CM, "    if (opts.number != null && typeof parts.makeLiveryTexture === 'function') {",
+"""    // Race classes carry door roundels even without an explicit number
+    // (per-skin number from makeLiveryTexture); road cars stay plain.
+    const raceClass = ['gt3', 'drift', 'formula', 'classic'].includes(carDef.class);
+    if ((opts.number != null || raceClass) && typeof parts.makeLiveryTexture === 'function') {""")
 print("ALL FIXES APPLIED")
