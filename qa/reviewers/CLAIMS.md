@@ -87,3 +87,4 @@ edits only; if a file is hot (mtime <2 min or claimed), wait or fix around it an
 | cockpit (9/15 repl) | src/world/cockpit.js + src/core/cameras.js + src/core/game.js 1-line | RESUME rebase: per-class eye/driverX/wheelY, formula in-wheel LCD, classic centre tach | 03:41 |
 | chase-car (10/15) R2 | src/world/carModel.js | round2 GLB paint finish + race-class roundels (Sean GLB path, caliper=disc-only) | 03:47 |
 | coordinator perf | src/core/game.js quality caps/detect/dynamic-scaler/menu-render, src/core/settings.js default quality, src/world/postfx.js medium gating, src/world/environment.js shadow sizes | perf pass 03:47 Cosmic priority: default medium, cap pixelRatio, SSGI/god-rays high-only, menu 30fps+no postfx, dynamic quality drop | 03:47 |
+| hud-timing R2 iter2 | src/race/director.js finite() null + src/ui/apps.js relative window opts + hud.js stack fit/flag-delta offset | delta fake-zero fix, 720p stack fit | 05:52 |

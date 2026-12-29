@@ -58,7 +58,7 @@ try {
   await probe('early-lap');
   await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-early.png`);
   // gentle steering wiggle to stay roughly on track
-  for (const k of ['KeyA', 'KeyD']) { await s.page.keyboard.down(k); await sleep(500); await s.page.keyboard.up(k); await sleep(900); }
+  for (const k of ['KeyA', 'KeyD']) { await s.page.keyboard.down(k); await sleep(500); await s.page.keyboard.up(k); await sleep(3000); }
   await probe('driving');
   await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-driving.png`);
   await s.page.keyboard.up('KeyW');
@@ -69,7 +69,7 @@ try {
     if (e.lapStartMs === null) e.lapStartMs = Math.max(0, d.raceTimeMs - 20000);
     e.completedLaps = Math.max(1, e.completedLaps);
   });
-  await sleep(1200);
+  await sleep(3000);
   await probe('seeded-delta');
   await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-delta.png`);
   // flags: yellow sector, blue, chequered via director fields the HUD should read
@@ -90,7 +90,7 @@ try {
        d._leaderFinishMs = d.raceTimeMs; }],
   ]) {
     await s.page.evaluate(fn);
-    await sleep(900);
+    await sleep(3000);
     await probe('flag-' + name);
     await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-flag-${name}.png`);
   }

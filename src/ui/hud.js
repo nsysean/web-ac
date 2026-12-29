@@ -70,8 +70,8 @@ const CSS = `
 .ac-warning.ac-show{display:block}
 .ac-warning header{background:#e10600;color:#fff;font-size:14px;font-weight:900;letter-spacing:.22em;padding:3px 0}
 .ac-warning .ac-warn-body{padding:7px 18px 9px;font-size:21px;font-weight:800;text-transform:uppercase}
-.ac-invalid-tag{display:none;background:#e10600;color:#fff;font-size:10px;font-weight:900;letter-spacing:.14em;
-  padding:1px 6px;border-radius:2px;vertical-align:3px;margin-left:7px}
+.ac-invalid-tag{display:none;background:#e10600;color:#fff;font-size:9px;font-weight:900;letter-spacing:.06em;
+  padding:1px 5px;border-radius:2px;vertical-align:3px;margin-left:5px;white-space:nowrap}
 .ac-invalid-tag.ac-show{display:inline-block}
 .ac-timing-head{display:flex;gap:10px;align-items:stretch}
 .ac-pos-chip{background:#fff;min-width:58px;padding:3px 12px 4px 14px;text-align:center;color:#000;
@@ -142,15 +142,18 @@ const CSS = `
 
 /* ---- delta top-centre / minimap bottom-left / standings tower LEFT ---- */
 .ac-delta-slot{position:absolute;top:calc(11vh + 66px); /* below flag-banner zone */left:50%;transform:translateX(-50%);min-width:240px;
-  display:flex;justify-content:center}
+  display:flex;justify-content:center;transition:top .18s ease-out}
+/* Flag banner (62px) overlaps delta label at default offset (iter1 shot). */
+.ac-hud.ac-flag-on .ac-delta-slot{top:calc(11vh + 138px)}
 .ac-minimap-slot{position:absolute;right:14px;top:29vh;width:168px;height:168px; /* ACC map right-mid; left column is timing+tower */
   display:flex;align-items:center;justify-content:center}
 .ac-minimap-slot>*{max-width:100%;max-height:100%}
-.ac-apps-slot{position:absolute;left:1vw;top:calc(2.2vh + 288px);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.ac-apps-slot{position:absolute;left:1vw;top:calc(2.2vh + 316px);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 /* Real apps module self-positions fixed right; exact-clone tower is LEFT,
-   under timing and above the minimap. Inline drag position still wins. */
-.ac-hud .ac-apps-slot>*{left:1vw;right:auto;top:calc(2.2vh + 288px);width:min(17vw,300px);min-width:238px;
-  max-height:calc(100vh - 324px);min-height:0;font-family:inherit}
+   under timing (panel ends ~327px at 720p; 288 overlapped sector chips).
+   Inline drag position still wins. */
+.ac-hud .ac-apps-slot>*{left:1vw;right:auto;top:calc(2.2vh + 316px);width:min(20vw,300px);min-width:252px;
+  max-height:calc(100vh - 348px);min-height:0;font-family:inherit}
 .ac-hud .ac-apps-slot .wa-app{background:rgba(10,14,20,.62);border-color:rgba(255,255,255,.1)}
 .ac-hud .ac-apps-slot .wa-row:nth-child(even){background:rgba(255,255,255,.07)} /* zebra */
 .ac-hud .ac-apps-slot .wa-row.wa-player{background:rgba(22,104,220,.5);color:#fff}
@@ -164,7 +167,10 @@ const CSS = `
 .ac-hud .ac-apps-slot>*{pointer-events:auto;scrollbar-width:thin}
 .ac-hud .ac-apps-slot .wa-apps-bar{order:-2}
 .ac-hud .ac-apps-slot .wa-app[data-app="relative"]{order:-1}
-.ac-hud .ac-apps-slot .wa-row{min-height:19px;padding:1px 3px}
+.ac-hud .ac-apps-slot .wa-row{min-height:18px;padding:0 3px}
+.ac-hud .ac-apps-slot .wa-app-head{padding:3px 8px}
+.ac-hud .ac-apps-slot .wa-thead{padding:1px 3px}
+.ac-hud .ac-apps-slot .wa-gap,.ac-hud .ac-apps-slot .wa-best{width:50px}
 
 /* ---- bottom-right ACC cluster: huge gear, speed right, RPM arc + LEDs ---- */
 .ac-speedo{position:absolute;right:0;bottom:0;width:min(32vw,460px);min-width:372px;
@@ -187,7 +193,7 @@ const CSS = `
 .ac-cluster{display:flex;align-items:flex-end;gap:4px}
 .ac-fuel-block{width:80px;flex:none;padding-bottom:26px;font-size:14px;font-weight:700;
   text-shadow:0 1px 4px rgba(0,0,0,.7)}
-.ac-fuel-block .ac-label{font-size:10px}
+.ac-fuel-block .ac-label{font-size:11px;text-transform:none;letter-spacing:.02em}
 .ac-fuel-block .ac-bar{height:5px;margin:3px 0 7px}
 .ac-dial{position:relative;width:172px;height:172px;flex:none;margin-left:-4px}
 .ac-dial svg{position:absolute;inset:0;width:100%;height:100%}
@@ -235,7 +241,7 @@ const CSS = `
 .ac-strip-row .ac-bar{flex:1}
 .ac-strip-cell{flex:none;min-width:58px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ac-assists{display:flex;gap:5px;align-items:center;flex:1;min-height:16px}
-.ac-assist{font-size:10px;font-weight:800;letter-spacing:.1em;padding:2px 7px;border-radius:2px;
+.ac-assist{font-size:10px;font-weight:800;letter-spacing:.1em;padding:2px 7px;border-radius:2px;white-space:nowrap;
   background:rgba(255,255,255,.13);color:#8b98a5}
 .ac-assist.ac-on{background:rgba(255,255,255,.26);color:#fff}
 .ac-assist.ac-map{background:#ffd400;color:#000;font-size:13px;padding:2px 8px} /* ACC MAP cell: only saturated strip element */
@@ -598,7 +604,10 @@ class Hud {
       this.apps = apps?.createApps ? apps.createApps({
         visible: ['standings', 'relative', 'tyres', 'damage'],
         collapsed: { tyres: vh < 900, damage: vh < 900 },
-        maxStandingRows: vh <= 800 ? 7 : vh <= 1000 ? 10 : 16,
+        // Iter1 shot: 7-row tower pushed player row below fold at 720p.
+        maxStandingRows: vh <= 800 ? 6 : vh <= 1000 ? 10 : 16,
+        relativeAhead: vh <= 800 ? 3 : 4,
+        relativeBehind: vh <= 800 ? 2 : 3,
       }) : fallbackApps();
       if (this.apps?.element) this.r.appsSlot.appendChild(this.apps.element);
     } catch { this.apps = fallbackApps(); this.r.appsSlot.appendChild(this.apps.element); }
@@ -1049,6 +1058,7 @@ class Hud {
     this.setText('flagTitle', this.r.flagTitle, flagText);
     this.setClass('flagCls', this.r.flagBanner,
       'ac-flag-banner' + (showFlag ? ` ac-show ac-flag-${showFlag}` : ''));
+    this.toggle('flagOn', this.el, 'ac-flag-on', !!showFlag);
 
     const wrongWay = !!(data.wrongWay || lap.wrongWay || state.wrongWay);
     this.toggle('wrongWay', this.r.wrongWay, 'ac-show', wrongWay);

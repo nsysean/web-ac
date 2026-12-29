@@ -82,3 +82,37 @@ Tests: `node --test tests/timing.test.js` 14/14 pass after director change.
     `-0.000`; Best row purple only when `lap.fastestLap` (field-fastest),
     not for any own best.
 Tests after round-2 fixes: 38/38 (`timing+physics+smoke`).
+
+### Iter 1 own-browser verdict (Brands, 11 opp, 1280x720; errors none)
+Shots: iter1-grid/early/driving/delta/flag-yellow/flag-blue/flag-chequered.png.
+- **Flags DISPLAY** (were never displayed pre-fix): yellow banner
+  `YELLOW FLAG · SECTOR 1` + minimap yellow arc (iter1-flag-yellow.png),
+  chequered banner (iter1-flag-chequered.png). Blue seeded in probe
+  (flag=blue) but banner lagged a probe behind at SwiftShader fps; blue
+  shot shows no banner — recheck iter2 with longer waits.
+- **Delta DISPLAYS but value was fake-zero**: bar visible
+  `DELTA · BEST 1:00.000 · EVEN PACE/INVALID`, ±0.000s, chip +0.000,
+  Pred 1:00.000, PB 1:00.000 green, Best white (not field-fastest).
+  Root cause: director `finite(null)` → `Number(null)=0`, so timer
+  delta/pacing nulls became 0, masking the progress-scaled fallback and
+  faking even pace. Fixed in iter2 (finite respects null; pacing now
+  null on lap 1 in headless probe). Lap-1 delta correctly hidden
+  (is-hidden, chip --.---, no fake +0.000 before a reference exists).
+- **Standings/relative/minimap display**: tower top-3 + ··· + player
+  window, INT orange/GAP, leader —/—, PEN tags; relative physical order
+  orange +ahead/cyan −behind 1dp (grid +0.1 steps match INT 0.095 —
+  track-length scale works); minimap right-mid, leader/player dots,
+  heading tick, yellow arc. **But player tower row (P12) was below the
+  fold** and sector chips overlapped by apps bar at 720p.
+- Sector S1 yellow current of S1–S4 (quarters), INVALID tag clipped.
+
+### Iter 2 fixes from iter1 shots
+13. `finite()` null bug (above) — delta fallback + pacing null restored;
+    also un-breaks config defaults that relied on null (startLights…).
+14. 720p stack fit: tower cap 7→6 rows, relative 3 ahead/2 behind on
+    short viewports, compact rows/heads, apps top 288→316 (below timing
+    panel/sector chips), width 238→252 (name truncation), GAP/INT 50px.
+15. Flag banner overlapped delta label: delta slot shifts down 72px
+    while a flag shows (`.ac-flag-on`).
+16. INVALID tag clipped ("INVALI"): 9px, tighter spacing, nowrap.
+17. Minimap opponent dots larger/brighter; leader always white.

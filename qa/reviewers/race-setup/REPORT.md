@@ -131,3 +131,42 @@ All four: select.js state/persist/start payload, settings.js defaults +
 validation (node-verified clamp 99→25, 55→40, bogus startRule→
 driveThrough; defaults 10/driveThrough/16/225), game.js
 `_normalizeConfig` keeps/validates. Tests 38/38 after iter3.
+
+### Capture attempts + verified values (round 2 close-out)
+
+Queue starvation, documented not faked: iter2 25 min timeout (exit 124,
+never acquired flock, ~35 drives queued); iter3 harness 30-min lock
+timeout; iter3b killed by runtime restart at 13 min; **iter3c acquired
+the flock** and verified the live setup screen, then died on
+`Page.captureScreenshot` protocol timeout at the Weekend shot (only
+`iter3-menu.png` saved); iter3d queued 33 min, exit 124. drive.mjs now
+retries each shot 3× (`safeShot`) so one screenshot timeout no longer
+kills the run. Rerun when queue thins:
+`node qa/reviewers/race-setup/drive.mjs 3` — expect ENV clock 16.5,
+heavyClouds, dusty ~86%, ambient ~28 °C, wind ~4.4 m/s (16 km/h slider
+at 0.4), skill 0.89–0.95, aggression 0.30±0.13 (NOT ≥0.8), same-car
+entryCarIds, penalties casual, startRule time5, qualiMs 15 min.
+
+Verified live in iter3c (fresh profile, real clicks): defaults exact —
+5 laps, strength `90.0±5.0%`, 11 opponents (max 11 · 26 pit boxes),
+aggression `50±10%`, Grid Same car, Starting Last, Penalties on,
+Penalty for jump start options Disabled/Drive-through/+5s/Teleport,
+Time 14:00, Weather Mid Clear (7 presets + Rain (CSP)), Track Fast
+(Dusty…Optimum), Temperature 22.0 °C, Wind `16.0 km/h SW` + 8-point
+direction. All sliders/selects responded to real input (opp/laps/time/
+strength/aggression/variation/temp/weather/grip/grid/agg-variation/
+wind/jump-start/penalties toggle/Weekend quali-minutes).
+
+Two iter3c findings fixed after capture, NOT yet screenshot-verified:
+(a) `Go!` computed colour was white `rgb(232,232,230)` — `.sel-root
+button{color:inherit}` (0,1,1) beat `.sel-go` (0,1,0); raised to
+`.sel-root .sel-go` so CM green `#8bc34a` actually applies.
+(b) Aggression-variation field moved directly under Opponents
+aggression (was after Starting position).
+
+Remaining known gaps vs CM shot: Candidates/preset Save-Share row,
+Real/Ideal conditions checkboxes, practice minutes (engine weekend =
+quali→race; not faked), skill floor 0.88 (Sean's harder grid; strength
+slider below ~88 is partially floored — aggression floor removed,
+skill floor kept deliberately). Pause bare-vanilla list unchanged from
+iter2, still not screenshot-verified (same flock starvation).

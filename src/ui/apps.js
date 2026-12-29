@@ -377,6 +377,9 @@ export function createApps(opts = {}) {
   // cannot both fit under the timing panel at 720p).
   const maxStandingRows = Math.min(MAX_STANDING_ROWS,
     Math.max(5, Math.round(num(options.maxStandingRows, MAX_STANDING_ROWS))));
+  // Relative window (recon 4 ahead / 3 behind; hud shrinks on short screens).
+  const relAhead = Math.min(6, Math.max(1, Math.round(num(options.relativeAhead, 4))));
+  const relBehind = Math.min(6, Math.max(1, Math.round(num(options.relativeBehind, 3))));
   const visibleOpt = options.visible;
   for (const id of APP_IDS) {
     visible[id] = Array.isArray(visibleOpt)
@@ -881,7 +884,7 @@ export function createApps(opts = {}) {
       laps: Math.round(num(pick(e, ['totalProgress']), 0) - num(pick(me, ['totalProgress']), 0)),
     })).sort((a, b) => b.d - a.d);
     const at = rel.findIndex((r) => r.e === me);
-    const win = rel.slice(Math.max(0, at - 4), at + 4); // 4 ahead, player, 3 behind
+    const win = rel.slice(Math.max(0, at - relAhead), at + relBehind + 1);
     relRows.forEach((row, i) => {
       const r = win[i];
       if (!r) { row.row.hidden = true; return; }

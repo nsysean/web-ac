@@ -94,6 +94,10 @@ const PENALTY_SEC = 5;
 const DEFAULT_LENGTH_M = 4000;
 
 function finite(v, fallback = null) {
+  // Number(null) === 0 would turn "no value" into a real zero: timer
+  // delta/pacing nulls became fake 0 (delta stuck at ±0.000, pacing
+  // "even"), and config defaults (startLights etc.) never applied.
+  if (v === null || v === undefined || v === '') return fallback;
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }

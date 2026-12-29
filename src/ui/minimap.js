@@ -579,10 +579,9 @@ export class Minimap {
       const [sx, sy] = place(p);
       const leader = p.isLeader === true || p.position === 1;
       ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(2, (leader ? 3.8 : 3) * unit), 0, Math.PI * 2);
-      ctx.fillStyle = typeof p.color === 'string' && p.color
-        ? p.color
-        : (leader ? '#ffffff' : '#c9ccd1');
+      ctx.arc(sx, sy, Math.max(2, (leader ? 4 : 3.4) * unit), 0, Math.PI * 2);
+      ctx.fillStyle = leader ? '#ffffff'
+        : (typeof p.color === 'string' && p.color ? p.color : '#e8eaed');
       ctx.fill();
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
       ctx.lineWidth = 1;
