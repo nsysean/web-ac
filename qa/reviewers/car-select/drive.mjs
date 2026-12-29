@@ -40,6 +40,10 @@ try{
       kvs:[...document.querySelectorAll('.sel-kv')].map(e=>e.textContent.trim()),
       bodyScrollW:document.documentElement.scrollWidth, innerW:innerWidth, innerH:innerHeight,
       showroomBtns:[...document.querySelectorAll('button')].map(e=>e.textContent.trim()).filter(t=>/showroom|garage/i.test(t)),
+      heroCanvas:(()=>{const e=document.querySelector('.sel-hero-void .sel-hero-canvas');return e?{w:e.clientWidth,h:e.clientHeight}:null;})(),
+      svgVisible:(()=>{const e=document.querySelector('.sel-hero-svg');return e?getComputedStyle(e).display!=='none'&&e.getClientRects().length>0:null;})(),
+      groupTabs:[...document.querySelectorAll('[data-group]')].map(e=>e.textContent.trim()),
+      visibleRows:[...document.querySelectorAll('[data-car-card]')].filter(e=>{const b=e.getBoundingClientRect();return b.height>0&&b.bottom>0&&b.top<innerHeight;}).length,
     };
   });
   console.log('METRICS',JSON.stringify(metrics,null,1));
@@ -78,7 +82,15 @@ try{
       return e? !e.hidden : false;}));
     await realClickText(s.page,'Environment',true); await sleep(700);
     await shot(s.page,`qa/reviewers/car-select/iter${iter}-showroom-env.png`);
+    const envs=[];
+    for(let i=0;i<4;i++){ envs.push(await s.page.evaluate(()=>document.querySelector('[data-role="showroom-env"]')?.textContent.trim()));
+      await realClickText(s.page,'Environment',true); await sleep(450); }
+    envs.push(await s.page.evaluate(()=>document.querySelector('[data-role="showroom-env"]')?.textContent.trim()));
+    console.log('env cycle labels:',JSON.stringify(envs));
+    await shot(s.page,`qa/reviewers/car-select/iter${iter}-showroom-env5.png`);
     await s.page.keyboard.press('KeyL'); await sleep(500);
+    console.log('lights pressed after L:', await s.page.evaluate(()=>document.querySelector('[data-lights-toggle]')?.getAttribute('aria-pressed')));
+    await shot(s.page,`qa/reviewers/car-select/iter${iter}-showroom-lights.png`);
     await s.page.keyboard.press('Escape'); await sleep(700);
     console.log('showroom closed after Esc:', await s.page.evaluate(()=>document.querySelector('.sel-showroom')?.hidden));
     await shot(s.page,`qa/reviewers/car-select/iter${iter}-back.png`);

@@ -60,3 +60,25 @@ Screenshots: iter1-*.png + iter1.log when the session lands.
    +0.000 for dead heat), INT orange in race, no fabricated laps from gap≥90 s,
    gold P1 class-driven only (removed hud :first-child override).
 Tests: `node --test tests/timing.test.js` 14/14 pass after director change.
+
+## Round 2 (merged tree 232adf7+, own screenshots)
+
+### Additional fixes landed round 2 (snapshot 56aea57)
+9. **Minimap sector geometry was thirds, director sectors are quarters.**
+   `world/track.js` checkpoints `[.25,.5,.75]` ⇒ `lapInfo.sectorCount=4`, but
+   minimap hard-coded thirds and filtered `yellowSectors` to `v<=2` — a
+   sector-4 yellow never drew, sectors 1–3 arcs/ticks pointed at wrong
+   stretches. Minimap now takes `sectorCount` (ctor + `update` opts, ticks
+   rebuilt on change); hud passes `lap.sectorCount`.
+10. **`inPit` was spawn-surface only** (audit-tyres-flags P0#2, still live):
+    `_process` updated `e.surface` but not `e.inPit`, so pit-speed penalty,
+    cut exemption and standings/relative PIT tags used grid surface all
+    session. Now `e.inPit = s.surface==='pit'` in `_process`.
+11. **Relative gaps inflated ~2x on lap 1 at short circuits**: scale fell back
+    to flat 90 s/lap before any best lap. Now estimates from
+    `trackDef.lengthM/45` (Brands ≈43 s, Monza ≈129 s) until a real best exists.
+12. **Delta reference label now timed**: `Delta · Best 1:00.000` (was bare
+    `Best`); chip even-band 20→30 ms to match deltaBar; `fmtDelta` never
+    `-0.000`; Best row purple only when `lap.fastestLap` (field-fastest),
+    not for any own best.
+Tests after round-2 fixes: 38/38 (`timing+physics+smoke`).

@@ -25,6 +25,9 @@ async function probe(page) {
       housingShown: housing ? housing.classList.contains('ac-show') : null,
       hudLights: lights, goShown: !!document.querySelector('.ac-go.ac-show'),
       msg: g?.message || '',
+      loadText: document.querySelector('.web-ac-loading')?.innerText?.replace(/\n+/g,' | ') || null,
+      gantry: (g?.track?.group?.userData?.startLights||[]).map(l=>l.material?.emissive?.getHexString?.()||'?'),
+      flagBanner: document.querySelector('.ac-flag-banner')?.className || null,
     };
   }).catch((e) => ({ probeError: String(e).slice(0, 120) }));
 }

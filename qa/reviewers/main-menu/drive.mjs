@@ -25,7 +25,7 @@ try {
     return { layout: g('.acm-layout'), rail: g('.acm-rail'), wordmark: g('.acm-wordmark'),
       centre: g('.acm-centre'), right: g('.acm-right'), media: g('.acm-media-frame'),
       section: g('.acm-section'), title: document.querySelector('.acm-section-title')?.textContent,
-      selected: document.querySelector('.acm-item.is-selected .acm-item-label')?.textContent };
+      selected: document.querySelector('.acm-item.is-selected .acm-item-label')?.textContent, popped: document.querySelectorAll('.acm-rail-btn.is-selected').length, sectionVis: document.querySelector('.acm-section')?.style.visibility, active: document.activeElement?.dataset?.itemId ?? document.activeElement?.tagName };
   });
   console.log('geo', JSON.stringify(geo));
 

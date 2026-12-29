@@ -442,7 +442,7 @@ export function mount(rootEl, game = {}) {
     if (sum.last) {
       favBody.append(document.createTextNode('Last session  '), el('b', null, sum.last));
     } else {
-      favBody.textContent = 'No favourites have been recorded yet.';
+      favBody.textContent = 'No favorites have been recorded yet.';
     }
   }
   refreshPlayerCard();
@@ -476,6 +476,7 @@ export function mount(rootEl, game = {}) {
 
   /* ---- state + behaviour ---- */
   let selected = 0;
+  let homeIdle = true; // AC home: no popped rail cell, no left title until interaction
   let overlayOpen = false;
   let lastFocused = null;
   let tipIndex = 0;
@@ -496,7 +497,8 @@ export function mount(rootEl, game = {}) {
       else btn.removeAttribute('aria-current');
     });
     const cell = SECTION_OF[selected];
-    railBtns.forEach((btn, i) => btn.classList.toggle('is-selected', i === cell));
+    railBtns.forEach((btn, i) => btn.classList.toggle('is-selected', !homeIdle && i === cell));
+    section.style.visibility = homeIdle ? 'hidden' : '';
     sectionTitle.textContent = cell >= 0 ? RAIL[cell].label : MENU_ITEMS[selected].label;
     sectionSub.textContent = MENU_ITEMS[selected].sub;
     section.style.top = `${61 + (cell >= 0 ? cell : 3) * 75}px`; // side top44; cell row +14
@@ -593,6 +595,7 @@ export function mount(rootEl, game = {}) {
   function activate(index) {
     const item = MENU_ITEMS[index];
     if (!item) return;
+    homeIdle = false;
     setSelected(index);
     if (item.kind === 'mode') navigateMode(item.mode);
     else if (item.kind === 'settings') navigateSettings();
@@ -600,18 +603,19 @@ export function mount(rootEl, game = {}) {
   }
 
   buttons.forEach((btn, i) => {
-    listen(btn, 'mouseenter', () => { if (!overlayOpen) setSelected(i); });
-    listen(btn, 'focus', () => setSelected(i));
+    listen(btn, 'mouseenter', () => { if (!overlayOpen) { homeIdle = false; setSelected(i); } });
+    listen(btn, 'focus', () => { homeIdle = false; setSelected(i); });
     listen(btn, 'click', () => activate(i));
   });
   railBtns.forEach((btn, i) => {
-    listen(btn, 'mouseenter', () => { if (!overlayOpen && RAIL[i].item > 0) setSelected(RAIL[i].item); });
+    listen(btn, 'mouseenter', () => { if (overlayOpen) return; if (i === 0) { homeIdle = true; setSelected(selected); } else if (RAIL[i].item > 0) { homeIdle = false; setSelected(RAIL[i].item); } });
     listen(btn, 'click', () => {
       if (RAIL[i].item >= 0) return activate(RAIL[i].item);
       // Replays: real replay if one exists, else AC-style empty state.
       let started = false;
       try { started = typeof game.startReplay === 'function' && game.startReplay(); } catch (_) { started = false; }
       if (!started) {
+        homeIdle = false; section.style.visibility = '';
         railBtns.forEach((b, j) => b.classList.toggle('is-selected', j === i));
         sectionTitle.textContent = 'Replays';
         sectionSub.textContent = 'Watch your last session back';
@@ -633,6 +637,7 @@ export function mount(rootEl, game = {}) {
     const active = document.activeElement;
     const focusInMenu = !active || active === document.body || root.contains(active);
     if (!focusInMenu) return;
+    if (e.key !== 'Enter' && e.key !== ' ') homeIdle = false;
     switch (e.key) {
       case 'ArrowDown': case 's': case 'S':
         e.preventDefault(); setSelected(selected + 1, { focus: true }); break;
@@ -687,10 +692,7 @@ export function mount(rootEl, game = {}) {
   };
   fitStage();
   listen(window, 'resize', fitStage);
-  setSelected(0);
-  if (!document.activeElement || document.activeElement === document.body) {
-    buttons[0].focus({ preventScroll: true });
-  }
+  setSelected(0); // home idle; no autofocus (AC home has no focus box)
 
   function unmountInstance() {
     if (destroyed) return;

@@ -4,6 +4,7 @@ import { launchGame, shot, sleep, fps, gameState } from '../harness.mjs';
 const iter = process.argv[2] || '1';
 const mode = process.argv[3] || 'mobile';
 const t0 = Date.now();
+const safeShot = async (page, path) => { try { await shot(page, path); } catch (e) { console.log('SHOT FAILED', path, String(e).slice(0,120)); } };
 
 async function tapText(page, text) {
   const pt = await page.evaluate((t) => {
@@ -160,14 +161,14 @@ if (mode === 'all') {
     console.log('MOBILE booted', s.booted, 'launchWallMs', Date.now() - t0, JSON.stringify(await gameState(s.page)));
     await metrics(s.page, 'menu-portrait');
     console.log('fps mobile menu 2s', await fps(s.page, 2000));
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-menu.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-menu.png`);
     await tapText(s.page, 'Quick Race'); await sleep(1500);
     console.log('after QuickRace', JSON.stringify(await gameState(s.page)));
     await metrics(s.page, 'select-portrait');
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-select.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-select.png`);
     await s.page.touchscreen.touchStart(195, 600); await s.page.touchscreen.touchMove(195, 300); await s.page.touchscreen.touchEnd(); await sleep(600);
     console.log('select scrollTop after swipe', await s.page.evaluate(() => document.querySelector('.sel-root')?.scrollTop));
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-select-scrolled.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-select-scrolled.png`);
     console.log('Go probe', JSON.stringify(await s.page.evaluate(() => { const e=document.querySelector('.sel-go'); if(!e) return null; const r=e.getBoundingClientRect(); const top=document.elementFromPoint(r.x+r.width/2, Math.min(innerHeight-1, Math.max(0,r.y+r.height/2))); return {rect:[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)], disabled:e.disabled, top:top?.className?.toString().slice(0,60), topText:top?.textContent?.trim().slice(0,40)}; })));
     await tapText(s.page, 'Go!'); await sleep(3500);
     let st = await gameState(s.page); console.log('after Go tap', JSON.stringify(st));
@@ -187,13 +188,13 @@ if (mode === 'all') {
     });
     console.log('TOUCH', JSON.stringify(touch));
     console.log('RENDER', JSON.stringify(await s.page.evaluate(()=>({vis:document.visibilityState,hidden:document.hidden,hasFocus:document.hasFocus(),quality:window.__webac?.settings?.quality??null,draw:window.__webac?.renderer?.info?.render??null,mem:window.__webac?.renderer?.info?.memory??null,canvas:[document.getElementById('game-canvas')?.width,document.getElementById('game-canvas')?.height]}))));
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-hud.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-hud.png`);
     const thr = touch.btns.find(b => b.c === 'throttle');
     if (thr) {
       await s.page.touchscreen.touchStart(thr.x + thr.w / 2, thr.y + 8);
       await sleep(500);
       console.log('touchState throttle held', JSON.stringify(await s.page.evaluate(() => window.__webac?.input?.touchState)));
-      await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-throttle.png`);
+      await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-throttle.png`);
       console.log('fps mobile driving 2s', await fps(s.page, 2000));
       await s.page.touchscreen.touchEnd(); await sleep(300);
       console.log('after release', JSON.stringify(await gameState(s.page)),
@@ -206,7 +207,7 @@ if (mode === 'all') {
     await s.page.setViewport({ width: 844, height: 390, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await sleep(1000);
     await metrics(s.page, 'hud-landscape');
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-landscape.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-mobile-landscape.png`);
     console.log('mobile errors', s.errors.length ? s.errors : 'none');
     // ---- live Pages, same browser
     const errMark = s.errors.length;
@@ -224,10 +225,10 @@ if (mode === 'all') {
     console.log('PAGES booted', booted, 'gotoWallMs', Date.now() - p0, 'title', await s.page.title(), JSON.stringify(await gameState(s.page)));
     await metrics(s.page, 'pages-menu');
     console.log('fps pages menu 2s', await fps(s.page, 2000));
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-pages-menu.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-pages-menu.png`);
     await tapText(s.page, 'Quick Race'); await sleep(1500);
     console.log('pages after QuickRace', JSON.stringify(await gameState(s.page)));
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-pages-select.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-pages-select.png`);
     console.log('pages errors', s.errors.slice(errMark).length ? s.errors.slice(errMark) : 'none');
     // ---- desktop local perf, same browser
     const d0 = Date.now();
@@ -237,14 +238,14 @@ if (mode === 'all') {
     console.log('DESKTOP booted gotoWallMs', Date.now() - d0, JSON.stringify(await gameState(s.page)));
     await metrics(s.page, 'desktop-menu');
     console.log('fps desktop menu 2s', await fps(s.page, 2000));
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-desktop-menu.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-desktop-menu.png`);
     await s.page.evaluate(() => window.__webac.startRace({ mode: 'practice', opponents: 5 }));
     await sleep(3000);
     for (let i = 0; i < 8; i++) { const g = await gameState(s.page); if (g.state === 'race') break; await sleep(1000); }
     await s.page.keyboard.down('KeyW'); await sleep(500);
     console.log('fps desktop driving 2s', await fps(s.page, 2000));
     await s.page.keyboard.up('KeyW');
-    await shot(s.page, `qa/reviewers/mobile-pages/iter${iter}-desktop-driving.png`);
+    await safeShot(s.page, `qa/reviewers/mobile-pages/iter${iter}-desktop-driving.png`);
     console.log('desktop state', JSON.stringify(await gameState(s.page)));
     console.log('ALL errors', s.errors.length ? s.errors : 'none');
     console.log('warnings', s.warnings.slice(0, 8));

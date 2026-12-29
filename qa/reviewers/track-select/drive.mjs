@@ -84,6 +84,38 @@ try {
     [...document.querySelectorAll('[data-track-card]')].map((c) => c.dataset.trackCard).join(',')),
     await s.page.evaluate(() => document.querySelector('[data-role="sort-btn"]')?.textContent.trim()));
   await shot(s.page, `${dir}/${iter}-sort.png`);
+
+  // Brands card click (selected state + detail + badge)
+  await realClick(s.page, bySel('[data-track-card="brands-hatch-indy"]'), 'Brands card');
+  await shot(s.page, `${dir}/${iter}-brands-selected.png`);
+  console.log('detail after Brands:', await s.page.evaluate(() =>
+    document.querySelector('[data-role="track-detail"]')?.textContent.trim().replace(/\s+/g, ' ')));
+  console.log('summary:', await s.page.evaluate(() =>
+    document.querySelector('[data-role="summary"]')?.textContent.trim()));
+  // V key cycles columns 2->3 (focus body first via card click already), then View btn back
+  await s.page.keyboard.press('KeyV'); await sleep(400);
+  console.log('after V:', await s.page.evaluate(() =>
+    document.querySelector('[data-role="view-btn"]')?.textContent.trim() + ' cols=' +
+    getComputedStyle(document.querySelector('.sel-track-grid')).gridTemplateColumns));
+  await shot(s.page, `${dir}/${iter}-view3.png`);
+  await realClick(s.page, bySel('[data-role="view-btn"]'), 'view btn (3->1)');
+  await realClick(s.page, bySel('[data-role="view-btn"]'), 'view btn (1->2)');
+  // Enter on focused Spa card = Pick, must NOT launch race
+  await realClick(s.page, bySel('[data-track-card="spa-francorchamps"]'), 'Spa card again');
+  await s.page.keyboard.press('Enter'); await sleep(600);
+  console.log('after Enter on Spa card, state:', JSON.stringify(await gameState(s.page)),
+    'selected:', await s.page.evaluate(() =>
+      document.querySelector('.sel-track.is-selected')?.dataset.trackCard));
+  await shot(s.page, `${dir}/${iter}-enter-pick.png`);
+  // Empty search + clear button
+  await realClick(s.page, bySel('[data-role="track-search"]'), 'search field 2');
+  await s.page.keyboard.type('zzzz', { delay: 30 }); await sleep(500);
+  await shot(s.page, `${dir}/${iter}-empty.png`);
+  console.log('empty state:', await s.page.evaluate(() =>
+    document.querySelector('.sel-track-grid')?.textContent.trim().replace(/\s+/g, ' ')));
+  await realClick(s.page, bySel('[data-act="clear-track-search"]'), 'clear search');
+  console.log('after clear, cards:', await s.page.evaluate(() =>
+    [...document.querySelectorAll('[data-track-card]')].map((c) => c.dataset.trackCard).join(',')));
   console.log('state', JSON.stringify(await gameState(s.page)));
   console.log('errors', s.errors.length ? s.errors : 'none');
 } finally { await s.close(); }

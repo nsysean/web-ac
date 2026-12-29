@@ -133,6 +133,13 @@ try {
   await setKeys([]);
   console.log(`done laps=${laps} milestones=${mi}/${milestones.length} maxSpeed=${Math.round(maxSpeed)} offTrackSamples=${offTrack}/${samples}`);
   console.log('final', JSON.stringify(await gameState(page)));
+  // AI verification in same session: standings rows (lap/bestLapMs/totalProgress)
+  console.log('standings', JSON.stringify(await page.evaluate(() =>
+    (window.__webac.standings || []).map((r) => ({
+      pos: r.position, player: !!r.isPlayer, lap: r.lap,
+      bestLapMs: r.bestLapMs, lastLapMs: r.lastLapMs,
+      totalProgress: r.totalProgress != null ? +r.totalProgress.toFixed(3) : null,
+    }))).catch(() => null)));
   console.log('errors', s.errors.length ? s.errors.slice(0, 20) : 'none');
 } finally { await setKeys([]).catch(() => {}); await s.close(); }
 console.log('closed');

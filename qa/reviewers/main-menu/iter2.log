@@ -1,2 +1,20 @@
 [harness] RAM gate: 340MiB available < 350MiB, waiting…
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+shot qa/reviewers/main-menu/iter2.png
+geo {"layout":[286,36,768,625],"rail":[286,122,70,353],"wordmark":[286,77,70,23],"centre":[440,124,204,476],"right":[660,134,394,527],"media":[660,467,394,150],"section":[30,205,245,49],"title":"Drive","selected":"Drive"}
+shot qa/reviewers/main-menu/iter2-hover.png
+after hover selected: Settings / title=Options
+shot retry qa/reviewers/main-menu/iter2-keys.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' 
+shot retry qa/reviewers/main-menu/iter2-keys.png TargetCloseError: Protocol error (Page.captureScreenshot): Target closed
+shot FAILED qa/reviewers/main-menu/iter2-keys.png
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99
+                throw new Error(message(this));
+                      ^
+
+Error: Attempted to use detached Frame '3A4D3438F6E87A8056C8EEF7A72204A9'.
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99:23)
+    at CdpPage.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:809:39)
+    at file:///home/hatch/workspace/web-ac/qa/reviewers/main-menu/drive.mjs:46:18
+
+Node.js v24.22.1
