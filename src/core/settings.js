@@ -20,7 +20,7 @@ export const UNITS = Object.freeze(['kmh', 'mph']);
 // speak these four). Legacy spellings (timeTrial, hotlap, qualifying,
 // weekend, quick-race, ...) are normalised onto them by validateSettings
 // instead of being persisted verbatim.
-export const RACE_MODES = Object.freeze(['practice', 'timetrial', 'race', 'quali']);
+export const RACE_MODES = Object.freeze(['practice', 'timetrial', 'race', 'quali', 'drift', 'timeattack', 'drag']);
 // AC-style weather preset ids used by the race-setup screen; each
 // corresponds to one of WEATHERS (the engine enum).
 export const WEATHER_PRESETS = Object.freeze([
@@ -366,7 +366,10 @@ const UNITS_ALIASES = {
 // Legacy mode spellings from older menus/configs -> canonical RACE_MODES.
 const RACE_MODE_ALIASES = {
   freepractice: 'practice',
-  hotlap: 'timetrial', timeattack: 'timetrial',
+  hotlap: 'timetrial',
+  timeattack: 'timeattack', ta: 'timeattack',
+  drift: 'drift', drifting: 'drift',
+  drag: 'drag', dragrace: 'drag',
   quickrace: 'race',
   qualifying: 'quali', qualification: 'quali',
   weekend: 'quali', raceweekend: 'quali',

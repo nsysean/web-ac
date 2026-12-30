@@ -6,12 +6,15 @@
 install, no build step, no downloads. The live build is served from GitHub Pages at the
 link above; every push to `main` redeploys it.
 
-Built with [Three.js](https://threejs.org/) (vendored) and vanilla ES modules. All
-models, textures, liveries, cockpits, scenery, UI art and sounds are original and
-procedural — generated in code, with synthesized audio and no samples. Car names,
-headline specifications, circuit names, lengths and corner names are factual reference
-data; the 3D geometry is our own spline-based approximation scaled to each circuit's
-real length, not traced or ripped from any game.
+Built with [Three.js](https://threejs.org/) (vendored) and vanilla ES modules. The
+driving model, circuits, cockpits, scenery, UI and audio are original: each circuit is
+an original spline-based approximation scaled to its real lap length, and all audio is
+synthesized in code with no samples. Car names and headline specifications, circuit
+names, lengths and corner names are factual reference data. The real 3D car bodies are
+open-source `.glb` models bundled under `assets/cars/` — per-file upstream sources, yaw
+offsets and node tweaks are recorded in
+[`assets/cars/manifest.json`](assets/cars/manifest.json), and third-party asset credits
+and licences are listed in [`assets/CREDITS.md`](assets/CREDITS.md).
 
 > WEB-AC is an original homage to the genre. It is not affiliated with, endorsed by, or
 > connected to Kunos Simulazioni or Assetto Corsa, and it contains no assets, logos,
@@ -24,7 +27,8 @@ real length, not traced or ripped from any game.
 | **Build step** | None — serve the folder statically and play |
 | **Input** | Keyboard · gamepad · touch |
 | **Audio** | Fully synthesized (Web Audio) — no samples |
-| **Persistence** | Settings and best laps in `localStorage` |
+| **Cars / tracks** | 24 cars on 25 bundled `.glb` models · 9 circuits with 3D elevation |
+| **Persistence** | Settings, best laps, seat position and event progress in `localStorage` |
 
 ---
 
@@ -43,6 +47,7 @@ Alternatives:
 ```sh
 npx serve .            # Node
 php -S localhost:8000  # PHP
+node scripts/qa.mjs --serve-only   # repo QA server: / and /web-ac/ subpath
 ```
 
 > **Note:** opening `index.html` directly via `file://` will **not** work. The game uses
@@ -50,7 +55,8 @@ php -S localhost:8000  # PHP
 > Always serve it. All asset paths are relative, so the game also works from a subpath
 > such as the GitHub Pages deployment at `/web-ac/`.
 
-No dependencies need to be installed to play — Three.js is vendored in `vendor/`.
+No dependencies need to be installed to play — Three.js and all assets are vendored in
+`vendor/` and `assets/`.
 
 ---
 
@@ -58,29 +64,55 @@ No dependencies need to be installed to play — Three.js is vendored in `vendor
 
 Flow: **main menu → car / track / race setup** (mode, opponents, laps, time of day,
 weather, assists, livery colour) **→ countdown with start lights → race → results**.
-The menu's **Drive** entry jumps straight into a Quick Race setup.
+The menu's **Drive** entry opens the session-type picker; **Career** and **Special
+Events** open their own series and event screens.
 
 ### Modes
 
 - **Practice** — free running with no pressure; learn the car and circuit.
-- **Time Trial** — hotlap against the clock, no traffic, with a ghost of your best lap
-  and a live delta. Best laps are stored per car/track in `localStorage`.
+- **Hotlap** (Time Trial) — solo hotlapping against the clock with a ghost of your best
+  lap and a live delta. Best laps are stored per car/track in `localStorage`.
+- **Time Attack** — gate-based score attack over three sector gates per lap. The first
+  lap calibrates the clock; after that every gate scores points from your improvement
+  over the previous lap's same sector and tops the run clock up, while off-track
+  excursions, contact and dawdling on straights cost points. Running the clock to zero
+  before a gate ends the run.
+- **Drift** — chain-scored drifting: points accrue from slip angle × speed and bank
+  when the car straightens for a grace window; direction changes while sliding build a
+  combo multiplier, spins / off-track / hard impacts void the unbanked chain, and
+  level-ups add time.
+- **Drag** — staged launch against the tree (sportsman or pro), scored on reaction
+  time, elapsed time and trap speed with 60 ft / 330 ft / 1/8 mile / 1000 ft / 1/4 mile
+  splits, red-light fouls and a best-of series.
 - **Quick Race** — grid start against up to 11 AI opponents (12 cars total, same class
   as your car), 1–50 laps, countdown, checkpoints, lap/sector timing, live delta,
   standings with gaps, wrong-way and track-cutting detection (cut laps are invalidated
   and penalised), finish classification and a results screen.
-- **Race Weekend / Qualifying** — set a qualifying lap to earn your grid slot, then race.
+- **Race Weekend** — set a qualifying lap to earn your grid slot, then race.
+- **Career** — 27 series and 175 events (57 single events + 118 championship rounds)
+  across Novice, Trofeo, GT and Formula tiers. Race events grade P1/P2/P3 as
+  gold/silver/bronze; single-series medal quotas and championship points goals unlock
+  the next series. Where no verified target exists the UI shows `--` rather than a
+  guessed number, and any car/track fallback is flagged in `src/data/career.js`.
+- **Special Events** — 82 events across Drift, Time Attack, Hotlap and Race with
+  bronze/silver/gold medals where targets are published (unpublished targets display
+  as `—`). Progress persists in `localStorage`.
 
 Race setup also covers session conditions: time of day (08:00–18:00 clock in setup),
 weather presets (Heavy Fog, Light Fog, Clear, Mid Clear, Light Clouds, Mid Clouds,
-Heavy Clouds, Rain), opponent count, lap count, and assists (below).
+Heavy Clouds, Rain), opponent count, lap count, grip preset, and assists (below).
 
-### Cars — 12-car roster
+### Cars — 24-car roster, 25 bundled `.glb` models
 
-Real Assetto Corsa roster names and headline specs drive the physics (power, torque,
-mass, gear ratios and final drive, redline, top speed, tyre grip, downforce, braking),
-so classes genuinely drive differently. Models and liveries are original/procedural;
-each car has multiple selectable colours and a cockpit view.
+Real roster names and headline specs drive the physics (power, torque, mass, gear
+ratios and final drive, redline, top speed, tyre grip, downforce, braking), so classes
+genuinely drive differently. Each car has multiple selectable colours and a cockpit
+view. The exterior body is a real 3D `.glb` model loaded by `src/world/carAssetLoader.js`
+through the vendored Three.js r188 `GLTFLoader` with `DRACOLoader` and `MeshoptDecoder`;
+if a model cannot be loaded the procedural body from `carMesh.js` is used instead.
+Several roster entries share a bundled model or use a stand-in from the set — the
+exact car → file mapping with yaw offsets and hidden nodes lives in
+[`assets/cars/manifest.json`](assets/cars/manifest.json).
 
 | Car | Class | Power | Mass | Drive |
 |---|---|---:|---:|---|
@@ -88,73 +120,106 @@ each car has multiple selectable colours and a cockpit view.
 | BMW M3 E92 (2011) | Road | 414 hp | 1,605 kg | RWD |
 | Ferrari 458 Italia (2010) | Road | 570 hp | 1,573 kg | RWD |
 | Nissan GT-R Nismo (2015) | Road | 592 hp | 1,750 kg | AWD |
-| Lotus Elise SC (2008) | Road | 217 hp | 929 kg | RWD |
-| KTM X-Bow R (2011) | Road | 300 hp | 795 kg | RWD |
 | BMW Z4 GT3 (2013) | GT3 | 530 hp | 1,265 kg | RWD |
 | McLaren MP4-12C GT3 (2013) | GT3 | 500 hp | 1,245 kg | RWD |
 | Mercedes-Benz SLS AMG GT3 (2011) | GT3 | 520 hp | 1,265 kg | RWD |
-| Ferrari SF15-T (2015) | Formula | 850 hp | 702 kg | RWD |
+| Ferrari SF15-T (2015) | Formula | 840 hp | 702 kg | RWD |
 | Ferrari 312T (1975) | Classic | 495 hp | 606 kg | RWD |
 | BMW M3 E30 Drift (1990) | Drift | 343 hp | 1,150 kg | RWD |
+| Lotus Elise SC (2008) | Road | 217 hp | 929 kg | RWD |
+| KTM X-Bow R (2011) | Road | 300 hp | 795 kg | RWD |
+| Mazda MX-5 NA (1994) | Road | 130 hp | 1,040 kg | RWD |
+| Toyota GT86 (2012) | Road | 200 hp | 1,250 kg | RWD |
+| BMW M3 E30 (1990) | Road | 238 hp | 1,200 kg | RWD |
+| Audi Sport quattro (1984) | Road | 306 hp | 1,298 kg | AWD |
+| BMW 1M Coupé (2011) | Road | 340 hp | 1,495 kg | RWD |
+| Lotus Exige S V6 (2012) | Road | 345 hp | 1,176 kg | RWD |
+| Ferrari 488 GT3 (2016) | GT3 | 550 hp | 1,260 kg | RWD |
+| Porsche 911 GT3 R (2016) | GT3 | 500 hp | 1,220 kg | RWD |
+| Audi R8 LMS (2016) | GT3 | 500 hp | 1,270 kg | RWD |
+| Lamborghini Huracan GT3 (2015) | GT3 | 550 hp | 1,240 kg | RWD |
+| Lotus Type 49 (1967) | Classic | 410 hp | 575 kg | RWD |
+| Mazda 787B (1991) | Classic | 690 hp | 845 kg | RWD |
 
-Some figures are calibrated estimates where the reference data is approximate or blank
-(notably GT3 race-trim power); see the header of `src/data/cars.js` for sources and
-notes.
+Some figures are calibrated estimates where the reference data is approximate or blank;
+see the header of `src/data/cars.js` for sources and notes.
 
-### Tracks — 3 circuits
+### Tracks — 9 circuits with 3D elevation and left/right pit lanes
 
 Each circuit is built procedurally from a closed spline scaled to the real lap length,
-with kerbs, barriers, grandstands, trees, start lights, and a pit lane. Corner names
-and order follow the real layouts; the geometry itself is an original approximation,
-so apex positions are close in spirit rather than surveyed.
+with kerbs, barriers, grandstands, trees, start lights, elevation profiles, width
+profiles and a pit lane on the correct side of travel (`pitSide`). Elevation drives the
+3D road mesh, kerbs, pit lane, car height, ghost and replay playback, and vehicle/AI
+grade. Corner names and order follow the real layouts; the geometry itself is an
+original approximation, so apex positions are close in spirit rather than surveyed.
 
-| Circuit | Country | Length | Corners include |
-|---|---|---:|---|
-| **Autodromo Nazionale Monza** | Italy | 5.793 km | Variante del Rettifilo, Curva Grande, Variante della Roggia, Lesmo 1 & 2, Variante Ascari, Parabolica (Alboreto) |
-| **Spa-Francorchamps** | Belgium | 7.004 km | La Source, Eau Rouge-Raidillon, Kemmel Straight, Les Combes, Bruxelles, Pouhon, Stavelot, Blanchimont, Bus Stop |
-| **Brands Hatch Indy** | UK | 1.944 km | Paddock Hill Bend, Druids, Graham Hill Bend, Surtees, Clearways-Clark Curve |
+| Circuit | Country | Length | Direction | Pit lane |
+|---|---|---:|---|---|
+| Autodromo Nazionale Monza | Italy | 5.793 km | Clockwise | Right |
+| Spa-Francorchamps | Belgium | 7.004 km | Clockwise | Right |
+| Brands Hatch Indy | UK | 1.929 km | Clockwise | Right |
+| Silverstone GP | UK | 5.891 km | Clockwise | Right |
+| Autodromo Enzo e Dino Ferrari (Imola) | Italy | 4.909 km | Anti-clockwise | Left |
+| Circuit Zandvoort | Netherlands | 4.259 km | Clockwise | Right |
+| Red Bull Ring | Austria | 4.318 km | Clockwise | Right |
+| Nürburgring GP-Strecke | Germany | 5.148 km | Clockwise | Right |
+| WeatherTech Raceway Laguna Seca | USA | 3.602 km | Anti-clockwise | Left |
 
 ### Driving model
 
-- Bicycle-model vehicle physics with tyre grip/slip, weight transfer, and aerodynamic
-  drag and downforce (grip grows with speed in the formula and GT3 cars).
+- Bicycle-model vehicle physics with tyre grip/slip, weight transfer, aerodynamic drag
+  and downforce (grip grows with speed in the formula and GT3 cars), and 3D track
+  grade.
 - Drivetrain with per-car gear ratios and final drive; automatic or manual shifting,
   clutch input, handbrake, and reverse.
 - Surface-dependent grip: asphalt, kerbs, grass, gravel, and pit lane behave
   differently; rain reduces grip further.
 - Collisions with barriers and other cars.
-- AI opponents race the same class of car on a racing line with braking zones and
-  launch reaction delay.
+- Pit lane with pit limiter, pit boxes and race pit stops (tyres, fuel, repairs) planned
+  from the Quick-Pit panel.
+- AI opponents race the same class of car on a racing line with braking zones, launch
+  reaction delay, and elevation-aware speed targets.
 
 ### HUD, cameras, replay
 
-- AC-style HUD: speedometer / gear / RPM cluster, lap and sector times, delta bar,
-  race position and standings, minimap, and tyre/damage-style apps.
-- Cameras (`C` to cycle): chase, chase-far, cockpit, hood, bumper, and TV/trackside,
-  plus hold-to-look-back.
-- Replay recording/playback and a photo mode (`F8`).
-- Environment: time of day, fog/cloud/rain weather, headlights, shadows, skidmarks,
-  and tyre smoke.
-- Synthesized audio throughout: engine note from RPM and load (per engine archetype),
-  tyre scrub and skid, kerb rumble, wind, ambient and music, UI clicks. No samples.
+- AC-style HUD: speedometer / gear / RPM cluster, lap and sector times, delta bar, race
+  position and standings, minimap (north-up or heading-up), and tyre / damage / fuel /
+  pedal / input apps, plus a G-Meter app, mode HUDs for Drift, Time Attack and Drag, and
+  the Quick-Pit HUD.
+- Cameras (`C` to cycle): chase, chase-far, cockpit, hood, bumper, and TV/trackside;
+  hold `B` to look back, hold `Z` / `X` to glance left / right (both together glance
+  back), `F11` or `V` toggles the virtual rear-view mirror, and in the cockpit `U` / `O`
+  / `I` / `K` move the seat with `Y` to reset it.
+- Replay recording/playback with 3D elevation and a photo mode (`F8`).
+- Environment: time of day, fog/cloud/rain weather, headlights, shadows, 3D skidmarks
+  and tyre smoke/particles that follow the road surface.
+- Synthesized audio throughout: engine note from RPM and load (per engine archetype,
+  with limiter and pit-limiter stutter), tyre scrub and skid, kerb rumble, wind,
+  ambient and music, UI clicks. No samples.
 
 ### Assists and settings
 
-Assists are adjustable both in race setup and in Settings → Realism, with AC-style
-presets — **Gamer** (everything on, full stability), **Racer** (ABS + traction control,
-manual gears, half stability), **Pro** (all assists off), and **Custom** (derived
-automatically when your choices stop matching a preset):
+Assists are adjustable both in race setup and in Settings → Realism. Both screens read
+the same `ASSIST_PRESETS` table in `src/core/settings.js` (single source of truth), so
+a preset means the same thing everywhere:
 
-- **ABS** — anti-lock braking
-- **Traction control** — limits wheelspin out of corners
-- **Automatic gearbox** — off means manual shifting with the gear keys
-- **Stability control** — 0–100% slider; helps catch slides
+- **Gamer** — every aid on (ABS, traction control, auto gearbox, auto clutch/blip,
+  ideal line, tyre blankets), stability 100%, no damage.
+- **Racer** — ABS and traction control in factory mode, manual gears with auto
+  clutch/blip, stability 50%, damage 50%.
+- **Pro** — driving aids off with factory ABS/TC retained, stability 0%, full damage.
+- **Custom** — selected automatically as soon as a row differs from a preset.
+
+Assist rows include **ABS**, **traction control**, **automatic gearbox**, **stability
+control** (0–100%), **ideal line**, **damage**, **fuel consumption**, **tyre wear**,
+**tyre blankets**, **slipstream** and **penalties**.
 
 Settings (persisted in `localStorage`) also cover: graphics quality
 (Low / Medium / High / Ultra — shadows, reflections, scenery density), default time of
-day and weather, field of view (40–120°), speed units (km/h or mph), HUD on/off,
-master and music volume, and fully rebindable keyboard controls. Your last race setup
-(mode, car, track, colour, opponents, laps, conditions) is remembered too.
+day and weather, field of view (10–120°), speed units (km/h or mph), HUD on/off,
+minimap size / opacity / rotation (north-up or heading-up), master and music volume,
+virtual mirror, and fully rebindable keyboard controls. Your last race setup (mode,
+car, track, colour, opponents, laps, conditions) is remembered too.
 
 ---
 
@@ -173,6 +238,15 @@ work as a fallback for throttle/brake/steering):
 | `Shift` (left) | Clutch |
 | `C` | Cycle camera (chase → chase-far → cockpit → hood → bumper → TV) |
 | `B` | Look back (hold) |
+| `Z` / `X` | Glance left / right (hold; both = glance back) |
+| `F11` or `V` | Toggle virtual mirror |
+| `U` / `O` | Seat forward / back (hold, cockpit view) |
+| `I` / `K` | Seat up / down (hold, cockpit view) |
+| `Y` | Reset seat position (cockpit view) |
+| `M` | Quick-Pit menu (tyres, fuel, repairs) |
+| `P` | Pit limiter |
+| `H` / `Ctrl+H` | Toggle HUD / hide HUD apps |
+| `L` | Headlights |
 | `R` | Reset car to track |
 | `F8` | Photo mode |
 | `Esc` | Pause / menu |
@@ -193,34 +267,44 @@ Keyboard steering is speed-sensitive: calmer and quicker to centre at speed.
 ## Architecture
 
 Vanilla ES modules, wired together in `src/main.js` and loaded from `index.html` via an
-import map (`three` → `./vendor/three.module.js`). Pure modules (physics, timing, data,
-settings) never import Three.js, so they can be unit-tested directly in Node.
+import map (`three` → `./vendor/three.module.js`). Pure modules (physics, timing, race
+modes, data, settings, UI state helpers) never import Three.js, so they can be
+unit-tested directly in Node.
 
 ```
 web-ac/
 ├── index.html            # entry point, boot screen + import map
 ├── .nojekyll             # GitHub Pages: serve files as-is
+├── assets/
+│   ├── cars/             # 25 .glb car models + manifest.json (car id → file map)
+│   ├── sky/ tex/ ...     # HDRI skies and PBR ground textures (Poly Haven, CC0)
+│   └── CREDITS.md        # third-party asset credits & licences
 ├── vendor/
-│   ├── three.module.js   # vendored Three.js (no npm, no bundler)
-│   └── three.core.js
+│   ├── three.module.js, three.core.js    # vendored Three.js (no npm, no bundler)
+│   ├── loaders/          # GLTFLoader, DRACOLoader, HDRLoader, RGBELoader
+│   ├── libs/             # meshopt_decoder.module.js
+│   ├── utils/            # BufferGeometryUtils, SkeletonUtils
+│   └── draco/            # Draco decoder (wasm + js)
 ├── src/
 │   ├── main.js           # bootstrap
 │   ├── core/             # game state machine + integration (game.js), input
-│   │                     #   (keyboard/gamepad/touch), settings + persistence,
-│   │                     #   event bus, camera rig + effects, utils
-│   ├── physics/          # vehicle model, tyres, drivetrain, collisions
-│   ├── data/             # car roster (cars.js) and circuits (tracks.js)
-│   ├── world/            # spline track builder, scenery, environment/lighting,
-│   │                     #   skidmarks, particles, procedural car meshes + cockpits
-│   ├── race/             # race director, AI opponents, timing/delta,
-│   │                     #   ghost recording, replay
+│   │                     #   (keyboard/gamepad/touch), settings + persistence
+│   │                     #   (ASSIST_PRESETS), events, cameras + camera effects, utils
+│   ├── physics/          # vehicle, tyres, drivetrain, collisions, setup
+│   ├── data/             # cars.js, tracks.js, career.js, specialEvents.js
+│   ├── world/            # track builder (elevation, pitSide), scenery, environment,
+│   │                     #   grass, skidmarks, particles, carMesh + carAssetLoader,
+│   │                     #   cockpit, postfx, wetReflection
+│   ├── race/             # race director, AI, timing, ghost, replay,
+│   │                     #   modes.js (Drift / Time Attack / Drag scorers + medals)
 │   ├── ui/               # main menu, car/track/race setup, results, settings,
-│   │                     #   HUD, delta bar, minimap, HUD apps, touch controls,
-│   │                     #   replay UI, photo mode, ui.css
-│   └── audio/            # synthesized engine, SFX, ambient, music (Web Audio)
-├── tests/                # Node unit tests (physics, timing, smoke)
-├── recon/                # research notes that informed the fidelity pass
-├── scripts/              # QA helper(s)
+│   │                     #   HUD, delta bar, minimap, HUD apps (Quick-Pit, G-Meter),
+│   │                     #   touch controls, replay UI, photo mode, ui.css
+│   └── audio/            # synthesized engine, SFX, ambient, music, audio context
+├── tests/                # Node unit tests (node:test): physics, timing, modes,
+│                         #   gear, setup, pit, controls, delta, tracks, smoke
+├── recon/ docs/          # research notes, audit logs
+├── scripts/qa.mjs        # static checks + /web-ac/ server self-test + screenshots
 └── qa/                   # QA screenshots / reviewer captures
 ```
 
@@ -232,17 +316,44 @@ the definition of done are in [`BRIEF.md`](BRIEF.md); integration fixes are logg
 
 ## Tests and QA
 
-Unit tests cover the pure physics, timing, data, settings and AI modules (plus a
-headless-drive smoke test) and run with Node's built-in test runner — no test
-dependencies to install:
+Unit tests cover the pure physics, timing, Drift / Time Attack / Drag scoring, setup,
+pit, controls, data, settings and AI modules (plus a headless-drive smoke gate) and run
+with Node's built-in test runner — no test dependencies to install:
 
 ```sh
-node --test tests/*.test.js
+node --test tests/*.test.js            # full pure-module suite
+node --test tests/smoke.test.js        # 10-test integration smoke gate
+node scripts/qa.mjs --no-screenshots   # static audit + /web-ac/ server self-test
+node scripts/qa.mjs                    # also capture headless-browser screenshots
 ```
 
-QA is done by serving the game locally and capturing screenshots of the key screens
-(menu, car/track select, HUD in-race, results) to verify everything renders and loads
-with a clean console, alongside the test suite above.
+`scripts/qa.mjs` is zero-dependency ESM and never installs or downloads anything.
+`--no-screenshots` is the fast gate and runs:
+
+- manifest + import map checks, exact-file ESM import resolution across the module
+  graph, and the pure-module audit (`src/physics/`, `src/data/`, `src/race/modes.js`
+  and `src/race/timing.js` must never reach Three.js, directly or transitively);
+- a `node --check` syntax pass over every `.js` file in `src/` and `tests/`;
+- a relative-path audit for the `/web-ac/` Pages subpath, entry-point reachability and
+  a TODO/stub marker scan;
+- a local static-server self-test on `/web-ac/` (status, MIME, HEAD, query strings,
+  404, subpath redirect) plus raw `../` / `%2e%2e` path-traversal probes.
+
+Without `--no-screenshots`, the script drives host-installed Chrome, Edge or Chromium
+headlessly over CDP (`--remote-debugging-pipe`) to capture menu, select and gameplay
+screenshots; it discovers browsers per platform (on Windows: Chrome, Edge and Chromium
+under `Program Files`, `Program Files (x86)` and `LocalAppData`; on macOS:
+`/Applications/…`; on Linux: `/usr/bin/…`, `/snap/bin/…`, `/opt/meta-chromium/chrome`),
+with `--chrome=/path` or `$CHROME_PATH` overriding discovery, and falls back to
+playwright / puppeteer only if already importable. Useful flags: `--require-screenshots`,
+`--serve-only`, `--port=8124`, `--subpath=/web-ac/`, `--out-dir=qa`, `--timeout=120`,
+`--json`.
+
+The smoke gate covers the original eight checks (car roster and gearing, circuits,
+settings, utils, a headless 120 s AI drive, LapTimer, RaceDirector) plus GLB manifest
+integrity (every roster car mapped, mapped paths present under `assets/cars/`, valid
+`glTF` binary headers on every `.glb`) and Node imports of `src/race/modes.js`,
+`src/data/career.js` and `src/data/specialEvents.js`.
 
 ---
 
@@ -250,20 +361,28 @@ with a clean console, alongside the test suite above.
 
 WEB-AC was built by an **agent swarm** commissioned by Cosmic in December 2026:
 
-- **Recon swarm** — 30 agents in 6 teams researched the genre (UI/HUD layout, car
-  classes and specs, circuit layouts, physics and assists, game modes), producing the
-  notes in `recon/`, with further recon waves feeding the fidelity pass. Reference
-  material was used for analysis only; nothing was copied into the game.
+- **Recon swarms** — research teams covered the genre (UI/HUD layout, car classes and
+  specs, circuit layouts, physics and assists, game modes, career and special events),
+  producing the notes in `recon/`. Reference material was used for analysis only;
+  nothing was copied into the game.
 - **Build swarm** — 50 agents in 10 teams wrote the game against a shared module
   contract ([`CONTRACT.md`](CONTRACT.md)), each team owning disjoint files: core,
   physics, data/cars, world, race/AI, UI menus, HUD, audio, camera/replay, and
-  integration — coordinated by two coordinator agents.
+  integration.
 - **Fidelity / QA waves** — follow-up agents replaced the placeholder roster with the
-  real car and circuit data above, restyled the launcher menu, HUD and select screens
-  against the recon notes, fixed the failing tests, and play-tested the game with
-  automated browser reviewers, iterating on screenshots.
+  real car and circuit data above, restyled the launcher menu, HUD and select screens,
+  fixed the failing tests, added the real `.glb` car models and synthesized audio
+  overhaul, and play-tested the game with automated browser reviewers.
+- **Round-3 swarm** — Drift / Time Attack / Drag / Career / Special Events wiring,
+  vehicle and AI 3D grade, exact director countdown, 3D skidmarks/particles and
+  `pitSide`, Quick-Pit HUD, mode HUDs, G-Meter app, heading-up minimap, single-source
+  assist presets, and the QA/test/documentation updates.
 
-Three.js is © its respective authors and is vendored here under its MIT licence.
+Third-party assets are credited in [`assets/CREDITS.md`](assets/CREDITS.md); car model
+files and their per-file upstream sources are recorded in
+[`assets/cars/manifest.json`](assets/cars/manifest.json) (`sources` and each model's
+`source`). Three.js is © its respective authors and is vendored here under its MIT
+licence.
 
 ---
 
@@ -271,10 +390,14 @@ Three.js is © its respective authors and is vendored here under its MIT licence
 
 Everything shipped in this repository is original or procedural — code, circuit
 geometry, liveries, cockpit and scenery art, UI, and synthesized sounds — except for
-third-party CC0 / MIT assets vendored under `assets/` and `vendor/`: Poly Haven HDR
-skies and PBR ground textures (CC0), the Three.js example car GLB (MIT), and the
-Three.js loaders / Draco decoder (MIT / Apache-2.0). See [`assets/CREDITS.md`](assets/CREDITS.md)
-for the exact list and licences.
+third-party open-source / CC0 assets vendored under `assets/` and `vendor/`: Poly Haven
+HDRIs and PBR textures (CC0), the bundled car `.glb` models whose per-file sources are
+recorded in [`assets/cars/manifest.json`](assets/cars/manifest.json) (including the
+Three.js examples `ferrari.glb`, MIT, and models from the `carros` repository), and the
+Three.js loaders / Draco decoder / Meshopt decoder (MIT / Apache-2.0). See
+[`assets/CREDITS.md`](assets/CREDITS.md) and
+[`assets/cars/manifest.json`](assets/cars/manifest.json) for the exact list and
+licences.
 Factual reference data — car names and headline specifications, circuit names,
 lengths, widths and corner names/order — informed the design and is cited in `recon/`
 and in the headers of `src/data/cars.js` and `src/data/tracks.js`. Track geometry is

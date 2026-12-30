@@ -9,7 +9,7 @@
 // Shared conventions (CONTRACT.md):
 //   heading 0 = -Z, forward = (sin h, -cos h), steer + = right.
 //   state  = { x, z, heading, vx, vz, speedKmh, ... }
-//   racingLine = [{ x, z, speed /* m/s target */, heading, progress }, ...]
+//   racingLine = [{ x, z, speed /* m/s target */, heading, progress, grade? }, ...]
 //                closed loop (heading/progress optional — derived if absent)
 //   input  = { throttle, brake, steer /*-1..1*/, clutch, handbrake,
 //              gearUp, gearDown, lookBack }
@@ -179,6 +179,7 @@ export class AIController {
     this.xs = new Float64Array(this.n);
     this.zs = new Float64Array(this.n);
     this.speeds = new Float64Array(this.n); // m/s target at each point
+    this.grades = new Float64Array(this.n);
     this.headings = new Float64Array(this.n);
     this.cum = new Float64Array(this.n); // arc length at each point
     this.segLen = new Float64Array(this.n); // length of segment i -> i+1
@@ -192,6 +193,8 @@ export class AIController {
     const haveSpeeds = maxSpeed > 3;
 
     for (let i = 0; i < this.n; i++) {
+      const grade = pts[i].grade ?? pts[i].slope;
+      this.grades[i] = Number.isFinite(grade) ? clamp(grade, -0.45, 0.45) : 0;
       this.xs[i] = pts[i].x;
       this.zs[i] = pts[i].z;
       this.speeds[i] = haveSpeeds && Number.isFinite(pts[i].speed)
@@ -320,7 +323,7 @@ export class AIController {
     return best;
   }
 
-  // Interpolated line point at arc position s (wraps). Returns {x,z,heading,speed,idx}
+  // Interpolated line point at arc position s (wraps). Returns {x,z,heading,speed,grade,idx}
   // Binary search on cum[] — independent of lastIdx, so a stale nearest
   // index can never send the lookahead target to the wrong part of the lap.
   _pointAt(s) {
@@ -342,6 +345,7 @@ export class AIController {
       z: this.zs[i] + (this.zs[j] - this.zs[i]) * f,
       heading: this.headings[i] +
         wrapAngle(this.headings[j] - this.headings[i]) * f,
+      grade: this.grades[i] + (this.grades[j] - this.grades[i]) * f,
       speed: this.speeds[i] + (this.speeds[j] - this.speeds[i]) * f,
       idx: i,
     };
@@ -359,7 +363,14 @@ export class AIController {
     let allowed = Infinity;
     let bindDist = 0;
     let bindSpeed = Infinity;
-    const evaluate = (d, lineSpeed) => {
+    // Integrate gravity over the approach, including hills before a flat bend.
+    let prevD = 0, prevGrade = 0, gravityWork = 0;
+    const evaluate = (d, lineSpeed, grade) => {
+      const meanGrade = (grade + prevGrade) * 0.5;
+      gravityWork += (d - prevD) * 9.81 * meanGrade / Math.sqrt(1 + meanGrade * meanGrade);
+      prevD = d;
+      prevGrade = grade;
+      const aEff = d > 0 ? clamp(a + gravityWork / d, 0.35 * a, 1.25 * a) : a;
       // Slow-corner margin: the line's curvature is blurred (track.js),
       // so peak |k| in chicanes/hairpins is underestimated and the line
       // speed there sits at/over the tyre limit with no downforce to
@@ -367,8 +378,8 @@ export class AIController {
       // transient, car spins; at 0.85x it laps clean. Fast corners keep
       // full pace (downforce + sustained curvature the blur captures).
       const slowMargin = 0.84 + 0.16 * clamp((lineSpeed - 18) / 42, 0, 1);
-      const vi = lineSpeed * this.speedScale * slowMargin;
-      const allowI = Math.sqrt(vi * vi + 2 * a * Math.max(0, d - 1));
+      const vi = lineSpeed * this.speedScale * slowMargin * (1 + 0.15 * grade);
+      const allowI = Math.sqrt(vi * vi + 2 * aEff * Math.max(0, d - 1));
       if (allowI < allowed) { allowed = allowI; bindDist = d; bindSpeed = vi; }
     };
     // Start at the car's true arc position inside its segment — not at
@@ -393,12 +404,14 @@ export class AIController {
       const segDist = Math.max(0, segTotal - offset);
       const f0 = segTotal > 0 ? clamp(offset / segTotal, 0, 1) : 0;
       const v0 = this.speeds[i] + (this.speeds[j] - this.speeds[i]) * f0;
-      if (steps === 0) evaluate(0, v0);
+      const g0 = this.grades[i] + (this.grades[j] - this.grades[i]) * f0;
+      if (steps === 0) evaluate(0, v0, g0);
       const sub = Math.max(1, Math.ceil(segDist / 6));
       for (let m = 1; m <= sub; m++) {
         const dd = d + (segDist * m) / sub;
         if (dd > scanDist + 6) break;
-        evaluate(dd, v0 + (this.speeds[j] - v0) * (m / sub));
+        evaluate(dd, v0 + (this.speeds[j] - v0) * (m / sub),
+          g0 + (this.grades[j] - g0) * (m / sub));
       }
       d += segDist;
       i = j;

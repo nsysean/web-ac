@@ -42,7 +42,10 @@
 // If resize() is never called, the point scale auto-fits the viewport
 // height (assuming the default 70 deg FOV); resize() overrides that.
 // Vehicle states follow CONTRACT.md; heading 0 faces -Z,
-// forward = (sin h, -cos h), right = (cos h, sin h), ground y = 0.
+// forward = (sin h, -cos h), right = (cos h, sin h). Ground height is
+// state.y > surface.y > 0 + 0.05; every particle stores its own groundY so
+// dust/spray/sparks settle on elevated hills instead of the flat y = 0.03
+// plane, and the sprite ground-fade uses the same local height.
 // Every field is read defensively: missing/non-finite values degrade to
 // "no emission" rather than throwing.
 
@@ -246,10 +249,12 @@ const VERT = /* glsl */ `
   attribute float aSize;
   attribute vec4 aColor;
   attribute float aSeed;
+  attribute float aGroundY;
   varying vec4 vColor;
   varying float vSeed;
   varying float vSize;
   varying float vCenterY;
+  varying float vGroundY;
   varying float vNear;
   uniform float uScale;
   uniform float uMaxPx;
@@ -260,6 +265,7 @@ const VERT = /* glsl */ `
     vSeed = aSeed;
     vSize = aSize;
     vCenterY = position.y;
+    vGroundY = aGroundY;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     float dist = max(0.1, -mvPosition.z);
     gl_PointSize = clamp(aSize * uScale / dist, 0.0, uMaxPx);
@@ -278,6 +284,7 @@ const FRAG = /* glsl */ `
   varying float vSeed;
   varying float vSize;
   varying float vCenterY;
+  varying float vGroundY;
   varying float vNear;
   #include <fog_pars_fragment>
   void main() {
@@ -291,8 +298,8 @@ const FRAG = /* glsl */ `
     // The sprite map is white with a soft radial alpha falloff.
     float sprite = texture2D(uMap, uv).a;
     float a = vColor.a * sprite * vNear;
-    // Soften where the sprite would slice into the ground plane.
-    float fragY = vCenterY + (0.5 - gl_PointCoord.y) * vSize;
+    // Soften where the sprite would slice into the local ground plane.
+    float fragY = (vCenterY - vGroundY) + (0.5 - gl_PointCoord.y) * vSize;
     a *= mix(1.0, smoothstep(-0.4 * vSize, 0.02, fragY), uGroundFade);
     if (a < 0.003) discard;
     // Brighter, denser core while the texture keeps the soft edge falloff.
@@ -338,6 +345,8 @@ class Pool {
 
     const n = this.capacity;
     this.pos = new Float32Array(n * 3);
+    this.groundY = new Float32Array(n);    // per-particle local road height
+    this.groundY.fill(0.03);
     this.col = new Float32Array(n * 4);    // r, g, b, current alpha
     this.col0 = new Float32Array(n * 3);   // birth colour
     this.col1 = new Float32Array(n * 3);   // death colour (smoke lightens,
@@ -362,24 +371,29 @@ class Pool {
     const colAttr = new THREE.BufferAttribute(this.col, 4);
     const sizeAttr = new THREE.BufferAttribute(this.size, 1);
     const seedAttr = new THREE.BufferAttribute(this.seed, 1);
+    const groundAttr = new THREE.BufferAttribute(this.groundY, 1);
     posAttr.setUsage(THREE.DynamicDrawUsage);
     colAttr.setUsage(THREE.DynamicDrawUsage);
     sizeAttr.setUsage(THREE.DynamicDrawUsage);
     seedAttr.setUsage(THREE.DynamicDrawUsage);
+    groundAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', posAttr);
     geo.setAttribute('aColor', colAttr);
     geo.setAttribute('aSize', sizeAttr);
     geo.setAttribute('aSeed', seedAttr);
+    geo.setAttribute('aGroundY', groundAttr);
     this.posAttr = posAttr;
     this.colAttr = colAttr;
     this.sizeAttr = sizeAttr;
     this.seedAttr = seedAttr;
+    this.groundAttr = groundAttr;
     // Reused update-range objects: pushed into each attribute's
     // updateRanges, consumed (and the array cleared) by the renderer.
     this._rangePos = { start: 0, count: 0 };
     this._rangeCol = { start: 0, count: 0 };
     this._rangeSize = { start: 0, count: 0 };
     this._rangeSeed = { start: 0, count: 0 };
+    this._rangeGround = { start: 0, count: 0 };
 
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERT,
@@ -429,7 +443,8 @@ class Pool {
 
   // Spawn (or recycle the oldest slot). Plain scalar args: no allocation.
   // (r,g,b) is the birth colour, (r1,g1,b1) the colour at death.
-  spawn(x, y, z, vx, vy, vz, life, size0, size1, r, g, b, alpha, gravScale, r1, g1, b1) {
+  // groundY is the local road height this particle settles/bounces on.
+  spawn(x, y, z, vx, vy, vz, life, size0, size1, r, g, b, alpha, gravScale, r1, g1, b1, groundY) {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.capacity;
     if (this.life[i] <= 0) {
@@ -439,8 +454,10 @@ class Pool {
     }
     const i3 = i * 3;
     const i4 = i * 4;
+    const gy = typeof groundY === 'number' && Number.isFinite(groundY) ? groundY : 0.03;
+    this.groundY[i] = gy;
     this.pos[i3] = x;
-    this.pos[i3 + 1] = y;
+    this.pos[i3 + 1] = y < gy ? gy : y;
     this.pos[i3 + 2] = z;
     this.vel[i3] = vx;
     this.vel[i3 + 1] = vy;
@@ -494,11 +511,15 @@ class Pool {
       this._rangeSeed.start = lo;
       this._rangeSeed.count = span;
       this.seedAttr.updateRanges.push(this._rangeSeed);
+      this._rangeGround.start = lo;
+      this._rangeGround.count = span;
+      this.groundAttr.updateRanges.push(this._rangeGround);
     }
     this.posAttr.needsUpdate = true;
     this.colAttr.needsUpdate = true;
     this.sizeAttr.needsUpdate = true;
     this.seedAttr.needsUpdate = true;
+    this.groundAttr.needsUpdate = true;
   }
 
   update(dt) {
@@ -555,14 +576,15 @@ class Pool {
       let x = this.pos[i3] + vx * dt;
       let y = this.pos[i3 + 1] + vy * dt;
       let z = this.pos[i3 + 2] + vz * dt;
-      if (y < 0.03) {
-        y = 0.03;
+      const gy = this.groundY[i];
+      if (y < gy) {
+        y = gy;
         if (this.bounce > 0 && vy < -0.6) {
           vy = -vy * this.bounce;
           vx *= 0.72;
           vz *= 0.72;
         } else if (vy < 0) {
-          vy = 0; // settle / skim along the ground
+          vy = 0; // settle / skim along the local road height
         }
       }
       this.vel[i3] = vx;
@@ -600,6 +622,7 @@ class Pool {
     this.life.fill(0);
     this.col.fill(0);
     this.size.fill(0);
+    this.groundY.fill(0.03);
     for (let i = 0; i < this.capacity; i++) this.pos[i * 3 + 1] = -100;
     this.alive = 0;
     this.aliveIndex.fill(-1);
@@ -671,6 +694,25 @@ function rainIntensity(weather) {
     return clamp(base, 0, 1);
   }
   return 0;
+}
+
+// Extract a road elevation from a surface sample (object {y}, number, or
+// per-wheel array of samples). Returns NaN when none is present.
+function surfaceElevation(v) {
+  if (v == null) return NaN;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const y = surfaceElevation(v[i]);
+      if (Number.isFinite(y)) return y;
+    }
+    return NaN;
+  }
+  if (typeof v === 'object') {
+    const y = Number(v.y);
+    return Number.isFinite(y) ? y : NaN;
+  }
+  return NaN;
 }
 
 // Confetti palette (vivid RGB triples).
@@ -868,6 +910,11 @@ export class Particles {
 
         // Surface: aligned sample/string, per-wheel array, or state field.
         let surfRaw = Array.isArray(surfaces) ? surfaces[ci] : surfaces;
+        // Local road height: state.y > surface.y > 0, +0.05 clearance.
+        let surfY = surfaceElevation(surfRaw);
+        if (!Number.isFinite(surfY)) surfY = surfaceElevation(st.surface);
+        const groundElev = Number.isFinite(st.y) ? st.y : (Number.isFinite(surfY) ? surfY : 0);
+        const groundY = groundElev + 0.05;
         let surfName = null;
         if (Array.isArray(surfRaw)) {
           for (let w = 0; w < surfRaw.length; w++) {
@@ -951,9 +998,9 @@ export class Particles {
         }
         const smokeRate = 60 * rateMul * smokeOcc * wetSmoke;
         this.emitSmoke(slot, dt, frontI > 0.03 ? smokeRate * frontI : 0,
-          x, z, fx, fz, rx, rz, vx, vz, vLat, 1.35, frontI);
+          x, z, fx, fz, rx, rz, vx, vz, vLat, 1.35, frontI, groundY);
         this.emitSmoke(slot + 1, dt, rearI > 0.03 ? smokeRate * rearI : 0,
-          x, z, fx, fz, rx, rz, vx, vz, vLat, -1.35, rearI);
+          x, z, fx, fz, rx, rz, vx, vz, vLat, -1.35, rearI, groundY);
 
         // --- Dust on grass / gravel (also from a stationary wheelspin) ---
         let dustRate = 0;
@@ -965,7 +1012,7 @@ export class Particles {
           dustRate = base * curve * slipBoost * rateMul * dustOcc *
             (1 - (gravel ? 0.55 : 0.75) * rain);
         }
-        this.emitDust(slot + 2, dt, dustRate, x, z, fx, fz, rx, rz, vx, vz, speed, gravel);
+        this.emitDust(slot + 2, dt, dustRate, x, z, fx, fz, rx, rz, vx, vz, speed, gravel, groundY);
 
         // --- Rain spray behind the car ---
         let sprayRate = 0;
@@ -973,7 +1020,7 @@ export class Particles {
           const curve = clamp((speed - 7) / 30, 0, 1);
           sprayRate = 165 * rain * (0.15 + 0.85 * curve) * rateMul * sprayOcc;
         }
-        this.emitSpray(slot + 3, dt, sprayRate, x, z, fx, fz, rx, rz, vx, vz, speed);
+        this.emitSpray(slot + 3, dt, sprayRate, x, z, fx, fz, rx, rz, vx, vz, speed, groundY);
       }
     }
 
@@ -1001,9 +1048,10 @@ export class Particles {
     return c;
   }
 
-  emitSmoke(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, vLat, axle, intensity) {
+  emitSmoke(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, vLat, axle, intensity, groundY) {
     const n = this.take(idx, dt, rate);
     const baseAlpha = 0.13 + 0.30 * clamp(intensity, 0, 1);
+    const gy = Number.isFinite(groundY) ? groundY : 0.05;
     for (let k = 0; k < n; k++) {
       const c = this._next(idx);
       const side = (c & 1) ? 0.82 : -0.82;
@@ -1020,7 +1068,7 @@ export class Particles {
       if (c % 3 === 0) {
         // Dense core hugging the tyre.
         this.smoke.spawn(
-          px, rand(0.10, 0.28), pz,
+          px, gy + rand(0.0, 0.18), pz,
           pvx, rand(0.35, 1.0), pvz,
           rand(0.9, 1.6),
           rand(0.32, 0.55), rand(1.5, 2.3),
@@ -1028,11 +1076,12 @@ export class Particles {
           baseAlpha * 1.55,
           rand(0.6, 1.2),
           grey1, grey1, grey1,
+          gy,
         );
       } else {
         // Large faint billow that forms the lingering cloud.
         this.smoke.spawn(
-          px, rand(0.14, 0.38), pz,
+          px, gy + rand(0.03, 0.29), pz,
           pvx, rand(0.45, 1.25), pvz,
           rand(1.5, 2.8),
           rand(0.55, 0.90), rand(2.6, 4.0),
@@ -1040,13 +1089,15 @@ export class Particles {
           baseAlpha * 0.75,
           rand(0.6, 1.2),
           grey1, grey1, grey1,
+          gy,
         );
       }
     }
   }
 
-  emitDust(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, speed, gravel) {
+  emitDust(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, speed, gravel, groundY) {
     const n = this.take(idx, dt, rate);
+    const gy = Number.isFinite(groundY) ? groundY : 0.05;
     for (let k = 0; k < n; k++) {
       const c = this._next(idx) % 6;
       // All four wheels, rear-biased: RL RR RL FL RR FR.
@@ -1064,7 +1115,7 @@ export class Particles {
       const back = rand(0.5, 2.2) + speed * 0.03;
       const lat = rand(-0.9, 0.9);
       this.dust.spawn(
-        px, rand(0.10, 0.35), pz,
+        px, gy + rand(0.0, 0.25), pz,
         vx * 0.22 - fx * back + rx * lat,
         rand(0.7, 2.2) + speed * 0.02,
         vz * 0.22 - fz * back + rz * lat,
@@ -1074,12 +1125,14 @@ export class Particles {
         gravel ? rand(0.18, 0.30) : rand(0.14, 0.26),
         rand(0.4, 1.0),
         r0 + (0.82 - r0) * 0.55, g0 + (0.78 - g0) * 0.55, b0 + (0.68 - b0) * 0.55,
+        gy,
       );
     }
   }
 
-  emitSpray(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, speed) {
+  emitSpray(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, speed, groundY) {
     const n = this.take(idx, dt, rate);
+    const gy = Number.isFinite(groundY) ? groundY : 0.05;
     for (let k = 0; k < n; k++) {
       const c = this._next(idx) % 5;
       // Rear contact patches + centre diffuser; 3 mist : 2 droplets.
@@ -1094,7 +1147,7 @@ export class Particles {
       if (mist) {
         // Hanging plume: weak gravity, grows large, faint.
         this.spray.spawn(
-          px, rand(0.15, 0.45), pz,
+          px, gy + rand(0.0, 0.30), pz,
           vx * 0.32 - fx * back + rx * lat,
           rand(1.0, 2.2) + speed * 0.075,
           vz * 0.32 - fz * back + rz * lat,
@@ -1104,11 +1157,12 @@ export class Particles {
           rand(0.10, 0.20),
           0.22,
           0.86 * pale, 0.90 * pale, 0.96 * pale,
+          gy,
         );
       } else {
         // Ballistic droplets thrown up by the tread.
         this.spray.spawn(
-          px, rand(0.08, 0.30), pz,
+          px, gy + rand(0.0, 0.22), pz,
           vx * 0.32 - fx * back + rx * lat,
           rand(1.8, 4.2) + speed * 0.05,
           vz * 0.32 - fz * back + rz * lat,
@@ -1118,6 +1172,7 @@ export class Particles {
           rand(0.28, 0.45),
           2.2,
           0.88 * pale, 0.92 * pale, 0.97 * pale,
+          gy,
         );
       }
     }
@@ -1126,13 +1181,15 @@ export class Particles {
   // -------------------------------------------------------------------------
   // One-shot bursts. kind: 'sparks' (collision; aliases 'spark', 'impact',
   // 'collision') or 'confetti' (finish). 'smoke' / 'dust' / 'spray' puffs
-  // are also accepted. count is optional. Returns particles spawned.
+  // are also accepted. count is optional; optional groundY sets the local
+  // road height particles settle/bounce on (default 0.03). Returns spawned.
   // -------------------------------------------------------------------------
-  burst(x, y, z, kind, count) {
+  burst(x, y, z, kind, count, groundY) {
     if (this.disposed) return 0;
     x = fin(x, 0);
     y = fin(y, 0.4);
     z = fin(z, 0);
+    const gy = typeof groundY === 'number' && Number.isFinite(groundY) ? groundY : 0.03;
     const k = typeof kind === 'string' ? kind.toLowerCase() : '';
 
     if (k === 'sparks' || k === 'spark' || k === 'impact' || k === 'collision') {
@@ -1146,7 +1203,7 @@ export class Particles {
         const heat = Math.random(); // 0 = orange, 1 = near-white
         const glow = i % 5 === 4;   // every fifth is a larger soft glow
         this.sparks.spawn(
-          x + rand(-0.1, 0.1), Math.max(0.05, y + rand(-0.1, 0.1)), z + rand(-0.1, 0.1),
+          x + rand(-0.1, 0.1), Math.max(gy + 0.02, y + rand(-0.1, 0.1)), z + rand(-0.1, 0.1),
           Math.cos(theta) * horiz * spd,
           up * spd * 0.8 + rand(0.5, 2.0),
           Math.sin(theta) * horiz * spd,
@@ -1156,6 +1213,7 @@ export class Particles {
           glow ? rand(0.30, 0.45) : rand(0.80, 1.0),
           rand(0.85, 1.15),
           0.45, 0.06, 0.01,
+          gy,
         );
       }
       return n;
@@ -1169,7 +1227,7 @@ export class Particles {
         const c = ((Math.random() * 8) | 0) * 3;
         this.confetti.spawn(
           x + Math.cos(theta) * rad,
-          Math.max(0.4, y) + rand(0, 1.2),
+          Math.max(gy + 0.2, y) + rand(0, 1.2),
           z + Math.sin(theta) * rad,
           Math.cos(theta) * rand(0.5, 3.5),
           rand(4.0, 9.0),
@@ -1180,6 +1238,7 @@ export class Particles {
           0.95,
           rand(0.75, 1.25),
           CONFETTI[c], CONFETTI[c + 1], CONFETTI[c + 2],
+          gy,
         );
       }
       return n;
@@ -1196,7 +1255,7 @@ export class Particles {
         const g = (k === 'dust' ? 0.55 : k === 'spray' ? 0.83 : 0.70) * shade;
         const b = (k === 'dust' ? 0.40 : k === 'spray' ? 0.92 : 0.72) * shade;
         pool.spawn(
-          x + rand(-0.3, 0.3), Math.max(0.1, y + rand(-0.15, 0.3)), z + rand(-0.3, 0.3),
+          x + rand(-0.3, 0.3), Math.max(gy + 0.02, y + rand(-0.15, 0.3)), z + rand(-0.3, 0.3),
           Math.cos(theta) * spd, rand(0.6, 2.2), Math.sin(theta) * spd,
           rand(0.8, 1.8),
           rand(0.5, 0.9), rand(1.8, 3.0),
@@ -1204,6 +1263,7 @@ export class Particles {
           rand(0.22, 0.40),
           1,
           Math.min(1, r * 1.25), Math.min(1, g * 1.25), Math.min(1, b * 1.25),
+          gy,
         );
       }
       return n;

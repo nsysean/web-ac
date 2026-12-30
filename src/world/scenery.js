@@ -71,6 +71,13 @@ function toColor(v, fallback) {
   try { return new THREE.Color(v); } catch { return new THREE.Color(fallback); }
 }
 
+// +1 = right of travel (default), -1 = left; accepts numeric or 'left'/'right'
+// spellings used across src/data/tracks.js (same rule as track.js).
+function pitSideOf(trackDef = {}) {
+  const raw = trackDef?.pitSide;
+  return (Number(raw) < 0 || String(raw ?? '').trim().toLowerCase() === 'left') ? -1 : 1;
+}
+
 /* ------------------------------------------------- foliage translucency */
 // Cheap backlit/wrap SSS for foliage (canopies, bushes, hedges, tufts).
 // Injected after <lights_fragment_end> in MeshStandardMaterial: directional
@@ -212,6 +219,7 @@ const PROFILES = {
     hillH: 0.45, mountains: 0, snow: false, houses: 0.05, pond: false,
     flood: 0.1, billboards: 0.4, adBoards: 0.6, marshalM: 380, ground: 1.15,
     pitLen: 86, mainStand: 44, crowdAccent: 0.12, blimp: false,
+    clubPit: true, // low 1-2 storey garages + compact race-control tower
     stands: [{ match: 'paddock', width: 44, rows: 7, label: 'WEB-AC  •  CLUB CIRCUIT' }],
     banks: [
       { match: 'druids', width: 42 }, { match: 'graham hill', width: 40 },
@@ -430,6 +438,7 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
     : () => barrierRaw;
   const barrier = barrierAt(0);
   const startProgress = wrap01(trackObj?.startProgress ?? trackDef.startProgress ?? 0);
+  const pitSide = pitSideOf(trackDef);
 
   // Sampled centreline: length, centroid, bbox, segment-distance clearance.
   const N = 320, centre = [];
@@ -621,7 +630,7 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
   }
 
   return {
-    rng, qScale, shadows, theme, themeName, profile, namedCorners, width, barrier, startProgress,
+    rng, qScale, shadows, theme, themeName, profile, namedCorners, width, barrier, startProgress, pitSide,
     length, centroid: { x: cx, z: cz }, bboxRadius, centre,
     frameAt, place, isClear, centreDist, findCorners, obstacles,
     GEO, mat, mesh, box, instanced, tint, disposables, track,
@@ -983,67 +992,139 @@ function buildGrandstand(ctx, { width = 72, rows = 10, label = 'WEB-AC  •  GRA
 /* ----------------------------------------------------------- pit complex */
 
 // Local space as grandstand: front (garages) faces -Z towards pit lane.
-function buildPitBuilding(ctx, { length = 118 } = {}) {
+// club=true builds a lower 1-2 storey club pit / compact race-control tower
+// with fewer pit-kit, canopy-column and paddock instances (no extra tris).
+function buildPitBuilding(ctx, { length = 118, club = false } = {}) {
   const { rng, theme, GEO, mat, mesh, box, instanced, tint } = ctx;
   const g = new THREE.Group();
-  const depth = 17, height = 11.5;
+  g.name = club ? 'pitBuildingClub' : 'pitBuilding';
+  const depth = club ? 12 : 17;
+  const height = club ? 6.4 : 11.5;
   const walls = mat(0xdfe3e8, { rough: 0.85 });
   const dark = mat(0x2c323a, { rough: 0.65, metal: 0.3 });
   const accentMat = mat(theme.accent, { rough: 0.55 });
 
   box(g, walls, length, height, depth, 0, height / 2, depth / 2, { cast: true, receive: true });
-  box(g, dark, length + 3, 0.7, depth + 3, 0, height + 0.35, depth / 2, { cast: true });       // roof slab
+  const roofT = club ? 0.5 : 0.7;
+  box(g, dark, length + 3, roofT, depth + 3, 0, height + roofT / 2, depth / 2, { cast: true }); // roof slab
   box(g, accentMat, length + 3, 0.5, 0.5, 0, height - 0.4, -0.4);                              // accent line
   // Garage doors front + window strip above + signage.
   const garageTex = ctx.track(garageTexture(rng));
-  if (garageTex) mesh(g, GEO.plane, mat(0xffffff, { map: garageTex, rough: 0.7 }), 0, 2.7, -0.06, length * 0.97, 5.4, 1, { ry: Math.PI });
-  const winTex = ctx.track(windowTexture(rng, 36, 2, 0.35));
+  const doorH = club ? 4.0 : 5.4;
+  if (garageTex) mesh(g, GEO.plane, mat(0xffffff, { map: garageTex, rough: 0.7 }), 0, doorH / 2 + 0.05, -0.06, length * 0.97, doorH, 1, { ry: Math.PI });
+  const winTex = ctx.track(club ? windowTexture(rng, 22, 1, 0.35) : windowTexture(rng, 36, 2, 0.35));
   if (winTex) {
-    mesh(g, GEO.plane, mat(0xffffff, { map: winTex, emissive: 0xffd98a, ei: 0.18, emissiveMap: winTex }),
-      0, 8.6, -0.06, length * 0.97, 3.4, 1, { ry: Math.PI });
+    if (club) {
+      mesh(g, GEO.plane, mat(0xffffff, { map: winTex, emissive: 0xffd98a, ei: 0.18, emissiveMap: winTex }),
+        0, 5.15, -0.06, length * 0.68, 1.2, 1, { ry: Math.PI });
+    } else {
+      mesh(g, GEO.plane, mat(0xffffff, { map: winTex, emissive: 0xffd98a, ei: 0.18, emissiveMap: winTex }),
+        0, 8.6, -0.06, length * 0.97, 3.4, 1, { ry: Math.PI });
+    }
   }
-  const signTex = ctx.track(bannerTexture('WEB-AC  •  PIT LANE  •  PADDOCK', '#14181f', '#ffffff', '#e63a2e'));
-  if (signTex) mesh(g, GEO.plane, mat(0xffffff, { map: signTex }), 0, height - 1.15, -0.08, length * 0.6, 1.5, 1, { ry: Math.PI });
+  const signTex = ctx.track(bannerTexture(
+    club ? 'WEB-AC  •  BRANDS HATCH  •  PIT LANE' : 'WEB-AC  •  PIT LANE  •  PADDOCK',
+    '#14181f', '#ffffff', '#e63a2e'));
+  if (signTex) {
+    if (club) {
+      mesh(g, GEO.plane, mat(0xffffff, { map: signTex }), 0, height + roofT / 2, -1.56, length * 0.52, 0.85, 1, { ry: Math.PI });
+    } else {
+      mesh(g, GEO.plane, mat(0xffffff, { map: signTex }), 0, height - 1.15, -0.08, length * 0.6, 1.5, 1, { ry: Math.PI });
+    }
+  }
   // Pit-wall canopy on slim columns over the working lane.
-  box(g, mat(0xe8ecf0, { rough: 0.5, metal: 0.25 }), length * 0.98, 0.3, 6.5, 0, 6.1, -3.4, { rx: -0.05, cast: true });
-  for (let x = -length / 2 + 4; x <= length / 2 - 3; x += 11.5) {
-    mesh(g, GEO.cyl, dark, x, 3.05, -6.2, 0.32, 6.1, 0.32, { cast: true });
+  const canopyY = club ? 4.35 : 6.1;
+  const canopyDepth = club ? 5.2 : 6.5;
+  const canopyZ = club ? -2.75 : -3.4;
+  box(g, mat(0xe8ecf0, { rough: 0.5, metal: 0.25 }), length * (club ? 0.94 : 0.98), club ? 0.24 : 0.3,
+    canopyDepth, 0, canopyY, canopyZ, { rx: club ? -0.035 : -0.05, cast: true });
+  const colStep = club ? 14 : 11.5;
+  const colR = club ? 0.26 : 0.32;
+  const colZ = club ? canopyZ - canopyDepth / 2 + 0.45 : -6.2;
+  const colEnd = length / 2 - (club ? 4 : 3);
+  for (let x = -length / 2 + (club ? 5 : 4); x <= colEnd; x += colStep) {
+    mesh(g, GEO.cyl, dark, x, canopyY / 2, colZ, colR, canopyY, colR, { cast: true });
   }
   // Team kit in the pit boxes: tyre stacks, crates, pit boards.
+  const bays = club ? 4 : TEAM_NAMES.length;
   const kitTyres = [], crates = [];
-  for (let i = 0; i < TEAM_NAMES.length; i++) {
-    const x = -length / 2 + (i + 0.5) * (length / TEAM_NAMES.length);
-    for (let s = 0; s < 3; s++) {
-      kitTyres.push({ x: x - 4.6, y: 0.28 + s * 0.5, z: -2.2, rx: Math.PI / 2, sx: 1.5, sy: 1.5, sz: 1.5, color: s === 1 ? 0xe63a2e : 0x1c1c20 });
+  for (let i = 0; i < bays; i++) {
+    const teamIdx = club ? i * 2 : i;
+    const teamColor = new THREE.Color(TEAM_COLORS[teamIdx]).getHex();
+    const x = -length / 2 + (i + 0.5) * (length / bays);
+    // Two-tyre stacks keep the paddock kit lean on every tier (the previous
+    // third torus per bay cost ~800 tris low/medium across the grid).
+    for (let s = 0; s < 2; s++) {
+      const ts = club ? 1.25 : 1.5;
+      kitTyres.push({
+        x: x - (club ? 3.2 : 4.6), y: 0.28 + s * 0.5, z: club ? -2.0 : -2.2,
+        rx: Math.PI / 2, sx: ts, sy: ts, sz: ts, color: s === 1 ? 0xe63a2e : 0x1c1c20,
+      });
     }
-    crates.push({ x: x + 4.4, y: 0.55, z: -2.4, ry: rng.gauss() * 0.4, sx: 1.6, sy: 1.1, sz: 1.1, color: tint(new THREE.Color(TEAM_COLORS[i]).getHex(), 0.08) });
-    box(g, dark, 0.18, 2.6, 0.18, x + 2.6, 1.3, -5.6);                                          // pit board pole
-    box(g, mat(new THREE.Color(TEAM_COLORS[i]).getHex()), 1.5, 1, 0.08, x + 2.6, 2.9, -5.6, { ry: Math.PI });
+    crates.push({
+      x: x + (club ? 3.0 : 4.4), y: club ? 0.45 : 0.55, z: club ? -2.1 : -2.4, ry: rng.gauss() * 0.4,
+      sx: club ? 1.25 : 1.6, sy: club ? 0.9 : 1.1, sz: club ? 0.9 : 1.1,
+      color: tint(teamColor, 0.08),
+    });
+    const poleX = x + (club ? 1.8 : 2.6), poleZ = club ? -4.6 : -5.6;
+    box(g, dark, 0.18, club ? 2.0 : 2.6, 0.18, poleX, club ? 1.0 : 1.3, poleZ);                 // pit board pole
+    box(g, mat(teamColor), club ? 1.2 : 1.5, club ? 0.8 : 1, 0.08, poleX, club ? 2.2 : 2.9, poleZ, { ry: Math.PI });
   }
   instanced(g, GEO.tyre, mat(0xffffff, { rough: 0.95 }), kitTyres);
   instanced(g, GEO.box, mat(0xffffff), crates);
 
-  // Timing tower at the far end.
-  const tx = length / 2 + 9;
-  box(g, walls, 9, 23, 9, tx, 11.5, 5, { cast: true });
-  box(g, mat(0x22384e, { rough: 0.25, metal: 0.4, emissive: 0x9fd4ff, ei: 0.12 }), 9.6, 4.6, 9.6, tx, 21.5, 5, { cast: true });
-  box(g, dark, 10.4, 0.6, 10.4, tx, 24.1, 5, { cast: true });
+  // Timing tower at the far end (compact race-control box on club circuits).
+  const tx = length / 2 + (club ? 5.2 : 9);
+  const tz = club ? 3.0 : 5;
+  const tw = club ? 5.2 : 9, td = club ? 5.2 : 9, th = club ? 8.4 : 23;
+  box(g, walls, tw, th, td, tx, th / 2, tz, { cast: true });
+  const bandH = club ? 2.0 : 4.6;
+  const bandOver = club ? 0.35 : 0.8;
+  const bandTop = th + bandOver;
+  const towerRoofT = club ? 0.45 : 0.6;
+  const towerRoofY = bandTop + towerRoofT / 2;
+  box(g, mat(0x22384e, { rough: 0.25, metal: 0.4, emissive: 0x9fd4ff, ei: 0.12 }),
+    tw + 0.6, bandH, td + 0.6, tx, bandTop - bandH / 2, tz, { cast: true });
+  box(g, dark, tw + (club ? 0.6 : 1.4), towerRoofT, td + (club ? 0.6 : 1.4), tx, towerRoofY, tz, { cast: true });
   const timingTex = ctx.track(timingTexture(rng));
-  if (timingTex) mesh(g, GEO.plane, mat(0xffffff, { map: timingTex, emissive: 0xffffff, ei: 0.35, emissiveMap: timingTex }), tx, 14.5, 0.42, 6.4, 9.6, 1, { ry: Math.PI });
-  mesh(g, GEO.cyl, dark, tx, 27.5, 5, 0.14, 6.5, 0.14);                                        // antenna
-  mesh(g, GEO.sphere, mat(0xff2a1a, { emissive: 0xff2a1a, ei: 1.6 }), tx, 30.8, 5, 0.5, 0.5, 0.5);
-
-  // Paddock behind: team trucks, tents, parked cars.
-  const truckBodies = [], truckCabs = [], carBodies = [], carCabins = [];
-  for (let i = 0; i < 6; i++) {
-    const x = -length / 2 + 10 + i * (length - 20) / 5, z = depth + rng.range(9, 15);
-    truckBodies.push({ x, y: 2.1, z, ry: rng.gauss() * 0.15, sx: 11, sy: 3.6, sz: 3, color: tint(new THREE.Color(TEAM_COLORS[i % 8]).getHex(), 0.06) });
-    truckCabs.push({ x: x + 6.6, y: 1.5, z, ry: 0, sx: 2.6, sy: 2.6, sz: 2.9, color: 0xe8ecf0 });
-    box(g, mat(0xf2f0e8), 7, 2.8, 6, x - 1, 1.4, z + 8, { cast: true });
-    mesh(g, GEO.cone4, mat(rng.pick([theme.accent, 0x2a6bd6, 0xf7c81a, 0xf2f2f0])), x - 1, 4.5, z + 8, 7.6, 3.4, 6.6, { ry: Math.PI / 4, cast: true });
+  if (timingTex) {
+    mesh(g, GEO.plane, mat(0xffffff, { map: timingTex, emissive: 0xffffff, ei: 0.35, emissiveMap: timingTex }),
+      tx, club ? 3.3 : 14.5, tz - (club ? 2.66 : 4.58),
+      club ? 4.0 : 6.4, club ? 5.6 : 9.6, 1, { ry: Math.PI });
   }
-  for (let i = 0; i < ctx.count(16); i++) {
-    const x = rng.range(-length / 2, length / 2), z = depth + rng.range(24, 38), ry = rng.gauss() * 0.3;
+  const towerTop = towerRoofY + towerRoofT / 2;
+  const antH = club ? 2.6 : 6.5;
+  mesh(g, GEO.cyl, dark, tx, towerTop + antH / 2, tz, club ? 0.1 : 0.14, antH, club ? 0.1 : 0.14); // antenna
+  mesh(g, GEO.sphere, mat(0xff2a1a, { emissive: 0xff2a1a, ei: 1.6 }),
+    tx, towerTop + antH + 0.05, tz, club ? 0.36 : 0.5, club ? 0.36 : 0.5, club ? 0.36 : 0.5);
+
+  // Paddock behind: team trucks, tents, parked cars (fewer on club circuits).
+  const truckBodies = [], truckCabs = [], carBodies = [], carCabins = [];
+  const truckCount = club ? 3 : 6;
+  for (let i = 0; i < truckCount; i++) {
+    const x = -length / 2 + 10 + i * (length - 20) / (truckCount - 1), z = depth + rng.range(9, 15);
+    truckBodies.push({
+      x, y: club ? 1.7 : 2.1, z, ry: rng.gauss() * 0.15,
+      sx: club ? 8 : 11, sy: club ? 2.8 : 3.6, sz: club ? 2.6 : 3,
+      color: tint(new THREE.Color(TEAM_COLORS[i % 8]).getHex(), 0.06),
+    });
+    truckCabs.push({ x: x + (club ? 4.9 : 6.6), y: club ? 1.2 : 1.5, z, ry: 0,
+      sx: club ? 2.1 : 2.6, sy: club ? 2.1 : 2.6, sz: club ? 2.5 : 2.9, color: 0xe8ecf0 });
+    if (club) {
+      box(g, mat(0xf2f0e8), 5.2, 2.1, 4.6, x - 0.6, 1.05, z + 7, { cast: true });
+      mesh(g, GEO.cone4, mat(rng.pick([theme.accent, 0x2a6bd6, 0xf7c81a, 0xf2f2f0])),
+        x - 0.6, 3.35, z + 7, 5.7, 2.5, 5.1, { ry: Math.PI / 4, cast: true });
+    } else {
+      box(g, mat(0xf2f0e8), 7, 2.8, 6, x - 1, 1.4, z + 8, { cast: true });
+      mesh(g, GEO.cone4, mat(rng.pick([theme.accent, 0x2a6bd6, 0xf7c81a, 0xf2f2f0])),
+        x - 1, 4.5, z + 8, 7.6, 3.4, 6.6, { ry: Math.PI / 4, cast: true });
+    }
+  }
+  const carCount = ctx.count(club ? 10 : 16);
+  for (let i = 0; i < carCount; i++) {
+    const x = rng.range(-length / 2, length / 2);
+    const z = depth + rng.range(club ? 18 : 24, club ? 28 : 38);
+    const ry = rng.gauss() * 0.3;
     const col = tint(rng.pick(CROWD_COLORS), 0.1);
     carBodies.push({ x, y: 0.55, z, ry, sx: 4.3, sy: 0.85, sz: 1.85, color: col });
     carCabins.push({ x: x - 0.2, y: 1.18, z, ry, sx: 2.2, sy: 0.65, sz: 1.7, color: 0x22303e });
@@ -1052,7 +1133,10 @@ function buildPitBuilding(ctx, { length = 118 } = {}) {
   instanced(g, GEO.box, mat(0xffffff, { rough: 0.5 }), truckCabs, { cast: true });
   instanced(g, GEO.box, mat(0xffffff, { rough: 0.35, metal: 0.4 }), carBodies);
   instanced(g, GEO.box, mat(0xffffff, { rough: 0.25, metal: 0.3 }), carCabins);
-  g.userData = { length, depth };
+  g.userData = {
+    kind: 'pit', length, depth, height, club,
+    towerHeight: towerTop + antH + 0.3,
+  };
   return g;
 }
 
@@ -1452,42 +1536,55 @@ function buildIdentity(ctx, group) {
 /* ------------------------------------------------------------- main entry */
 
 // Try to seat a structure beside the track: preferred side first, then the
-// other side, stepping further out if the circuit folds back on itself.
+// other side (unless o.strictSide), stepping further out if the circuit folds
+// back on itself. o.shiftsM lets the start complex slide a little along the
+// straight when a footprint would otherwise clip a neighbouring section.
 // Local space: +X along track, +Z away from track, origin at front centre.
-function placeStructure(ctx, group, obj, progress, preferredSide, lateral, halfWidth, depth) {
-  for (const side of [preferredSide, -preferredSide]) {
-    for (const extra of [0, 9, 18, 30]) {
-      const pos = ctx.place(progress, side, lateral + extra);
-      const yaw = side > 0 ? pos.yawAlong : pos.yawAlong + Math.PI;
-      const cos = Math.cos(yaw), sin = Math.sin(yaw);
-      let ok = true;
-      for (const lx of [-halfWidth, 0, halfWidth]) {
-        for (const lz of [0, depth * 0.55, depth]) {
-          const wx = pos.x + lx * cos + lz * sin;
-          const wz = pos.z - lx * sin + lz * cos;
-          if (ctx.centreDist(wx, wz) < ctx.barrier + 1.2) { ok = false; break; }
-          for (const o of ctx.obstacles) {
-            const dx = wx - o.x, dz = wz - o.z;
-            if (dx * dx + dz * dz < (o.r * 0.72) ** 2) { ok = false; break; }
+function placeStructure(ctx, group, obj, progress, preferredSide, lateral, halfWidth, depth, o = {}) {
+  const sides = o.strictSide ? [preferredSide] : [preferredSide, -preferredSide];
+  const extras = o.lateralSteps || [0, 9, 18, 30];
+  const shifts = o.shiftsM || [0];
+  for (const side of sides) {
+    for (const shiftM of shifts) {
+      const prog = wrap01(progress + shiftM / ctx.length);
+      for (const extra of extras) {
+        const pos = ctx.place(prog, side, lateral + extra);
+        const yaw = side > 0 ? pos.yawAlong : pos.yawAlong + Math.PI;
+        const cos = Math.cos(yaw), sin = Math.sin(yaw);
+        let ok = true;
+        for (const lx of [-halfWidth, 0, halfWidth]) {
+          for (const lz of [0, depth * 0.55, depth]) {
+            const wx = pos.x + lx * cos + lz * sin;
+            const wz = pos.z - lx * sin + lz * cos;
+            if (ctx.centreDist(wx, wz) < ctx.barrier + 1.2) { ok = false; break; }
+            for (const obs of ctx.obstacles) {
+              const dx = wx - obs.x, dz = wz - obs.z;
+              if (dx * dx + dz * dz < (obs.r * 0.72) ** 2) { ok = false; break; }
+            }
+            if (!ok) break;
           }
           if (!ok) break;
         }
-        if (!ok) break;
+        if (!ok) continue;
+        obj.position.set(pos.x, pos.y, pos.z);
+        obj.rotation.y = yaw;
+        obj.userData = {
+          ...(obj.userData || {}),
+          placedSide: side, placedProgress: prog, placedLateral: lateral + extra,
+          placedShiftM: shiftM, placedY: pos.y,
+        };
+        group.add(obj);
+        // Register obstacle circles along the footprint so scatter keeps out.
+        for (const lx of [-halfWidth * 0.7, 0, halfWidth * 0.7]) {
+          const lz = depth * 0.45;
+          ctx.obstacles.push({
+            x: pos.x + lx * cos + lz * sin,
+            z: pos.z - lx * sin + lz * cos,
+            r: Math.max(halfWidth * 0.42, depth * 0.62),
+          });
+        }
+        return side;
       }
-      if (!ok) continue;
-      obj.position.set(pos.x, pos.y, pos.z);
-      obj.rotation.y = yaw;
-      group.add(obj);
-      // Register obstacle circles along the footprint so scatter keeps out.
-      for (const lx of [-halfWidth * 0.7, 0, halfWidth * 0.7]) {
-        const lz = depth * 0.45;
-        ctx.obstacles.push({
-          x: pos.x + lx * cos + lz * sin,
-          z: pos.z - lx * sin + lz * cos,
-          r: Math.max(halfWidth * 0.42, depth * 0.62),
-        });
-      }
-      return side;
     }
   }
   return 0; // nowhere safe — caller drops the structure
@@ -1510,16 +1607,39 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
   const corners = ctx.findCorners(8);
   stats.corners = corners.length;
 
-  /* Start complex: pit building one side, main grandstand the other. */
-  const pit = buildPitBuilding(ctx, { length: ctx.profile.pitLen ?? 118 });
+  /* Start complex: pit building on trackDef.pitSide, main grandstand opposite. */
+  const pitDesignSide = ctx.pitSide;
+  const pit = buildPitBuilding(ctx, {
+    length: ctx.profile.pitLen ?? 118,
+    club: !!ctx.profile.clubPit,
+  });
   const pitProgress = ctx.startProgress + 26 / ctx.length;
-  const pitSide = placeStructure(ctx, group, pit, pitProgress, 1, ctx.barrier + 9, 64, 46); // +1 = pit-lane side (track.js)
-  stats.pitBuilding = pitSide !== 0;
+  // Strict side: the pit complex must stay on pitSide. Sliding back toward the
+  // start line lets tight circuits (Zandvoort) keep the full paddock clear.
+  const placedPitSide = placeStructure(ctx, group, pit, pitProgress, pitDesignSide,
+    ctx.barrier + 9, 64, 46, {
+      strictSide: true,
+      shiftsM: [0, -26, -40, 20, 40],
+      lateralSteps: [0, 9, 18, 30, 45],
+    });
+  stats.pitBuilding = placedPitSide !== 0;
+  stats.pitSide = pitDesignSide;
+  stats.pitBuildingSide = placedPitSide;
+  stats.pitBuildingY = pit.position.y;
+  stats.pitBuildingProgress = pit.userData.placedProgress ?? pitProgress;
+  stats.pitClub = !!ctx.profile.clubPit;
 
   const mainStand = buildGrandstand(ctx, { width: ctx.profile.mainStand ?? 78, rows: 11, label: 'WEB-AC  •  GRAND PRIX' });
+  mainStand.name = 'mainGrandstand';
   const standSide = placeStructure(ctx, group, mainStand, ctx.startProgress,
-    pitSide ? -pitSide : 1, ctx.barrier + 10, (ctx.profile.mainStand ?? 78) / 2 + 5, 30);
+    -pitDesignSide, ctx.barrier + 10, (ctx.profile.mainStand ?? 78) / 2 + 5, 30, {
+      strictSide: true,
+      shiftsM: [0, -15, 15],
+      lateralSteps: [0, 9, 18, 30, 45, 60],
+    });
   stats.mainGrandstand = standSide !== 0;
+  stats.mainGrandstandSide = standSide;
+  stats.mainGrandstandY = mainStand.position.y;
   stats.crowd = mainStand.userData.crowd || 0;
 
   /* Corner grandstands: anchored to named corners per profile (Monza

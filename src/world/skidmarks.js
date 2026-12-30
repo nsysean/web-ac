@@ -1,11 +1,16 @@
 // skidmarks.js — tyre marks (ribbon strips) + tyre smoke puffs. World team (B4).
 //
 // API (CONTRACT.md):
-//   const fx = new Skidmarks(scene, { quality: 'high' });   // quality: low|medium|high|ultra (or 0..3)
+//   const fx = new Skidmarks(scene, { quality: 'high', track? });  // quality: low|medium|high|ultra (or 0..3)
 //   fx.update(dt, states, surfaces?);  // states: vehicle state or array of them (player + AI)
 //   fx.clear();                        // wipe all marks + smoke (race restart / teleport grid)
 //   fx.dispose();                      // remove from scene, free GPU resources
 // Extra: fx.group, fx.stats -> { capacity, segmentsWritten, smokeAlive, smokeCapacity }
+// Elevation: marks follow the road surface — state.y, else surface.y, else
+// opts.track.sampleSurface / opts.sampleSurface at the wheel (+0.04), with
+// this.y (default 0.046) as the no-elevation fallback. Smoke puffs spawn at
+// the wheel elevation (+0.25). Every anchor stores its own y so quads lie on
+// climbing/sloped circuits instead of clamping to a flat plane.
 //
 // State fields read (all optional except x/z/heading):
 //   { x, z, heading, vx, vz, speedKmh, slipAngleF, slipAngleR, wheelSpin:[fl,fr,rl,rr],
@@ -33,8 +38,8 @@
 // (loaded outside tyre darkest), and slip marks fade in with speed while spin/lock
 // marks lay right down to a crawl (burnout launch, lockup to a stop). Mark width is
 // contact-patch width (front < rear), widened by patch length projected across travel
-// when drifting. Marks sit at y = 0.046 — above the track's asphalt (0.02), pit lane
-// (0.025) and kerb (0.035) ribbons, which would otherwise bury them — with
+// when drifting. Marks sit at wheel/road elevation + 0.04 (above the track's asphalt
+// 0.02, pit lane 0.025 and kerb 0.035 ribbons; flat fallback 0.046) — with
 // polygonOffset + depthWrite off. They persist ~4 min (fade from 55% of lifetime, so
 // a full lap later they are still there) and are ring-overwritten oldest-first.
 // Smoke: capped sprite pool of large, slow, lingering billows. Deliberately sparser
@@ -184,13 +189,17 @@ function makeSmokeTexture() {
   return tex;
 }
 
+// Vertical offsets above the sampled road elevation (metres).
+const MARK_Y_OFFSET = 0.04;
+const SMOKE_Y_OFFSET = 0.25;
+
 // One reusable per-wheel tracking record (anchor = last laid strip point).
 function makeWheelRecord() {
   return {
     hasAnchor: false, active: false,
-    ax: 0, az: 0, aAlpha: 0,     // anchor position + its vertex alpha
-    lx: 0, lz: 0,                // last seen wheel position (teleport detection)
-    smokeAcc: 0,                 // fractional smoke spawns owed
+    ax: 0, ay: 0, az: 0, aAlpha: 0, // anchor position (incl. elevation) + alpha
+    lx: 0, lz: 0,                   // last seen wheel position (teleport detection)
+    smokeAcc: 0,                    // fractional smoke spawns owed
   };
 }
 function makeCarRecord() {
@@ -199,6 +208,7 @@ function makeCarRecord() {
 
 export class Skidmarks {
   // opts: { quality, maxSegments, maxSmoke, smoke=true, marks=true, y=0.046,
+  //         track?, sampleSurface?(x,z) -> {y} | number,
   //         tyreWidthM=0.29, tyreRadiusM=0.33, wheelbaseM=2.7, trackM=1.6,
   //         markLifetimeS=240 (fade starts at 55% of this), minSegmentM=0.28 }
   constructor(scene, opts = {}) {
@@ -211,8 +221,15 @@ export class Skidmarks {
     this.smokeCapacity = opts.smoke === false ? 0
       : clamp(Math.round(opts.maxSmoke != null ? opts.maxSmoke : caps[1]), 0, 256);
     this.marksEnabled = opts.marks !== false;
-    // 0.046 clears the track ribbons (asphalt 0.02 / pit 0.025 / kerb 0.035).
+    // Fallback mark height when no state/surface/sampler elevation is
+    // available: 0.046 clears the flat track ribbons (0.02 / 0.025 / 0.035).
     this.y = opts.y != null ? opts.y : 0.046;
+    // Optional road-elevation source for callers that pass no state.y/surface.y.
+    const sampler = typeof opts.sampleSurface === 'function'
+      ? opts.sampleSurface
+      : (opts.track && typeof opts.track.sampleSurface === 'function'
+        ? (x, z) => opts.track.sampleSurface(x, z) : null);
+    this.sampleSurface = sampler;
     this.tyreWidthM = opts.tyreWidthM != null ? opts.tyreWidthM : 0.29;
     this.tyreRadiusM = opts.tyreRadiusM != null ? opts.tyreRadiusM : 0.33;
     this.wheelbaseM = opts.wheelbaseM != null ? opts.wheelbaseM : 2.7;
@@ -411,14 +428,10 @@ export class Skidmarks {
     if (!Number.isFinite(state.x) || !Number.isFinite(state.z)) return; // never poison the ring
     while (index >= this._cars.length) this._cars.push(makeCarRecord());
     const car = this._cars[index];
-    if (car.ref !== state) { // new entry in this slot (new race / respawn): restart strips
-      car.ref = state;
-      for (let w = 0; w < 4; w++) {
-        car.wheels[w].hasAnchor = false;
-        car.wheels[w].active = false;
-        car.wheels[w].smokeAcc = 0;
-      }
-    }
+    // Slots continue across per-frame state copies (callers may pass fresh
+    // state literals): the >maxSegmentM jump guard below restarts a strip on
+    // respawn/teleport, so identity changes must not discard every quad.
+    car.ref = state;
 
     const heading = fin(state.heading, 0);
     const sinH = Math.sin(heading), cosH = Math.cos(heading);
@@ -486,6 +499,7 @@ export class Skidmarks {
     }
     if (carSurface == null && state.surface != null) carSurface = state.surface;
     const carSurfaceIsPerWheel = Array.isArray(carSurface);
+    const stateY = Number.isFinite(state.y) ? state.y : NaN;
 
     for (let w = 0; w < 4; w++) {
       const front = w < 2;
@@ -495,9 +509,23 @@ export class Skidmarks {
       const f = front ? halfBase : -halfBase;
       const wx = state.x + cosH * lx + sinH * f;
       const wz = state.z + sinH * lx - cosH * f;
+      const wheelSurface = carSurfaceIsPerWheel ? carSurface[w] : carSurface;
 
-      const code = surfaceCode(carSurfaceIsPerWheel ? carSurface[w] : carSurface);
+      const code = surfaceCode(wheelSurface);
       const surfaceOk = code !== SURFACE_OTHER; // asphalt / kerb / pit take rubber
+
+      // Road elevation for this wheel: state.y, else surface sample y, else
+      // the optional track/sampleSurface sampler; flat this.y when all absent.
+      let baseY = stateY;
+      if (!Number.isFinite(baseY) && wheelSurface != null && typeof wheelSurface === 'object') {
+        const sy = Number(wheelSurface.y);
+        if (Number.isFinite(sy)) baseY = sy;
+      }
+      if (!Number.isFinite(baseY)) baseY = this._sampleWheelY(wx, wz);
+      const markY = Number.isFinite(baseY) ? baseY + MARK_Y_OFFSET : this.y;
+      const puffY = Number.isFinite(baseY)
+        ? baseY + SMOKE_Y_OFFSET
+        : this.y + (SMOKE_Y_OFFSET - MARK_Y_OFFSET);
 
       // --- intensity 0..1 from slip angle and/or wheelspin-lockup ---
       const slipDeg = front ? slipDegF : slipDegR;
@@ -537,7 +565,7 @@ export class Skidmarks {
       const width = (front ? tyreWidth * 0.92 : tyreWidth * 1.07) * loadWidth
         * Math.cos(slipRad) + 0.17 * Math.sin(slipRad);
 
-      this._updateWheelMark(car.wheels[w], wx, wz, marking, surfaceOk, alpha, width, segM);
+      this._updateWheelMark(car.wheels[w], wx, wz, markY, marking, surfaceOk, alpha, width, segM);
 
       // --- smoke / dust: real slide at speed, or a proper burnout even if slow.
       // Sparse big billows only; particles.js supplies the fine smoke/dust. ---
@@ -551,8 +579,8 @@ export class Skidmarks {
         while (rec.smokeAcc >= 1 && spawned < 3) { // never dump a hitch backlog
           rec.smokeAcc -= 1;
           spawned++;
-          this._spawnPuff(wx, wz, carVx, carVz, speedMs, intensity, code,
-            carSurfaceIsPerWheel || carSurface != null ? (carSurfaceIsPerWheel ? carSurface[w] : carSurface) : null);
+          this._spawnPuff(wx, wz, puffY, carVx, carVz, speedMs, intensity, code,
+            wheelSurface);
         }
         if (rec.smokeAcc > 1) rec.smokeAcc = 1;
       } else {
@@ -580,10 +608,26 @@ export class Skidmarks {
     return 0;
   }
 
-  _updateWheelMark(rec, wx, wz, marking, surfaceOk, alpha, width, segM) {
+  // Optional road-elevation lookup (opts.track / opts.sampleSurface); NaN when
+  // no sampler is supplied or it throws / returns no finite y.
+  _sampleWheelY(x, z) {
+    const fn = this.sampleSurface;
+    if (!fn) return NaN;
+    try {
+      const sample = fn(x, z);
+      const y = typeof sample === 'number'
+        ? sample
+        : (sample && typeof sample === 'object' ? Number(sample.y) : NaN);
+      return Number.isFinite(y) ? y : NaN;
+    } catch (e) {
+      return NaN;
+    }
+  }
+
+  _updateWheelMark(rec, wx, wz, wy, marking, surfaceOk, alpha, width, segM) {
     if (!rec.hasAnchor) {
       rec.hasAnchor = true;
-      rec.ax = wx; rec.az = wz; rec.lx = wx; rec.lz = wz;
+      rec.ax = wx; rec.ay = wy; rec.az = wz; rec.lx = wx; rec.lz = wz;
       rec.active = marking;
       rec.aAlpha = alpha * 0.35; // soft strip start
       return;
@@ -592,7 +636,7 @@ export class Skidmarks {
     rec.lx = wx; rec.lz = wz;
     if (jumpX * jumpX + jumpZ * jumpZ > this.maxSegmentM * this.maxSegmentM) {
       // Teleport / respawn / huge hitch: never bridge a quad across the jump.
-      rec.ax = wx; rec.az = wz;
+      rec.ax = wx; rec.ay = wy; rec.az = wz;
       rec.active = marking;
       rec.aAlpha = alpha * 0.35;
       return;
@@ -604,11 +648,11 @@ export class Skidmarks {
     if (marking) {
       if (!rec.active) {
         rec.active = true;
-        rec.ax = wx; rec.az = wz;
+        rec.ax = wx; rec.ay = wy; rec.az = wz;
         rec.aAlpha = alpha * 0.35;
       } else if (dist >= segM) {
-        this._emitQuad(rec.ax, rec.az, wx, wz, rec.aAlpha, alpha, width);
-        rec.ax = wx; rec.az = wz;
+        this._emitQuad(rec.ax, rec.az, wx, wz, rec.ay, wy, rec.aAlpha, alpha, width);
+        rec.ax = wx; rec.ay = wy; rec.az = wz;
         rec.aAlpha = alpha;
       } else if (alpha * 0.6 > rec.aAlpha) {
         rec.aAlpha = alpha * 0.6; // still accumulating length: deepen the pending start
@@ -616,23 +660,26 @@ export class Skidmarks {
     } else {
       // Slide ended on tarmac: one tapering quad so the strip doesn't stop dead.
       if (rec.active && surfaceOk && dist >= segM * 0.5) {
-        this._emitQuad(rec.ax, rec.az, wx, wz, rec.aAlpha, 0, width);
+        this._emitQuad(rec.ax, rec.az, wx, wz, rec.ay, wy, rec.aAlpha, 0, width);
       }
       rec.active = false;
-      rec.ax = wx; rec.az = wz;
+      rec.ax = wx; rec.ay = wy; rec.az = wz;
       rec.aAlpha = 0;
     }
   }
 
   // Write one quad (prev -> curr) into the ring buffer, overwriting the oldest segment.
-  _emitQuad(x0, z0, x1, z1, alpha0, alpha1, width) {
+  // y0/y1 are the anchor and current wheel elevations: each pair of vertices
+  // sits at its own end's road height, so strips follow sloped hills cleanly.
+  _emitQuad(x0, z0, x1, z1, y0, y1, alpha0, alpha1, width) {
     const dx = x1 - x0, dz = z1 - z0;
     const len = Math.sqrt(dx * dx + dz * dz);
     if (len < 1e-5) return;
     // Perpendicular to travel (correct width direction even mid-drift).
     const px = (-dz / len) * width * 0.5;
     const pz = (dx / len) * width * 0.5;
-    const y = this.y;
+    const ya = Number.isFinite(y0) ? y0 : this.y;
+    const yb = Number.isFinite(y1) ? y1 : this.y;
 
     const seg = this._cursor;
     this._cursor = seg + 1 >= this.capacity ? 0 : seg + 1;
@@ -640,10 +687,10 @@ export class Skidmarks {
 
     const p = seg * 12;
     const pos = this._positions;
-    pos[p] = x0 - px; pos[p + 1] = y; pos[p + 2] = z0 - pz;       // prev-left
-    pos[p + 3] = x0 + px; pos[p + 4] = y; pos[p + 5] = z0 + pz;   // prev-right
-    pos[p + 6] = x1 + px; pos[p + 7] = y; pos[p + 8] = z1 + pz;   // curr-right
-    pos[p + 9] = x1 - px; pos[p + 10] = y; pos[p + 11] = z1 - pz; // curr-left
+    pos[p] = x0 - px; pos[p + 1] = ya; pos[p + 2] = z0 - pz;      // prev-left
+    pos[p + 3] = x0 + px; pos[p + 4] = ya; pos[p + 5] = z0 + pz;  // prev-right
+    pos[p + 6] = x1 + px; pos[p + 7] = yb; pos[p + 8] = z1 + pz;  // curr-right
+    pos[p + 9] = x1 - px; pos[p + 10] = yb; pos[p + 11] = z1 - pz; // curr-left
 
     const c = seg * 16;
     const col = this._colors;
@@ -726,7 +773,7 @@ export class Skidmarks {
     if (changed) this._fadeDirty = true;
   }
 
-  _spawnPuff(wx, wz, carVx, carVz, speedMs, intensity, code, surfaceSample) {
+  _spawnPuff(wx, wz, wheelY, carVx, carVz, speedMs, intensity, code, surfaceSample) {
     const puff = this._puffs[this._puffCursor];
     this._puffCursor = this._puffCursor + 1 >= this.smokeCapacity ? 0 : this._puffCursor + 1;
     if (!puff.alive) this._smokeAlive++;
@@ -763,7 +810,9 @@ export class Skidmarks {
     }
 
     puff.sprite.position.set(
-      wx + (Math.random() - 0.5) * 0.25, 0.32, wz + (Math.random() - 0.5) * 0.25);
+      wx + (Math.random() - 0.5) * 0.25,
+      Number.isFinite(wheelY) ? wheelY : this.y + (SMOKE_Y_OFFSET - MARK_Y_OFFSET),
+      wz + (Math.random() - 0.5) * 0.25);
     puff.sprite.scale.set(puff.size0, puff.size0, 1);
     puff.mat.opacity = 0;
     puff.sprite.visible = true;

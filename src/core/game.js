@@ -26,6 +26,9 @@ import { WetReflection } from '../world/wetReflection.js';
 import { Skidmarks } from '../world/skidmarks.js';
 import { Particles } from '../world/particles.js';
 import { AIController } from '../race/ai.js';
+import { createModeScorer, evaluateMedal, MEDAL_RANK, isBetterResult } from '../race/modes.js';
+import { eventById, seriesByCode, pointsForPosition, medalForRacePosition, isSeriesComplete } from '../data/career.js';
+import { specialEventById } from '../data/specialEvents.js';
 import { RaceDirector } from '../race/director.js';
 import { ReplayRecorder, ReplayPlayer } from '../race/replay.js';
 import { Ghost } from '../race/ghost.js';
@@ -410,6 +413,7 @@ export class Game {
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
       this._ensureAudio(); // keydown is a user gesture
       if (typing && e.code !== 'Escape') return;
+      if (e.defaultPrevented && e.code !== 'Escape') return;
       const map = {
         Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyR: 'reset',
         F8: 'photo', KeyM: 'mute', KeyL: 'headlights', KeyT: 'pitStop',
@@ -1072,8 +1076,19 @@ export class Game {
   backToMenu() { this.toMenu(); }
 
   showSelect(mode) {
-    const aliases = { 'quick-race': 'race', quickRace: 'race', 'time-trial': 'timetrial', timeTrial: 'timetrial', hotlap: 'timetrial', qualifying: 'quali', 'race-weekend': 'quali', weekend: 'quali' };
-    this._selectMode = aliases[mode] || (['practice', 'timetrial', 'race', 'quali'].includes(mode) ? mode : undefined);
+    const aliases = {
+      'quick-race': 'race', quickRace: 'race',
+      'time-trial': 'timetrial', timeTrial: 'timetrial', hotlap: 'timetrial',
+      qualifying: 'quali', 'race-weekend': 'quali', weekend: 'quali',
+      'time-attack': 'timeattack', timeAttack: 'timeattack', ta: 'timeattack',
+      drifting: 'drift',
+      'drag-race': 'drag', dragRace: 'drag',
+    };
+    const raw = typeof mode === 'string' ? mode.trim() : mode;
+    const lowered = typeof raw === 'string' ? raw.toLowerCase() : raw;
+    const mapped = aliases[raw] || aliases[lowered] || lowered;
+    const allowed = ['practice', 'timetrial', 'race', 'quali', 'drift', 'timeattack', 'drag'];
+    this._selectMode = allowed.includes(mapped) ? mapped : undefined;
     if (this.isRacing || this.state === 'paused') this._stopRaceAudio();
     this._unmountHud();
     this._hidePause();
@@ -1127,18 +1142,37 @@ export class Game {
   // -------------------------------------------------------------- race setup
 
   _normalizeConfig(config = {}) {
-    const modeAliases = { 'quick-race': 'race', quickRace: 'race', 'time-trial': 'timetrial', timeTrial: 'timetrial', hotlap: 'timetrial', qualifying: 'quali', 'race-weekend': 'quali', weekend: 'quali' };
-    const rawMode = modeAliases[config.mode] || config.mode;
-    const mode = ['practice', 'timetrial', 'race', 'quali'].includes(rawMode) ? rawMode : 'race';
+    const modeAliases = {
+      'quick-race': 'race', quickRace: 'race', 'time-trial': 'timetrial', timeTrial: 'timetrial',
+      hotlap: 'timetrial', qualifying: 'quali', 'race-weekend': 'quali', weekend: 'quali',
+      'time-attack': 'timeattack', ta: 'timeattack', 'drag-race': 'drag', dragrace: 'drag', drifting: 'drift',
+    };
+    const careerEventId = config.careerEventId ?? config.career?.eventId ?? config.career?.event?.id;
+    const specialEventId = config.specialEventId ?? config.special?.eventId ?? config.special?.event?.id;
+    const sessionKind = ['career', 'special'].includes(config.mode) ? config.mode
+      : config.career || careerEventId || config.careerSeriesCode ? 'career'
+      : config.special || specialEventId ? 'special' : config.sessionKind;
+    const event = config.event ?? config.career?.event ?? config.special?.event
+      ?? eventById(careerEventId) ?? specialEventById(specialEventId);
+    const requested = config.mode === sessionKind || !config.mode
+      ? event?.type || event?.mode || 'race' : config.mode;
+    const rawMode = modeAliases[requested] || requested;
+    const mode = ['practice', 'timetrial', 'race', 'quali', 'drift', 'timeattack', 'drag'].includes(rawMode)
+      ? rawMode : 'race';
+    const soloScore = mode === 'drift' || mode === 'timeattack';
+    const option = key => config[key] ?? config.modeConfig?.[key] ?? event?.[key];
     const carDef = CARS.find((c) => c.id === config.carId) || CARS[0];
     const trackDef = TRACKS.find((t) => t.id === config.trackId) || TRACKS[0];
     let opponents = config.opponents;
     if (opponents === undefined || opponents === null) {
-      opponents = (mode === 'race' || mode === 'quali') ? 11 : 0;
+      const grid = config.gridOrder ?? config.qualifyingGrid;
+      opponents = Array.isArray(grid) && grid.length ? grid.length - 1 : (mode === 'race' || mode === 'quali') ? 11 : 0;
     }
     opponents = clamp(Math.round(opponents) || 0, 0, 11);
+    if (soloScore) opponents = 0;
+    if (mode === 'drag') opponents = 1;
     let laps = config.laps;
-    if (!laps || laps < 1) laps = (mode === 'practice' || mode === 'timetrial') ? 999 : 3;
+    if (!laps || laps < 1) laps = (mode === 'practice' || mode === 'timetrial' || soloScore) ? 999 : 3;
     // AC AI sliders (recon modes/multiplayer-ai.md §3): strength % (presets
     // Easy 88 / Medium 94 / Hard 98 / Alien 100), aggression % separate from
     // pace (recommended ~50), variation % spreads each driver below strength.
@@ -1190,7 +1224,18 @@ export class Game {
       penalties, gridType, qualiMinutes,
       startPos: ['last', 'random', 'pole'].includes(config.startPos)
         ? config.startPos : undefined,
-      mode,
+      mode, sessionKind, event, scorer: config.scorer, modeConfig: config.modeConfig,
+      career: sessionKind === 'career' ? { ...config.career } : config.career,
+      special: sessionKind === 'special' ? { ...config.special } : config.special,
+      careerSeriesCode: config.careerSeriesCode ?? config.career?.seriesCode ?? event?.seriesCode,
+      careerEventId: careerEventId ?? (sessionKind === 'career' ? event?.id : undefined),
+      specialEventId: specialEventId ?? (sessionKind === 'special' ? event?.id : undefined),
+      targets: option('targets') ?? event?.medals ?? event?.medalTargets ?? event?.thresholds,
+      targetPoints: option('targetPoints'), driftTimeSec: option('driftTimeSec'),
+      gates: option('gates'), dragDistanceM: option('dragDistanceM') ?? option('distanceM'),
+      tree: option('tree'), bestOf: option('bestOf'), dialInMs: option('dialInMs'),
+      countdownSec: soloScore ? 0 : config.countdownSec,
+      gridOrder: config.gridOrder, qualifyingGrid: config.qualifyingGrid,
       carId: carDef.id,
       trackId: trackDef.id,
       color: config.color || (carDef.colors && carDef.colors[0]) || '#c8102e',
@@ -1246,8 +1291,10 @@ export class Game {
     this._hideLoading();
     this._mountHud();
     this._startRaceAudio(this.player.carDef);
-    this._setState('countdown');
+    const immediate = cfg.mode === 'drift' || cfg.mode === 'timeattack';
+    this._setState(immediate ? 'race' : 'countdown');
     this._emit('raceStart', { config: cfg });
+    if (immediate) this._emit('greenFlag', { config: cfg });
     return true;
   }
 
@@ -1259,10 +1306,25 @@ export class Game {
   restart() { return this.restartRace(); }
 
   /** Quali -> race (or results -> race again) keeping car/track/weather. */
-  nextSession() {
+  nextSession(nextConfig = {}) {
     if (!this.config) return Promise.resolve(false);
-    const mode = this.config.mode === 'quali' ? 'race' : this.config.mode;
-    return this.startRace({ ...this.config, mode });
+    const next = { ...this.config, ...nextConfig };
+    if (this.config.mode === 'quali') {
+      next.mode = 'race';
+      delete next.countdownSec;
+      const rows = this._standings();
+      const grid = nextConfig?.gridOrder ?? nextConfig?.qualifyingGrid
+        ?? (nextConfig?.gridPosition != null ? null : rows);
+      if (Array.isArray(grid)) {
+        next.gridOrder = grid.map(row => Number.isInteger(row)
+          ? rows.find(r => r.index === row) ?? row : row);
+        const pIdx = next.gridOrder.findIndex(row => row?.isPlayer || row === 0 || row?.index === 0);
+        if (pIdx >= 0) next.gridPosition = pIdx;
+        else delete next.gridPosition;
+      }
+      delete next.countdownSeconds;
+    }
+    return this.startRace(next);
   }
 
   _buildRace(cfg) {
@@ -1285,7 +1347,7 @@ export class Game {
     // Optional world subsystems.
     this._disabled.delete('skidmarks');
     this._disabled.delete('particles');
-    try { this.skidmarks = new Skidmarks(this.scene, { quality: this.settings.quality || 'high' }); } catch (e) { this._disable('skidmarks', e); this.skidmarks = null; }
+    try { this.skidmarks = new Skidmarks(this.scene, { quality: this.settings.quality || 'high', track: this.track }); } catch (e) { this._disable('skidmarks', e); this.skidmarks = null; }
     try {
       this.particles = new Particles(this.scene, { quality: this.settings.quality || 'high' });
     } catch (e) { this._disable('particles', e); this.particles = null; }
@@ -1294,8 +1356,15 @@ export class Game {
     // field in a race (AC quick-race style), pole when alone / in quali front.
     const total = 1 + cfg.opponents;
     let slots = [];
-    try { slots = this.track.gridSlots(total) || []; } catch (e) { console.warn('[web-ac] gridSlots failed', e); }
     const start = this._startPose();
+    if (cfg.mode === 'drag') {
+      slots = [-2.2, 2.2].map(side => ({
+        ...start, x: start.x + Math.cos(start.heading) * side,
+        z: start.z + Math.sin(start.heading) * side,
+      }));
+    } else {
+      try { slots = this.track.gridSlots(total) || []; } catch (e) { console.warn('[web-ac] gridSlots failed', e); }
+    }
     while (slots.length < total) {
       const i = slots.length;
       const back = Math.floor(i / 2) * 8 + 6;
@@ -1310,11 +1379,22 @@ export class Game {
         grade: start.grade || 0,
       });
     }
-    const playerSlot = cfg.gridPosition !== undefined && cfg.gridPosition !== null
+    const grid = cfg.mode === 'race' ? cfg.gridOrder ?? cfg.qualifyingGrid : null;
+    const rows = Array.isArray(grid) ? grid.slice(0, total) : [];
+    const classified = rows.findIndex(row => row?.isPlayer || row === 0 || row?.index === 0);
+    const playerSlot = classified >= 0 ? classified : cfg.gridPosition !== undefined && cfg.gridPosition !== null
       ? clamp(Math.round(cfg.gridPosition), 0, total - 1)
       : (cfg.mode === 'race' && total > 1 ? total - 1 : 0);
-    const slotOrder = slots.map((_, i) => i).filter((i) => i !== playerSlot);
+    const slotOrder = slots.slice(0, total).map((_, i) => i).filter((i) => i !== playerSlot);
     slotOrder.unshift(playerSlot); // entry i -> slots[slotOrder[i]]
+
+    // Retain original entry indices when qualifying supplies a full permutation.
+    const order = rows.map(row => row?.index ?? row);
+    if (order.length === total && new Set(order).size === total
+        && order.every(i => Number.isInteger(i) && i >= 0 && i < total)) {
+      order.forEach((index, slot) => { slotOrder[index] = slot; });
+    }
+    this._dragSlots = cfg.mode === 'drag' ? slotOrder.map(slot => slots[slot]) : null;
 
     const assists = {
       abs: !!(this.settings.assists && this.settings.assists.abs),
@@ -1338,14 +1418,16 @@ export class Game {
       const sameClass = CARS.filter((c) => c.class === carDef.class);
       // CM Grid type: "Same car" (default) = player's model in other
       // liveries; "Same class" = random same-class models.
-      const def = isPlayer || cfg.gridType === 'sameCar' ? carDef
-        : sameClass[Math.floor(Math.random() * sameClass.length)] || carDef;
+      const row = rows[slotOrder[i]];
+      const qualifiedCar = !isPlayer && row?.carId && CARS.find(c => c.id === row.carId);
+      const def = qualifiedCar || (isPlayer || cfg.gridType === 'sameCar' ? carDef
+        : sameClass[Math.floor(Math.random() * sameClass.length)] || carDef);
       const color = isPlayer
         ? cfg.color
-        : (def.colors && def.colors[Math.floor(Math.random() * def.colors.length)]) || '#888888';
+        : row?.color || (def.colors && def.colors[Math.floor(Math.random() * def.colors.length)]) || '#888888';
       const vehicle = new Vehicle(def, isPlayer ? assists : { abs: true, tc: true, autoGear: true, stability: 0.4 });
       const slot = slots[slotOrder[i]];
-      vehicle.reset(slot.x, slot.z, slot.heading);
+      vehicle.reset(slot.x, slot.z, slot.heading, { y: slot.y, grade: slot.grade });
       this._setStateElevation(vehicle.state, slot);
       // Player always gets a cockpit, even at low quality (carMesh gates
       // it off at low for AI cars; low users had NO cockpit — rev9 blocker).
@@ -1373,7 +1455,7 @@ export class Game {
       }
       this.entries.push({
         index: i,
-        name: isPlayer ? cfg.playerName : AI_NAMES[(i - 1) % AI_NAMES.length],
+        name: isPlayer ? cfg.playerName : row?.name || AI_NAMES[(i - 1) % AI_NAMES.length],
         isPlayer,
         carId: def.id,
         carDef: def,
@@ -1410,10 +1492,43 @@ export class Game {
 
     // Director.
     const directorEntries = this.entries.map((e) => ({
-      index: e.index, name: e.name, isPlayer: e.isPlayer,
+      index: e.index, name: e.name, isPlayer: e.isPlayer, gridPosition: slotOrder[e.index] + 1,
       carId: e.carId, carDef: e.carDef, color: e.color, skill: e.skill,
     }));
-    this.director = new RaceDirector(cfg, this.track, directorEntries);
+    const directorCfg = { ...cfg };
+    if (cfg.careerSeriesCode || cfg.careerEventId || cfg.career) {
+      const cEvent = eventById(cfg.careerEventId ?? cfg.career?.eventId ?? cfg.event?.id);
+      const cSeries = seriesByCode(cfg.careerSeriesCode ?? cfg.career?.seriesCode ?? cEvent?.seriesCode);
+      directorCfg.career = {
+        ...(typeof cfg.career === 'object' && cfg.career ? cfg.career : {}),
+        seriesCode: cSeries?.code ?? cfg.careerSeriesCode,
+        seriesName: cSeries?.name,
+        kind: cSeries?.kind,
+        eventId: cEvent?.id ?? cfg.careerEventId,
+        eventName: cEvent?.reconTypeLabel ?? cEvent?.id,
+        pointsScaleId: cSeries?.pointsScaleId ?? null,
+      };
+      if (cSeries?.kind === 'championship') {
+        directorCfg.pointsTable = Array.from({ length: 10 }, (_, idx) => pointsForPosition(cSeries, idx + 1));
+      }
+    }
+    if (rows.length) directorCfg.qualifyingGrid = slots.slice(0, total).map((_, slot) => slotOrder.indexOf(slot));
+    // Zero denotes an open drift session. Only the director supports an unlimited clock.
+    const openDrift = cfg.mode === 'drift' && cfg.driftTimeSec === 0;
+    if (!cfg.scorer && !openDrift && ['drift', 'timeattack', 'drag'].includes(cfg.mode)) {
+      try {
+        const options = { ...cfg.modeConfig };
+        if (cfg.mode === 'timeattack') options.gates = cfg.gates || [0, 1 / 3, 2 / 3];
+        if (cfg.mode === 'drift') options.startTimeSec = cfg.driftTimeSec ?? options.startTimeSec ?? 60;
+        if (cfg.mode === 'drag') Object.assign(options, {
+          distanceM: cfg.dragDistanceM ?? 402.336, tree: cfg.tree ?? 'pro', bestOf: cfg.bestOf ?? 1,
+        });
+        directorCfg.scorer = createModeScorer(cfg.mode, options) ?? null;
+      } catch (err) { console.warn('[web-ac] Using director fallback scoring', err); }
+    }
+    this.director = new RaceDirector(directorCfg, this.track, directorEntries);
+    // Older directors default gridPosition to entry index even on a classified grid.
+    for (const entry of this.director.entries) entry.gridPosition = slotOrder[entry.index] + 1;
     // Pit/penalty events -> HUD prompts + service application (game owns
     // fuel/tyres/damage). Defensive: older directors have no onEvent.
     try { this.director.onEvent = (ev) => this._onDirectorEvent(ev); }
@@ -1476,10 +1591,10 @@ export class Game {
     this._stepCount = 0;
     this._lastSeenLap = 1;
     this._lapStartRaceTime = 0;
-    // Race: director owns the AC start-lights sequence (dark housing, 5 reds
-    // at 1 s, random hold, lights out). Other modes spawn in pits in AC —
+    // Director owns race lights, drag staging and immediate score-mode starts.
+    // Practice, qualifying and time trial have no lights —
     // just a brief hold here, no lights.
-    this.countdownT = cfg.mode === 'race' && this.director
+    this.countdownT = ['race', 'drag', 'drift', 'timeattack'].includes(cfg.mode)
       ? this.director.countdownRemainingSec : 0.6;
     this._lastLitShown = 0;
     try { setStartLights(this.track, 0); } catch (e) { /* noop */ }
@@ -1598,6 +1713,9 @@ export class Game {
     this._hidePause();
     this._accumulator = 0;
     this._setState(this.pausedFrom || 'race');
+    if (this.audio.ready && this.player && this.audio.engine && !this.audio.engine.running) {
+      callFirst(this.audio.engine, ['start'], [this.player.carDef]);
+    }
     this._emit('resume', this);
   }
 
@@ -1704,7 +1822,7 @@ export class Game {
     const pose = (this.track.pitBox && isFinite(this.track.pitBox.x))
       ? this.track.pitBox
       : this._startPose();
-    p.vehicle.reset(pose.x, pose.z, pose.heading || 0);
+    p.vehicle.reset(pose.x, pose.z, pose.heading || 0, { y: pose.y, grade: pose.grade });
     this._setStateElevation(p.vehicle.state, pose);
     this._refreshEntryCaches(); // in case reset ever swaps the state object
     syncCarMesh(p.mesh, p.vehicle.state, 0);
@@ -2305,6 +2423,8 @@ export class Game {
         fresh: true,
         fuel: fuelAfter,
         damage: repaired ? 0 : clamp(Number(ps.damage) || 0, 0, 1),
+        y: ps.y,
+        grade: ps.grade,
       });
       this._refreshEntryCaches();
     } else if (typeof vehicle.setFuel === 'function') {
@@ -2362,6 +2482,92 @@ export class Game {
 
   // --------------------------------------------------------------- results
 
+  _saveEventProgress() {
+    const cfg = this.config;
+    const d = this.director;
+    if (!cfg || !d || !['race', 'timetrial', 'drift', 'timeattack', 'drag'].includes(cfg.mode)) return;
+    const career = cfg.careerSeriesCode || cfg.careerEventId || cfg.career;
+    const special = cfg.specialEventId || cfg.special;
+    if (!career && !special) return;
+    const me = this._standings().find(row => row.isPlayer || row.index === this.playerIndex);
+    if (!me || me.disqualified || me.foul || me.redLight) return;
+    if (cfg.mode === 'race' && !me.finished && d.phase !== 'finished') return;
+    if (cfg.mode === 'drag' && !d.seriesComplete) return;
+    // Keep times in ms throughout, including the comparison thresholds.
+    const value = cfg.mode === 'race' ? me.position : cfg.mode === 'timetrial' ? me.bestLapMs
+      : cfg.mode === 'drag' ? me.etMs : d.score ?? me.score;
+    if (!Number.isFinite(value) || value <= 0) return;
+    let medal = d.medal ?? me.medal;
+    let provisional = Boolean(d.modeState?.provisionalMedal);
+    const thresholds = d.targets ?? cfg.targets;
+    if (!medal && Number.isFinite(thresholds?.gold)) {
+      try { medal = evaluateMedal({ family: cfg.mode, thresholds }, value).medal; }
+      catch { /* Incomplete or unordered targets cannot award a medal. */ }
+    } else if (!medal && cfg.mode === 'race' && !thresholds) {
+      medal = medalForRacePosition(me.position);
+    } else if (!medal && career && cfg.mode === 'timeattack' && !Number.isFinite(thresholds?.gold) && value > 0) {
+      const snap = d.modeState?.snapshot;
+      const calibrated = Boolean(d.modeState?.calibrated || snap?.phase === 'running'
+        || snap?.phase === 'finished' || (snap?.gatesHit ?? 0) > 0);
+      if (calibrated) {
+        medal = value >= 5000 ? 'gold' : value >= 2500 ? 'silver' : 'bronze';
+        provisional = true;
+      }
+    }
+
+    const merge = (key, id, update) => {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        const raw = JSON.parse(localStorage.getItem(key) || '{}');
+        const progress = { ...raw, medals: { ...raw?.medals } };
+        if (id && MEDAL_RANK[medal] > (MEDAL_RANK[progress.medals[id]] || 0)) {
+          progress.medals[id] = medal;
+          if (provisional) {
+            progress.provisionalMedals = { ...raw?.provisionalMedals, [id]: true };
+          } else if (progress.provisionalMedals && id in progress.provisionalMedals) {
+            progress.provisionalMedals = { ...progress.provisionalMedals };
+            delete progress.provisionalMedals[id];
+          }
+        }
+        update(progress);
+        localStorage.setItem(key, JSON.stringify(progress));
+      } catch (err) { console.warn('[web-ac] Could not save event progress', err); }
+    };
+    if (career) {
+      const id = cfg.careerEventId ?? cfg.career?.eventId ?? cfg.event?.id;
+      const code = cfg.careerSeriesCode ?? cfg.career?.seriesCode ?? eventById(id)?.seriesCode;
+      merge('webac.career.v1', id, progress => {
+        progress.championshipPoints = { ...progress.championshipPoints };
+        if (!Array.isArray(progress.completedSeries)) progress.completedSeries = [];
+        const series = seriesByCode(code);
+        if (code && id && cfg.mode === 'race' && series?.kind === 'championship') {
+          const points = pointsForPosition(series, me.position);
+          if (Number.isFinite(points)) {
+            progress.championshipEventPoints = { ...progress.championshipEventPoints };
+            const prevEv = Number.isFinite(progress.championshipEventPoints[id]) ? progress.championshipEventPoints[id] : 0;
+            progress.championshipEventPoints[id] = Math.max(prevEv, points);
+            const validIds = new Set((series.events || []).map((ev) => ev.id));
+            let total = 0;
+            for (const [evId, pts] of Object.entries(progress.championshipEventPoints)) {
+              if (validIds.has(evId) && Number.isFinite(pts)) total += pts;
+            }
+            progress.championshipPoints[code] = total;
+          }
+        }
+        if (series && !progress.completedSeries.includes(code) && isSeriesComplete(series, progress)) {
+          progress.completedSeries.push(code);
+        }
+      });
+    }
+    const id = cfg.specialEventId ?? cfg.special?.eventId ?? cfg.event?.id;
+    if (special && id) {
+      merge('webac.special.v1', id, progress => {
+        progress.bestScores = { ...progress.bestScores };
+        if (isBetterResult(cfg.mode, value, progress.bestScores[id])) progress.bestScores[id] = value;
+      });
+    }
+  }
+
   finishSession() {
     if (this.state === 'results') return;
     if (!this.director && !this.entries.length) { this.toMenu(); return; }
@@ -2369,6 +2575,7 @@ export class Game {
     this._closeSetupOverlay();
     this._unmountHud();
     this._stopRaceAudio();
+    this._saveEventProgress();
     this._setState('results');
     this._resultsSynced = false;
     this.applyQuality(); // static backdrop: freeze shadow pass, cap nothing else
@@ -2394,10 +2601,21 @@ export class Game {
     }));
   }
 
+  _modeData() {
+    const d = this.director;
+    return {
+      modeState: d?.modeState ?? null, tree: d?.tree ?? null,
+      timeRemainingMs: d?.timeRemainingMs ?? null, medal: d?.medal ?? null,
+      score: d?.score ?? null, winnerIndex: d?.winnerIndex ?? null,
+      seriesComplete: d?.seriesComplete ?? true, settings: this.settings,
+    };
+  }
+
   _resultsData() {
     const standings = this._standings();
     const me = standings.find((r) => r.isPlayer) || standings[this.playerIndex] || {};
     return {
+      ...this._modeData(),
       standings, mode: this.config ? this.config.mode : 'race', config: this.config,
       playerPosition: me.position || null, bestLapMs: me.bestLapMs ?? this.bestLapTime ?? null,
     };
@@ -2444,12 +2662,18 @@ export class Game {
 
   // ---------------------------------------------------------------- replay
 
+  hasReplay() {
+    return Boolean(Array.isArray(this.replayFrames) && this.replayFrames.length > 1
+      && Array.isArray(this.entries) && this.entries.length > 0);
+  }
+
   startReplay() {
-    if (!this.replayFrames.length || !this.entries.length) {
+    if (!this.hasReplay()) {
       // Pause menu unmounts itself before calling us; restore it.
       if (this.state === 'paused') this._showPause();
       return false;
     }
+    this._replayReturnState = this.state;
     this._hidePause();
     this._unmountScreen();
     this._unmountHud();
@@ -2478,8 +2702,19 @@ export class Game {
     this._unmountOverlay('_replayHandle');
     callFirst(this.replayPlayer, ['stop', 'pause'], []);
     callFirst(this.audio.engine, ['stop'], []);
-    this._setState('results');
-    this._mountScreen('results', resultsUI, this._resultsData());
+    if (this._replayReturnState === 'paused') {
+      for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, 0);
+      callFirst(this.cameraRig, ['reset'], [this.playerState]);
+      this._accumulator = 0;
+      this._pausedRendered = false;
+      this._mountHud();
+      this._setState('paused');
+      this._showPause();
+    } else {
+      this._setState('results');
+      this._mountScreen('results', resultsUI, this._resultsData());
+    }
+    this._replayReturnState = null;
     this._emit('replayEnd', this);
   }
 
@@ -2575,7 +2810,7 @@ export class Game {
     } else {
       pose = this._startPose();
     }
-    p.vehicle.reset(pose.x, pose.z, pose.heading);
+    p.vehicle.reset(pose.x, pose.z, pose.heading, { y: pose.y, grade: pose.grade });
     this._setStateElevation(p.vehicle.state, pose);
     syncCarMesh(p.mesh, p.vehicle.state, 0);
     this._setMessage('Back on track', 1.5);
@@ -2902,6 +3137,7 @@ export class Game {
   _physicsStep(dt, firstStep) {
     if (this.state !== 'race' && this.state !== 'countdown') return;
     const inCountdown = this.state === 'countdown';
+    const drag = this.config?.mode === 'drag';
     const states = this._states;
     // Surface (nearest-centreline lookup) at 60 Hz, physics at 120 Hz:
     // grip/progress 8 ms stale is imperceptible and halves the lookups.
@@ -2916,7 +3152,7 @@ export class Game {
       s.y = surface.y || 0;
       s.grade = surface.grade || 0;
       let input = this._aiInputs[e.index] || NEUTRAL_INPUT;
-      if (inCountdown) {
+      if (inCountdown && !(drag && e.isPlayer)) {
         // Hold the grid: brakes on, player may rev, no launch before GO.
         // Shared scratch object; vehicle.step reads it synchronously.
         copyInput(this._countdownInput, e.isPlayer ? input : NEUTRAL_INPUT);
@@ -2936,10 +3172,10 @@ export class Game {
       }
       const px = s.x, pz = s.z, ph = s.heading;
       e.vehicle.step(dt, input, surface);
-      // Locked grid (AC SP START_RULE 0 behaviour): revving against the
-      // handbrake creeps ~2 km/h and trips the jump-start detector, so
-      // pin every car to its slot until lights-out. RPM/gear untouched.
-      if (inCountdown && typeof e.vehicle.pinTo === 'function') {
+      s.offTrack = surface.surface === 'grass' || surface.surface === 'gravel'
+        || surface.surface === 'sand' || surface.surface === 'runoff';
+      // Drag must allow pre-green movement for the red-light detector.
+      if (inCountdown && !drag && typeof e.vehicle.pinTo === 'function') {
         e.vehicle.pinTo(px, pz, ph);
         s.y = surface.y || 0;
         s.grade = surface.grade || 0;
@@ -2950,6 +3186,16 @@ export class Game {
     try {
       const events = resolveCollisions(this._vehicles, this.track, dt);
       if (Array.isArray(events) && events.length) {
+        for (const event of events) {
+          const speed = event.impactSpeed ?? event.impactKmh / 3.6;
+          if (!(speed > 0)) continue;
+          for (const index of [event.index, event.other]) {
+            const state = states[index];
+            if (!state) continue;
+            state.impactSpeed = Math.max(state.impactSpeed || 0, speed);
+            state.impactKmh = state.impactSpeed * 3.6;
+          }
+        }
         const now = performance.now();
         if (now - this._collisionSfxAt > 180) {
           this._collisionSfxAt = now;
@@ -2969,12 +3215,39 @@ export class Game {
       catch (e) { console.warn('[web-ac] director.update failed', e); }
     }
 
+    for (const state of states) {
+      state.impactSpeed = 0;
+      state.impactKmh = 0;
+    }
+
     this._stepCount++;
+    if (drag && this.director?.phase === 'finished') {
+      if (this.director.seriesComplete === false) {
+        for (const e of this.entries) {
+          const slot = this._dragSlots[e.index];
+          e.vehicle.reset(slot.x, slot.z, slot.heading, { y: slot.y, grade: slot.grade });
+          this._setStateElevation(e.vehicle.state, slot);
+          this._surfaceAt(slot.x, slot.z, this._surfaces[e.index]);
+          e.ai?.reset?.();
+          copyInput(this._aiInputs[e.index], NEUTRAL_INPUT);
+          syncCarMesh(e.mesh, e.vehicle.state, 0);
+        }
+        this._refreshEntryCaches();
+        this.director.nextRound();
+        this.countdownT = this.director.countdownRemainingSec;
+        this._setState('countdown');
+        callFirst(this.cameraRig, ['reset'], [this.playerState]);
+        this._hudForce = true;
+      } else {
+        this.finishSession();
+      }
+      return;
+    }
 
     if (inCountdown) {
       // Single source of truth: director.startLights drives HUD housing and
       // the track gantry alike. Vanilla AC: reds out together = GO, no green.
-      const isRace = this.config && this.config.mode === 'race';
+      const isRace = drag || this.config?.mode === 'race';
       if (isRace && this.director) {
         this.countdownT = this.director.countdownRemainingSec;
         const lit = this.director.startLights.lit;
@@ -3059,7 +3332,7 @@ export class Game {
     if (info.penalty) this._setMessage(String(info.penalty), 2.5);
 
     const directorFinished = this.director && this.director.phase === 'finished';
-    if (directorFinished || info.finished) {
+    if (directorFinished || (this.config?.mode !== 'drag' && info.finished)) {
       this._setMessage('Finished', 2);
       this.finishSession();
     }
@@ -3130,13 +3403,13 @@ export class Game {
     d.standings = this._standings();
     d.playerIndex = this.playerIndex;
     d.positions = this._hudPositions;
-    d.countdown = this.state === 'countdown' && this.config && this.config.mode === 'race'
+    d.countdown = this.state === 'countdown' && ['race', 'drag'].includes(this.config?.mode)
       ? Math.max(0, Math.ceil(this.countdownT)) : 0;
     d.startLights = this.director ? this.director.startLights : null;
     d.message = this.message;
     d.mode = this.config ? this.config.mode : 'race';
     d.totalLaps = this.config ? this.config.laps : 0;
-    d.settings = this.settings;
+    Object.assign(d, this._modeData());
     d.config = this.config;
     d.playerState = this.playerState;
     d.surface = this._surfaces[this.playerIndex] || null;

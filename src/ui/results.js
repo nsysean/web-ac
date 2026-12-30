@@ -141,6 +141,8 @@ function modeLabel(mode) {
     hotlap: 'Hotlap', practice: 'Practice', qualifying: 'Qualifying',
     quali: 'Qualifying', weekend: 'Race Weekend', raceweekend: 'Race Weekend',
     trackday: 'Track Day', drift: 'Drift', career: 'Career',
+    timeattack: 'Time Attack', drag: 'Drag', special: 'Special Event',
+    specialevent: 'Special Event',
   };
   return known[modeKey(mode)] ||
     mode.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -231,6 +233,10 @@ export function mount(rootEl, game, data) {
   const mode = data.mode || (config && config.mode);
   const modeText = modeLabel(mode);
   const isTimed = ['hotlap', 'timetrial', 'practice', 'qualifying', 'quali'].includes(modeKey(mode));
+  // Dedicated mode summary panels (Drag / Drift / Time Attack / Career /
+  // Special Events) driven by data.modeState / data.medal / data.config.
+  const sum = summaryContext(data, game, config);
+  const isModeResult = sum.kind === 'drag' || sum.kind === 'drift' || sum.kind === 'timeattack';
 
   const raw = Array.isArray(data.standings) ? data.standings : [];
   const standings = raw
@@ -279,12 +285,31 @@ export function mount(rootEl, game, data) {
   card.appendChild(kicker);
 
   const head = el('div', 'ac-results-head');
-  head.appendChild(el('div', 'ac-results-pos',
-    playerPosition != null ? `P${playerPosition}` : '—'));
+  const heroText = isModeResult && sum.kind === 'drag'
+    ? (sum.drag.playerWon === true ? 'WIN' : sum.drag.playerWon === false ? 'LOSS' : '—')
+    : playerPosition != null ? `P${playerPosition}` : '—';
+  head.appendChild(el('div', 'ac-results-pos', heroText));
   const verdict = el('div', 'ac-results-verdict');
-  verdict.appendChild(el('h1', null, isTimed ? `${modeText} Results` : 'Final Classification'));
+  verdict.appendChild(el('h1', null, isModeResult
+    ? (sum.kind === 'drag' ? 'Drag Timeslip' : `${modeText} Results`)
+    : isTimed ? `${modeText} Results` : 'Final Classification'));
   let sub;
-  if (playerPosition === 1) sub = isTimed ? 'Fastest lap of the session.' : 'You win the race.';
+  if (isModeResult) {
+    if (sum.kind === 'drag') {
+      if (sum.drag.foul) sub = 'Red light — foul.';
+      else if (sum.drag.breakout) sub = 'Breakout — under the dial-in.';
+      else if (sum.drag.playerWon === true) sub = 'You win the drag.';
+      else if (sum.drag.playerWon === false) {
+        sub = `${sum.drag.winnerName || 'Opponent'} wins the drag.`;
+      } else sub = 'Timeslip below.';
+    } else {
+      const ml = (MR_MEDALS.find((m) => m.key === sum.medal) || {}).label;
+      sub = ml ? `${ml} medal earned.` : 'Run complete.';
+    }
+  } else if ((sum.isCareer || sum.isSpecial) && sum.medal) {
+    const ml = (MR_MEDALS.find((m) => m.key === sum.medal) || {}).label;
+    sub = `${ml} medal earned.`;
+  } else if (playerPosition === 1) sub = isTimed ? 'Fastest lap of the session.' : 'You win the race.';
   else if (playerPosition != null) {
     sub = `You finished ${ordinal(playerPosition)}${standings.length > 1 ? ` of ${standings.length}` : ''}.`;
     if (player && player.dnf) sub = `Classified ${ordinal(playerPosition)} — did not finish.`;
@@ -292,6 +317,10 @@ export function mount(rootEl, game, data) {
   verdict.appendChild(el('div', 'ac-results-sub', sub));
   head.appendChild(verdict);
   card.appendChild(head);
+
+  // Dedicated mode summary panels (drag timeslip / drift / time attack /
+  // career-special medal + championship points), then the generic strip.
+  try { renderResultSummaries(card, data, game, config, sum); } catch { /* summary is decorative */ }
 
   // Stat strip (hairline-divided, AC session-screen style — no chips).
   const stats = el('div', 'ac-results-stats');
@@ -316,7 +345,7 @@ export function mount(rootEl, game, data) {
   // Classification table.
   if (standings.length) {
     const showCar = standings.some((r) => r.car);
-    const showLaps = !isTimed && standings.some((r) => r.laps != null);
+    const showLaps = !isTimed && !isModeResult && standings.some((r) => r.laps != null);
     const table = el('table', 'ac-results-table');
     const thead = el('thead'), htr = el('tr');
     const cols = [['Pos', ''], ['Driver', 'ac-l']];
@@ -375,10 +404,27 @@ export function mount(rootEl, game, data) {
   // Actions — unmount first (idempotent if game also unmounts), then hand off.
   const go = (fn, arg) => () => { s.unmount(); fn.call(game, arg); };
   const actions = el('div', 'ac-results-actions');
-  const raceAgain = makeButton(isTimed ? 'Drive Again' : 'Race Again', true,
+  // Qualifying -> Race: primary "Next Session (Race)" carrying the qualifying
+  // grid forward and without countdownSec (so race start lights run).
+  let nextSessionBtn = null;
+  if (['quali', 'qualifying'].includes(modeKey(mode || (config && config.mode)))) {
+    const raceConfig = buildQualifyingRaceConfig(config, data, sum, game);
+    const canNextSession = typeof game.nextSession === 'function';
+    const canStartRace = typeof game.startRace === 'function';
+    const available = canNextSession || canStartRace;
+    nextSessionBtn = makeButton('Next Session (Race)', available, () => {
+      s.unmount();
+      if (canNextSession) game.nextSession(raceConfig);
+      else if (canStartRace) game.startRace(raceConfig);
+    }, available, 'Next session not available');
+  }
+  const againLabel = isModeResult
+    ? (sum.kind === 'drag' ? 'Run Again' : 'Drive Again')
+    : isTimed ? 'Drive Again' : 'Race Again';
+  const raceAgain = makeButton(againLabel, !nextSessionBtn,
     go(game.startRace, config), typeof game.startRace === 'function');
   actions.append(
-    raceAgain,
+    ...[nextSessionBtn, raceAgain].filter(Boolean),
     makeButton('Replay', false, go(game.startReplay),
       typeof game.startReplay === 'function', 'Replay not available'),
     makeButton('Change Car / Track', false, go(game.openSelect),
@@ -388,13 +434,14 @@ export function mount(rootEl, game, data) {
   card.appendChild(actions);
 
   wireArrowNav(s, s.wrap);
-  // Enter on the card background = Race Again (buttons keep native Enter behaviour).
+  // Enter on the card background = primary action (buttons keep native Enter).
+  const primaryBtn = nextSessionBtn || raceAgain;
   s.onKey((e) => {
-    if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !raceAgain.disabled) {
-      e.preventDefault(); raceAgain.click();
+    if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !primaryBtn.disabled) {
+      e.preventDefault(); primaryBtn.click();
     }
   });
-  requestAnimationFrame(() => { if (!s.dead) raceAgain.focus({ preventScroll: true }); });
+  requestAnimationFrame(() => { if (!s.dead) primaryBtn.focus({ preventScroll: true }); });
 
   return { unmount: s.unmount };
 }
@@ -421,6 +468,9 @@ export function mountPause(rootEl, game) {
   const go = (fn) => () => { s.unmount(); fn.call(game); };
 
   // Exact vanilla inventory (§2.1B) — no Options/Settings entry in the list.
+  // Open-ended modes (practice / drift / time trial / time attack) have no
+  // natural finish line, so they also get a Finish Session row: results and
+  // medals must always be reachable from Pause.
   const actions = el('div', 'ac-pause-actions');
   const resumeBtn = makeButton('Resume', true, resume);
   actions.append(
@@ -429,6 +479,14 @@ export function mountPause(rootEl, game) {
       !!backToPitsFn, 'Back to pits not available'),
     makeButton('Restart Session', false, restart,
       typeof game.restart === 'function' || typeof game.startRace === 'function'),
+  );
+  const pauseModes = [config && config.mode, game.mode, game.director && game.director.mode]
+    .map((m) => modeKey(typeof m === 'string' ? m : ''));
+  if (pauseModes.some((m) => ['practice', 'drift', 'timetrial', 'hotlap', 'timeattack', 'ta'].includes(m))) {
+    actions.appendChild(makeButton('Finish Session', false, go(game.finishSession),
+      typeof game.finishSession === 'function', 'Finish Session not available'));
+  }
+  actions.append(
     makeButton('Replay', false, go(game.startReplay),
       typeof game.startReplay === 'function', 'Replay not available'),
     makeButton('Exit', false, go(game.toMenu), typeof game.toMenu === 'function'),
@@ -1278,4 +1336,549 @@ export function mountModeResults(rootEl, game, data) {
     return mountCareerStandings(rootEl, game, d);
   }
   return mount(rootEl, game, d);
+}
+
+/* =====================================================================
+   Round-3 mode summary panels for the main results screen (mount()).
+   Consumes the payload game._resultsData() spreads from _modeData():
+     data.modeState (director.modeState: mode, sessionKind, score/points,
+       penaltyPoints, targets, medal, championshipPoints, snapshot, tree,
+       winnerIndex, round, rounds, wins, drag{distanceM, targetDistanceM,
+       rtMs, etMs, packageMs, trapSpeedKmh, splits{60ft,330ft,eighth,
+       1000ft,quarter} in ms, splitsList[], redLight, foul, breakout}),
+     data.tree, data.medal, data.score, data.winnerIndex, data.seriesComplete,
+     data.config (+ data.standings rows carrying the same drag/medal fields).
+   Every field is optional / coerced defensively; all strings via textContent.
+   ===================================================================== */
+
+const SUMMARY_STYLE = `
+.ac-sum-panel{margin-top:14px;padding:12px 14px 12px;background:#1d1c22;border:1px solid #2e2e34;
+  border-left:3px solid var(--ac-sess)}
+.ac-sum-panel *{box-sizing:border-box}
+.ac-sum-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+.ac-sum-title{font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:#9a9a9a}
+.ac-sum-sub{font-size:12px;color:#b5b5b5;text-align:right}
+.ac-sum-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));
+  border-top:1px solid #2e2e34;border-bottom:1px solid #2e2e34}
+.ac-sum-cell{padding:8px 12px 8px 0;min-width:0}
+.ac-sum-cell+.ac-sum-cell{padding-left:12px;border-left:1px solid #2e2e34}
+.ac-sum-cell span{display:block;font-size:10px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;
+  color:#9a9a9a;white-space:nowrap}
+.ac-sum-cell b{display:block;margin-top:2px;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-sum-cell b.ac-mr-neg{color:#ff5a4d}
+.ac-sum-cell b.ac-mr-pos{color:#57d977}
+.ac-sum-cell b.ac-mr-amber{color:#ffb300}
+.ac-sum-badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.ac-sum-badge{display:inline-block;padding:3px 9px;font-size:10px;font-weight:800;letter-spacing:.16em;
+  text-transform:uppercase;background:#23232a;color:#fff;border:1px solid #3a3a42;white-space:nowrap}
+.ac-sum-badge.ac-sum-win{background:#e10600;border-color:#e10600}
+.ac-sum-badge.ac-sum-loss{background:#23232a;color:#b5b5b5}
+.ac-sum-badge.ac-sum-foul{background:#e10600;border-color:#e10600;color:#fff}
+.ac-sum-badge.ac-sum-break{background:#ffb300;border-color:#ffb300;color:#111}
+.ac-sum-badge.ac-sum-pts{background:#e10600;border-color:#e10600;color:#fff}
+.ac-sum-badge.ac-sum-neutral{background:#23232a;color:#b5b5b5}
+.ac-sum-badge.ac-sum-gold{background:#e8b33c;border-color:#e8b33c;color:#1a1405}
+.ac-sum-badge.ac-sum-silver{background:#c9ccd1;border-color:#c9ccd1;color:#16151b}
+.ac-sum-badge.ac-sum-bronze{background:#b87333;border-color:#b87333;color:#160d05}
+.ac-sum-splits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:10px;
+  border-top:1px solid #2e2e34;border-bottom:1px solid #2e2e34}
+.ac-sum-split{padding:7px 8px 7px 0;min-width:0}
+.ac-sum-split+.ac-sum-split{padding-left:8px;border-left:1px solid #2e2e34}
+.ac-sum-split span{display:block;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+  color:#9a9a9a;white-space:nowrap}
+.ac-sum-split b{display:block;margin-top:2px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ac-sum-notes{margin-top:8px;font-size:12px;color:#b5b5b5}
+.ac-sum-panel .ac-mr-medals{margin-top:12px}
+.ac-sum-panel .ac-mr-next{margin-top:8px}
+.ac-sum-panel .ac-mr-bar{margin:12px 0 2px}
+@media (max-width:700px){
+  .ac-sum-splits{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ac-sum-split:nth-child(odd){padding-left:0;border-left:0}
+  .ac-sum-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ac-sum-sub{text-align:left}
+}
+`;
+
+function srNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+function srFirst(...vals) {
+  for (const v of vals) { const n = srNum(v); if (n !== null) return n; }
+  return null;
+}
+function srStr(...vals) {
+  for (const v of vals) if (typeof v === 'string' && v.trim()) return v.trim();
+  return '';
+}
+function srAsMs(v) {
+  const n = srNum(v);
+  return n === null ? null : n * 1000;
+}
+function srMedalKey(...vals) {
+  for (const v of vals) {
+    if (v === null || v === undefined || v === '') continue;
+    const k = mrMedalKey(v);
+    if (k) return k;
+  }
+  return null;
+}
+
+function srTargets(data, ms, config, snap) {
+  const evA = mrObj(config && config.event);
+  const evB = mrObj(ms.eventConfig);
+  const candidates = [
+    data.targets, ms.targets, snap.targets, data.thresholds, data.medals,
+    config && config.targets, config && config.medals,
+    evA.targets, evA.medals, evB.targets, evB.medals,
+    config && config.special && config.special.targets,
+    ms.career && ms.career.targets, ms.special && ms.special.targets,
+  ];
+  for (const c of candidates) {
+    if (!c) continue;
+    let t = null;
+    if (Array.isArray(c)) t = { bronze: srNum(c[0]), silver: srNum(c[1]), gold: srNum(c[2]) };
+    else if (typeof c === 'object') t = { bronze: srNum(c.bronze), silver: srNum(c.silver), gold: srNum(c.gold) };
+    if (t && (t.bronze !== null || t.silver !== null || t.gold !== null)) return t;
+  }
+  const flat = {
+    bronze: srFirst(data.bronzeTarget, data.bronzePts, data.bronzeMs, data.bronze),
+    silver: srFirst(data.silverTarget, data.silverPts, data.silverMs, data.silver),
+    gold: srFirst(data.goldTarget, data.goldPts, data.goldMs, data.gold),
+  };
+  return (flat.bronze !== null || flat.silver !== null || flat.gold !== null) ? flat : null;
+}
+
+/* Drag split definitions: 60 ft / 330 ft / 1/8 mi / 1000 ft / 1/4 mi. */
+const SR_SPLITS = [
+  { key: '60ft', label: '60 ft', dist: 18.288, alias: ['60ft', '60', '60feet', '18m'] },
+  { key: '330ft', label: '330 ft', dist: 100.584, alias: ['330ft', '330', '330feet', '100m'] },
+  { key: 'eighth', label: '1/8 mi', dist: 201.168, alias: ['eighth', '18mi', 'eighthmile', '201m', '18'] },
+  { key: '1000ft', label: '1000 ft', dist: 304.8, alias: ['1000ft', '1000', '1000feet', '304m', '305m'] },
+  { key: 'quarter', label: '1/4 mi', dist: 402.336, alias: ['quarter', '14mi', 'quartermile', '402m', '14', '400m'] },
+];
+function srSplitMatch(raw, split) {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.abs(raw - split.dist) < 0.6;
+  const k = modeKey(String(raw || ''));
+  if (!k) return false;
+  if (split.alias.includes(k)) return true;
+  const n = parseFloat(k);
+  if (!Number.isFinite(n)) return false;
+  return Math.abs(n - split.dist) < 0.6 || Math.abs(n / 1000 - split.dist) < 0.6;
+}
+function srSplitFrom(src, split) {
+  if (!src || typeof src !== 'object') return null;
+  const outMs = (v) => {
+    const n = srNum(v);
+    if (n !== null) return n;
+    const o = mrObj(v);
+    return srFirst(o.etMs, o.timeMs, o.ms, srAsMs(o.etSec), srAsMs(o.timeSec), srAsMs(o.time));
+  };
+  const obj = src.splits;
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+    for (const [k, v] of Object.entries(obj)) {
+      if (!srSplitMatch(k, split)) continue;
+      const n = outMs(v);
+      if (n !== null) return n;
+    }
+  }
+  const lists = [src.splitsList, Array.isArray(src.splits) ? src.splits : null];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const sp of list) {
+      if (!sp || typeof sp !== 'object') continue;
+      const sd = srNum(sp.distanceM);
+      if ((sd !== null && Math.abs(sd - split.dist) < 0.6)
+          || srSplitMatch(sp.name ?? sp.label ?? sp.key, split)) {
+        const n = outMs(sp);
+        if (n !== null) return n;
+      }
+    }
+  }
+  return null;
+}
+
+function summaryDragStats(data, ms, snap, drag, playerRow, config) {
+  const standings = Array.isArray(data.standings)
+    ? data.standings.filter((r) => r && typeof r === 'object') : [];
+  const row = playerRow || standings.find((r) => r.isPlayer) || {};
+  const idxRaw = srFirst(data.playerIndex, row.index);
+  let pIdx = idxRaw !== null ? Math.round(idxRaw) : -1;
+  if (pIdx < 0) {
+    const i = standings.findIndex((r) => r.isPlayer);
+    const ri = i >= 0 ? srNum(standings[i].index) : null;
+    pIdx = ri !== null ? Math.round(ri) : i;
+  }
+  const oppRow = standings.find((r) => r !== row && !r.isPlayer
+    && (pIdx < 0 || srNum(r.index) === null || Math.round(srNum(r.index)) !== pIdx)) || null;
+  const laneSnap = mrObj(snap.lanes && (snap.lanes.player || snap.lanes[0]));
+  const laneData = mrObj(data.player || (Array.isArray(data.lanes) ? data.lanes[0] : null));
+  const rtMs = srFirst(drag.rtMs, row.rtMs, data.rtMs, data.playerRtMs,
+    srAsMs(laneData.reactionSec), srAsMs(laneData.rtSec), srAsMs(laneSnap.reactionSec));
+  const etMs = srFirst(drag.etMs, row.etMs, data.etMs, data.playerEtMs,
+    srAsMs(laneData.etSec), srAsMs(laneData.elapsedSec), srAsMs(laneSnap.etSec));
+  let trapKmh = srFirst(drag.trapSpeedKmh, row.trapSpeedKmh, data.trapSpeedKmh,
+    data.playerTrapSpeedKmh, laneData.trapSpeedKmh, laneSnap.trapSpeedKmh);
+  if (trapKmh === null) {
+    const mph = srFirst(laneData.trapSpeedMph, laneSnap.trapSpeedMph, data.playerTrapSpeedMph);
+    if (mph !== null) trapKmh = mph * 1.609344;
+  }
+  const distM = srFirst(drag.distanceM, row.dragDistanceM, laneData.distanceM, laneSnap.distanceM);
+  const targetM = srFirst(drag.targetDistanceM, ms.dragDistanceM,
+    config && config.dragDistanceM, config && config.distanceM,
+    laneData.targetDistanceM, data.distanceM);
+  const packageMs = srFirst(drag.packageMs, row.packageMs, laneData.packageMs);
+  const dialInMs = srFirst(drag.dialInMs, row.dialInMs, laneData.dialInMs,
+    config && config.dialInMs, srAsMs(config && config.dialInSec));
+  const foul = drag.redLight === true || drag.foul === true
+    || row.redLight === true || row.foul === true
+    || laneData.foul === true || laneData.redLight === true
+    || laneSnap.foul === true || laneSnap.redLit === true
+    || (rtMs !== null && rtMs < 0) || data.foul === true;
+  const breakout = drag.breakout === true || row.breakout === true
+    || laneData.breakout === true || data.breakout === true;
+  const winnerRaw = srFirst(ms.winnerIndex, data.winnerIndex, snap.winnerIndex);
+  let playerWon = null;
+  if (winnerRaw !== null && pIdx >= 0) playerWon = Math.round(winnerRaw) === pIdx;
+  else if (row.winner === true || data.playerWon === true) playerWon = true;
+  else if ((oppRow && oppRow.winner === true) || data.playerWon === false) playerWon = false;
+  else {
+    const wStr = typeof data.winner === 'string' ? data.winner.trim().toLowerCase() : '';
+    if (wStr) {
+      if (['player', 'you'].includes(wStr)
+          || (typeof row.name === 'string' && wStr === row.name.trim().toLowerCase())) playerWon = true;
+      else if (['opponent', 'rival', 'opponent'].includes(wStr)
+          || (oppRow && typeof oppRow.name === 'string'
+            && wStr === oppRow.name.trim().toLowerCase())) playerWon = false;
+    }
+  }
+  if (playerWon === null && ms.phase === 'finished' && !foul
+      && row.finished === true && standings.length > 1 && srNum(row.position) !== null) {
+    playerWon = Math.round(srNum(row.position)) === 1;
+  }
+  const winsObj = mrObj(ms.wins);
+  const oppIdxRaw = oppRow ? srNum(oppRow.index) : null;
+  let pWins = pIdx >= 0 ? srFirst(winsObj[pIdx], winsObj[String(pIdx)]) : null;
+  let oWins = oppIdxRaw !== null
+    ? srFirst(winsObj[Math.round(oppIdxRaw)], winsObj[String(Math.round(oppIdxRaw))]) : null;
+  if (pWins === null && oWins === null && Object.keys(winsObj).length) {
+    const vals = Object.values(winsObj).map(srNum).filter((v) => v !== null);
+    if (vals.length) { pWins = vals[0]; oWins = vals[1] ?? null; }
+  }
+  const series = mrObj(data.series);
+  if (pWins === null) pWins = srFirst(series.playerWins, data.playerWins);
+  if (oWins === null) oWins = srFirst(series.opponentWins, data.opponentWins);
+  if (pWins === null && typeof series.wins === 'number') pWins = srNum(series.wins);
+  if (oWins === null && typeof series.losses === 'number') oWins = srNum(series.losses);
+  const bestOf = srFirst(ms.rounds, series.bestOf, data.bestOf, config && config.bestOf);
+  const round = srFirst(ms.round, data.round);
+  const splits = SR_SPLITS.map((split) => ({
+    key: split.key,
+    label: split.label,
+    ms: srFirst(
+      srSplitFrom({ splits: drag.splits, splitsList: drag.splitsList }, split),
+      srSplitFrom({ splits: row.splits, splitsList: row.splitsList }, split),
+      srSplitFrom(laneData, split),
+      srSplitFrom(laneSnap, split),
+    ),
+  }));
+  return {
+    rtMs, etMs, trapKmh, distM, targetM, packageMs, dialInMs,
+    foul, breakout, playerWon,
+    winnerName: oppRow ? (srStr(oppRow.name) || 'Opponent') : 'Opponent',
+    pWins, oWins, bestOf, round, splits,
+  };
+}
+
+function summaryContext(data, game, config) {
+  const ms = mrObj(data.modeState);
+  const snap = mrObj(ms.snapshot);
+  const drag = mrObj(ms.drag);
+  const declared = modeKey(srStr(data.mode, config && config.mode, game && game.mode));
+  const msMode = modeKey(srStr(ms.mode));
+  const snapMode = modeKey(srStr(snap.mode));
+  const kindRaw = modeKey(srStr(ms.sessionKind, data.sessionKind));
+  const isCareer = kindRaw === 'career' || declared === 'career'
+    || !!(ms.career || (config && config.career));
+  const isSpecial = kindRaw === 'special' || declared === 'special'
+    || !!(ms.special || (config && config.special) || ms.eventConfig || data.eventConfig
+      || (config && (config.event || config.specialEventId)));
+  let kind = '';
+  if (['drift', 'timeattack', 'drag'].includes(msMode)) kind = msMode;
+  else if (['drift', 'timeattack', 'drag'].includes(snapMode)) kind = snapMode;
+  else if (['drift', 'timeattack', 'drag'].includes(declared)) kind = declared;
+  else if (data.tree || ms.tree) kind = 'drag';
+  const underlying = ['timetrial', 'hotlap', 'race', 'practice', 'quali', 'timeattack', 'drift', 'drag']
+    .includes(msMode) ? msMode : (snapMode || declared);
+  const playerRow = (Array.isArray(data.standings) ? data.standings : [])
+    .find((r) => r && typeof r === 'object' && r.isPlayer) || null;
+  const playerPosition = srFirst(data.playerPosition, playerRow && playerRow.position);
+  const score = srFirst(ms.score, snap.score, snap.points, data.score, ms.points, data.points);
+  const targets = srTargets(data, ms, config, snap);
+  const dragStats = summaryDragStats(data, ms, snap, drag, playerRow, config);
+  const explicitMedal = srMedalKey(data.medal, ms.medal, snap.medal);
+  let medal = srMedalKey(data.medal, ms.medal, snap.medal,
+    ms.career && ms.career.medal, ms.special && ms.special.medal);
+  if (!medal && targets) {
+    if (kind === 'drift' || kind === 'timeattack') medal = mrEarnedMedal(score, targets, true);
+    else if (underlying === 'timetrial' || underlying === 'hotlap') {
+      const lapMs = srFirst(playerRow && playerRow.bestLapMs, data.bestLapMs, data.timeMs, data.resultMs);
+      if (lapMs !== null) medal = mrEarnedMedal(lapMs, targets, false);
+    } else if (underlying === 'drag') {
+      if (dragStats.etMs !== null) medal = mrEarnedMedal(dragStats.etMs, targets, false);
+    } else if (playerPosition !== null) medal = mrEarnedMedal(playerPosition, targets, false);
+  }
+  const sessionFinished = Boolean(playerRow?.finished || data.phase === 'finished' || ms.phase === 'finished');
+  if (!medal && (isCareer || isSpecial) && underlying === 'race' && sessionFinished
+    && !playerRow?.disqualified && playerPosition !== null) {
+    medal = playerPosition === 1 ? 'gold' : playerPosition === 2 ? 'silver'
+      : playerPosition === 3 ? 'bronze' : null;
+  }
+  const medalKind = (kind === 'drift' || kind === 'timeattack') ? 'points'
+    : (underlying === 'drag' || underlying === 'timetrial' || underlying === 'hotlap') ? 'time' : 'position';
+  const fmtTarget = (v) => (v == null ? '—' : medalKind === 'points' ? mrPts(v)
+    : medalKind === 'position' ? `P${Math.round(v)}` : formatLapTime(v));
+  const bestLapMs = srFirst(playerRow && playerRow.bestLapMs, data.bestLapMs);
+  const timeValue = underlying === 'drag' ? dragStats.etMs : srFirst(bestLapMs, data.timeMs);
+  const shortfall = (next) => {
+    const nextKey = typeof next === 'string' ? next : (next && next.key);
+    if (!nextKey || !targets || targets[nextKey] == null) return null;
+    const t = targets[nextKey];
+    if (medalKind === 'points') return score !== null && score < t ? `${mrInt(t - score)} pt to go` : null;
+    if (medalKind === 'position') return playerPosition !== null && playerPosition > t
+      ? `finish P${Math.round(t)} or better` : null;
+    if (timeValue !== null && timeValue > t) return `${((timeValue - t) / 1000).toFixed(3)}s to find`;
+    return null;
+  };
+  const champPts = srFirst(ms.championshipPoints, data.championshipPoints, snap.championshipPoints,
+    playerRow && playerRow.championshipPoints, config && config.championshipPoints,
+    ms.career && ms.career.championshipPoints, ms.special && ms.special.championshipPoints);
+  const eventConfig = mrObj(ms.eventConfig || (config && (config.event || config.special)) || ms.special || ms.career);
+  const eventName = srStr(data.eventName, eventConfig.name, eventConfig.eventName, eventConfig.title,
+    ms.eventConfig && ms.eventConfig.name, ms.career && ms.career.eventName,
+    ms.career && ms.career.name, ms.special && ms.special.name,
+    config && config.event && config.event.name, config && config.eventName, data.title);
+  const seriesName = srStr(ms.career && ms.career.seriesName,
+    config && config.career && config.career.seriesName, ms.career && ms.career.seriesCode,
+    config && config.career && config.career.seriesCode, ms.career && ms.career.seriesId);
+  const round = srFirst(kind === 'drag' ? dragStats.round : null, data.round,
+    config && config.round, config && config.career && (config.career.round ?? config.career.roundIndex),
+    ms.career && ms.career.round);
+  const rounds = srFirst(kind === 'drag' ? dragStats.bestOf : null, data.rounds,
+    config && config.rounds, config && config.career && (config.career.totalRounds ?? config.career.rounds),
+    ms.career && ms.career.totalRounds);
+  const penaltiesRaw = srFirst(snap.penaltyPoints, ms.penaltyPoints,
+    data.penaltyPoints, playerRow && playerRow.penaltyPoints);
+  const penalties = penaltiesRaw === null ? null : -Math.abs(penaltiesRaw);
+  return {
+    ms, snap, drag: dragStats, kind, underlying, declared, isCareer, isSpecial,
+    targets, medal, provisionalMedal: Boolean(ms.provisionalMedal || data.provisionalMedal),
+    medalKind, medalFormat: fmtTarget, medalShortfall: shortfall,
+    explicitMedal, score, playerPosition, playerRow, champPts, eventName, seriesName,
+    round, rounds, penalties,
+    bestCombo: srFirst(snap.bestCombo, ms.bestCombo, data.bestCombo, playerRow && playerRow.bestCombo),
+    level: srFirst(snap.level, ms.level, data.level, playerRow && playerRow.level),
+    bestChain: srFirst(snap.bestChain, data.bestChain, data.bestBonus),
+    banks: srFirst(snap.banks, data.chainsBanked),
+    voids: srFirst(snap.voids, data.chainsVoided),
+    gates: srFirst(snap.gatesHit, data.gatesCleared),
+    bestLapMs,
+    carTrack: mrCarTrack(data, config),
+  };
+}
+
+function srPanel(card, title, sub) {
+  const panel = el('section', 'ac-sum-panel');
+  const head = el('div', 'ac-sum-head');
+  head.appendChild(el('span', 'ac-sum-title', title));
+  if (sub) head.appendChild(el('span', 'ac-sum-sub', sub));
+  panel.appendChild(head);
+  card.appendChild(panel);
+  return panel;
+}
+function srStatGrid(panel, items) {
+  const grid = el('div', 'ac-sum-grid');
+  for (const [label, value, cls] of items) {
+    if (value === null || value === undefined || value === '' || value === '—') continue;
+    const cell = el('div', 'ac-sum-cell');
+    cell.append(el('span', null, label), el('b', cls || null, value));
+    grid.appendChild(cell);
+  }
+  if (grid.childNodes.length) panel.appendChild(grid);
+  return grid;
+}
+function srBadge(container, text, cls) {
+  container.appendChild(el('span', `ac-sum-badge${cls ? ` ${cls}` : ''}`, text));
+}
+
+function srRenderCareer(card, data, config, ctx) {
+  const title = ctx.isCareer ? 'Career Result' : ctx.isSpecial ? 'Special Event' : 'Event Result';
+  const panel = srPanel(card, title, [ctx.eventName, ctx.seriesName].filter(Boolean).join('  ·  '));
+  const badges = el('div', 'ac-sum-badges');
+  const medalLabel = (MR_MEDALS.find((m) => m.key === ctx.medal) || {}).label;
+  if (ctx.medal) srBadge(badges, `${medalLabel} Medal${ctx.provisionalMedal ? ' (Provisional)' : ''}`, `ac-sum-${ctx.medal}`);
+  else srBadge(badges, 'No Medal', 'ac-sum-loss');
+  if (ctx.champPts !== null) {
+    srBadge(badges, ctx.champPts > 0 ? `+${mrInt(ctx.champPts)} Championship Points`
+      : `${mrInt(ctx.champPts)} Championship Points`, 'ac-sum-pts');
+  }
+  panel.appendChild(badges);
+  let resultTxt = null;
+  if (ctx.kind === 'drag') {
+    resultTxt = ctx.drag.etMs !== null ? `${mrSec(ctx.drag.etMs / 1000)}s ET` : null;
+  } else if (ctx.kind === 'drift' || ctx.kind === 'timeattack') {
+    resultTxt = ctx.score !== null ? `${mrInt(ctx.score)} pt` : null;
+  } else if (ctx.underlying === 'timetrial' || ctx.underlying === 'hotlap') {
+    resultTxt = ctx.bestLapMs > 0 ? formatLapTime(ctx.bestLapMs) : null;
+  } else if (ctx.playerPosition !== null) {
+    resultTxt = `P${Math.round(ctx.playerPosition)}`;
+  }
+  srStatGrid(panel, [
+    ['Event', ctx.eventName || null],
+    ['Result', resultTxt],
+    ['Championship Points', ctx.champPts !== null ? `${mrInt(ctx.champPts)} pts` : null],
+    ['Round', ctx.round !== null
+      ? `${Math.round(ctx.round)}${ctx.rounds !== null ? ` / ${Math.round(ctx.rounds)}` : ''}` : null],
+  ]);
+  if (ctx.targets !== null || ctx.medal !== null) {
+    const t = ctx.targets || { bronze: null, silver: null, gold: null };
+    mrMedalRow(panel, t, ctx.medal, ctx.medalFormat, ctx.medalShortfall);
+  }
+  return panel;
+}
+
+function srRenderDrift(card, data, config, ctx, opts = {}) {
+  const panel = srPanel(card, 'Drift Score', ctx.carTrack);
+  srStatGrid(panel, [
+    ['Score', ctx.score !== null ? mrInt(ctx.score) : null],
+    ['Best Combo', ctx.bestCombo !== null ? `x${Math.round(ctx.bestCombo)}` : null],
+    ['Level', ctx.level !== null ? `Level ${Math.round(ctx.level)}` : null],
+    ['Best Chain', ctx.bestChain !== null ? `+${mrInt(ctx.bestChain)}` : null],
+    ['Chains Banked', ctx.banks !== null ? mrInt(ctx.banks) : null],
+    ['Chains Voided', ctx.voids !== null ? mrInt(ctx.voids) : null, ctx.voids > 0 ? 'ac-mr-amber' : ''],
+  ]);
+  if (opts.showMedals !== false) {
+    const t = ctx.targets || { bronze: null, silver: null, gold: null };
+    mrMedalRow(panel, t, ctx.medal, mrPts, ctx.medalShortfall);
+  }
+  return panel;
+}
+
+function srRenderTimeAttack(card, data, config, ctx, opts = {}) {
+  const panel = srPanel(card, 'Time Attack Score', ctx.carTrack);
+  srStatGrid(panel, [
+    ['Score', ctx.score !== null ? mrInt(ctx.score) : null],
+    ['Penalties', ctx.penalties !== null ? `${mrInt(ctx.penalties)} pt` : null,
+      ctx.penalties !== null && ctx.penalties < 0 ? 'ac-mr-neg' : ''],
+    ['Gates Cleared', ctx.gates !== null ? mrInt(ctx.gates) : null],
+    ['Best Lap', ctx.bestLapMs > 0 ? formatLapTime(ctx.bestLapMs) : null],
+  ]);
+  if (opts.showMedals !== false) {
+    const t = ctx.targets || { bronze: null, silver: null, gold: null };
+    mrMedalRow(panel, t, ctx.medal, mrPts, ctx.medalShortfall);
+  }
+  return panel;
+}
+
+function srRenderDrag(card, data, config, ctx) {
+  const d = ctx.drag;
+  const subParts = [];
+  if (d.targetM !== null) subParts.push(`${Math.round(d.targetM)} m`);
+  if (d.round !== null && d.bestOf !== null && d.bestOf > 1) {
+    subParts.push(`Round ${Math.round(d.round)} of ${Math.round(d.bestOf)}`);
+  }
+  if (d.bestOf !== null && d.bestOf > 1) subParts.push(`Best of ${Math.round(d.bestOf)}`);
+  const panel = srPanel(card, 'Drag Timeslip', subParts.join('  ·  '));
+  const badges = el('div', 'ac-sum-badges');
+  if (d.playerWon === true) srBadge(badges, 'Winner', 'ac-sum-win');
+  else if (d.playerWon === false) srBadge(badges, 'Loss', 'ac-sum-loss');
+  if (d.foul) srBadge(badges, 'Red Light — Foul', 'ac-sum-foul');
+  if (d.breakout) srBadge(badges, 'Breakout', 'ac-sum-break');
+  if (badges.childNodes.length) panel.appendChild(badges);
+  const rtTxt = d.rtMs !== null ? `${mrSec(d.rtMs / 1000)}s` : null;
+  const etTxt = d.etMs !== null ? `${mrSec(d.etMs / 1000)}s` : null;
+  const trapTxt = d.trapKmh !== null ? `${d.trapKmh.toFixed(1)} km/h` : null;
+  const distTxt = d.distM !== null
+    ? `${mrInt(Math.max(0, d.distM))}${d.targetM !== null ? ` / ${mrInt(d.targetM)}` : ''} m` : null;
+  const seriesTxt = d.pWins !== null || d.oWins !== null
+    ? `You ${Math.round(d.pWins ?? 0)} – ${Math.round(d.oWins ?? 0)}`
+      + (d.bestOf !== null && d.bestOf > 1 ? ` (best of ${Math.round(d.bestOf)})` : '')
+    : null;
+  srStatGrid(panel, [
+    ['Reaction (RT)', rtTxt, d.rtMs !== null && d.rtMs < 0 ? 'ac-mr-neg'
+      : d.rtMs !== null && d.rtMs <= 100 ? 'ac-mr-pos' : ''],
+    ['Elapsed (ET)', etTxt],
+    ['Trap Speed', trapTxt],
+    ['Distance', distTxt],
+    ['Series', seriesTxt],
+  ]);
+  const splits = el('div', 'ac-sum-splits');
+  for (const sp of d.splits) {
+    const cell = el('div', 'ac-sum-split');
+    cell.append(el('span', null, sp.label),
+      el('b', null, sp.ms !== null ? `${mrSec(sp.ms / 1000)}s` : '—'));
+    splits.appendChild(cell);
+  }
+  panel.appendChild(splits);
+  const notes = [];
+  if (d.dialInMs !== null) notes.push(`Dial-in ${mrSec(d.dialInMs / 1000)}s`);
+  if (d.packageMs !== null) {
+    notes.push(`Package ${mrSec(d.packageMs / 1000)}s${d.breakout ? ' (breakout)' : ''}`);
+  }
+  if (notes.length) panel.appendChild(el('div', 'ac-sum-notes', notes.join('  ·  ')));
+  return panel;
+}
+
+function renderResultSummaries(card, data, game, config, ctx) {
+  const showCareer = ctx.isCareer || ctx.isSpecial || ctx.champPts !== null
+    || (!ctx.kind && (ctx.explicitMedal !== null || ctx.targets !== null));
+  const showMode = ctx.kind === 'drag' || ctx.kind === 'drift' || ctx.kind === 'timeattack';
+  if (!showCareer && !showMode) return;
+  const wrap = card.parentNode;
+  if (wrap) {
+    const style = el('style');
+    style.textContent = MODE_STYLE + SUMMARY_STYLE;
+    wrap.appendChild(style);
+  }
+  const careerPanel = showCareer ? srRenderCareer(card, data, config, ctx) : null;
+  const medalsInCareer = !!careerPanel && (ctx.targets !== null || ctx.medal !== null);
+  const showMedalsInMode = !medalsInCareer;
+  if (ctx.kind === 'drag') srRenderDrag(card, data, config, ctx);
+  else if (ctx.kind === 'drift') srRenderDrift(card, data, config, ctx, { showMedals: showMedalsInMode });
+  else if (ctx.kind === 'timeattack') {
+    srRenderTimeAttack(card, data, config, ctx, { showMedals: showMedalsInMode });
+  }
+}
+
+/* Qualifying -> Race config: carry the qualifying grid forward, drop any
+   explicit countdownSec so the race runs the normal 5-red start-lights
+   sequence, and keep opponents. */
+function buildQualifyingRaceConfig(config, data, sum, game) {
+  const base = (config && typeof config === 'object') ? config : {};
+  const raceConfig = { ...base, mode: 'race' };
+  const ms = mrObj(data.modeState);
+  delete raceConfig.gridPosition;
+  delete raceConfig.countdownSec;
+  delete raceConfig.countdownSeconds;
+  const gridOrder = data.gridOrder ?? ms.gridOrder
+    ?? (Array.isArray(data.standings) && data.standings.length
+      ? data.standings.map((r) => r.index) : undefined);
+  if (gridOrder !== undefined) raceConfig.gridOrder = gridOrder;
+  const qualifyingGrid = data.qualifyingGrid ?? ms.qualifyingGrid;
+  if (qualifyingGrid !== undefined) raceConfig.qualifyingGrid = qualifyingGrid;
+  const explicitGridPos = data.gridPosition ?? ms.gridPosition;
+  if (explicitGridPos !== undefined && explicitGridPos !== null) {
+    raceConfig.gridPosition = explicitGridPos;
+  } else if (sum && sum.playerPosition !== null) {
+    raceConfig.gridPosition = Math.max(0, Math.round(sum.playerPosition) - 1);
+  }
+  const fieldOpp = Array.isArray(data.standings) && data.standings.length > 1
+    ? data.standings.length - 1 : 0;
+  raceConfig.opponents = Math.max(Number(data.opponents ?? ms.opponents ?? base.opponents) || 0, fieldOpp);
+  return raceConfig;
 }

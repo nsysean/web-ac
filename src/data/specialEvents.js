@@ -39,18 +39,14 @@ export const SPECIAL_EVENT_TYPE_LABELS = Object.freeze({
   drag: 'Drag',
 });
 
-// Existing engine mode ids (menu.js MENU_ITEMS / select.js MODES):
-// practice|timetrial|race|quali. Only hotlap (-> timetrial) and race map
-// onto a mode that exists today. drift/timeattack/drag have NO engine mode
-// yet (recon/modes/gap-drift-ta-drag-hotlap.md: unknown modes silently fall
-// back to a grid race), so they map to null and must not be launched until
-// the mode plumbing lands.
+// All five special-event types map onto real engine modes supported by
+// settings.js, director.js, modes.js and game.js.
 export const ENGINE_MODE_BY_TYPE = Object.freeze({
   hotlap: 'timetrial',
   race: 'race',
-  drift: null,
-  timeattack: null,
-  drag: null,
+  drift: 'drift',
+  timeattack: 'timeattack',
+  drag: 'drag',
 });
 
 // Lower result wins for lap/ET times and finishing positions; higher wins

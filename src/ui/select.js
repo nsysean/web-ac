@@ -15,40 +15,89 @@
 // Contract: mount(root, game, opts) -> { unmount }, CARS/TRACKS imports,
 // game.previewCar/previewTrack hooks, settings.lastConfig + assists
 // persistence, keyboard (arrows / Enter / Esc / "/" track search / X sort).
-// startRace config (canonical): { mode: practice|timetrial|race|quali,
-// carId, trackId, color, opponents, laps, timeOfDay: dawn|noon|dusk,
-// weather: clear|overcast|rain|fog, gridPosition } plus the exact AC form
-// values — timeClock ("HH:MM"), weatherPreset, aiStrength/aiVariation/
-// aiAggression (%), gridType, penalties, qualiMinutes, gripPreset,
-// ambientC — so Heavy Fog ≠ Light Fog and 16:30 ≠ 18:00 in the race, not
-// just on the form (game._normalizeConfig keeps them; environment/director
-// consume them). Mode row is labelled CM-style PRACTICE / HOTLAP / RACE /
-// WEEKEND over those canonical ids. Opponents are capped live at
-// min(11 engine grid, pitBoxes-1); solo modes send opponents 0 / laps 999.
+// startRace config (canonical): { mode: practice|timetrial|timeattack|
+// drift|drag|race|quali, carId, trackId, color, opponents, laps,
+// timeOfDay: dawn|noon|dusk, weather: clear|overcast|rain|fog,
+// gridPosition } plus the exact AC form values — timeClock ("HH:MM"),
+// weatherPreset, aiStrength/aiVariation/aiAggression (%), gridType,
+// penalties, qualiMinutes, gripPreset, ambientC — so Heavy Fog ≠
+// Light Fog and 16:30 ≠ 18:00 in the race, not just on the form
+// (game._normalizeConfig keeps them; environment/director consume them).
+// Round-3 mode formats: drift adds driftTimeSec (0 = open clock), drag
+// adds dragDistanceM / tree / bestOf and is always heads-up (1 opponent).
+// Mode row is labelled CM-style PRACTICE / HOTLAP / TIME ATTACK / DRIFT /
+// DRAG / RACE / WEEKEND over those canonical ids. Opponents are capped
+// live at min(11 engine grid, pitBoxes-1); solo modes (practice, hotlap,
+// drift, time attack) send opponents 0; drag sends opponents 1.
 
 import * as THREE from 'three';
 import { buildCarMesh, disposeCarMesh } from '../world/carMesh.js';
 import { CARS } from '../data/cars.js';
 import { TRACKS } from '../data/tracks.js';
+// Single source of truth for assist presets (round-3 FIDELITY #11/#12):
+// Gamer stability 1.0 / Racer 0.5 / Pro 0, Pro keeps factory ABS/TC, and
+// applyAssistPreset() syncs the full matrix + abs/tc booleans + preset id.
+import { ASSIST_PRESETS, applyAssistPreset, assistPresetFor } from '../core/settings.js';
 
 // ---------------------------------------------------------------------------
 // Constants / normalisation
 // ---------------------------------------------------------------------------
 
 // Canonical mode ids, CM Quick Drive labels (screenshot mode row).
+// Round-3: Drift / Time Attack / Drag are first-class session modes (the
+// director + game normalizeMode understand them), no longer aliased to
+// practice/timetrial.
 const MODES = [
   { id: 'practice',  label: 'Practice', blurb: 'Practice — free running. Learn the circuit, no pressure.' },
   { id: 'timetrial', label: 'Hotlap',   blurb: 'Hotlap (time trial) — you, the clock and a ghost. No traffic.' },
-  { id: 'race',      label: 'Race',     blurb: 'Race — lights out against the grid.' },
-  { id: 'quali',     label: 'Weekend',  blurb: 'Weekend (qualifying) — set a lap to earn your grid slot, then race.' },
+  { id: 'timeattack', label: 'Time Attack', blurb: 'Time Attack — solo scoring run over three gates per lap. Lap 1 calibrates; later sector improvements pay points.' },
+  { id: 'drift',     label: 'Drift',     blurb: 'Drift — solo drift trial on a 60-second clock (or open). Chain angle, combo and transitions for points.' },
+  { id: 'drag',      label: 'Drag',      blurb: 'Drag — heads-up over two lanes. Stage, react to the tree and post the lowest reaction + elapsed time.' },
+  { id: 'race',      label: 'Race',      blurb: 'Race — lights out against the grid.' },
+  { id: 'quali',     label: 'Weekend',   blurb: 'Weekend (qualifying) — set a lap to earn your grid slot, then race.' },
 ];
 const MODE_ALIASES = {
   practice: 'practice', timetrial: 'timetrial', timeTrial: 'timetrial',
   'time-trial': 'timetrial', hotlap: 'timetrial', race: 'race',
   'quick-race': 'race', quickRace: 'race', quali: 'quali',
   qualifying: 'quali', weekend: 'quali', 'race-weekend': 'quali',
+  drift: 'drift', drifting: 'drift',
+  timeattack: 'timeattack', timeAttack: 'timeattack',
+  'time-attack': 'timeattack', ta: 'timeattack',
+  drag: 'drag', 'drag-race': 'drag', dragRace: 'drag',
 };
-const SOLO_MODES = new Set(['practice', 'timetrial']);
+const aliasMode = (m) => (typeof m === 'string'
+  ? (MODE_ALIASES[m] || MODE_ALIASES[m.toLowerCase()] || null) : null);
+// Solo sessions have no grid (opponents 0). Drag is NOT solo: it is a
+// two-car heads-up run, so it is handled separately (opponents locked 1).
+const SOLO_MODES = new Set(['practice', 'timetrial', 'drift', 'timeattack']);
+
+// Drag format options (round-3), values matching game/director config keys:
+// dragDistanceM (1/8 mile, 400 m, 1/4 mile, 1000 m), tree (pro = 0.400 s
+// all ambers, sportsman = 0.500 s steps), bestOf (single run / best of 3/5).
+// DRIFT_CLOCKS: drift session clock in seconds; 0 = open-ended (director
+// treats 0 as no clock).
+const DRAG_DISTANCES = [201.168, 400, 402.336, 1000];
+const DRAG_TREES = ['pro', 'sportsman'];
+const DRAG_BESTOF = [1, 3, 5];
+const DRIFT_CLOCKS = [60, 90, 120, 0];
+const pickAllowedNumber = (v, allowed, fallback) => {
+  const n = typeof v === 'number' ? v
+    : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  if (!Number.isFinite(n)) return fallback;
+  const hit = allowed.find((a) => Math.abs(a - n) < 1e-6);
+  return hit === undefined ? fallback : hit;
+};
+const dragDistanceLabel = (m) => {
+  if (Math.abs(m - 201.168) < 1e-6) return '1/8 mile';
+  if (Math.abs(m - 402.336) < 1e-6) return '1/4 mile';
+  return `${Math.round(m)} m`;
+};
+const dragDistanceOption = (m) => {
+  if (Math.abs(m - 201.168) < 1e-6) return '1/8 mile — 201 m';
+  if (Math.abs(m - 402.336) < 1e-6) return '1/4 mile — 402 m';
+  return `${Math.round(m)} m`;
+};
 
 // AC vanilla weather presets (fog -> heavy clouds, no rain) + Rain (CSP/CM).
 // `value` is the canonical engine weather enum handed to startRace.
@@ -86,17 +135,11 @@ const ASSISTS = [
   ['tc', 'Traction control'],
   ['autoGear', 'Automatic gearbox'],
 ];
-// AC assists presets (Gamer / Racer / Pro / Custom) over settings.assists.
-const ASSIST_PRESETS = {
-  gamer: { label: 'Gamer', abs: true, tc: true, autoGear: true, stability: 0.5 },
-  racer: { label: 'Racer', abs: true, tc: true, autoGear: false, stability: 0.25 },
-  pro: { label: 'Pro', abs: false, tc: false, autoGear: false, stability: 0 },
-};
-const presetForAssists = (a) => Object.keys(ASSIST_PRESETS).find((k) => {
-  const p = ASSIST_PRESETS[k];
-  return !!a.abs === p.abs && !!a.tc === p.tc && !!a.autoGear === p.autoGear
-    && Math.abs((+a.stability || 0) - p.stability) < 0.001;
-}) || 'custom';
+// AC assists presets (Gamer / Racer / Pro / Custom) over settings.assists
+// are imported from ../core/settings.js (single source of truth) — the
+// select screen no longer keeps its own stability/ABS matrix. The preset
+// list is built from ASSIST_PRESETS (label/abs/tc/autoGear/stability and
+// the rest of the matrix all live there) and derived via assistPresetFor().
 
 const ENGINE_MAX_OPPONENTS = 11; // game._normalizeConfig grid cap (12 cars)
 
@@ -287,7 +330,9 @@ export function mount(rootEl, game, opts = {}) {
   if (!game.settings || typeof game.settings !== 'object') game.settings = {};
   const settings = game.settings;
   if (!settings.assists || typeof settings.assists !== 'object') {
-    settings.assists = { abs: true, tc: true, autoGear: true, stability: 0.5 };
+    // Fallback only when the host passes no validated settings at all:
+    // start from the canonical Racer preset (full matrix + preset id).
+    settings.assists = applyAssistPreset({}, 'racer');
   }
   const last = (settings.lastConfig && typeof settings.lastConfig === 'object')
     ? settings.lastConfig : {};
@@ -319,12 +364,18 @@ export function mount(rootEl, game, opts = {}) {
     : num(clockRaw, CLOCK_BY_ENUM[opts.timeOfDay ?? last.timeOfDay] ?? 13);
 
   const state = {
-    mode: MODE_ALIASES[opts.mode] || MODE_ALIASES[last.mode] || 'race',
+    mode: aliasMode(opts.mode) || aliasMode(last.mode) || 'race',
     carId: pickCar ? pickCar.id : null,
     trackId: pickTrack ? pickTrack.id : null,
     color: null,
     opponents: clamp(Math.round(num(opts.opponents ?? last.opponents, ENGINE_MAX_OPPONENTS)), 0, ENGINE_MAX_OPPONENTS),
     laps: clamp(Math.round(num(opts.laps ?? last.laps, 5)), 1, 50),
+    // Round-3 mode formats (persisted through lastConfig; validated against
+    // the option lists so a junk/hand-edited save falls back cleanly).
+    driftTimeSec: pickAllowedNumber(opts.driftTimeSec ?? last.driftTimeSec, DRIFT_CLOCKS, 60),
+    dragDistanceM: pickAllowedNumber(opts.dragDistanceM ?? last.dragDistanceM, DRAG_DISTANCES, 402.336),
+    tree: DRAG_TREES.includes(opts.tree ?? last.tree) ? (opts.tree ?? last.tree) : 'pro',
+    bestOf: pickAllowedNumber(opts.bestOf ?? last.bestOf, DRAG_BESTOF, 1),
     timeClock: Math.round(clamp(clockParsed, 8, 18) * 2) / 2,
     weatherPreset: preset0,
     startPos: ['last', 'random', 'pole'].includes(opts.startPos ?? last.startPos)
@@ -391,6 +442,11 @@ export function mount(rootEl, game, opts = {}) {
       gridType: state.gridType,
       penalties: state.penalties, qualiMinutes: state.qualiMinutes,
       gripPreset: state.gripPreset, ambientC: state.ambientC,
+      // Round-3 mode formats (drift clock / drag distance, tree, series
+      // length). settings.js keeps extra lastConfig keys through its
+      // bounded unknown-key pass, so they restore across reloads.
+      driftTimeSec: state.driftTimeSec, dragDistanceM: state.dragDistanceM,
+      tree: state.tree, bestOf: state.bestOf,
     };
     try { game.saveSettings?.(); } catch { /* persistence is best-effort */ }
   }
@@ -468,11 +524,39 @@ export function mount(rootEl, game, opts = {}) {
         <p class="sel-blurb" data-role="mode-blurb"></p>
         <div class="sel-scroll sel-setup-body">
           <div class="sel-group" data-role="race-fields">
-            <div class="sel-field">
+            <div class="sel-field" data-role="laps-field">
               <label class="sel-field-label" for="sel-laps"
                 data-role="laps-label">Race duration: 5 laps</label>
               <input id="sel-laps" class="sel-range" type="range" min="1" max="50" step="1"
                 data-role="laps" aria-label="Race duration in laps">
+            </div>
+            <!-- Drag format (round-3): replaces the laps row; opponents are
+                 locked to 1 (heads-up) in renderSetup/start. -->
+            <div class="sel-group" data-role="drag-fields" hidden>
+              <div class="sel-field">
+                <label class="sel-field-label" for="sel-drag-distance">Distance:</label>
+                <select id="sel-drag-distance" class="sel-select" data-role="drag-distance"
+                  aria-label="Drag distance">
+                  ${DRAG_DISTANCES.map((m) =>
+                    `<option value="${m}">${esc(dragDistanceOption(m))}</option>`).join('')}
+                </select>
+              </div>
+              <div class="sel-field">
+                <label class="sel-field-label" for="sel-drag-tree">Start tree:</label>
+                <select id="sel-drag-tree" class="sel-select" data-role="drag-tree"
+                  aria-label="Start tree">
+                  <option value="pro">Pro tree — 0.400 s ambers</option>
+                  <option value="sportsman">Sportsman tree — 0.500 s steps</option>
+                </select>
+              </div>
+              <div class="sel-field">
+                <label class="sel-field-label" for="sel-drag-bestof">Series:</label>
+                <select id="sel-drag-bestof" class="sel-select" data-role="drag-bestof"
+                  aria-label="Drag series length">
+                  ${DRAG_BESTOF.map((n) =>
+                    `<option value="${n}">${n === 1 ? '1 — single run' : `Best of ${n}`}</option>`).join('')}
+                </select>
+              </div>
             </div>
             <div class="sel-field" data-role="quali-field" hidden>
               <label class="sel-field-label" for="sel-quali"
@@ -545,6 +629,15 @@ export function mount(rootEl, game, opts = {}) {
           </div>
           <p class="sel-solo-note" data-role="solo-note" hidden>
             Solo session — open running, no grid. Quit from the pause menu when done.</p>
+          <div class="sel-field" data-role="drift-field" hidden>
+            <label class="sel-field-label" for="sel-drift-clock"
+              data-role="drift-clock-label">Drift clock: 60 seconds</label>
+            <select id="sel-drift-clock" class="sel-select" data-role="drift-clock"
+              aria-label="Drift session clock">
+              ${DRIFT_CLOCKS.map((s) =>
+                `<option value="${s}">${s === 0 ? 'Open (no clock)' : `${s} seconds`}</option>`).join('')}
+            </select>
+          </div>
 
           <div class="sel-group">
             <div class="sel-field">
@@ -899,17 +992,42 @@ export function mount(rootEl, game, opts = {}) {
       (MODES.find((m) => m.id === state.mode) || {}).blurb || '';
 
     const solo = SOLO_MODES.has(state.mode);
+    const drag = state.mode === 'drag';
     q('[data-role="race-fields"]').hidden = solo;
     q('[data-role="solo-note"]').hidden = !solo;
+    // Solo note text per mode: drift and time attack are scored runs that
+    // end on the clock / completion, not open hotlap-style sessions.
+    q('[data-role="solo-note"]').textContent = state.mode === 'drift'
+      ? 'Solo drift trial — no grid, no traffic. The drift clock, lap cap or '
+        + 'finishing the run ends the session; quit from the pause menu when done.'
+      : state.mode === 'timeattack'
+        ? 'Solo time attack — no grid, no traffic. Three scoring gates per lap; '
+          + 'lap 1 calibrates. Quit from the pause menu when done.'
+        : 'Solo session — open running, no grid. Quit from the pause menu when done.';
+    q('[data-role="drift-field"]').hidden = state.mode !== 'drift';
+    q('[data-role="drift-clock"]').value = String(state.driftTimeSec);
+    q('[data-role="drift-clock-label"]').textContent = state.driftTimeSec > 0
+      ? `Drift clock: ${state.driftTimeSec} seconds`
+      : 'Drift clock: open (no clock)';
+
+    // Drag: the laps row is replaced by Distance / Start tree / Series; the
+    // opponents slider stays visible but locked to 1 (heads-up, two cars).
+    q('[data-role="laps-field"]').hidden = drag;
+    q('[data-role="drag-fields"]').hidden = !drag;
+    q('[data-role="drag-distance"]').value = String(state.dragDistanceM);
+    q('[data-role="drag-tree"]').value = state.tree;
+    q('[data-role="drag-bestof"]').value = String(state.bestOf);
 
     state.opponents = clamp(state.opponents, 0, oppCap());
     const pits = trackPitBoxes(track());
     const opp = q('[data-role="opp"]');
     opp.max = String(oppCap());
-    opp.value = String(state.opponents);
-    q('[data-role="opp-label"]').textContent =
-      `${state.opponents} opponent${state.opponents === 1 ? '' : 's'}`
-      + ` (max ${oppCap()}${pits ? ` · ${pits} pit boxes` : ''})`;
+    opp.disabled = drag;
+    opp.value = String(drag ? 1 : state.opponents);
+    q('[data-role="opp-label"]').textContent = drag
+      ? '1 opponent (locked — heads-up drag)'
+      : `${state.opponents} opponent${state.opponents === 1 ? '' : 's'}`
+        + ` (max ${oppCap()}${pits ? ` · ${pits} pit boxes` : ''})`;
 
     q('[data-role="laps"]').value = String(state.laps);
     q('[data-role="laps-label"]').textContent =
@@ -951,7 +1069,9 @@ export function mount(rootEl, game, opts = {}) {
       `Wind: ${state.windKmh.toFixed(1)} km/h ${['N','NE','E','SE','S','SW','W','NW'][Math.round(state.windDirDeg / 45) % 8]}`;
     q('[data-role="wind-dir"]').value = String(state.windDirDeg);
 
-    q('[data-role="assist-preset"]').value = presetForAssists(settings.assists);
+    // Derived from the canonical matrix imported from core/settings.js:
+    // any manual row change that stops matching a preset shows Custom.
+    q('[data-role="assist-preset"]').value = assistPresetFor(settings.assists);
     qa('[data-assist]').forEach((b) => {
       const on = !!settings.assists[b.dataset.assist];
       b.classList.toggle('is-on', on);
@@ -970,9 +1090,16 @@ export function mount(rootEl, game, opts = {}) {
       `<strong>${esc(c ? carName(c) : '—')}</strong>` +
       `<span class="sel-sum-sep">/</span>${esc(t ? trackName(t) : '—')}` +
       `<span class="sel-sum-sep">/</span>${esc(modeLabel)}` +
-      (solo ? ' &middot; solo'
-        : ` &middot; ${state.laps} laps &middot; ${state.opponents + 1} cars`
-          + ` &middot; AI ${state.aiStrength.toFixed(0)}%`) +
+      (solo
+        ? ` &middot; solo${state.mode === 'drift'
+          ? ` &middot; ${state.driftTimeSec > 0 ? `${state.driftTimeSec}s clock` : 'open clock'}`
+          : ''}`
+        : drag
+          ? ` &middot; ${esc(dragDistanceLabel(state.dragDistanceM))} &middot; 2 cars`
+            + ` &middot; ${state.bestOf > 1 ? `best of ${state.bestOf}` : 'single run'}`
+            + ` &middot; ${esc(state.tree === 'sportsman' ? 'Sportsman tree' : 'Pro tree')}`
+          : ` &middot; ${state.laps} laps &middot; ${state.opponents + 1} cars`
+            + ` &middot; AI ${state.aiStrength.toFixed(0)}%`) +
       ` &middot; ${clockLabel(state.timeClock)} &middot; ${esc(wxLabel)}` +
       ` &middot; ${esc((GRIP_PRESETS.find(([id]) => id === state.gripPreset) || [])[1] || '')}` +
       ` &middot; ${state.ambientC.toFixed(0)}&deg;C`;
@@ -1237,14 +1364,18 @@ export function mount(rootEl, game, opts = {}) {
     if (!c || !t) return;
     persist();
     const solo = SOLO_MODES.has(state.mode);
-    const opponents = solo ? 0 : clamp(state.opponents, 0, oppCap());
-    game.startRace?.({
-      mode: state.mode, // canonical: practice|timetrial|race|quali
+    const drag = state.mode === 'drag';
+    // Solo sessions send 0 opponents; drag is always heads-up (1 opponent).
+    const opponents = solo ? 0 : drag ? 1 : clamp(state.opponents, 0, oppCap());
+    const cfg = {
+      mode: state.mode, // canonical: practice|timetrial|timeattack|drift|drag|race|quali
       carId: state.carId,
       trackId: state.trackId,
       color: state.color,
       opponents,
-      laps: solo ? 999 : state.laps,
+      // Solo sessions keep the open-ended 999 sentinel (director + game both
+      // treat it as "no lap cap"); drag is a single-run format.
+      laps: drag ? 1 : solo ? 999 : state.laps,
       timeOfDay: enumForClock(state.timeClock),
       weather: weatherValue(),
       // Exact AC form values (not just the coarse enums above).
@@ -1266,7 +1397,15 @@ export function mount(rootEl, game, opts = {}) {
         : state.startPos === 'pole' ? 0
         : state.startPos === 'random' ? Math.floor(Math.random() * (opponents + 1))
         : opponents, // Last
-    });
+    };
+    // Round-3 mode formats: only sent with the mode that consumes them.
+    if (state.mode === 'drift') cfg.driftTimeSec = state.driftTimeSec;
+    if (drag) {
+      cfg.dragDistanceM = state.dragDistanceM;
+      cfg.tree = state.tree;
+      cfg.bestOf = state.bestOf;
+    }
+    game.startRace?.(cfg);
   }
   function back() {
     persist();
@@ -1323,6 +1462,12 @@ export function mount(rootEl, game, opts = {}) {
     if (assistBtn) {
       const k = assistBtn.dataset.assist;
       settings.assists[k] = !settings.assists[k];
+      // Keep the tri-state mode in sync: settings.js treats absMode/tcMode as
+      // the source of truth and re-derives the boolean on validate/save, so
+      // toggling only the boolean here would be reverted on persist.
+      if (k === 'abs') settings.assists.absMode = settings.assists.abs ? 'on' : 'off';
+      else if (k === 'tc') settings.assists.tcMode = settings.assists.tc ? 'on' : 'off';
+      settings.assists.preset = assistPresetFor(settings.assists);
       renderSetup(); persist(); return;
     }
     const act = e.target.closest('[data-act]');
@@ -1347,16 +1492,32 @@ export function mount(rootEl, game, opts = {}) {
     const role = e.target.dataset?.role;
     if (role === 'car-search') { state.carQuery = e.target.value; renderCars(); return; }
     if (role === 'opp') {
-      state.opponents = clamp(Math.round(+e.target.value), 0, oppCap());
-      renderSetup(); persist();
+      // Drag locks opponents to 1 (heads-up); ignore slider input there.
+      if (state.mode !== 'drag') {
+        state.opponents = clamp(Math.round(+e.target.value), 0, oppCap());
+        renderSetup(); persist();
+      }
     } else if (role === 'laps') {
       state.laps = clamp(Math.round(+e.target.value), 1, 50);
+      renderSetup(); persist();
+    } else if (role === 'drag-distance') {
+      state.dragDistanceM = pickAllowedNumber(e.target.value, DRAG_DISTANCES, 402.336);
+      renderSetup(); persist();
+    } else if (role === 'drag-tree') {
+      state.tree = e.target.value === 'sportsman' ? 'sportsman' : 'pro';
+      renderSetup(); persist();
+    } else if (role === 'drag-bestof') {
+      state.bestOf = pickAllowedNumber(e.target.value, DRAG_BESTOF, 1);
+      renderSetup(); persist();
+    } else if (role === 'drift-clock') {
+      state.driftTimeSec = pickAllowedNumber(e.target.value, DRIFT_CLOCKS, 60);
       renderSetup(); persist();
     } else if (role === 'time') {
       state.timeClock = clamp(Math.round(+e.target.value * 2) / 2, 8, 18);
       renderSetup(); persist();
     } else if (role === 'stability') {
       settings.assists.stability = clamp(+e.target.value, 0, 100) / 100;
+      settings.assists.preset = assistPresetFor(settings.assists);
       renderSetup(); persist();
     } else if (role === 'ai-strength') {
       state.aiStrength = clamp(+e.target.value, 80, 100);
@@ -1398,10 +1559,11 @@ export function mount(rootEl, game, opts = {}) {
       state.startPos = e.target.value;
       renderSetup(); persist();
     } else if (role === 'assist-preset') {
-      const p = ASSIST_PRESETS[e.target.value];
-      if (p) {
-        settings.assists = { abs: p.abs, tc: p.tc, autoGear: p.autoGear, stability: p.stability };
-      }
+      // Canonical presets from core/settings.js: applyAssistPreset mutates
+      // settings.assists in place with the full matrix (Gamer stability 1.0,
+      // Racer 0.5, Pro 0; Pro keeps factory ABS/TC), syncing abs/tc booleans
+      // and the derived preset id. 'custom' leaves the rows untouched.
+      applyAssistPreset(settings.assists, e.target.value);
       renderSetup(); persist();
     } else if (role === 'track-search') {
       state.trackQuery = e.target.value;
@@ -1997,6 +2159,7 @@ const CSS = `
   padding:7px 9px;font:inherit;font-size:13px;cursor:pointer}
 .sel-range{width:100%;margin:0;cursor:pointer;height:18px;background:transparent;
   -webkit-appearance:none;appearance:none}
+.sel-range:disabled{opacity:.4;cursor:not-allowed}
 .sel-range::-webkit-slider-runnable-track{height:3px;background:#3d3d3a}
 .sel-range::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:17px;
   margin-top:-7px;background:#c8c8c4;border:1px solid #101014}
