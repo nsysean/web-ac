@@ -229,3 +229,18 @@ a07e6b8 before snapshot, RAM ~167MiB available — node tests NOT re-run this ch
 contending the reviewer browser flock (last run 38/38). Snapshot pushed; no duplicate
 coordinator spawned. Definition-of-done not yet met (headless driving fps, track
 direction/elevation, HUD apps). Next check at/after 09:00 HKT triggers final summary + loop removal.
+
+## Reviewer swarm final state 09:45 HKT 30 Dec
+15 areas, 3 rounds (replacements after restart drains/blocks; ~39 agents total),
+151 reviewer screenshots + 14 REPORT.md under qa/reviewers/. Tests 51/51,
+scripts/qa.mjs --no-screenshots 9 pass/4 warn/0 fail. Pages 200.
+Verified sample by coordinator: menu iter3 (AC red rail), showroom iter4
+(BUG: Abarth label over Ferrari GLB + procedural cabin box), cockpit iter6
+(wheel/dash visible, too close, white pedal blocks), Monza Grande iter3
+(sparse low scenery, grey procedural sky before lazy HDRI lands), perf5
+driving/cockpit (HUD TC/ABS 6/12, MAP 1/12).
+Remaining ranked: 1) real-GPU fps unverified, headless SwiftShader 0-4fps
+contention-bound; 2) showroom/GLB car identity mismatch; 3) settings +
+race-setup + circuits-env screenshots lock-starved (fixes applied, DOM/code
+verified only); 4) cockpit eye/dash scale; 5) sky/cloud + low-tier scenery
+sparsity; 6) live Pages JS boot unverifiable from VM (egress proxy).

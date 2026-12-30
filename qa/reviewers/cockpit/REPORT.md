@@ -149,3 +149,17 @@ class, C-cycle to cockpit, grid shot, safeShot x3, in-page cockpit probe).
 5. LOW no glance/virtual mirror/seat adjust (FIDELITY #26); wheel travel
    road/drift/formula/classic vs recon (carMesh CLASS_TUNE, rev10).
 Console: errors [] and warnings [] in iter3/4/5/6 sessions.
+
+### Iter7 addendum (final, viewed)
+`iter7-{road,gt3,formula,classic}-grid.png`, errors [], mode=cockpit,
+fov 56, camDist 0, LEDs 0/12/15/1. Framing much closer to recon:
+road dash top y~46% (recon 46), wheel centre y~62% (recon 74, was 45),
+centre LCD gear + twin dials + NAV visible, A-pillars/mirrors in frame,
+pedal slabs gone. Formula wheel/LCD centre y~62% (recon 75/66), halo
+strut x=50% but halo arcs oversized across top of frame. Classic centre
+tach + wood wheel y~66% (recon 71), bullet mirrors visible, dash top
+y~52%. GT3 yoke/TFT/12 LEDs visible centre y~58%, cage/net left, but
+GLB dash shell still pale slab across mid-frame and interior mirror
+oversized top-right. Remaining: wheel centres ~10% high vs recon,
+halo/mirror scale, GT3 shell slab — next lever wheelY/dash lowering,
+not eye. No further drives per wrap-up.
