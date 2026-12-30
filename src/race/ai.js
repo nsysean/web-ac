@@ -658,10 +658,7 @@ export class AIController {
       }
       this.debug.lat = near.lat;
       this.debug.latErr = latErr;
-      // Gain < 1: exact kinematic angle saturates the front axle during
-      // chicane reversals (Stanley heading term included in steerAngle);
-      // 0.8 keeps the tyre in its working slip range.
-      steerTarget = this._steerForAngle(steerAngle, v) * 0.8;
+      steerTarget = this._steerForAngle(steerAngle, v);
       // Small filtered reaction noise, less at high skill.
       this.steerNoise += ((this._rng() - 0.5) * 0.5 - this.steerNoise * 2.2) * dt * 6;
       steerTarget += this.steerNoise * 0.05 * (1.15 - this.skill);
