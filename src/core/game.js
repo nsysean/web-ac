@@ -1265,7 +1265,9 @@ export class Game {
       const vehicle = new Vehicle(def, isPlayer ? assists : { abs: true, tc: true, autoGear: true, stability: 0.4 });
       const slot = slots[slotOrder[i]];
       vehicle.reset(slot.x, slot.z, slot.heading);
-      const mesh = buildCarMesh(def, color, { quality: this._builderQuality() });
+      // Player always gets a cockpit, even at low quality (carMesh gates
+      // it off at low for AI cars; low users had NO cockpit — rev9 blocker).
+      const mesh = buildCarMesh(def, color, { quality: this._builderQuality(), cockpit: isPlayer });
       this.scene.add(mesh);
       syncCarMesh(mesh, vehicle.state, 0);
       this._setHeadlights(mesh, headlightsOn);
