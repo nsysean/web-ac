@@ -61,7 +61,7 @@ async function acquireLock(timeoutMs = 90 * 60 * 1000) {
     // Holder prints READY only after flock succeeds; waiting for that line
     // (not just process-alive after 300ms) closes a race where two drives
     // both believed they held the lock under load (observed 23:35 UTC).
-    const holder = spawn('flock', ['-n', LOCK_FILE, 'sh', '-c', 'echo READY; sleep 1800'],
+    const holder = spawn('flock', ['-n', LOCK_FILE, 'sh', '-c', 'echo READY; sleep 7200'],
       { stdio: ['ignore', 'pipe', 'ignore'], detached: true });
     const got = await new Promise((res) => {
       let buf = '';
