@@ -4,3 +4,4 @@
 [158.5s] setup {"clicked":"Brands Hatch Indy\n      UK · 1,929 m","lapsVal":"2","lapsLabel":"Race duration: 2 laps","oppVal":"11","oppLabel":"11 opponents (max 11 · 24 pit boxes)","strength":"Opponents strength: 90.0±5.0%"}
 [168.2s] click Go! -> Go!
 [197.8s] countdown lit=0 green=0 housing=true kmh=0 rpm=3494 entries=12 config={"mode":"race","track":"brands-hatch-indy","laps":2,"opp":11} me=P12 You lap1/2 gap=1.0476367100465283 int=0.09524694612611631 best=- fin=false
+[269.1s] countdown lit=1 green=0 housing=true kmh=0 rpm=3900 entries=12 config={"mode":"race","track":"brands-hatch-indy","laps":2,"opp":11} me=P12 You lap1/2 gap=1.0476367100465283 int=0.09524694612611631 best=- fin=false
