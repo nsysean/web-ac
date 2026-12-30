@@ -3,3 +3,15 @@ booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null
 practice state {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":900,"x":10,"z":10},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
 track {"lengthM":5791.640207244638,"corners":[{"name":"Variante del Rettifilo","progress":0.157},{"name":"Curva Grande","progress":0.213},{"name":"Variante della Roggia","progress":0.379},{"name":"Lesmo 1","progress":0.44},{"name":"Lesmo 2","progress":0.5},{"name":"Curva del Serraglio","progress":0.628},{"name":"Variante Ascari","progress":0.697},{"name":"Parabolica (Alboreto)","progress":0.905}]}
 stop start-gantry progress=0.995 {"x":24,"z":17,"heading":-0.96}
+shot failed qa/reviewers/fast-circuit/iter3-start-gantry.png Error: shot cap 45s
+stop pit-straight progress=0.03 {"x":-142,"z":-100,"heading":-0.96}
+shot ok qa/reviewers/fast-circuit/iter3-pit-straight.png
+stop rettifilo-approach progress=0.12 {"x":-569,"z":-399,"heading":-0.96}
+shot ok qa/reviewers/fast-circuit/iter3-rettifilo-approach.png
+stop rettifilo progress=0.157 {"x":-743,"z":-524,"heading":-0.51}
+shot ok qa/reviewers/fast-circuit/iter3-rettifilo.png
+stop grande progress=0.23 {"x":-937,"z":-879,"heading":0.1}
+shot ok qa/reviewers/fast-circuit/iter3-grande.png
+stop roggia-approach progress=0.345 {"x":-769,"z":-1523,"heading":0.26}
+shot ok qa/reviewers/fast-circuit/iter3-roggia-approach.png
+stop roggia-exit progress=0.385 {"x":-735,"z":-1747,"heading":0.4}
