@@ -353,7 +353,14 @@ export class AIController {
     let bindDist = 0;
     let bindSpeed = Infinity;
     const evaluate = (d, lineSpeed) => {
-      const vi = lineSpeed * this.speedScale;
+      // Slow-corner margin: the line's curvature is blurred (track.js),
+      // so peak |k| in chicanes/hairpins is underestimated and the line
+      // speed there sits at/over the tyre limit with no downforce to
+      // help — measured: Monza Roggia R40 at line speed = 1.29 g
+      // transient, car spins; at 0.85x it laps clean. Fast corners keep
+      // full pace (downforce + sustained curvature the blur captures).
+      const slowMargin = 0.84 + 0.16 * clamp((lineSpeed - 18) / 42, 0, 1);
+      const vi = lineSpeed * this.speedScale * slowMargin;
       const allowI = Math.sqrt(vi * vi + 2 * a * Math.max(0, d - 1));
       if (allowI < allowed) { allowed = allowI; bindDist = d; bindSpeed = vi; }
     };

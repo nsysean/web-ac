@@ -919,6 +919,7 @@ export class RaceDirector {
 
   update(dt, states) {
     dt = clamp(finite(dt, 0), 0, 0.25);
+    this._lastDt = dt;
     if (this.phase === 'finished') return this.standings;
     this._collectEvents = true;
     const list = Array.isArray(states) ? states : [];
@@ -2335,7 +2336,7 @@ export class RaceDirector {
     if (!isObj(out)) return null;
     this._scoreSnapshot = { ...out };
     const player = this.entries[this.playerIndex];
-    const applyTo = (e, src) => {
+    const applyTo = (e, src, fromLane = false) => {
       if (!e || !isObj(src)) return;
       const score = finite(pick(src.score, src.points));
       if (score !== null) e.score = score;
@@ -2361,7 +2362,10 @@ export class RaceDirector {
       if (finite(src.trapSpeedKmh) !== null) {
         e.trapSpeedKmh = src.trapSpeedKmh;
       }
-      if (finite(src.distanceM) !== null && this.mode === 'drag') {
+      // Top-level snapshot distanceM is the strip length (DragScorer),
+      // only lane/row distanceM is a car's travelled distance.
+      if (fromLane && finite(src.distanceM) !== null
+        && this.mode === 'drag') {
         e.dragDistanceM = Math.max(e.dragDistanceM, src.distanceM);
       }
       if (Array.isArray(src.splits) && src.splits.length) {
@@ -2380,13 +2384,13 @@ export class RaceDirector {
     const rows = pick(out.entries, out.perEntry, out.rows);
     if (Array.isArray(rows)) {
       rows.forEach((row, i) => applyTo(
-        this.entries[finite(row?.index, i)], row));
+        this.entries[finite(row?.index, i)], row, true));
     }
     if (isObj(out.lanes)) { // DragScorer lanes, in config order
       const laneIds = Array.isArray(this._scorer?.config?.lanes)
         && this._scorer.config.lanes.length
         ? this._scorer.config.lanes : Object.keys(out.lanes);
-      laneIds.forEach((id, i) => applyTo(this.entries[i], out.lanes[id]));
+      laneIds.forEach((id, i) => applyTo(this.entries[i], out.lanes[id], true));
       if (isObj(out.wins)) {
         laneIds.forEach((id, i) => {
           if (finite(out.wins[id]) !== null) this._wins[i] = out.wins[id];
@@ -2431,7 +2435,10 @@ export class RaceDirector {
         // greens land together (RT is measured from the scorer's green).
         if (ev.type === 'treeStart' && this.phase === 'countdown'
           && finite(ev.greenInSec) !== null) {
-          this._countdownRemaining = Math.max(0, ev.greenInSec);
+          // +dt: the countdown decrement later this tick would otherwise
+          // put director green one tick ahead of the scorer's.
+          this._countdownRemaining = Math.max(0,
+            ev.greenInSec + (this._lastDt || 0));
         }
         if (ev.type === 'green' && this.phase === 'countdown') {
           this._countdownRemaining = Math.min(this._countdownRemaining, 0);
