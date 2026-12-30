@@ -17,7 +17,99 @@
         "lotus-elise-sc",
         "ktm-x-bow-r"
       ],
-      "shots": [],
+      "shots": [
+        {
+          "file": "qa/round2/car-identity/hero-abarth-500-assetto-corse.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 45s"
+        },
+        {
+          "file": "hero-abarth-500-assetto-corse.png",
+          "ok": false,
+          "clicked": "Abarth 500 Assetto Corse",
+          "ui": {
+            "heroText": "A Abarth 500 Assetto Corse #Streetfwditaly Rating: ★ ★ ★ ★ ★ Brand:AbarthCountry:Italy Class:streetYear:2014 Parent:NoneAuthor:WEB-AC Specs:195bhp, 300Nm, 930kg",
+            "selected": "abarth-500-assetto-corse",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:abarth-500-assetto-corse",
+            "meshes": 138,
+            "dims": {
+              "lengthM": 3.66,
+              "widthM": 1.7,
+              "wheelbaseM": 2.3,
+              "wheelRadius": 0.31
+            },
+            "carDef": "abarth-500-assetto-corse",
+            "usedModel": false,
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "roofSpoilerEndplate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          }
+        }
+      ],
       "errors": [],
       "rows": [
         {
@@ -116,7 +208,8 @@
           "id": "bmw-m3-e30-drift",
           "name": "BMW M3 E30 Drift"
         }
-      ]
+      ],
+      "warnings": []
     }
   ]
 }

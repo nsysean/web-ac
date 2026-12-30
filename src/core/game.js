@@ -152,7 +152,7 @@ function angleLerp(a, b, t) {
 
 function snapshotState(s) {
   return {
-    x: s.x || 0, z: s.z || 0, heading: s.heading || 0,
+    x: s.x || 0, y: s.y || 0, grade: s.grade || 0, z: s.z || 0, heading: s.heading || 0,
     vx: s.vx || 0, vz: s.vz || 0, speedKmh: s.speedKmh || 0,
     rpm: s.rpm || 0, gear: s.gear || 0,
     steeringAngle: s.steeringAngle || 0,
@@ -981,7 +981,10 @@ export class Game {
     const t = this.track;
     if (t) {
       if (t.startPose && isFinite(t.startPose.x)) {
-        return { x: t.startPose.x, z: t.startPose.z, heading: t.startPose.heading || 0 };
+        return {
+          x: t.startPose.x, z: t.startPose.z, heading: t.startPose.heading || 0,
+          y: t.startPose.y || 0, grade: t.startPose.grade || 0,
+        };
       }
       if (typeof t.gridSlots === 'function') {
         const slots = t.gridSlots(1);
@@ -990,10 +993,35 @@ export class Game {
       if (Array.isArray(t.racingLine) && t.racingLine.length > 1) {
         const a = t.racingLine[0];
         const b = t.racingLine[1];
-        return { x: a.x, z: a.z, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) };
+        return {
+          x: a.x, z: a.z, heading: Math.atan2(b.x - a.x, -(b.z - a.z)),
+          y: a.y || 0, grade: a.grade || 0,
+        };
       }
     }
-    return { x: 0, z: 0, heading: 0 };
+    return { x: 0, z: 0, heading: 0, y: 0, grade: 0 };
+  }
+
+  // Elevation: track geometry climbs (Spa relief ~102 m); vehicle physics
+  // is planar, so game copies surface y/grade into state.y/state.grade
+  // and carMesh sync + cameras (both already read state.y) ride the road.
+  _setStateElevation(state, hint) {
+    if (!state) return state;
+    let y = hint && Number.isFinite(hint.y) ? hint.y : undefined;
+    let grade = hint && Number.isFinite(hint.grade) ? hint.grade : undefined;
+    if ((y === undefined || grade === undefined) && this.track
+      && typeof this.track.sampleSurface === 'function') {
+      try {
+        const surf = this.track.sampleSurface(state.x, state.z);
+        if (surf) {
+          if (y === undefined && Number.isFinite(surf.y)) y = surf.y;
+          if (grade === undefined && Number.isFinite(surf.grade)) grade = surf.grade;
+        }
+      } catch (e) { /* flat fallback below */ }
+    }
+    state.y = y === undefined ? (state.y || 0) : y;
+    state.grade = grade === undefined ? (state.grade || 0) : grade;
+    return state;
   }
 
   _setHeadlights(mesh, on) {
@@ -1277,6 +1305,8 @@ export class Game {
         x: start.x - fx * back + (-fz) * side,
         z: start.z - fz * back + fx * side,
         heading: start.heading,
+        y: (start.y || 0) - (start.grade || 0) * back,
+        grade: start.grade || 0,
       });
     }
     const playerSlot = cfg.gridPosition !== undefined && cfg.gridPosition !== null
@@ -1315,6 +1345,7 @@ export class Game {
       const vehicle = new Vehicle(def, isPlayer ? assists : { abs: true, tc: true, autoGear: true, stability: 0.4 });
       const slot = slots[slotOrder[i]];
       vehicle.reset(slot.x, slot.z, slot.heading);
+      this._setStateElevation(vehicle.state, slot);
       // Player always gets a cockpit, even at low quality (carMesh gates
       // it off at low for AI cars; low users had NO cockpit — rev9 blocker).
       const mesh = buildCarMesh(def, color, { quality: this._builderQuality(), cockpit: isPlayer });
@@ -1355,7 +1386,10 @@ export class Game {
     }
     this.playerIndex = 0;
     this._aiInputs = this.entries.map(() => ({ ...NEUTRAL_INPUT }));
-    this._surfaces = this.entries.map(() => ({ surface: 'asphalt', grip: 1, progress: 0, lateral: 0 }));
+    this._surfaces = this.entries.map((e) => ({
+      surface: 'asphalt', grip: 1, progress: 0, lateral: 0,
+      y: e.vehicle.state.y || 0, grade: e.vehicle.state.grade || 0,
+    }));
     this._refreshEntryCaches();
     this._hudAcc = HUD_INTERVAL;
     this._hudForce = true;
@@ -1454,10 +1488,10 @@ export class Game {
     this._states = this.entries.map((e) => e.vehicle.state);
     this._vehicles = this.entries.map((e) => e.vehicle);
     this._hudPositions = this.entries.map((e) => ({
-      x: 0, z: 0, isPlayer: e.isPlayer, heading: 0, name: e.name,
+      x: 0, y: 0, z: 0, isPlayer: e.isPlayer, heading: 0, name: e.name,
     }));
     this._replayPool = this.entries.map(() => ({
-      x: 0, z: 0, heading: 0, vx: 0, vz: 0, speedKmh: 0, rpm: 0, gear: 0,
+      x: 0, y: 0, grade: 0, z: 0, heading: 0, vx: 0, vz: 0, speedKmh: 0, rpm: 0, gear: 0,
       steeringAngle: 0, slipAngleF: 0, slipAngleR: 0, wheelSpin: [0, 0, 0, 0],
       gLat: 0, gLong: 0,
     }));
@@ -1662,6 +1696,7 @@ export class Game {
       ? this.track.pitBox
       : this._startPose();
     p.vehicle.reset(pose.x, pose.z, pose.heading || 0);
+    this._setStateElevation(p.vehicle.state, pose);
     this._refreshEntryCaches(); // in case reset ever swaps the state object
     syncCarMesh(p.mesh, p.vehicle.state, 0);
     callFirst(this.director, ['onBackToPits', 'onPitStop', 'resetEntry'], [this.playerIndex]);
@@ -2011,11 +2046,25 @@ export class Game {
    * opened over). Resolves true if the screen mounted.
    */
   async showSetup(ctx = {}) {
-    if (this._setupOpen) return true;
+    if (this._setupOpen || this._setupOpening) return true;
+    this._setupOpening = true;
+    try {
+      return await this._showSetup(ctx);
+    } finally {
+      this._setupOpening = false;
+    }
+  }
+
+  async _showSetup(ctx = {}) {
     if (this.isRacing) this.pause();
     this._setupReturn = this.state === 'paused' ? 'paused' : this.state;
     this._hidePause();
     const { ui } = await this._loadSetupModules();
+    // Esc/resume during the lazy load must not leave setup over a live race.
+    if (this._setupReturn === 'paused' && this.isRacing) {
+      this.pause();
+      this._hidePause();
+    }
     const mount = ui && (typeof ui.mount === 'function' ? ui.mount
       : typeof ui.openSetup === 'function' ? ui.openSetup : null);
     if (!mount) {
@@ -2113,12 +2162,23 @@ export class Game {
   _pitStateNow() {
     const ps = this.playerState;
     const surf = this._surfaces[this.playerIndex];
+    // Read the director entry directly: pitInfo()/lapInfo() refresh the
+    // standings, too costly per frame. lapInfo is the fallback only.
     let info = null;
-    if (this.director && typeof this.director.pitInfo === 'function') {
+    const de = this.director?.entries?.[this.playerIndex];
+    if (de && de.pitState !== undefined) {
+      info = {
+        inPit: de.inPit, pitState: de.pitState, inPitBox: de.inPitBox,
+        pitLimiter: de.pitLimiter, pitSpeeding: de.pitSpeeding,
+        pitHold: !!(de.pitPhase && de.pitPhase !== 'none'),
+        pitRelease: de.pitState === 'released',
+        serviceRemainingSec: de.pitPhaseRemainingSec,
+        serviceTotalSec: de.pitPhaseTotalSec,
+        serviceKind: de.pitPhase === 'none' ? null : de.pitPhase,
+        plan: de.pitPlan, stops: de.pitStops,
+      };
+    } else if (this.director && typeof this.director.pitInfo === 'function') {
       try { info = this.director.pitInfo(this.playerIndex); } catch (e) { info = null; }
-    }
-    if (!info && this.director && typeof this.director.lapInfo === 'function') {
-      try { info = this.director.lapInfo(this.playerIndex); } catch (e) { info = null; }
     }
     const inPit = info && info.inPit !== undefined
       ? !!info.inPit : !!(surf && surf.surface === 'pit');
@@ -2449,6 +2509,8 @@ export class Game {
       Object.assign(out, sa);
       out.wheelSpin = ws; // never alias the recorded frame's array
       out.x = sa.x + (sb.x - sa.x) * f;
+      out.y = (sa.y || 0) + ((sb.y || 0) - (sa.y || 0)) * f;
+      out.grade = (sa.grade || 0) + ((sb.grade || 0) - (sa.grade || 0)) * f;
       out.z = sa.z + (sb.z - sa.z) * f;
       out.heading = angleLerp(sa.heading, sb.heading, f);
       out.steeringAngle = sa.steeringAngle + (sb.steeringAngle - sa.steeringAngle) * f;
@@ -2497,11 +2559,15 @@ export class Game {
       }
       const a = line[(bi - 1 + line.length) % line.length];
       const b = line[(bi + 1) % line.length];
-      pose = { x: line[bi].x, z: line[bi].z, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) };
+      pose = {
+        x: line[bi].x, z: line[bi].z, heading: Math.atan2(b.x - a.x, -(b.z - a.z)),
+        y: line[bi].y || 0, grade: line[bi].grade || 0,
+      };
     } else {
       pose = this._startPose();
     }
     p.vehicle.reset(pose.x, pose.z, pose.heading);
+    this._setStateElevation(p.vehicle.state, pose);
     syncCarMesh(p.mesh, p.vehicle.state, 0);
     this._setMessage('Back on track', 1.5);
     this._sfx('reset');
@@ -2672,10 +2738,11 @@ export class Game {
     this.menuAngle += dt * 0.25;
     const r = 10;
     this.camera.position.set(
-      ps.x + Math.sin(this.menuAngle) * r, 3.2, ps.z + Math.cos(this.menuAngle) * r,
+      ps.x + Math.sin(this.menuAngle) * r, (ps.y || 0) + 3.2,
+      ps.z + Math.cos(this.menuAngle) * r,
     );
-    this.camera.lookAt(ps.x, 0.7, ps.z);
-    this._focus.set(ps.x, 0, ps.z);
+    this.camera.lookAt(ps.x, (ps.y || 0) + 0.7, ps.z);
+    this._focus.set(ps.x, ps.y || 0, ps.z);
     if (!this._resultsSynced) {
       this._resultsSynced = true;
       for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt);
@@ -2750,6 +2817,7 @@ export class Game {
       out.surface = 'asphalt'; out.grip = weatherGrip;
       out.progress = 0; out.lateral = 0; out.heading = 0;
       out.curvature = 0; out.distance = 0; out.s = 0;
+      out.y = out.y || 0; out.grade = 0;
       return out;
     }
     out.surface = surf.surface;
@@ -2760,6 +2828,10 @@ export class Game {
     out.curvature = surf.curvature;
     out.distance = surf.distance;
     out.s = surf.s;
+    // Elevation (track.js sampleSurface y/grade): copied every sample so
+    // _physicsStep can stamp state.y/state.grade for mesh + cameras.
+    out.y = Number.isFinite(surf.y) ? surf.y : (out.y || 0);
+    out.grade = Number.isFinite(surf.grade) ? surf.grade : 0;
     return out;
   }
 
@@ -2810,7 +2882,7 @@ export class Game {
         );
       }
       callFirst(this.cameraRig, ['update'], [dt, ps, this.track]);
-      this._focus.set(ps.x, 0, ps.z);
+      this._focus.set(ps.x, ps.y || 0, ps.z);
     }
 
     this._updatePit();
@@ -2830,6 +2902,10 @@ export class Game {
       const s = e.vehicle.state;
       const surface = this._surfaces[e.index];
       if (sampleSurface) this._surfaceAt(s.x, s.z, surface);
+      // Elevation into vehicle state (player + AI, every step; surface is
+      // re-sampled at 60 Hz so y lags position by at most one substep).
+      s.y = surface.y || 0;
+      s.grade = surface.grade || 0;
       let input = this._aiInputs[e.index] || NEUTRAL_INPUT;
       if (inCountdown) {
         // Hold the grid: brakes on, player may rev, no launch before GO.
@@ -2856,6 +2932,8 @@ export class Game {
       // pin every car to its slot until lights-out. RPM/gear untouched.
       if (inCountdown && typeof e.vehicle.pinTo === 'function') {
         e.vehicle.pinTo(px, pz, ph);
+        s.y = surface.y || 0;
+        s.grade = surface.grade || 0;
       }
     }
 
@@ -3024,6 +3102,7 @@ export class Game {
       const pos = this._hudPositions[i]
         || (this._hudPositions[i] = { x: 0, z: 0, isPlayer: e.isPlayer, heading: 0, name: e.name });
       pos.x = e.vehicle.state.x;
+      pos.y = e.vehicle.state.y || 0;
       pos.z = e.vehicle.state.z;
       pos.heading = e.vehicle.state.heading;
       pos.isPlayer = e.isPlayer;
@@ -3116,7 +3195,7 @@ export class Game {
       const ps = states[this.playerIndex];
       if (ps) {
         callFirst(this.cameraRig, ['update'], [dt, ps, this.track]);
-        this._focus.set(ps.x, 0, ps.z);
+        this._focus.set(ps.x, ps.y || 0, ps.z);
         if (this.audio.ready && this.audio.engine) {
           callFirst(this.audio.engine, ['update'], [ps.rpm || 900, 0.5, 0]);
         }

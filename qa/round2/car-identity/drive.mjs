@@ -41,7 +41,7 @@ async function safeShot(page, rel) {
   try {
     await Promise.race([
       shot(page, rel),
-      sleep(45000).then(() => { throw new Error('screenshot timeout 45s'); }),
+      sleep(150000).then(() => { throw new Error('screenshot timeout 150s'); }),
     ]);
     console.log('shot ok', rel, `${Date.now() - t0}ms`);
     return true;
@@ -64,7 +64,7 @@ const probeMesh = (page, which) => page.evaluate((w) => {
   const ud = mesh.userData || {};
   return {
     mesh: mesh.name, meshes, dims: ud.dims ?? null, carDef: ud.carDef?.id ?? null,
-    usedModel: ud.usedModel ?? null,
+    usedModel: ud.usedModel ?? null, bodySource: ud.bodySource ?? null,
     parts: Object.keys(names).filter((n) => /cockpit|interior|wing|roundel|plate|glass|seat|dash/i.test(n)).slice(0, 20),
     topNames: Object.entries(names).sort((a, b) => b[1] - a[1]).slice(0, 12),
   };
@@ -94,7 +94,7 @@ try {
         el.scrollIntoView({ block: 'center' }); el.click();
         return el.textContent.trim().replace(/\s+/g, ' ').slice(0, 60);
       }, id);
-      await sleep(1100); // mesh build + hero render-on-demand settle
+      await sleep(1800); // mesh build + hero render-on-demand settle
       const ui = await s.page.evaluate(() => {
         const hero = document.querySelector('[data-role="hero"]');
         const canvas = document.querySelector('.sel-hero-canvas, .sel-hero-void canvas');
@@ -108,7 +108,8 @@ try {
       }).catch((e) => ({ err: String(e).slice(0, 120) }));
       const probe = await probeMesh(s.page, 'menu');
       console.log('hero', id, 'clicked=', clicked, JSON.stringify(ui), JSON.stringify(probe));
-      const ok = await safeShot(s.page, `${OUT}/hero-${id}.png`);
+      let ok = await safeShot(s.page, `${OUT}/hero-${id}.png`);
+      if (!ok && !existsSync(join(HERE, `hero-${id}.png`))) { await sleep(5000); ok = await safeShot(s.page, `${OUT}/hero-${id}.png`); }
       run.shots.push({ file: `hero-${id}.png`, ok, clicked, ui, probe });
       save();
       if (!ok) { aborted = true; break; }
@@ -135,7 +136,8 @@ try {
       console.log('chase', id, 'start=', started, 'state=', state,
         'cam=', await s.page.evaluate(() => window.__webac.cameraMode).catch(() => null),
         JSON.stringify(probe), JSON.stringify(gs));
-      const ok = await safeShot(s.page, `${OUT}/chase-${id}.png`);
+      let ok = await safeShot(s.page, `${OUT}/chase-${id}.png`);
+      if (!ok && !existsSync(join(HERE, `chase-${id}.png`))) { await sleep(5000); ok = await safeShot(s.page, `${OUT}/chase-${id}.png`); }
       run.shots.push({ file: `chase-${id}.png`, ok, started, state, probe, gameState: gs });
       save();
       if (!ok) { aborted = true; break; }
