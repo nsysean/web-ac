@@ -6,3 +6,26 @@ Quick Race Quick Race
 GO GO
 hasPanel true
 03-setup-mid.png { scrollTop: 301, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED(cdp) qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+04-setup-bottom.png { scrollTop: 601, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED(cdp) qa/round2/verify/race-setup/04-setup-bottom.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+Go! Go!
+poll 0 loading null 0
+poll 1 loading null 0
+poll 2 loading null 0
+poll 3 loading null 0
+poll 4 loading null 0
+poll 5 loading null 0
+poll 6 loading null 0
+poll 7 loading null 0
+poll 8 loading null 0
+poll 9 loading null 0
+poll 10 loading null 0
+poll 11 loading null 0
+poll 12 loading countdown 12
+poll 13 countdown countdown 12
+shot FAILED(cdp) qa/round2/verify/race-setup/07-grid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+errors []
+warnings []
+closed, lock released
+EXIT:0
