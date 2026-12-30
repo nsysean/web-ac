@@ -18,3 +18,4 @@
 [557.93s] shot launch ok attempt=1
 [558.53s] final {"state":"race","countdownT":0,"phase":"running","dirLights":{"lit":0,"total":5,"state":"out"},"hold":2.09,"speedKmh":68,"signedKmh":68.5,"x":-143,"z":-112.4,"thr":1,"brk":0,"hb":false,"jump":false,"aiSigned":[169.9,159.5,136],"gear":1,"rpm":6362,"entries":12,"loading":false,"housingShown":false,"hudLights":["off","off","off","off","off"],"goShown":false,"msg":"Track limits — slow down (1s)","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
 [558.53s] errors: none
+[563.71s] closed

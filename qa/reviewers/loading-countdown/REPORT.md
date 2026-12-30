@@ -80,4 +80,32 @@ loading capture). `__webac` used only to *observe* state, never to navigate.
 - Loading backdrop is procedural gradient + faint outline, not a
   blurred photo (original-assets rule).
 
-## Status R3 06:52 HKT — iter2 running (flock queue), iter3 after fix pass.
+### Iter2 (R3, post-pin + fix pass) — log iter2.log (+iter2-timeout.log queue kill)
+- Fix pass before iter2: loading giant duplicate outline removed, outline
+  resized to clamp(76px,9vw,150px) adjacent to track name (recon §1.1 ~8%x10%),
+  track row margin 30->18px; random hold max 1.5->3.0s (recon hud §6:
+  0.2-3.0s); HUD housing lamps 46->38px, gap/padding trimmed.
+- Probe evidence (screenshots timed out 60s x2 under swarm contention, no
+  iter2 PNGs): dark housing lit=0 housingShown, hold=2.46s, thr=1 hb=true
+  brk=0, signedKmh=0, rpm 3494->3899, jump=false, AI signed [0,0,0];
+  1 red: HUD [red,off,off,off,off] = gantry ff2213 + 4x000000 (sync).
+  Session ended detached-frame after loop deadline; errors: none.
+  => pin/handbrake hold verified: revving pre-GO, zero creep, no jump flag.
+
+### Iter3 (R3, 800x450) — shots iter3-{loading,grid,lights,go,launch}.png, log iter3.log
+- Capture lag mislabels shots (captureScreenshot queues ~60-120s wall while
+  game runs): iter3-loading.png actually 2-reds grid, iter3-grid.png launch
+  22km/h, iter3-lights.png race 52km/h, iter3-launch.png off-track warning.
+  Loading-after-fix therefore NOT visually verified; change is CSS-only.
+- Probes: 4 reds HUD=gantry sync, hold=2.09s, signedKmh=0 pre-GO,
+  maxPreGoSpeed=0 minSignedPreGo=0 jump=false; GO: state race, lit=0/out,
+  housing hidden, no green/GO splash, signedKmh=+68.7 FORWARD (disp 73.5m),
+  AI +71..87; final +68.5, errors: none. Launch forwards at GO confirmed
+  (no auto-reverse). Note W did not register pre-GO this run (rpm 900,
+  thr=0 in countdown probes; thr=1 after GO) — rev-hold evidence is iter2.
+- Remaining visual mismatches (other areas): GAP +1.048 shown pre-GO
+  (hud-timing), player car model reads Ferrari-like vs Abarth loading name
+  (car-select/chase-car), gear stays 1 at 67km/h/6263rpm (physics/auto-gear),
+  track-limits penalty while straight-line launch drifts off (AI/physics).
+
+## Status R3 DONE — 3 iterations, timing tests 14/14, console errors none in iter1/2/3.

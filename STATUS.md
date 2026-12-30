@@ -208,3 +208,12 @@ the minute: qa/reviewers/fast-circuit drive/log; coordinator agent active ~2 min
 Pages 200, RAM ~284MiB available — node tests NOT re-run this check to avoid contending
 the reviewer browser flock (last run 38/38). Snapshot pushed; no duplicate coordinator spawned.
 Definition-of-done not yet met (headless driving fps, track direction/elevation, HUD apps).
+
+**Overnight check 08:20 HKT:** reviewers/coordinator still active (coordinator activity ~2 min
+before check; files changing within the hour: cockpit/loading-countdown/track-select/car-select/
+fast-circuit/hud-timing reviewer logs+screenshots, src/core/cameras.js, src/data/tracks.js,
+src/world/cockpit.js, src/world/scenery.js, src/ui/select.js), Pages 200, remote main = HEAD
+a07e6b8 before snapshot, RAM ~167MiB available — node tests NOT re-run this check to avoid
+contending the reviewer browser flock (last run 38/38). Snapshot pushed; no duplicate
+coordinator spawned. Definition-of-done not yet met (headless driving fps, track
+direction/elevation, HUD apps). Next check at/after 09:00 HKT triggers final summary + loop removal.
