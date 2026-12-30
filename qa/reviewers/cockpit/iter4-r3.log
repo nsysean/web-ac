@@ -1,1 +1,221 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+road {"mode":"cockpit","carClass":"road","fov":56,"camPos":[9.74,1.04,10.77],"state":"race","carId":"abarth-500-assetto-corse"}
+gt3 {"mode":"cockpit","carClass":"gt3","fov":56,"camPos":[9.75,1,10.74],"state":"race","carId":"bmw-z4-gt3"}
+formula {"mode":"cockpit","carClass":"formula","fov":56,"camPos":[9.99,0.85,10.48],"state":"race","carId":"ferrari-sf15-t"}
+classic {"mode":"cockpit","carClass":"classic","fov":56,"camPos":[9.95,0.95,10.45],"state":"race","carId":"ferrari-312t"}
+{
+ "iter": "iter4",
+ "log": [
+  [
+   "road",
+   {
+    "mode": "cockpit",
+    "carClass": "road",
+    "fov": 56,
+    "camPos": [
+     9.74,
+     1.04,
+     10.77
+    ],
+    "state": "race",
+    "carId": "abarth-500-assetto-corse"
+   },
+   "qa/reviewers/cockpit/iter4-road-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 900,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "abarth-500-assetto-corse",
+     "trackId": "monza",
+     "color": "#f2f2f2",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ],
+  [
+   "gt3",
+   {
+    "mode": "cockpit",
+    "carClass": "gt3",
+    "fov": 56,
+    "camPos": [
+     9.75,
+     1,
+     10.74
+    ],
+    "state": "race",
+    "carId": "bmw-z4-gt3"
+   },
+   "qa/reviewers/cockpit/iter4-gt3-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 1200,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "bmw-z4-gt3",
+     "trackId": "monza",
+     "color": "#f4f6f8",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ],
+  [
+   "formula",
+   {
+    "mode": "cockpit",
+    "carClass": "formula",
+    "fov": 56,
+    "camPos": [
+     9.99,
+     0.85,
+     10.48
+    ],
+    "state": "race",
+    "carId": "ferrari-sf15-t"
+   },
+   "qa/reviewers/cockpit/iter4-formula-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 2000,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "ferrari-sf15-t",
+     "trackId": "monza",
+     "color": "#d40000",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ],
+  [
+   "classic",
+   {
+    "mode": "cockpit",
+    "carClass": "classic",
+    "fov": 56,
+    "camPos": [
+     9.95,
+     0.95,
+     10.45
+    ],
+    "state": "race",
+    "carId": "ferrari-312t"
+   },
+   "qa/reviewers/cockpit/iter4-classic-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 2000,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "ferrari-312t",
+     "trackId": "monza",
+     "color": "#d40000",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ]
+ ],
+ "errors": [],
+ "warnings": []
+}
+closed

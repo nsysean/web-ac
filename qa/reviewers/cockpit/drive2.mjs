@@ -23,9 +23,21 @@ try {
     const probe = await s.page.evaluate(() => {
       const g = window.__webac, rig = g.cameraRig;
       const cam = rig?.camera;
+      let ck = null;
+      g.scene?.traverse((o) => { if (!ck && o.name === 'cockpit') ck = o; });
+      let ckInfo = null;
+      if (ck) {
+        const wp = ck.getWorldPosition(ck.position.clone());
+        let meshes = 0, fwd = 0, noDepth = 0, visChain = [];
+        ck.traverse((o) => { if (o.isMesh) { meshes++; if (o.renderOrder > 900) fwd++; if (o.material && o.material.depthTest === false) noDepth++; } });
+        for (let o = ck; o; o = o.parent) visChain.push(o.visible);
+        ckInfo = { world: [wp.x, wp.y, wp.z].map(v=>+v.toFixed(2)), local: [ck.position.x, ck.position.y, ck.position.z],
+          meshes, fwd, noDepth, visChain, eye: ck.userData?.eye, leds: ck.userData?.ledCount,
+          camDist: cam ? +cam.position.distanceTo(wp).toFixed(3) : null };
+      }
       return { mode: rig?.mode, carClass: rig?.carClass, fov: cam?.fov,
         camPos: cam ? [cam.position.x, cam.position.y, cam.position.z].map(v=>+v.toFixed(2)) : null,
-        state: g.state, carId: g.config?.carId };
+        state: g.state, carId: g.config?.carId, ckInfo };
     }).catch(e => ({ err: String(e) }));
     const p = await safeShot(s.page, `${dir}/${iter}-${cls}-grid.png`);
     log.push([cls, probe, p, await gameState(s.page)]);

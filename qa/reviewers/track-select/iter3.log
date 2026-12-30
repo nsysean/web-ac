@@ -109,3 +109,19 @@ SHOT FAILED qa/reviewers/track-select/iter3.png
  ],
  "bodyTextHasChoose": true
 }
+elshot Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+click Spa card @ 724,337 "Spa-Francorchamps
+      Belgium · 7004 m"
+shot retry qa/reviewers/track-select/iter3-spa-selected.png Protocol error (Page.captureScreenshot): Target closed
+shot retry qa/reviewers/track-select/iter3-spa-selected.png Protocol error (Page.captureScreenshot): Session closed. Most likely the page has been closed.
+SHOT FAILED qa/reviewers/track-select/iter3-spa-selected.png
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99
+                throw new Error(message(this));
+                      ^
+
+Error: Attempted to use detached Frame '129C6C9765885F03C0672715947C1687'.
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99:23)
+    at CdpPage.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:809:39)
+    at file:///home/hatch/workspace/web-ac/qa/reviewers/track-select/drive.mjs:71:49
+
+Node.js v24.22.1
