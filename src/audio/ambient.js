@@ -3,12 +3,19 @@
 // Layers, all deliberately quiet under the engine:
 //   - crowd murmur : band-passed noise with slow, unsynchronised LFO swells;
 //                    louder near the start/finish (state.progress near 0/1)
-//   - rain patter  : high-passed noise, level from the weather's rain amount
+//   - rain patter  : high-passed hiss + body + low patter bed, level from the
+//                    weather's rain amount (subtle; light rain -> storm)
 //   - wind in trees: low-passed noise, filter + gain slowly wandering
+//   - speed wind   : smooth air-rush bed (bandpass + airy highpass) that rises
+//                    with state.speedKmh and opens its filter with speed
 //   - birds        : sparse tiny sine glissandi, clear daytime only
 //   - PA chime     : a very occasional, muffled two-tone blip near the pits
 //
-// Team API (audioContext.js): getAudioContext(), masterGain(), makeNoiseBuffer(ctx).
+// Routing: own fade gain -> ambientGain() -> master -> limiter. The module
+// volume defaults to 1.0 (settings live on the shared buses); start() fades
+// in gently and stop() fades to near-zero before releasing the graph.
+//
+// Team API (audioContext.js): getAudioContext(), ambientGain(), makeNoiseBuffer(ctx).
 // Everything is defensive: no AudioContext (Node, autoplay policy, teardown
 // races) means every method is a harmless no-op rather than a throw.
 
@@ -18,6 +25,7 @@ const clamp01 = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 };
+const SPEED_REF_KMH = 300; // fastest class top speed -> full wind rush
 const smoothstep = (a, b, x) => {
   const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -67,11 +75,15 @@ function normalizeWeather(weather) {
   }
 
   if (type) {
-    if (/storm|heavy|downpour/.test(type)) { out.rain = Math.max(out.rain, 1); out.clear = false; out.storm = /storm/.test(type); }
-    else if (/rain|shower/.test(type)) { out.rain = Math.max(out.rain, 0.7); out.clear = false; }
-    else if (/drizzle/.test(type)) { out.rain = Math.max(out.rain, 0.35); out.clear = false; }
-    else if (/overcast|cloud|fog|mist|grey|gray/.test(type)) out.clear = false;
-    else if (/clear|sun|fair/.test(type)) out.clear = true;
+    // Rain tiers (settings WEATHERS + environment presets): lightRain ->
+    // subtle, rain -> clear patter, heavyRain/storm -> full downpour.
+    if (/storm/.test(type)) { out.rain = Math.max(out.rain, 1); out.clear = false; out.storm = true; }
+    else if (/downpour|heavy\s*rain|heavyrain/.test(type)) { out.rain = Math.max(out.rain, 1); out.clear = false; }
+    else if (/drizzle/.test(type)) { out.rain = Math.max(out.rain, 0.3); out.clear = false; }
+    else if (/light\s*rain|lightrain|shower/.test(type)) { out.rain = Math.max(out.rain, 0.5); out.clear = false; }
+    else if (/rain/.test(type)) { out.rain = Math.max(out.rain, 0.75); out.clear = false; }
+    else if (/overcast|cloud|fog|mist|grey|gray/.test(type)) { out.clear = false; }
+    else if (/clear|sun|fair/.test(type)) { out.clear = true; }
     if (/wind/.test(type)) out.wind = Math.max(out.wind, 0.7);
   }
   if (out.rain > 0.05) out.clear = false;
@@ -87,7 +99,7 @@ export class AmbientAudio {
     this._nodes = [];          // everything else, for disconnect on stop()
     this._oneShots = new Set();// live bird / PA nodes
     this._running = false;
-    this._volume = 0.8;
+    this._volume = 1.0;        // subsystem trim (settings live on the buses)
     this._crowdLevel = 1;      // setCrowd() multiplier, 0..1
     this._acc = 1;             // throttle accumulator (start > interval: apply at once)
     this._birdTimer = rand(4, 12);
@@ -97,7 +109,7 @@ export class AmbientAudio {
     this._cheerBoost = 0;      // decaying crowd swell (grandstand pass / cheer())
     this._cheerCooldown = 0;
     this._gust = 0.5;          // slow random-walk wind gust amount
-    this._last = { rain: 0, clear: true, daytime: true, wind: 0.25, proximity: 0 };
+    this._last = { rain: 0, clear: true, daytime: true, wind: 0.25, proximity: 0, speedKmh: 0 };
   }
 
   get ctx() { return this._ctx; }
@@ -149,7 +161,12 @@ export class AmbientAudio {
       this._lfo(wind.filter.frequency, 0.06, 220);
       this._lfo(wind.gain.gain, 0.05, 0.4);
 
-      this._layers = { crowd, crowdHi, rain, rainBody, rainLow, wind };
+      // --- speed wind rush: smooth airy bed, driven by state.speedKmh ------
+      const rush = this._noiseLayer({ type: 'bandpass', freq: 420, q: 0.45, rate: 0.9, colour: 'pink' });
+      this._lfo(rush.gain.gain, 0.27, 0.32); // slow buffet, fraction of level
+      const rushAir = this._noiseLayer({ type: 'highpass', freq: 1600, q: 0.4, rate: 1.08, colour: 'pink' });
+
+      this._layers = { crowd, crowdHi, rain, rainBody, rainLow, wind, rush, rushAir };
       this._running = true;
       this._acc = 1;
       this._applyLevels(0.6); // gentle fade-in
@@ -317,10 +334,15 @@ export class AmbientAudio {
   /** Compute target gains from the last update() and glide to them. */
   _applyLevels(timeConstant) {
     if (!this._running || !this._ctx || !this._layers) return;
-    const { rain, wind, proximity, speedKmh } = this._last;
+    const { rain, wind, proximity } = this._last;
+    const speedKmh = Number.isFinite(this._last.speedKmh) ? Math.abs(this._last.speedKmh) : 0;
     const t = this._ctx.currentTime;
     const glide = (param, value) => {
-      try { param.setTargetAtTime(Math.max(0, value), t, timeConstant); } catch { param.value = value; }
+      if (!param || !Number.isFinite(value)) return;
+      const v = Math.max(0, value);
+      try { param.setTargetAtTime(v, t, timeConstant); } catch {
+        try { param.value = v; } catch { /* gone */ }
+      }
     };
 
     // Engine/wind noise at speed masks the quiet layers.
@@ -328,15 +350,25 @@ export class AmbientAudio {
 
     const crowdBase = (0.012 + 0.055 * proximity) * this._crowdLevel
       * (1 - 0.35 * rain) * (0.35 + 0.65 * duck) * (1 + 1.6 * this._cheerBoost);
+    const speedNorm = clamp01(speedKmh / SPEED_REF_KMH);
+    const rainAmt = Math.pow(rain, 1.25);
+    // Speed wind rush: zero at standstill, smooth power curve with speed.
+    // Deliberately modest so it blends with the SFX wind instead of masking it.
+    const rushLevel = 0.048 * Math.pow(speedNorm, 1.8) * (0.6 + 0.4 * this._gust);
+    const rushAirLevel = 0.016 * Math.pow(speedNorm, 2.2);
     const targets = new Map([
       [this._layers.crowd.gain.gain, crowdBase],
       [this._layers.crowdHi.gain.gain, crowdBase * 0.45],
       // Rain patter stays audible at speed (it hits the car), slight lift.
-      [this._layers.rain.gain.gain, Math.pow(rain, 1.25) * 0.055 * (0.8 + 0.2 * Math.min(1, speedKmh / 160))],
-      [this._layers.rainBody.gain.gain, Math.pow(rain, 1.25) * 0.03],
-      [this._layers.rainLow.gain.gain, rain * rain * 0.045],
+      [this._layers.rain.gain.gain, rainAmt * 0.05 * (0.8 + 0.2 * Math.min(1, speedKmh / 160))],
+      [this._layers.rainBody.gain.gain, rainAmt * 0.028],
+      [this._layers.rainLow.gain.gain, rain * rain * 0.04],
       [this._layers.wind.gain.gain, (0.006 + 0.02 * wind + 0.012 * rain)
         * (0.3 + 0.7 * duck) * (0.55 + 0.9 * this._gust)],
+      [this._layers.rush.gain.gain, rushLevel],
+      [this._layers.rush.filter.frequency, 260 + speedNorm * 980],
+      [this._layers.rushAir.gain.gain, rushAirLevel],
+      [this._layers.rushAir.filter.frequency, 1400 + speedNorm * 1700],
     ]);
     for (const [param, value] of targets) glide(param, value);
 
@@ -515,8 +547,10 @@ export class AmbientAudio {
     };
     if (ctx && out && fadeSeconds > 0) {
       try {
-        out.gain.setTargetAtTime(0, ctx.currentTime, fadeSeconds / 3);
-        setTimeout(kill, fadeSeconds * 1000 + 60);
+        // Exponential-ish fade with tau = fade/5: after fadeSeconds the tail
+        // sits below ~0.7% of full level, then the graph is released.
+        out.gain.setTargetAtTime(0, ctx.currentTime, fadeSeconds / 5);
+        setTimeout(kill, fadeSeconds * 1000 + 90);
         return;
       } catch { /* fall through to immediate kill */ }
     }

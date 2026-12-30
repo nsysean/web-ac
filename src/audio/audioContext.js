@@ -1,21 +1,32 @@
 // audioContext.js — shared Web Audio context + bus graph for WEB-AC.
 //
-// Everything audio in the game (engine synth, SFX, music) routes through the
-// single lazy AudioContext owned by this module. No samples anywhere: all
-// sound is synthesised by the modules that connect to these buses.
+// Everything audio in the game (engine synth, SFX, music, ambience) routes
+// through the single lazy AudioContext owned by this module. No samples
+// anywhere: all sound is synthesised by the modules that connect to these buses.
 //
-// Bus graph
-// ---------
+// Bus graph (flat, one gain stage per family)
+// -------------------------------------------
 //
 //   musicGain()   ──┐
+//   engineGain()  ──┤
 //   sfxGain()     ──┤
-//   engineGain()  ──┼──> masterGain() ──> limiter ──> ctx.destination
-//   ambientGain() ──┘        (gain)     (Dynamics-
-//                                        Compressor)
+//   tyreGain()    ──┼──> masterGain() ──> limiter ──> ctx.destination
+//   windGain()    ──┤        (gain)     (Dynamics-
+//   uiGain()      ──┤                    Compressor)
+//   ambientGain() ──┘
 //
-// - Sub-buses (music / sfx / engine) let settings and game state mix the
-//   three families independently; each defaults below unity for headroom.
-// - masterGain() is the overall volume control (settings screen).
+// - Every bus defaults to UNITY (1.0). The mix is intentionally not
+//   pre-attenuated here: `game.js` pushes user settings straight onto the
+//   buses (setMasterVolume / setMusicVolume / …) and keeps each subsystem's
+//   own setVolume() at 1.0. Each sound family therefore passes exactly one
+//   gain stage per user-facing control — no double or triple attenuation.
+// - Subsystem `setVolume(v)` remains available as an optional trim (0..1);
+//   with default buses at 1.0 it can never combine with pre-baked bus
+//   attenuation.
+// - `tyre`, `wind` and `ui` are flat sibling buses into master (not children
+//   of sfx), so their levels are independent of the sfx bus.
+// - All bus setters glide with setTargetAtTime (~30 ms), so slider drags,
+//   mute toggles and scene changes never click or thump.
 // - The limiter is a fast, high-ratio DynamicsCompressor acting as a
 //   brick-wall-ish safety net so stacked engine + skid + kerb + UI sounds
 //   cannot clip harshly at the destination. If DynamicsCompressor is
@@ -38,13 +49,16 @@
 // harmless no-ops that still remember the requested volume (applied if a
 // context is created later). Callers must null-check the nodes they get.
 
-/** Default bus volumes (0..1), applied when the graph is first built. */
+/** Default bus volumes (0..1). All unity: settings live on the buses directly. */
 export const DEFAULT_VOLUMES = Object.freeze({
-  master: 0.8,
-  music: 0.7,
-  sfx: 0.9,
-  engine: 0.9,
-  ambient: 0.85,
+  master: 1,
+  music: 1,
+  sfx: 1,
+  engine: 1,
+  ambient: 1,
+  tyre: 1,
+  wind: 1,
+  ui: 1,
 });
 
 // Requested volumes, remembered even before/without a context so settings
@@ -59,6 +73,9 @@ let musicNode = null;
 let sfxNode = null;
 let engineNode = null;
 let ambientNode = null;
+let tyreNode = null;
+let windNode = null;
+let uiNode = null;
 let lastResumeAt = 0; // throttle resume() spam from per-frame getters
 
 // Set when context construction threw, so plain getters don't retry (and
@@ -68,6 +85,9 @@ let creationFailed = false;
 
 // White-noise buffers, cached per context: WeakMap<ctx, Map<seconds, buffer>>.
 const noiseCache = new WeakMap();
+
+// Smoothing time constant (seconds) for every bus gain move.
+const VOLUME_SMOOTHING = 0.03;
 
 /** Clamp to a finite 0..1 volume; non-finite input keeps `fallback`. */
 function clampVolume(v, fallback) {
@@ -95,22 +115,31 @@ export function isAudioAvailable() {
   return audioContextCtor() !== null;
 }
 
-/** Apply a stored volume to a gain node, click-free when possible. */
+/**
+ * Glide a stored volume onto a gain node with setTargetAtTime. Holding the
+ * current automation value first (cancelAndHoldAtTime) guarantees the move
+ * starts from wherever the gain actually is — no step, click or DC thump
+ * when a slider jumps or mute is toggled mid-fade.
+ */
 function applyVolume(node, value) {
   if (!node || !node.gain) return;
+  const g = node.gain;
   try {
-    if (ctx && typeof node.gain.setTargetAtTime === 'function') {
-      // ~30 ms smoothing avoids zipper noise / clicks on slider drags.
-      node.gain.setTargetAtTime(value, ctx.currentTime, 0.03);
+    if (ctx && typeof g.setTargetAtTime === 'function') {
+      const now = ctx.currentTime;
+      if (typeof g.cancelAndHoldAtTime === 'function') {
+        try { g.cancelAndHoldAtTime(now); } catch { /* fall through to plain setTarget */ }
+      }
+      g.setTargetAtTime(value, now, VOLUME_SMOOTHING);
     } else {
-      node.gain.value = value;
+      g.value = value;
     }
   } catch {
-    try { node.gain.value = value; } catch { /* node is gone; ignore */ }
+    try { g.value = value; } catch { /* node is gone; ignore */ }
   }
 }
 
-/** Build master -> limiter -> destination and the three sub-buses. */
+/** Build master -> limiter -> destination and the flat sibling sub-buses. */
 function buildGraph(context) {
   masterNode = context.createGain();
   masterNode.gain.value = volumes.master;
@@ -140,6 +169,9 @@ function buildGraph(context) {
   sfxNode = makeBus(volumes.sfx);
   engineNode = makeBus(volumes.engine);
   ambientNode = makeBus(volumes.ambient);
+  tyreNode = makeBus(volumes.tyre);
+  windNode = makeBus(volumes.wind);
+  uiNode = makeBus(volumes.ui);
 }
 
 /** Drop all graph references (context closed or creation failed). */
@@ -151,6 +183,9 @@ function resetGraph() {
   sfxNode = null;
   engineNode = null;
   ambientNode = null;
+  tyreNode = null;
+  windNode = null;
+  uiNode = null;
 }
 
 /** Fire-and-forget resume() attempt; never throws, never rejects unhandled. */
@@ -196,7 +231,16 @@ export function getAudioContext() {
       context = new Ctor(); // older Safari rejects the options object
     }
     ctx = context;
-    buildGraph(context);
+    try {
+      buildGraph(context);
+    } catch (e) {
+      // A partially built graph is unusable: tear it down and report failure
+      // through the normal silent (null) contract rather than throwing.
+      try { context.close?.()?.catch?.(() => {}); } catch { /* ignore */ }
+      resetGraph();
+      creationFailed = true;
+      return null;
+    }
     try {
       context.addEventListener?.('statechange', () => {
         if (context.state === 'interrupted') tryResume(context, true);
@@ -225,7 +269,7 @@ export function musicGain() {
   return getAudioContext() ? musicNode : null;
 }
 
-/** SFX sub-bus (tyres, kerbs, wind, collisions, UI) -> master. */
+/** SFX sub-bus (impact, kerb, road, shift, countdown one-shots) -> master. */
 export function sfxGain() {
   return getAudioContext() ? sfxNode : null;
 }
@@ -240,15 +284,30 @@ export function ambientGain() {
   return getAudioContext() ? ambientNode : null;
 }
 
+/** Tyre sub-bus (scrub / squeal / wet spray loops) -> master. */
+export function tyreGain() {
+  return getAudioContext() ? tyreNode : null;
+}
+
+/** Wind sub-bus (speed-dependent wind rush loops) -> master. */
+export function windGain() {
+  return getAudioContext() ? windNode : null;
+}
+
+/** UI sub-bus (click / hover / back / deny blips) -> master. */
+export function uiGain() {
+  return getAudioContext() ? uiNode : null;
+}
+
 /** The safety limiter node (metering only; do not connect sources here). */
 export function limiter() {
   return getAudioContext() ? limiterNode : null;
 }
 
 /**
- * Set overall volume (0..1, clamped; linear gain). Safe before the context
- * exists — the value is stored and applied at graph creation. Returns the
- * clamped value actually stored.
+ * Set overall volume (0..1, clamped; linear gain). Glides via
+ * setTargetAtTime. Safe before the context exists — the value is stored and
+ * applied at graph creation. Returns the clamped value actually stored.
  */
 export function setMasterVolume(v) {
   volumes.master = clampVolume(v, volumes.master);
@@ -256,46 +315,77 @@ export function setMasterVolume(v) {
   return volumes.master;
 }
 
-/** Set music-bus volume (0..1, clamped). Returns the stored value. */
+/** Set music-bus volume (0..1, clamped, smoothed). Returns the stored value. */
 export function setMusicVolume(v) {
   volumes.music = clampVolume(v, volumes.music);
   applyVolume(musicNode, volumes.music);
   return volumes.music;
 }
 
-/** Set SFX-bus volume (0..1, clamped). Returns the stored value. */
+/** Set SFX-bus volume (0..1, clamped, smoothed). Returns the stored value. */
 export function setSfxVolume(v) {
   volumes.sfx = clampVolume(v, volumes.sfx);
   applyVolume(sfxNode, volumes.sfx);
   return volumes.sfx;
 }
 
-/** Set engine-bus volume (0..1, clamped). Returns the stored value. */
+/** Set engine-bus volume (0..1, clamped, smoothed). Returns the stored value. */
 export function setEngineVolume(v) {
   volumes.engine = clampVolume(v, volumes.engine);
   applyVolume(engineNode, volumes.engine);
   return volumes.engine;
 }
 
-/** Set ambient-bus volume (0..1, clamped). Returns the stored value. */
+/** Set ambient-bus volume (0..1, clamped, smoothed). Returns the stored value. */
 export function setAmbientVolume(v) {
   volumes.ambient = clampVolume(v, volumes.ambient);
   applyVolume(ambientNode, volumes.ambient);
   return volumes.ambient;
 }
 
+/** Set tyre-bus volume (0..1, clamped, smoothed). Returns the stored value. */
+export function setTyreVolume(v) {
+  volumes.tyre = clampVolume(v, volumes.tyre);
+  applyVolume(tyreNode, volumes.tyre);
+  return volumes.tyre;
+}
+
+/** Set wind-bus volume (0..1, clamped, smoothed). Returns the stored value. */
+export function setWindVolume(v) {
+  volumes.wind = clampVolume(v, volumes.wind);
+  applyVolume(windNode, volumes.wind);
+  return volumes.wind;
+}
+
+/** Set UI-bus volume (0..1, clamped, smoothed). Returns the stored value. */
+export function setUiVolume(v) {
+  volumes.ui = clampVolume(v, volumes.ui);
+  applyVolume(uiNode, volumes.ui);
+  return volumes.ui;
+}
+
 const BUS_SETTERS = {
-  master: setMasterVolume, music: setMusicVolume, sfx: setSfxVolume,
-  engine: setEngineVolume, ambient: setAmbientVolume,
+  master: setMasterVolume,
+  music: setMusicVolume,
+  sfx: setSfxVolume,
+  engine: setEngineVolume,
+  ambient: setAmbientVolume,
+  tyre: setTyreVolume,
+  tire: setTyreVolume,
+  wind: setWindVolume,
+  ui: setUiVolume,
 };
 
-/** Generic bus setter: setBusVolume('sfx', 0.5). Unknown bus -> null. */
+/**
+ * Generic bus setter: setBusVolume('sfx', 0.5), setBusVolume('tyre', 0.7).
+ * Unknown bus -> null.
+ */
 export function setBusVolume(bus, v) {
   const fn = BUS_SETTERS[String(bus || '').toLowerCase()];
   return fn ? fn(v) : null;
 }
 
-/** Snapshot of the currently stored bus volumes ({master,music,sfx,engine,ambient}). */
+/** Snapshot of the currently stored bus volumes (all eight buses). */
 export function getVolumes() {
   return { ...volumes };
 }

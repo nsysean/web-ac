@@ -655,6 +655,7 @@ export class Game {
 
   _stopRaceAudio() {
     callFirst(this.audio.engine, ['stop'], []);
+    callFirst(this.audio.sfx, ['stop'], []);
     if (this.audio.ambient) { try { this.audio.ambient.stop(); } catch (e) { /* optional */ } }
   }
 
@@ -1441,13 +1442,21 @@ export class Game {
         this.ghostRecorder = new Ghost();
         this.ghostPlayer = new Ghost();
         this.ghostPlayer.loadBest(this.ghostKey);
-        this.ghostMesh = buildCarMesh(carDef, cfg.color, { quality: this._builderQuality() });
+        this.ghostMesh = buildCarMesh(carDef, cfg.color, { quality: this._builderQuality(), proceduralOnly: true });
+        const cloneGhostMat = (m) => {
+          if (!m || typeof m.clone !== 'function') return m;
+          const c = m.clone();
+          c.transparent = true;
+          c.opacity = 0.35;
+          c.depthWrite = false;
+          c.userData = { ...(m.userData || {}), shared: false, __sharedMaterial: false };
+          return c;
+        };
         this.ghostMesh.traverse((o) => {
           if (o.isMesh && o.material) {
-            o.material = o.material.clone();
-            o.material.transparent = true;
-            o.material.opacity = 0.35;
-            o.material.depthWrite = false;
+            o.material = Array.isArray(o.material)
+              ? o.material.map(cloneGhostMat)
+              : cloneGhostMat(o.material);
             o.castShadow = false;
           }
           if (o.isLight) o.visible = false;
@@ -3028,17 +3037,18 @@ export class Game {
       } else if (last) {
         this._setMessage(`Lap ${lap}`, 1.6);
       }
-      // Ghost: persist a new best lap, then start recording the next one.
-      if (this.ghostRecorder && last && last > 0) {
-        try { this.ghostRecorder.finishLap(last); } catch (e) { /* noop */ }
-        if (this.bestLapTime === null || last < this.bestLapTime) {
-          this.bestLapTime = last;
-          try {
+      // Ghost: persist a new valid best lap, then start recording the next one.
+      if (this.ghostRecorder && last && last > 0 && !this._disabled.has('ghost')) {
+        const valid = !(info.invalidLap || info.invalid);
+        try {
+          const becameBest = this.ghostRecorder.finishLap(last, { valid });
+          if (valid && becameBest && (this.bestLapTime === null || last < this.bestLapTime)) {
+            this.bestLapTime = last;
             this.ghostRecorder.saveBest(this.ghostKey);
             if (this.ghostPlayer) this.ghostPlayer.loadBest(this.ghostKey);
             this._setMessage('New best lap — ghost updated', 2.5);
-          } catch (e) { this._disable('ghost', e); }
-        }
+          }
+        } catch (e) { this._disable('ghost', e); }
       }
       if (this.ghostRecorder) { try { this.ghostRecorder.startLap(0); } catch (e) { this._disable('ghost', e); } }
     }
@@ -3066,6 +3076,7 @@ export class Game {
       const gs = this._ghostStateObj;
       const gws = gs.wheelSpin;
       Object.assign(gs, ghostState);
+      gs.y = ghostState.y ?? this.track?.sampleSurface?.(ghostState.x, ghostState.z)?.y ?? 0;
       gs.wheelSpin = gws;
       gws[0] = gws[1] = gws[2] = gws[3] = 0;
       if (!ghostState.steeringAngle) gs.steeringAngle = 0;
@@ -3081,6 +3092,8 @@ export class Game {
     const ps = this.playerState;
     if (!ps) return;
     if (a.engine) {
+      callFirst(a.engine, ['setGear'], [ps.gear]);
+      callFirst(a.engine, ['setPitLimiter'], [Boolean(ps.pitLimiterActive || ps.pitLimiter || this.pitLimiter)]);
       callFirst(a.engine, ['update'], [ps.rpm || 900, this._playerInput.throttle || 0, Math.abs(ps.gLong || 0)]);
     }
     if (a.sfx) {
