@@ -17,7 +17,7 @@
 // tyre model uses; every value coming back is NaN-guarded and clamped to a
 // friction ellipse, so a surprising curve can change feel, never stability.
 
-import { surfaceGrip, tyreGripForce, longitudinalGrip } from './tyres.js';
+import { surfaceGrip, tyreGripForce, longitudinalGrip, compoundProfile, tyreTempGripFactor } from './tyres.js';
 import { Drivetrain } from './drivetrain.js';
 
 const G = 9.81;
@@ -107,10 +107,18 @@ function surfaceInfo(surface) {
   } catch (_) { /* fallback map */ }
   let mult;
   const grip = surface ? surface.grip : undefined;
-  if (Number.isFinite(grip) && grip > 0) {
-    mult = Math.abs(grip - nameMult) < 0.08 ? grip : grip * nameMult;
+  if (surface?.gripAuthoritative && Number.isFinite(grip) && grip > 0) {
+    mult = grip;
+    // The sample already includes dry surface grip and the asphalt weather factor.
+    if (surface.wetness > 0) {
+      const asphaltWet = surfaceGrip('asphalt', surface.wetness) / surfaceGrip('asphalt', 0);
+      const surfWet = surfaceGrip(name, surface.wetness) / nameMult;
+      mult *= surfWet / Math.max(0.05, asphaltWet);
+    }
   } else {
-    mult = nameMult;
+    mult = Number.isFinite(grip) && grip > 0
+      ? (Math.abs(grip - nameMult) < 0.08 ? grip : grip * nameMult) : nameMult;
+    if (surface?.wetness > 0) mult *= surfaceGrip(name, surface.wetness) / nameMult;
   }
   return {
     name,
@@ -140,8 +148,8 @@ const CLASS_GEO = {
 
 function normaliseCarDef(def) {
   const d = (def && typeof def === 'object') ? def : {};
-  const cls = CLASS_GEO[String(d.class || 'road').toLowerCase()] ? String(d.class).toLowerCase() : 'road';
-  const geo = CLASS_GEO[cls];
+  const cls = String(d.class ?? '').toLowerCase();
+  const geo = Object.hasOwn(CLASS_GEO, cls) ? CLASS_GEO[cls] : CLASS_GEO.road;
   const massKg = clamp(fin(d.massKg, 1250), 450, 2600);
   const powerHp = clamp(fin(d.powerHp, 250), 40, 1600);
   const redlineRpm = clamp(fin(d.redlineRpm, 7500), 3000, 18000);
@@ -174,11 +182,41 @@ function normaliseCarDef(def) {
   };
 }
 
-function normaliseAssists(a, base) {
-  const out = base ? { ...base } : { abs: true, tc: true, autoGear: true, stability: 0.5 };
+export function factoryAssistsForCar(carDef) {
+  const cls = String(carDef?.class ?? '').toLowerCase();
+  const year = carDef?.year;
+  return {
+    abs: typeof carDef?.hasAbs === 'boolean' ? carDef.hasAbs : cls === 'road' || cls === 'gt3',
+    tc: typeof carDef?.hasTc === 'boolean' ? carDef.hasTc
+      : cls === 'gt3' || (cls === 'road' && !(year > 0 && year < 1986)),
+  };
+}
+
+function normaliseAssists(a, carDef, base) {
+  const out = base ? { ...base } : {
+    abs: true, tc: true, absMode: 'on', tcMode: 'on', autoGear: true, stability: 0.5,
+    fuelConsumption: true, fuelMultiplier: 1, tyreWear: 1, tyreWearMultiplier: 1,
+    damage: 1, damageMultiplier: 1, tyreBlankets: true, slipstream: 1,
+  };
   if (a && typeof a === 'object') {
-    if (a.abs !== undefined) out.abs = !!a.abs;
-    if (a.tc !== undefined) out.tc = !!a.tc;
+    const factory = factoryAssistsForCar(carDef);
+    for (const key of ['abs', 'tc']) {
+      const modeKey = key + 'Mode';
+      const mode = a[modeKey];
+      if (mode === 'factory' || mode === 'on' || mode === 'off') {
+        out[modeKey] = mode;
+        out[key] = mode === 'factory' ? factory[key] : mode === 'on';
+      } else if (a[key] !== undefined) {
+        out[key] = !!a[key];
+        out[modeKey] = out[key] ? 'on' : 'off';
+      }
+    }
+    for (const key of ['fuelConsumption', 'tyreBlankets']) {
+      if (a[key] !== undefined) out[key] = a[key] !== false;
+    }
+    for (const key of ['fuelMultiplier', 'tyreWear', 'tyreWearMultiplier', 'damage', 'damageMultiplier', 'slipstream']) {
+      if (a[key] !== undefined) out[key] = fin(a[key], 1);
+    }
     if (a.autoGear !== undefined) out.autoGear = !!a.autoGear;
     if (a.stability !== undefined) {
       out.stability = typeof a.stability === 'boolean'
@@ -192,7 +230,9 @@ function normaliseAssists(a, base) {
 export class Vehicle {
   constructor(carDef, assists) {
     this.carDef = normaliseCarDef(carDef);
-    this.assists = normaliseAssists(assists);
+    this._factoryAssists = factoryAssistsForCar(this.carDef);
+    this.assists = normaliseAssists(assists, this.carDef);
+    this.setup = this.carDef.setupParams?.setup ?? this.carDef.setup;
     const d = this.carDef;
     const geo = d._geo;
 
@@ -253,7 +293,8 @@ export class Vehicle {
     this._time = 0;
     this._prevGearUp = false; this._prevGearDown = false;
     this._shiftCut = 0;
-    this._tyreTemp = 92; this._tyreWear = 0;
+    this._tyreTemp = this.assists.tyreBlankets === false ? 30 : 92;
+    this._tyreWear = 0;
     this._wheelSpin = [0, 0, 0, 0];
     this._fuel = 1; this._damage = 0;
     this._gear = this.assists.autoGear ? 1 : 0;
@@ -274,14 +315,19 @@ export class Vehicle {
   }
 
   setAssists(partial) {
-    this.assists = normaliseAssists(partial, this.assists);
+    this.assists = normaliseAssists(partial, this.carDef, this.assists);
+    this.state.absMode = this.assists.absMode;
+    this.state.tcMode = this.assists.tcMode;
     return this.assists;
   }
 
   // Damage is a fraction 0..1; amounts > 1 are read as percent.
-  addDamage(amount) {
+  addDamage(amount, opts) {
     let amt = fin(amount, 0);
     if (amt > 1) amt /= 100;
+    if (amt > 0 && opts?.raw !== true) {
+      amt *= clamp(fin(this.assists.damage, 1) * fin(this.assists.damageMultiplier, 1), 0, 5);
+    }
     this._damage = clamp(this._damage + Math.max(0, amt), 0, 1);
     this.state.damage = this._damage;
     return this._damage;
@@ -332,7 +378,10 @@ export class Vehicle {
     this._aLong = 0; this._aLat = 0;
     this._shiftCut = 0;
     this._wheelSpin = [0, 0, 0, 0];
-    if (opts && opts.fresh) { this._fuel = 1; this._damage = 0; this._tyreWear = 0; }
+    if (opts?.fresh) {
+      this._fuel = 1; this._damage = 0; this._tyreWear = 0;
+      this._tyreTemp = this.assists.tyreBlankets === false ? 30 : 92;
+    }
     if (opts && opts.fuel !== undefined) this._fuel = clamp(fin(opts.fuel, 1), 0, 1);
     if (opts && opts.damage !== undefined) this._damage = clamp(fin(opts.damage, 0), 0, 1);
     this.drivetrain.reset();
@@ -499,8 +548,11 @@ export class Vehicle {
     // Lateral transfer unloads one tyre of the pair: net axle grip falls.
     const imbF = clamp(Math.abs(wheelLoads[0] - wheelLoads[1]) / fzF, 0, 1);
     const imbR = clamp(Math.abs(wheelLoads[2] - wheelLoads[3]) / fzR, 0, 1);
-    const tyreCond = (0.96 + 0.04 * clamp(1 - Math.abs(this._tyreTemp - 95) / 60, 0, 1))
-      * (1 - 0.12 * this._tyreWear);
+    const compound = this.setup?.compound || d.compound;
+    const profile = compoundProfile(compound);
+    const tempGrip = compound || assists.tyreBlankets === false
+      ? tyreTempGripFactor(this._tyreTemp, profile.id) : 1;
+    const tyreCond = tempGrip * (1 - 0.12 * this._tyreWear);
     const muBase = d.tyreGrip * surf.mult * (1 - 0.15 * this._damage) * tyreCond;
     const muF = clamp(muBase * (1 - 0.10 * imbF * imbF) / (1 + 0.06 * Math.max(0, fzF / 6500 - 1)), 0.05, 2.2);
     const muR = clamp(muBase * (1 - 0.10 * imbR * imbR) / (1 + 0.06 * Math.max(0, fzR / 6500 - 1)), 0.05, 2.2);
@@ -701,11 +753,11 @@ export class Vehicle {
     this._aLat += (clamp(aLat, -25, 25) - this._aLat) * gBlend;
 
     // Fuel burn: idle + load + revs. A full tank is roughly 40-90 min.
-    if (this._fuel > 0) {
+    if (this._fuel > 0 && assists.fuelConsumption !== false) {
       const burn = 0.000015
         + inp.throttle * (d.powerHp / 600) * 0.00030
         + (this._rpm / d.redlineRpm) * 0.00002;
-      this._fuel = clamp(this._fuel - burn * h, 0, 1);
+      this._fuel = clamp(this._fuel - burn * h * clamp(fin(assists.fuelMultiplier, 1), 0, 5), 0, 1);
     }
 
     // Tyre temperature / wear from slip energy (mild, starts in window).
@@ -713,7 +765,8 @@ export class Vehicle {
       + spinExcessF * 4 + spinExcessR * 4) / mass;
     const tempTarget = 88 + clamp(slipPower * 0.05, 0, 38);
     this._tyreTemp += (tempTarget - this._tyreTemp) * (1 - Math.exp(-h / 12));
-    this._tyreWear = clamp(this._tyreWear + slipPower * h * 2e-7, 0, 1);
+    const wearRate = clamp(fin(assists.tyreWear, 1) * fin(assists.tyreWearMultiplier, 1), 0, 5);
+    this._tyreWear = clamp(this._tyreWear + slipPower * h * 2e-7 * wearRate * profile.wearMult, 0, 1);
 
     // Wheel spin (rad/s, visual): ground speed per side, plus driven-axle
     // wheelspin, minus lockup. Turning right: right wheels travel slower.
@@ -800,6 +853,11 @@ export class Vehicle {
       downforceN: fin(extra.downforceN, 0),
       wheelLoads: extra.wheelLoads ?? this.state.wheelLoads ?? [0, 0, 0, 0],
       tyreTemp: this._tyreTemp,
+      compound: this.setup?.compound || this.carDef.compound || 'default',
+      absMode: this.assists.absMode,
+      tcMode: this.assists.tcMode,
+      factoryAbs: this._factoryAssists.abs,
+      factoryTc: this._factoryAssists.tc,
       tyreWear: this._tyreWear,
       time: this._time,
     });

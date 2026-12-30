@@ -233,7 +233,7 @@ async function boot() {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     const game = new Game(canvas, uiRoot);
-    // QA / debugging handle. Configurable so tests can stub or replace it.
+    // QA / debugging handle. Configurable so tests can mock or replace it.
     Object.defineProperty(window, '__webac', {
       value: game, writable: true, configurable: true,
     });

@@ -603,6 +603,9 @@ export function createApps(opts = {}) {
     } catch { /* private mode / corrupt JSON: defaults stand */ }
   }
   let hudHidden = false; // Ctrl+H; deliberately not persisted
+  let timeGapsShown = true; // settings.video.timeGap (false hides gap columns)
+  let disabledModules = Object.create(null); // ids globally disabled by settings
+  let prevUiModules = null; // previous settings.general.uiModules snapshot
   // Live bindings the update fns read; rebound on desktop switch.
   let visible = desktops[desktop].visible;
   let collapsed = desktops[desktop].collapsed;
@@ -1143,13 +1146,14 @@ export function createApps(opts = {}) {
     deskBtns.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === desktop)));
     for (const id of APP_IDS) {
       const { section, head } = sections[id];
-      section.hidden = hudHidden || !visible[id];
+      const show = !hudHidden && !!visible[id] && !disabledModules[id];
+      section.hidden = !show;
       section.classList.toggle('wa-collapsed', collapsed[id]);
       head.setAttribute('aria-expanded', String(!collapsed[id]));
       const p = appPos[id];
       section.style.transform = p.x || p.y ? `translate(${p.x}px,${p.y}px)` : '';
       section.classList.toggle('wa-moved', !!(p.x || p.y));
-      toggleBtns[id].setAttribute('aria-pressed', String(visible[id] && !hudHidden));
+      toggleBtns[id].setAttribute('aria-pressed', String(show));
     }
   }
   function toggleApp(id, force) {
@@ -1182,6 +1186,52 @@ export function createApps(opts = {}) {
     desktops = defaultDesktops();
     try { localStorage.removeItem(storageKey); } catch { /* noop */ }
     setDesktop(0);
+  }
+
+  // ---- settings hooks (time gap toggle + UI Modules sync) -----------------
+  // Called on fingerprint changes from the HUD, not every frame: unchanged
+  // uiModules leaves manual app-bar / close-button toggles alone. A module
+  // turned off in settings is globally disabled across every desktop; a
+  // module left on keeps each desktop's saved per-desktop visibility.
+  function applySettings(settings) {
+    if (!isObj(settings)) return;
+    const video = isObj(settings.video) ? settings.video : null;
+    const showGaps = !(video && video.timeGap === false);
+    timeGapsShown = showGaps;
+
+    const general = isObj(settings.general) ? settings.general : null;
+    const mods = general && isObj(general.uiModules) ? general.uiModules : null;
+    if (!mods) return;
+    const first = prevUiModules === null;
+    const prev = first ? Object.create(null) : prevUiModules;
+    const next = Object.create(null);
+    let changed = false;
+    for (const id of APP_IDS) {
+      const cur = typeof mods[id] === 'boolean' ? mods[id] : undefined;
+      if (cur === undefined) {
+        next[id] = prev[id];
+        continue;
+      }
+      next[id] = cur;
+      if (first) {
+        disabledModules[id] = cur === false;
+        if (cur === false && visible[id] !== false) {
+          visible[id] = false;
+          changed = true;
+        }
+      } else if (prev[id] !== cur) {
+        disabledModules[id] = !cur;
+        if (visible[id] !== cur) {
+          visible[id] = cur;
+          changed = true;
+        }
+      }
+    }
+    prevUiModules = next;
+    if (changed) {
+      applyDesktop();
+      saveLayout();
+    }
   }
 
   function onBarClick(ev) {
@@ -1414,7 +1464,8 @@ export function createApps(opts = {}) {
       }
 
       const gapVal = pick(e, ['gapSec', 'gapToLeader', 'gapSeconds', 'gap']);
-      setText(row.gap, fmtGap(gapVal, i === 0, lapDown));
+      const hideGapText = !timeGapsShown && !player;
+      setText(row.gap, hideGapText ? '' : fmtGap(gapVal, i === 0, lapDown));
       if (isRace) {
         // Interval to the car directly ahead in classification order.
         let intText = '—';
@@ -1431,7 +1482,7 @@ export function createApps(opts = {}) {
             intText = `${d >= 0 ? '+' : ''}${d.toFixed(3)}`;
           }
         }
-        setText(row.int, intText);
+        setText(row.int, hideGapText ? '' : intText);
         setClass(row.int, 'wa-fastest', false);
         setClass(row.int, 'wa-bestlap', false);
       } else {
@@ -1495,7 +1546,9 @@ export function createApps(opts = {}) {
       if (tagText) setText(row.tag, tagText);
       setClass(row.tag, 'wa-tag-pit', tagText === 'PIT');
       const gapSec = r.d * scaleSec;
-      setText(row.gap, isMe ? '—' : `${gapSec >= 0 ? '+' : '−'}${Math.abs(gapSec).toFixed(1)}`);
+      setText(row.gap, isMe ? '—'
+        : !timeGapsShown ? ''
+          : `${gapSec >= 0 ? '+' : '−'}${Math.abs(gapSec).toFixed(1)}`);
       setClass(row.gap, 'wa-rel-ahead', !isMe && gapSec > 0);
       setClass(row.gap, 'wa-rel-behind', !isMe && gapSec <= 0);
       setClass(row.gap, 'wa-rel-me', isMe);
@@ -2994,7 +3047,8 @@ export function createApps(opts = {}) {
   update({}); // paint placeholders immediately
   return {
     element: root, update, unmount, toggleApp, setDesktop, setHudHidden,
-    resetLayout, getDesktop: () => desktop + 1, isHudHidden: () => hudHidden,
+    resetLayout, applySettings, getDesktop: () => desktop + 1,
+    isHudHidden: () => hudHidden,
   };
 }
 

@@ -28,7 +28,7 @@
  * Round2 T9-A2: footer bar (profile/version chip, tip-of-the-day
  * rotation, key prompts, Credits; hidden on start screen) and Career
  * entry routing to src/data/career.js series/events (dynamic import;
- * honest garage/circuit preview stub if that module is absent) —
+ * honest garage/circuit preview fallback if that module is absent) —
  * Career is never aliased to a quali/race-weekend session.
  * Round3 W4: Drive strip Drift / Time Attack / Drag launch their real
  * mode ids ('drift' | 'timeattack' | 'drag'); start-tile / Drive-strip /
@@ -381,13 +381,44 @@ const CSS = `
 .acm-special-foot .acm-career-drive:disabled{background:var(--acm-row-hi);color:var(--acm-muted);cursor:not-allowed}
 .acm-special-empty{padding:14px 2px;font-size:12.5px;color:var(--acm-muted)}
 
-/* ---- Replay Theatre sheet (round-3 W4): watch action gated on replay data ---- */
+/* ---- Replay Theatre sheet (round-3 W4, saved list round-4 W6): watch last
+   session + saved replays from localStorage with Play/Export/Delete + Import ---- */
 .acm-replay-actions{display:flex;align-items:center;gap:14px;margin:2px 0 0}
 .acm-replay-watch{flex:none;background:var(--acm-red);border:0;color:#fff;font:inherit;
   font-size:13px;padding:9px 22px;cursor:pointer;transition:background .15s ease}
 .acm-replay-watch:hover,.acm-replay-watch:focus-visible{background:var(--acm-red-bright);outline:none}
 .acm-replay-watch:disabled{background:var(--acm-row-hi);color:var(--acm-muted);cursor:not-allowed}
 .acm-replay-actions .acm-replay-note{flex:1;margin:0;font-size:12px;line-height:1.55;color:var(--acm-muted)}
+.acm-replay-heading{margin:18px 0 8px;font-size:15px;font-weight:400;color:#fff;letter-spacing:.03em}
+.acm-replay-list{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}
+.acm-replay-card{display:flex;align-items:center;gap:12px;background:var(--acm-panel);
+  border-top:1px solid var(--acm-line);border-left:4px solid var(--acm-red-bright);
+  padding:8px 10px 8px 12px}
+.acm-replay-thumb{flex:none;width:42px;height:42px;display:grid;place-items:center;
+  background:var(--acm-row);color:#fff}
+.acm-replay-info{flex:1;min-width:0}
+.acm-replay-title{display:block;font-size:13.5px;color:#fff;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.acm-replay-meta{display:block;margin-top:2px;font-size:11.5px;color:var(--acm-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-replay-btns{flex:none;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.acm-replay-btn{background:var(--acm-row);border:0;color:var(--acm-text);font:inherit;
+  font-size:11.5px;padding:6px 11px;cursor:pointer;transition:background .15s ease}
+.acm-replay-btn:hover,.acm-replay-btn:focus-visible{background:var(--acm-row-hi);color:#fff;outline:none}
+.acm-replay-btn:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-replay-btn.is-primary{background:var(--acm-red);color:#fff}
+.acm-replay-btn.is-primary:hover,.acm-replay-btn.is-primary:focus-visible{background:var(--acm-red-bright)}
+.acm-replay-btn.is-danger:hover,.acm-replay-btn.is-danger:focus-visible{background:#7a1a1a;color:#fff}
+.acm-sheet .acm-replay-empty{margin:0;padding:14px 14px;background:var(--acm-panel);
+  border-top:1px solid var(--acm-line);font-size:12.5px;line-height:1.6;color:var(--acm-muted)}
+.acm-replay-import-row{display:flex;align-items:center;gap:10px;margin:4px 0 2px}
+.acm-replay-file{display:none}
+.acm-sheet .acm-replay-feedback{margin:4px 0 0;min-height:17px;font-size:12px;line-height:1.5;color:var(--acm-muted)}
+.acm-sheet .acm-replay-feedback.is-error{color:#E08A5B}
+@media (max-width:560px){
+  .acm-replay-card{flex-wrap:wrap}
+  .acm-replay-btns{width:100%;justify-content:flex-start}
+}
 
 /* ---- overlay sheet (how to play / credits) ---- */
 .acm-overlay{position:absolute;inset:0;display:grid;place-items:center;padding:20px;
@@ -556,6 +587,103 @@ function settingsSummary(game) {
     if (bits.length) lastText = bits.join(' · ');
   }
   return { assists, camera: cameraRaw ? titleCase(cameraRaw) : 'Chase', last: lastText };
+}
+
+/* ---- Saved replays (round-4 W6): shared localStorage helpers ----------- */
+const REPLAY_STORAGE_KEY = 'webac.replays.v1';
+
+function readSavedReplays() {
+  try {
+    const ls = globalThis.localStorage;
+    if (!ls || typeof ls.getItem !== 'function') return [];
+    const raw = ls.getItem(REPLAY_STORAGE_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return [];
+    return list.filter((r) => r && typeof r === 'object'
+      && Array.isArray(r.frames) && r.frames.length > 0);
+  } catch (_) {
+    return [];
+  }
+}
+
+function writeSavedReplays(list) {
+  try {
+    const ls = globalThis.localStorage;
+    if (!ls || typeof ls.setItem !== 'function') return false;
+    ls.setItem(REPLAY_STORAGE_KEY, JSON.stringify(list));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function fmtReplayDuration(sec) {
+  const t = Number.isFinite(sec) && sec > 0 ? sec : 0;
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  const tenths = Math.floor(s * 10 + 1e-6) / 10;
+  const whole = Math.floor(tenths);
+  const frac = Math.round((tenths - whole) * 10);
+  return `${m}:${String(whole).padStart(2, '0')}.${frac}`;
+}
+
+function fmtReplayDate(value) {
+  if (!value) return 'Undated';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value).slice(0, 32);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} `
+    + `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function replaySummary(r) {
+  const m = r.meta && typeof r.meta === 'object' ? r.meta : {};
+  const pick = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== '');
+  const trackId = pick(r.trackId, m.trackId, r.track);
+  const trackName = pick(r.trackName, m.trackName, trackId, 'Unknown track');
+  const carName = pick(r.carName, m.carName, r.carId, m.carId, 'Unknown car');
+  const dateRaw = pick(r.savedAt, r.recordedAt, r.date, r.createdAt, m.savedAt, m.date);
+  let duration = Number(r.duration);
+  if (!(duration > 0) && Array.isArray(r.frames) && r.frames.length) {
+    const last = r.frames[r.frames.length - 1];
+    const lastT = last && Number(last.t);
+    if (Number.isFinite(lastT)) duration = lastT;
+  }
+  if (!(duration > 0)) duration = 0;
+  const markers = Array.isArray(r.markers) ? r.markers : [];
+  const lapMarkers = markers.filter((mk) => typeof mk === 'number'
+    || (mk && typeof mk === 'object' && (mk.type === undefined || mk.type === 'lap')));
+  return {
+    trackId: trackId || 'replay',
+    trackName: String(trackName),
+    carName: String(carName),
+    dateText: fmtReplayDate(dateRaw),
+    durationText: fmtReplayDuration(duration),
+    lapCount: lapMarkers.length,
+    markerCount: markers.length,
+    frameCount: r.frames.length,
+  };
+}
+
+function downloadReplayJson(replay, trackId) {
+  const text = JSON.stringify(replay, null, 2);
+  const blob = new Blob([text], { type: 'application/json' });
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    throw new Error('Blob URLs unavailable');
+  }
+  const href = URL.createObjectURL(blob);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const base = String(trackId || 'replay').replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'replay';
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = `webac-replay-${base}-${stamp}.json`;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => { try { URL.revokeObjectURL(href); } catch (_) { /* ignore */ } }, 1000);
 }
 
 export function mount(rootEl, game = {}) {
@@ -947,7 +1075,7 @@ export function mount(rootEl, game = {}) {
     return undefined;
   }
 
-  async function renderCareerStub(token) {
+  async function renderCareerFallback(token) {
     let cars = []; let tracks = []; let classes = {};
     try {
       const [c, t] = await Promise.all([
@@ -983,7 +1111,7 @@ export function mount(rootEl, game = {}) {
     try { mod = await import('../data/career.js'); } catch (_) { mod = null; }
     if (destroyed || token !== careerToken || !overlayOpen) return;
     if (!mod || !Array.isArray(mod.CAREER_SERIES) || !mod.CAREER_SERIES.length) {
-      return renderCareerStub(token);
+      return renderCareerFallback(token);
     }
     const progress = careerProgress();
     const done = typeof mod.completedSeriesCodes === 'function'
@@ -1093,6 +1221,254 @@ export function mount(rootEl, game = {}) {
     }
     return Array.isArray(game.replayFrames) && game.replayFrames.length > 1
       && Array.isArray(game.entries) && game.entries.length > 0;
+  }
+
+  /* ---- Replay Theatre sheet (round-4 W6): last-session Watch gated on
+     real replay data + saved replays list from localStorage
+     'webac.replays.v1' (Play / Export / Delete) + Import .json. ---- */
+  function renderReplaysSheet() {
+    sheetKicker.textContent = 'WEB-AC';
+    sheetTitle.textContent = 'Replay Theatre';
+    sheet.setAttribute('aria-label', 'Replay Theatre');
+    sheetBody.replaceChildren();
+
+    // Last recorded session (in memory): Watch stays gated on real data.
+    const ready = replayReady();
+    const canWatch = ready && typeof game.startReplay === 'function';
+    const actions = el('div', 'acm-replay-actions');
+    const watchBtn = el('button', 'acm-replay-watch', 'Watch last replay');
+    watchBtn.type = 'button';
+    watchBtn.disabled = !canWatch;
+    watchBtn.setAttribute('aria-label', canWatch
+      ? 'Watch last replay' : 'Watch last replay \u2014 unavailable');
+    const replayNote = el('p', 'acm-replay-note', canWatch
+      ? 'Your last session is ready to watch back.'
+      : ready
+        ? 'A replay buffer exists, but replay playback is not wired up from the menu in this build.'
+        : 'No replay is ready yet. Finish a session first \u2014 the Watch button only enables once laps have been recorded.');
+    watchBtn.addEventListener('click', () => {
+      // Re-check at click time: the replay buffer can change while open.
+      if (!replayReady()) {
+        watchBtn.disabled = true;
+        replayNote.textContent = 'No replay is available to watch any more \u2014 it was cleared when a new session started.';
+        return;
+      }
+      const fail = () => {
+        if (destroyed) return;
+        watchBtn.disabled = typeof game.startReplay !== 'function';
+        replayNote.textContent = 'The replay could not be started from the menu.';
+      };
+      let result;
+      try {
+        result = typeof game.startReplay === 'function' ? game.startReplay() : false;
+      } catch (err) {
+        console.error('[web-ac menu] replay playback failed', err);
+        result = false;
+      }
+      if (result && typeof result.then === 'function') {
+        result.then((ok) => {
+          if (ok === false) fail();
+        }, (err) => {
+          console.error('[web-ac menu] replay playback failed', err);
+          fail();
+        });
+      } else if (!result) {
+        fail();
+      }
+    });
+    actions.append(watchBtn, replayNote);
+    sheetBody.append(el('p', null,
+      'Replay Theatre plays back the last recorded session from the menu. '
+      + 'The replay buffer is cleared whenever a new session starts, so Watch '
+      + 'is only live while a recorded replay is still in memory.'),
+      actions);
+
+    // Saved replays list + import controls.
+    sheetBody.appendChild(el('h3', 'acm-replay-heading', 'Saved replays'));
+    const listBox = el('div', 'acm-replay-list');
+    const importRow = el('div', 'acm-replay-import-row');
+    const importBtn = el('button', 'acm-replay-btn', 'Import .json');
+    importBtn.type = 'button';
+    const fileInput = el('input', 'acm-replay-file');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.setAttribute('aria-label', 'Import replay JSON file');
+    fileInput.tabIndex = -1;
+    const feedback = el('p', 'acm-replay-feedback');
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
+
+    const setFeedback = (msg, isError) => {
+      if (!feedback.parentNode) return; // sheet closed or re-rendered
+      feedback.textContent = msg || '';
+      feedback.classList.toggle('is-error', !!isError);
+    };
+
+    const reportLoad = (result) => {
+      if (result === false) {
+        setFeedback('That replay could not be loaded \u2014 it may be corrupt or from an unsupported version.', true);
+        return;
+      }
+      if (result && typeof result.then === 'function') {
+        result.then((ok) => {
+          if (ok === false) {
+            setFeedback('That replay could not be loaded \u2014 it may be corrupt or from an unsupported version.', true);
+          }
+        }, (err) => {
+          console.error('[web-ac menu] replay load failed', err);
+          setFeedback('That replay could not be loaded \u2014 see the console for details.', true);
+        });
+      }
+    };
+
+    const loadReplay = (replay) => {
+      if (typeof game.loadSavedReplay !== 'function') {
+        setFeedback('Replay loading is not available in this build.', true);
+        return;
+      }
+      let result;
+      try {
+        result = game.loadSavedReplay(replay);
+      } catch (err) {
+        console.error('[web-ac menu] replay load failed', err);
+        setFeedback('That replay could not be loaded \u2014 see the console for details.', true);
+        return;
+      }
+      reportLoad(result);
+    };
+
+    const handleFile = (file) => {
+      if (!file) return;
+      const MAX_IMPORT_BYTES = 16 * 1024 * 1024;
+      if (Number.isFinite(file.size) && file.size > MAX_IMPORT_BYTES) {
+        setFeedback('Could not import: replay file is larger than 16 MB.', true);
+        return;
+      }
+      const parse = (text) => {
+        if (destroyed || !overlayOpen || !feedback.parentNode) return;
+        let data;
+        try {
+          data = JSON.parse(String(text));
+        } catch (_) {
+          setFeedback('Could not import: that file is not valid JSON.', true);
+          return;
+        }
+        if (!data || typeof data !== 'object' || Array.isArray(data)
+            || !Array.isArray(data.frames) || data.frames.length === 0) {
+          setFeedback('Could not import: that file does not contain replay frames.', true);
+          return;
+        }
+        setFeedback('');
+        loadReplay(data);
+      };
+      if (typeof file.text === 'function') {
+        file.text().then(parse, () => setFeedback('Could not read that file.', true));
+      } else if (typeof FileReader === 'function') {
+        const reader = new FileReader();
+        reader.onload = () => parse(reader.result);
+        reader.onerror = () => setFeedback('Could not read that file.', true);
+        reader.readAsText(file);
+      } else {
+        setFeedback('Could not read that file in this browser.', true);
+      }
+    };
+
+    importBtn.addEventListener('click', () => {
+      fileInput.value = '';
+      if (typeof fileInput.click === 'function') fileInput.click();
+    });
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      handleFile(file);
+    });
+    importRow.append(importBtn, fileInput);
+
+    function refreshList() {
+      const saved = readSavedReplays();
+      listBox.replaceChildren();
+      if (!saved.length) {
+        listBox.appendChild(el('p', 'acm-replay-empty',
+          'No saved replays yet. Finish or pause a session and click Save in Replay, or import a .json replay file.'));
+        return;
+      }
+      saved.forEach((replay) => {
+        const info = replaySummary(replay);
+        const card = el('div', 'acm-replay-card');
+        const thumb = el('div', 'acm-replay-thumb');
+        thumb.setAttribute('aria-hidden', 'true');
+        thumb.appendChild(icon('replay', 22));
+        const main = el('div', 'acm-replay-info');
+        main.append(
+          el('span', 'acm-replay-title', `${info.trackName} \u00b7 ${info.carName}`),
+          el('span', 'acm-replay-meta',
+            `${info.dateText} \u00b7 ${info.durationText} \u00b7 `
+            + `${info.lapCount} ${info.lapCount === 1 ? 'lap' : 'laps'} \u00b7 `
+            + `${info.markerCount} ${info.markerCount === 1 ? 'marker' : 'markers'}`));
+        card.title = `${info.frameCount} recorded frames`;
+        const btns = el('div', 'acm-replay-btns');
+        const playBtn = el('button', 'acm-replay-btn is-primary', 'Play');
+        playBtn.type = 'button';
+        playBtn.setAttribute('aria-label', `Play saved replay ${info.trackName}`);
+        playBtn.addEventListener('click', () => loadReplay(replay));
+        const exportBtn = el('button', 'acm-replay-btn', 'Export');
+        exportBtn.type = 'button';
+        exportBtn.setAttribute('aria-label', `Export saved replay ${info.trackName} as JSON`);
+        exportBtn.addEventListener('click', () => {
+          try {
+            downloadReplayJson(replay, info.trackId);
+            setFeedback(`Exported ${info.trackName}.`, false);
+          } catch (err) {
+            console.error('[web-ac menu] replay export failed', err);
+            setFeedback('Could not export that replay.', true);
+          }
+        });
+        const deleteBtn = el('button', 'acm-replay-btn is-danger', 'Delete');
+        deleteBtn.type = 'button';
+        deleteBtn.setAttribute('aria-label', `Delete saved replay ${info.trackName}`);
+        deleteBtn.addEventListener('click', () => {
+          const current = readSavedReplays();
+          const targetId = typeof replay.id === 'string' && replay.id ? replay.id : null;
+          let matched = false;
+          let next;
+          if (targetId) {
+            next = current.filter((r) => {
+              if (r && r.id === targetId) { matched = true; return false; }
+              return true;
+            });
+          } else {
+            const stamp = replay.savedAt;
+            const dur = replay.duration;
+            const track = replay.trackId;
+            const canMatch = stamp != null && dur != null && track != null;
+            next = current.filter((r) => {
+              if (matched || !canMatch || !r || (typeof r.id === 'string' && r.id)) return true;
+              if (r.savedAt === stamp && r.duration === dur && r.trackId === track) {
+                matched = true;
+                return false;
+              }
+              return true;
+            });
+          }
+          if (!matched) {
+            refreshList();
+            setFeedback('That replay is no longer in the saved list.', true);
+            return;
+          }
+          if (!writeSavedReplays(next)) {
+            setFeedback('Could not update saved replays in browser storage.', true);
+            return;
+          }
+          refreshList();
+          setFeedback('Replay deleted.', false);
+        });
+        btns.append(playBtn, exportBtn, deleteBtn);
+        card.append(thumb, main, btns);
+        listBox.appendChild(card);
+      });
+    }
+
+    refreshList();
+    sheetBody.append(listBox, importRow, feedback);
   }
 
   /* ---- Special Events (round-3 W4): seeded events from
@@ -1384,7 +1760,8 @@ export function mount(rootEl, game = {}) {
   function openSheet(kind) {
     lastFocused = document.activeElement;
     sheetBody.replaceChildren();
-    sheet.classList.toggle('is-wide', kind === 'career' || kind === 'special');
+    sheet.classList.toggle('is-wide',
+      kind === 'career' || kind === 'special' || kind === 'replays');
     if (kind === 'career') {
       sheetKicker.textContent = 'WEB-AC';
       sheetTitle.textContent = 'Career';
@@ -1407,50 +1784,7 @@ export function mount(rootEl, game = {}) {
         el('p', null, `Build ${version}. Thanks for playing — see you at the apex.`),
       );
     } else if (kind === 'replays') {
-      // Replay Theatre: the Watch action is gated on real replay data and
-      // disabled with an honest note whenever playback from the menu is not
-      // possible (no recorded frames yet, or no startReplay in this build).
-      sheetKicker.textContent = 'WEB-AC';
-      sheetTitle.textContent = 'Replay Theatre';
-      sheet.setAttribute('aria-label', 'Replay Theatre');
-      const ready = replayReady();
-      const canWatch = ready && typeof game.startReplay === 'function';
-      const actions = el('div', 'acm-replay-actions');
-      const watchBtn = el('button', 'acm-replay-watch', 'Watch last replay');
-      watchBtn.type = 'button';
-      watchBtn.disabled = !canWatch;
-      watchBtn.setAttribute('aria-label', canWatch
-        ? 'Watch last replay' : 'Watch last replay \u2014 unavailable');
-      const replayNote = el('p', 'acm-replay-note', canWatch
-        ? 'Your last session is ready to watch back.'
-        : ready
-          ? 'A replay buffer exists, but replay playback is not wired up from the menu in this build.'
-          : 'No replay is ready yet. Finish a session first \u2014 the Watch button only enables once laps have been recorded.');
-      watchBtn.addEventListener('click', () => {
-        // Re-check at click time: the replay buffer can change while open.
-        if (!replayReady()) {
-          watchBtn.disabled = true;
-          replayNote.textContent = 'No replay is available to watch any more \u2014 it was cleared when a new session started.';
-          return;
-        }
-        let started = false;
-        try {
-          started = typeof game.startReplay === 'function' && !!game.startReplay();
-        } catch (err) {
-          console.error('[web-ac menu] replay playback failed', err);
-          started = false;
-        }
-        if (!started) {
-          watchBtn.disabled = typeof game.startReplay !== 'function';
-          replayNote.textContent = 'The replay could not be started from the menu.';
-        }
-      });
-      actions.append(watchBtn, replayNote);
-      sheetBody.append(el('p', null,
-        'Replay Theatre plays back the last recorded session from the menu. '
-        + 'The replay buffer is cleared whenever a new session starts, so this '
-        + 'button is only live while a recorded replay is still in memory.'),
-        actions);
+      renderReplaysSheet();
     } else {
       sheetKicker.textContent = 'Before you roll out';
       sheetTitle.textContent = 'How to Play';
@@ -1550,21 +1884,15 @@ export function mount(rootEl, game = {}) {
     listen(btn, 'click', () => {
       if (i === 0 && driveOpen) { closeDrive(); homeIdle = true; setSelected(0); return; }
       if (RAIL[i].item >= 0) return activate(RAIL[i].item);
-      // Replays: only try real playback when a recorded replay is actually
-      // available (same gate as the Replay Theatre Watch button); otherwise
-      // open the sheet, which explains the disabled state honestly.
-      let started = false;
-      if (replayReady()) {
-        try { started = typeof game.startReplay === 'function' && !!game.startReplay(); } catch (_) { started = false; }
-      }
-      if (!started) {
-        homeIdle = false; section.style.visibility = '';
-        railBtns.forEach((b, j) => b.classList.toggle('is-selected', j === i));
-        sectionTitle.textContent = 'Replays';
-        sectionSub.textContent = 'Watch your last session back';
-        section.style.top = `${61 + i * 75}px`;
-        openSheet('replays');
-      }
+      // Replays: open the Replay Theatre sheet, which holds the gated Watch
+      // last replay action, the saved replays list (Play/Export/Delete) and
+      // JSON import.
+      homeIdle = false; section.style.visibility = '';
+      railBtns.forEach((b, j) => b.classList.toggle('is-selected', j === i));
+      sectionTitle.textContent = 'Replays';
+      sectionSub.textContent = 'Watch back or manage saved replays';
+      section.style.top = `${61 + i * 75}px`;
+      openSheet('replays');
     });
   });
   listen(creditsBtn, 'click', () => openSheet('credits'));

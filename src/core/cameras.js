@@ -114,7 +114,7 @@ export class CameraRig {
    */
   constructor(camera, opts = {}) {
     this.camera = camera;
-    this.baseFov = clamp(finite(opts.fov, 60) || 60, 30, 110);
+    this.baseFov = clamp(finite(opts.fov, 60) || 60, 10, 120);
     this.mode = ALL_CAMERA_MODES.includes(opts.mode) ? opts.mode : 'chase';
     this.orbitRadius = clamp(finite(opts.orbitRadius, 7) || 7, 3, 30);
 
@@ -171,6 +171,23 @@ export class CameraRig {
     this._mirrorEvery = Math.max(1, Math.round(finite(opts.mirrorEvery, 1)) || 1);
     this._mirrorFrame = 0;
     this._mirror = null; // lazy {cam, rt, quadScene, quadCam, tex} in renderMirror
+
+    // Live View-tab settings (see applySettings); defaults match settings.js.
+    this._glanceSpeed = 0.5; // 0 slow .. 1 snappy
+    this._gForceLat = 1.4; // 0..3 (1.4 = 1.0x neutral)
+    this._gForceVert = 1.4;
+    this._gForceLong = 1.4;
+    this._cameraShake = 1; // 0..3 high-speed vibration scale
+    this._lockHorizon = false; // onboard views only
+    this._mirrorFov = 60; // 20..120 deg
+    this._lastSettingsVirtualMirror = undefined; // last settings-sourced value
+    this._effectsConfig = {
+      vibrationScale: this._cameraShake,
+      gLatScale: this._gForceLat / 1.4,
+      gVertScale: this._gForceVert / 1.4,
+      gLongScale: this._gForceLong / 1.4,
+    };
+    this._configuredEffects = null;
     this._keysEnabled = opts.keys !== false
       && typeof window !== 'undefined' && !!window.addEventListener;
     this._onCockpitKeyDown = (e) => this._cockpitKey(e, true);
@@ -249,8 +266,83 @@ export class CameraRig {
   }
 
   setFov(deg) {
-    if (Number.isFinite(deg)) this.baseFov = clamp(deg, 30, 110);
+    if (Number.isFinite(deg)) this.baseFov = clamp(deg, 10, 120);
     return this.baseFov;
+  }
+
+  /**
+   * Apply camera/video settings live. Accepts either the full settings
+   * object ({ fov, video: {...} }) or a flat video object. Undefined or
+   * non-finite numbers keep the current rig value; booleans only apply
+   * when actually boolean. Returns this.
+   */
+  applySettings(settings) {
+    if (!settings || typeof settings !== 'object') return this;
+    const s = settings;
+    const v = s.video && typeof s.video === 'object' ? s.video : s;
+    const num = (value) => {
+      if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+      if (typeof value === 'string' && value.trim() !== '') {
+        const n = Number(value);
+        return Number.isFinite(n) ? n : null;
+      }
+      return null;
+    };
+    const fov = num(s.fov !== undefined ? s.fov : v.fov);
+    if (fov !== null) this.setFov(fov);
+    const glance = num(v.glanceSpeed);
+    if (glance !== null) this._glanceSpeed = clamp(glance, 0, 1);
+    const gLat = num(v.gForceLateral);
+    if (gLat !== null) this._gForceLat = clamp(gLat, 0, 3);
+    const gVert = num(v.gForceVertical);
+    if (gVert !== null) this._gForceVert = clamp(gVert, 0, 3);
+    const gLong = num(v.gForceLongitudinal);
+    if (gLong !== null) this._gForceLong = clamp(gLong, 0, 3);
+    const shake = num(v.cameraShake);
+    if (shake !== null) this._cameraShake = clamp(shake, 0, 3);
+    if (typeof v.lockHorizon === 'boolean') this._lockHorizon = v.lockHorizon;
+    // Only act when the settings value itself changed, so an unrelated
+    // slider never overrides a runtime F11 virtual-mirror toggle.
+    if (typeof v.virtualMirror === 'boolean'
+      && v.virtualMirror !== this._lastSettingsVirtualMirror) {
+      this._lastSettingsVirtualMirror = v.virtualMirror;
+      this.setVirtualMirror(v.virtualMirror);
+    }
+    const mirrorFov = num(v.mirrorFov);
+    if (mirrorFov !== null) this._mirrorFov = clamp(mirrorFov, 20, 120);
+    this._effectsConfig = {
+      vibrationScale: this._cameraShake,
+      gLatScale: this._gForceLat / 1.4,
+      gVertScale: this._gForceVert / 1.4,
+      gLongScale: this._gForceLong / 1.4,
+    };
+    this._pushEffectsConfig();
+    return this;
+  }
+
+  /** Normalised G-force multiplier for an axis ('lat' | 'vert' | 'long'). */
+  _gScale(axis) {
+    const raw = axis === 'lat' ? this._gForceLat
+      : axis === 'vert' ? this._gForceVert : this._gForceLong;
+    return clamp(finite(raw, 1.4), 0, 3) / 1.4;
+  }
+
+  /** Forward the current effects tuning to CameraEffects (when present). */
+  _pushEffectsConfig() {
+    const fx = this.effects;
+    if (!fx || typeof fx.applyConfig !== 'function') return;
+    try {
+      fx.applyConfig({ ...this._effectsConfig });
+    } catch { /* ignore */ }
+    this._configuredEffects = fx;
+  }
+
+  /** Glance interpolation time constant (s): 0.28 at 0, 0.12 at 0.5, 0.04 at 1. */
+  _glanceTau() {
+    const gs = clamp(finite(this._glanceSpeed, 0.5), 0, 1);
+    return gs <= 0.5
+      ? lerp(0.28, 0.12, gs / 0.5)
+      : lerp(0.12, 0.04, (gs - 0.5) / 0.5);
   }
 
   /**
@@ -360,7 +452,8 @@ export class CameraRig {
       quadScene.add(border, img);
       this._mirror = {
         rt, quadScene,
-        cam: new THREE.PerspectiveCamera(20, stripW / stripH, 0.1, 600),
+        cam: new THREE.PerspectiveCamera(
+          clamp(finite(this._mirrorFov, 60), 20, 120), stripW / stripH, 0.1, 600),
         quadCam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
       };
     }
@@ -377,9 +470,9 @@ export class CameraRig {
         const rtH = clamp(Math.round(stripH * pr), 48, 192);
         if (m.rt.width !== rtW || m.rt.height !== rtH) m.rt.setSize(rtW, rtH);
         // Just behind the car (own cockpit/seat would block an eye cam),
-        // looking back and slightly down; ~72° horizontal FOV.
+        // looking back and slightly down; lens uses the mirrorFov setting.
         m.cam.aspect = stripW / stripH;
-        m.cam.fov = 2 * Math.atan(Math.tan(36 * Math.PI / 180) / m.cam.aspect) * 180 / Math.PI;
+        m.cam.fov = clamp(finite(this._mirrorFov, 60), 20, 120);
         m.cam.updateProjectionMatrix();
         this._localToWorld(s, 0, 1.32, 2.35, m.cam.position);
         this._localToWorld(s, 0, 0.85, 34, this._v2);
@@ -415,7 +508,18 @@ export class CameraRig {
     this._keysEnabled = false;
     this._glanceKeys.clear();
     this._seatKeys.clear();
-    if (this._mirror) { this._mirror.rt.dispose(); this._mirror = null; }
+    if (this._mirror) {
+      const { quadScene, rt } = this._mirror;
+      quadScene.traverse((mesh) => {
+        if (!mesh.isMesh) return;
+        mesh.geometry?.dispose();
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of materials) material?.dispose();
+      });
+      quadScene.clear();
+      rt.dispose();
+      this._mirror = null;
+    }
   }
 
   _cockpitKey(e, down) {
@@ -568,6 +672,10 @@ export class CameraRig {
     let shakeRoll = 0;
     let fovKick = 0;
     const hasEffects = !!(this.effects && typeof this.effects.update === 'function');
+    if (hasEffects && this.effects !== this._configuredEffects) {
+      if (typeof this.effects.applyConfig === 'function') this._pushEffectsConfig();
+      else this._configuredEffects = this.effects;
+    }
     if (hasEffects) {
       // Surface feeds kerb/grass/gravel rumble. Prefer state.surface; else
       // sample the track once per frame (driving modes only — TV/orbit
@@ -595,9 +703,19 @@ export class CameraRig {
     }
     shakeX *= shakeScale;
     shakeY *= shakeScale;
+    // Lock onboard camera to horizon: drop rig body roll and effects roll
+    // (g-roll, rumble, vibration) so the horizon stays level.
+    const lockOnboard = this._lockHorizon
+      && (this.mode === 'cockpit' || this.mode === 'hood' || this.mode === 'bumper');
+    if (lockOnboard) {
+      roll = 0;
+      shakeRoll = 0;
+    }
     // Effects already rolls with lateral g; keep only a residual of the
     // rig's own roll then, or the horizon tilts twice as far.
-    const totalRoll = roll * (hasEffects ? 0.4 : 1) + shakeRoll * rollScale;
+    const totalRoll = lockOnboard
+      ? 0
+      : roll * (hasEffects ? 0.4 : 1) + shakeRoll * rollScale;
 
     // ---- FOV (damped; TV zoom arrives via fovTarget) ----
     // Widening (acceleration / speed) attacks faster than it relaxes, so
@@ -635,9 +753,10 @@ export class CameraRig {
   // ------------------------------------------------------------------ modes
 
   // Glance smoothing + held-key seat travel + combined head yaw.
-  // Glance attacks fast (lambda 11) and returns slower (7.5) so release
-  // reads as the head swinging back, not a cut. Legacy look-back (KeyB)
-  // blends out while a glance is active so back+back never sums to 360°.
+  // Glance interpolation follows the AC glanceSpeed setting via its time
+  // constant (slow return reads as the head swinging back, not a cut).
+  // Legacy look-back (KeyB) blends out while a glance is active so
+  // back+back never sums to 360°.
   _updateGlanceSeat(dt, s) {
     const K = COCKPIT_KEYS;
     const left = this._glanceInput.left || s.glanceLeft || this._glanceKeys.has(K.glanceLeft);
@@ -649,14 +768,15 @@ export class CameraRig {
     const target = !driving ? 0
       : back ? this._glanceSide * Math.PI
         : left ? -GLANCE_YAW : right ? GLANCE_YAW : 0;
+    const glanceLambda = 1 / Math.max(this._glanceTau(), 0.01);
     if (this._snap) this._glanceYaw = target;
     else {
-      this._glanceYaw = dampAngle(this._glanceYaw, target, target !== 0 ? 11 : 7.5, dt);
+      this._glanceYaw = dampAngle(this._glanceYaw, target, glanceLambda, dt);
       if (target === 0 && Math.abs(this._glanceYaw) < 0.001) this._glanceYaw = 0;
     }
     const activeTarget = (left || right || back) && driving ? 1 : 0;
     this._glanceActive = this._snap ? activeTarget
-      : lerp(this._glanceActive, activeTarget, dampT(10, dt));
+      : lerp(this._glanceActive, activeTarget, dampT(glanceLambda, dt));
     this._headYaw = this._glanceYaw * this._glanceActive
       + this._lbEased * Math.PI * (1 - this._glanceActive);
 
@@ -694,10 +814,12 @@ export class CameraRig {
     // Distance/height breathe with speed and longitudinal load: braking
     // pushes the camera in and down, acceleration lets it fall back and
     // rise. Reversing pulls it away so the car doesn't fill the frame.
+    const gLatK = this._gScale('lat');
+    const gLongK = this._gScale('long');
     let dist = far ? 11 + speedT * 4 : 6.9 + speedT * 3.2;
     let height = far ? 3.9 + speedT * 1.0 : 2.5 + speedT * 0.7;
-    dist += clamp(this._gLong, -1.2, 1) * (far ? 0.35 : 0.55);
-    height += clamp(this._gLong, -1.2, 1) * 0.12;
+    dist += clamp(this._gLong, -1.2, 1) * (far ? 0.35 : 0.55) * gLongK;
+    height += clamp(this._gLong, -1.2, 1) * 0.12 * gLongK;
     if (signedSpeed < -2) {
       const rev = Math.min(-signedSpeed, 12);
       dist += rev * 0.35;
@@ -778,7 +900,7 @@ export class CameraRig {
       shakeScale: far ? 0.35 : 0.55,
       rollScale: far ? 0.4 : 0.6,
       fovKickScale: far ? 0.7 : 1,
-      roll: clamp(this._gLat * 0.008, -0.03, 0.03) * (1 - lb),
+      roll: clamp(this._gLat * 0.008 * gLatK, -0.03, 0.03) * (1 - lb),
     };
   }
 
@@ -786,14 +908,18 @@ export class CameraRig {
     const speedT = clamp(s.speedKmh / 260, 0, 1);
     const steer = clamp(finite(s.steeringAngle), -0.7, 0.7);
     const lb = this._lbEased;
+    const gLatK = this._gScale('lat');
+    const gVertK = this._gScale('vert');
+    const gLongK = this._gScale('long');
+    const gradePitch = this._lockHorizon ? 0 : finite(s.grade) * 30;
 
     // Head lean, damped so it lags the load like a real neck: thrown
     // outward under lateral g, a touch into the steering, pitched forward
     // under braking (gLong < 0 -> eye moves toward the nose, lz down).
-    const latTarget = clamp(-this._gLat * 0.032, -0.07, 0.07)
+    const latTarget = clamp(-this._gLat * 0.032 * gLatK, -0.07, 0.07)
       + steer * 0.018 * (0.4 + speedT);
-    const longTarget = clamp(this._gLong * 0.035, -0.06, 0.05);
-    const dipTarget = clamp(-this._gLong * 0.012, -0.02, 0.025);
+    const longTarget = clamp(this._gLong * 0.035 * gLongK, -0.06, 0.05);
+    const dipTarget = clamp(-this._gLong * 0.012 * gVertK, -0.02, 0.025);
     const t = dampT(5, dt);
     this._eyeLat = lerp(this._eyeLat, latTarget, t);
     this._eyeLong = lerp(this._eyeLong, longTarget, t);
@@ -815,7 +941,7 @@ export class CameraRig {
     // Tiny speed vibration only as fallback — CameraEffects owns it when
     // present, and stacking both doubles the buzz.
     if (!this.effects) {
-      const vib = clamp(s.speedKmh / 220, 0, 1) * 0.006;
+      const vib = clamp(s.speedKmh / 220, 0, 1) * 0.006 * this._cameraShake;
       if (vib > 0) {
         this._pos.y += Math.sin(this._time * 47.3) * vib
           + Math.sin(this._time * 31.7 + 1.3) * vib * 0.7;
@@ -836,7 +962,8 @@ export class CameraRig {
     this._look.set(
       this._pos.x + Math.sin(gaze) * 30,
       this._pos.y - Math.tan((eye.pitchDeg + this._seatCur.pitchDeg) * Math.PI / 180) * 30
-        + clamp(this._gLong, -1.5, 1) * 0.18 * (1 - backBlend),
+        + gradePitch * (1 - backBlend)
+        + clamp(this._gLong, -1.5, 1) * 0.18 * gLongK * (1 - backBlend),
       this._pos.z - Math.cos(gaze) * 30,
     );
 
@@ -846,7 +973,7 @@ export class CameraRig {
       rollScale: 1,
       fovKickScale: 0.55,
       // Head/body roll against lateral load + a touch of steering lean.
-      roll: clamp(this._gLat * 0.014 - steer * 0.025, -0.06, 0.06) * (1 - backBlend),
+      roll: clamp(this._gLat * 0.014 * gLatK - steer * 0.025, -0.06, 0.06) * (1 - backBlend),
     };
   }
 
@@ -856,13 +983,15 @@ export class CameraRig {
   _rigid(dt, s, lx, ly, lz, lookY, fovOff, shakeScale, rollScale) {
     this._localToWorld(s, lx, ly, lz, this._pos);
     if (!this.effects) {
-      const vib = clamp(s.speedKmh / 220, 0, 1) * 0.004;
+      const vib = clamp(s.speedKmh / 220, 0, 1) * 0.004 * this._cameraShake;
       if (vib > 0) this._pos.y += Math.sin(this._time * 43.9 + 0.8) * vib;
     }
     const gaze = s.heading + this._headYaw; // glance + look-back, combined
+    // Track grade pitches the view with the road; lockHorizon cancels it.
+    const gradeOffset = this._lockHorizon ? 0 : finite(s.grade) * 26;
     this._look.set(
       this._pos.x + Math.sin(gaze) * 26,
-      s.y + lookY,
+      s.y + lookY + gradeOffset,
       this._pos.z - Math.cos(gaze) * 26,
     );
     return {
@@ -1097,9 +1226,12 @@ export class CameraRig {
     const speedKmh = Number.isFinite(state && state.speedKmh)
       ? Math.abs(state.speedKmh)
       : Math.hypot(vx, vz) * 3.6;
+    const rawGrade = state && Number.isFinite(state.grade) ? state.grade
+      : state && Number.isFinite(state.slope) ? state.slope : 0;
     return {
       x, z, heading, vx, vz, speedKmh,
       y: finite(state && state.y),
+      grade: clamp(rawGrade, -0.45, 0.45),
       steeringAngle: finite(state && state.steeringAngle),
       lookBack: !!(state && state.lookBack),
       glanceLeft: !!(state && state.glanceLeft),

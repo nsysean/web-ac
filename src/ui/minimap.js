@@ -356,31 +356,50 @@ export class Minimap {
    * a multiplier of the 180px base (Grasscutters-style 0.5..1.5x).
    */
   applySettings(settings, deferDraw = false) {
-    if (!settings || typeof settings !== 'object') return;
+    if (!settings || typeof settings !== 'object' || !this.element) return;
     const m = (settings.minimap && typeof settings.minimap === 'object')
       ? settings.minimap : settings;
+    let dirty = false;
+    let transformDirty = false;
+
+    // size <= 3 is a multiplier of the 180px base; larger values are px.
     const size = m.size ?? settings.minimapSize;
     if (Number.isFinite(size)) {
-      const px = size <= 3 ? size * 180 : size;
-      if (deferDraw) { // ctor: element not painted yet, set fields only
-        this._size = clamp(px, 48, 1024);
-        this.element.style.width = `${this._size}px`;
-        this.element.style.height = `${this._size}px`;
-      } else this.setSize(px);
+      const next = clamp(size <= 3 ? size * 180 : size, 48, 1024);
+      if (next !== this._size) {
+        this._size = next;
+        this.element.style.width = `${next}px`;
+        this.element.style.height = `${next}px`;
+        transformDirty = true;
+        dirty = true;
+      }
     }
     const opacity = m.opacity ?? settings.minimapOpacity;
-    if (Number.isFinite(opacity)) this.setOpacity(opacity);
+    if (Number.isFinite(opacity)) {
+      // Opacity is a CSS change: no canvas redraw needed.
+      this.setOpacity(opacity);
+    }
     const mode = m.rotationMode ?? m.mode ?? settings.minimapRotationMode;
     if (mode != null) {
-      if (deferDraw) this._rotationMode = mode === 'heading' ? 'heading' : 'north';
-      else this.setRotationMode(mode);
+      const next = mode === 'heading' ? 'heading' : 'north';
+      if (next !== this._rotationMode) {
+        this._rotationMode = next;
+        dirty = true;
+      }
     }
     if (typeof m.sectorColors === 'boolean'
         && m.sectorColors !== this._sectorColors) {
       this._sectorColors = m.sectorColors;
-      this._lastSignature = null;
-      if (!deferDraw) this._draw();
+      dirty = true;
     }
+    if (!dirty) return;
+    this._lastSignature = null;
+    this._cancelTimer();
+    // Constructor defers rebuild/draw until setTrack() runs; live changes
+    // resize the canvas backing store, refit the circuit and redraw now.
+    if (deferDraw) return;
+    if (transformDirty) this._rebuildTransform();
+    this._draw();
   }
 
   /**

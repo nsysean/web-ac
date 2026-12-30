@@ -373,7 +373,7 @@ export class Input {
   }
 
   _keyDown(e) {
-    if (!e || isTypingTarget(e.target)) return;
+    if (!e || e.defaultPrevented || isTypingTarget(e.target)) return;
     // Cmd-combos are OS/browser shortcuts, never driving inputs. (Ctrl/Alt
     // stay live: they are plausible clutch bindings, and gear keys must
     // still register while such a clutch is held.)

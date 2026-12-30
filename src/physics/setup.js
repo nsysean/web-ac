@@ -682,6 +682,8 @@ export function assistsFromSetup(setup, baseAssists = {}) {
     ...baseAssists,
     tc: s.tc > 0,
     abs: s.abs > 0,
+    tcMode: s.tc > 0 ? 'on' : 'off',
+    absMode: s.abs > 0 ? 'on' : 'off',
     tcLevel: s.tc,
     tc2Level: s.tc2,
     absLevel: s.abs,

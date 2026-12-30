@@ -8,7 +8,7 @@
 //   seats/console behind and below the eye line.
 //
 // API:
-//   buildCockpit(carDef, colorHex) -> { group, steeringWheel, display, update(state) }
+//   buildCockpit(carDef, colorHex) -> { group, steeringWheel, arms, display, update(state, opts?) }
 //   group is positioned AT the eye point; its child 'cockpitCarSpace' is
 //   offset by -eye, so all geometry below is authored in car space and
 //   lands exactly where authored (callers must not re-offset the group).
@@ -25,11 +25,15 @@
 //     on the returned wheel keeps the correct tilt.)
 //   - display is the digital dash plane mesh (CanvasTexture when a DOM
 //     canvas is available, plain dark screen material otherwise).
-//   - update(state) accepts the CONTRACT vehicle state ({speedKmh, rpm,
+//   - update(state, opts?) accepts the CONTRACT vehicle state ({speedKmh, rpm,
 //     gear, ...}) plus optional extras (deltaMs, lap, position, fuel,
 //     throttle, brake). The canvas redraws at most 10 Hz; analogue needles
 //     and shift LEDs (cheap) update every call. Fully defensive: missing /
 //     non-finite fields and a missing canvas are all handled.
+//   - opts (all optional): hideVirtualWheel (keeps display/LEDs visible),
+//     hideArms (toggles the driver-arms group), lockVirtualWheel (visual
+//     wheel angle pinned to 0), virtualWheelLimit (degrees of total visual
+//     wheel travel, clamped to [-limit/2, +limit/2]).
 
 import * as THREE from 'three';
 
@@ -45,6 +49,11 @@ export const COCKPIT_EYES = {
 };
 
 const KNOWN_CLASSES = ['road', 'gt3', 'formula', 'classic', 'drift'];
+// Visual steering wheel travel (total degrees lock-to-lock) and road-wheel
+// lock used when update(state, opts) drives the wheel itself (for example
+// when cockpit.update is called standalone with virtualWheelLimit).
+const WHEEL_HALF_DEG = { road: 450, gt3: 270, formula: 135, classic: 270, drift: 450 };
+const WHEEL_LOCK_DEG = { road: 31, gt3: 24, formula: 16, classic: 22, drift: 50 };
 
 // ---------------------------------------------------------------- utilities
 
@@ -1018,6 +1027,15 @@ export function buildCockpit(carDef, colorHex) {
   const steeringWheel = new THREE.Group();
   steeringWheel.name = 'steeringWheel';
   wheelMount.add(steeringWheel);
+  // Formula cars carry their LCD and shift LEDs on the wheel. They live in a
+  // dedicated sub-group so hiding the virtual wheel can park the electronics
+  // on the static mount and keep the display/LEDs visible.
+  const wheelElectronics = isFormula ? new THREE.Group() : null;
+  if (wheelElectronics) {
+    wheelElectronics.name = 'steeringWheelElectronics';
+    wheelElectronics.userData = { part: 'steeringWheelElectronics' };
+    steeringWheel.add(wheelElectronics);
+  }
 
   const wheelR = isClassic ? 0.205 : isGT3 ? 0.20 : isFormula ? 0.175 : 0.19; // GT3 yoke recon 30,58,40,38: was ~20% wide
   const tube = isClassic ? 0.0145 : 0.021;
@@ -1150,6 +1168,12 @@ export function buildCockpit(carDef, colorHex) {
   }
   cyl(steeringWheel, 0.035, 0.035, 0.07, M.steelDark, 0, 0, -0.045, Math.PI / 2, 0, 0, 14);
 
+  // Driver arms / gloves group. These procedural interiors model no arms, so
+  // the group stays empty; it is exposed so hideArms can toggle cleanly.
+  const arms = new THREE.Group();
+  arms.name = 'driverArms';
+  group.add(arms);
+
   // ============================================================ digital display
   // Formula LCD is parented to the wheel (rotates with it, as in AC);
   // every other class has a dash-mounted screen.
@@ -1157,7 +1181,7 @@ export function buildCockpit(carDef, colorHex) {
   dispGroup.name = 'displayGroup';
   if (isFormula) {
     dispGroup.position.set(disp.x, disp.y, disp.z);
-    steeringWheel.add(dispGroup);
+    wheelElectronics.add(dispGroup);
   } else {
     dispGroup.position.set(disp.x, disp.y, disp.z);
     dispGroup.rotation.x = -0.16;                   // face tipped up to the eye
@@ -1202,7 +1226,7 @@ export function buildCockpit(carDef, colorHex) {
       : { n: 0, colors: [] };
   const leds = [];
   if (ledSpec.n > 1) {
-    const parent = isFormula ? steeringWheel : dispGroup;
+    const parent = isFormula ? wheelElectronics : dispGroup;
     const ly = isFormula ? 0.128 : disp.h / 2 + 0.034;
     const lz = isFormula ? 0.024 : 0.002;
     const span = isFormula ? 0.19 : 0.36; // GT3 12 LEDs across TFT top edge (recon S3)
@@ -1446,8 +1470,43 @@ export function buildCockpit(carDef, colorHex) {
   // ------------------------------------------------------------------ update
   let lastDraw = -Infinity;
   let lastGear = null;
-  function update(state) {
+  function update(state, opts) {
     const s = state && typeof state === 'object' ? state : {};
+    const o = opts && typeof opts === 'object' ? opts : null;
+
+    // Virtual wheel / arms controls: applied on every call, before the
+    // canvas redraw throttle below can return early.
+    const hideWheel = !!(o && o.hideVirtualWheel);
+    if (wheelElectronics) {
+      const home = hideWheel ? wheelMount : steeringWheel;
+      if (wheelElectronics.parent !== home) home.add(wheelElectronics);
+    }
+    steeringWheel.visible = !hideWheel;
+    steeringWheel.userData.hidden = hideWheel;
+    const hideArms = !!(o && o.hideArms);
+    arms.visible = !hideArms;
+    arms.userData.hidden = hideArms;
+    const hasLockKey = !!o && Object.prototype.hasOwnProperty.call(o, 'lockVirtualWheel');
+    const hasLimit = !!o && o.virtualWheelLimit !== undefined && o.virtualWheelLimit !== null;
+    if (hasLockKey || hasLimit) {
+      let angle = 0;
+      if (!(o && o.lockVirtualWheel)) {
+        const halfDeg = WHEEL_HALF_DEG[cls] || 270;
+        const lockDeg = WHEEL_LOCK_DEG[cls] || 24;
+        const half = THREE.MathUtils.degToRad(halfDeg);
+        const steer = num(s.steeringAngle, 0);
+        angle = Math.max(-half, Math.min(half, -steer * (halfDeg / lockDeg)));
+        if (hasLimit) {
+          const limDeg = Number(o.virtualWheelLimit);
+          if (Number.isFinite(limDeg)) {
+            const limHalf = THREE.MathUtils.degToRad(Math.max(0, Math.min(900, limDeg)) / 2);
+            angle = Math.max(-limHalf, Math.min(limHalf, angle));
+          }
+        }
+      }
+      steeringWheel.rotation.z = angle === 0 ? 0 : angle;
+    }
+
     const rpm = Math.max(0, num(s.rpm, idle));
     const gear = num(s.gear, 0);
     let speedKmh = num(s.speedKmh, NaN);
@@ -1503,6 +1562,11 @@ export function buildCockpit(carDef, colorHex) {
     drawDisplay(s, rpm, gear, speedKmh, frac);
   }
 
+  Object.assign(steeringWheel.userData, {
+    part: 'steeringWheel', virtual: true, hidden: false,
+  });
+  Object.assign(arms.userData, { part: 'arms', virtual: true, hidden: false });
+
   // Paint an initial frame so the screen is never blank before first update.
   update({ gear: 0, speedKmh: 0, rpm: idle });
 
@@ -1536,12 +1600,15 @@ export function buildCockpit(carDef, colorHex) {
   });
 
   root.userData = {
-    steeringWheel, display, update,
+    steeringWheel, arms, display, update, wheelMount,
     eye: { x: eye.x, y: eye.y, z: eye.z },
     carClass: cls,
     ledCount: leds.length,
   };
-  display.userData = { canvas: made ? made.canvas : null, texture: displayTexture, update };
+  display.userData = {
+    part: 'display', canvas: made ? made.canvas : null,
+    texture: displayTexture, update,
+  };
 
-  return { group: root, steeringWheel, display, update };
+  return { group: root, steeringWheel, arms, display, update };
 }
