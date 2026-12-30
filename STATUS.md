@@ -1,5 +1,17 @@
 # WEB-AC STATUS — overnight continuation handoff
 
+**Morning close-out 09:22 HKT 30 Dec 2026:** overnight loop stopped at its 09:00
+condition and removed. Final tests re-run by parent: **51/51** (controls 13 +
+physics/timing/smoke 38). Live: https://ensy.zip/web-ac/ (200). Controls fixed
+03:57 (S reverses in auto, grid hold handbrake, low-fps sim budget). Perf work
+landed: default medium + dynamic quality scaler, lazy HDRI (boot ~29.7MB→~9MB),
+scenery tris low 722k→143k / medium 1.09M→356k. Reviewer coordinator was still
+iterating at close-out (cockpit iter6, track iter4) — its work continues
+independently of the loop. Still open: real-GPU fps proof, track
+direction/elevation (Spa/Brands mirror, Monza corners), HUD app bar/apps,
+car-setup screen, pit stops, breadth (12 cars vs 176, 3 tracks vs 45 layouts).
+Agent totals: 90 recon + 105 build + 15 reviewers ≈ 210.
+
 **Updated:** 30 Dec 2026, ~02:40 HKT (build coordinator, post wave-2 integration)
 **Overnight check 03:20 HKT:** 15 reviewers actively editing (files changing minute-by-minute,
 coordinator running) — no duplicate coordinator spawned. Pages https://ensy.zip/web-ac/ = 200.
