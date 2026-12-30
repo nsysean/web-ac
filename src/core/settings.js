@@ -46,14 +46,104 @@ function deepFreeze(obj) {
   return obj;
 }
 
-export const DEFAULT_SETTINGS = deepFreeze({
-  // Default = AC "Racer" preset (recon settings-deep.md SS4): ABS/TC Factory,
-  // manual gearbox, auto clutch/blip, 50% stability, no ideal line.
-  assists: {
+// ---------------------------------------------------------------------------
+// Assists presets — SINGLE SOURCE OF TRUTH (round-2 T8-A5).
+//
+// FIDELITY Top-30 #11: select.js had Gamer stability 0.5 / Racer 0.25 while
+// settingsScreen.js had Gamer 1.0 / Racer 0.5, so the same preset name gave
+// different car behaviour per screen. Correct core (recon
+// physics/assists-levels-deep.md SS3, settings-deep.md SS4): Gamer stability
+// 100%, Racer 50%, Pro 0%; Gamer all aids on, Racer auto clutch/blip + ABS,
+// Pro aids off with factory ABS/TC retained. Per-row cells beyond that core
+// (ideal line / damage / fuel / wear / blankets) are the WEB-AC matrix from
+// settingsScreen.js — recon marks them inferred, not Kunos-exact.
+// UI screens MUST import these instead of re-declaring a matrix.
+// `abs`/`tc` booleans are included (synced to mode !== 'off') for
+// game.js/physics/select.js, which read the booleans.
+// ---------------------------------------------------------------------------
+export const ASSIST_PRESET_IDS = Object.freeze(['custom', 'gamer', 'racer', 'pro']);
+export const ASSIST_PRESETS = deepFreeze({
+  gamer: {
+    label: 'Gamer',
+    abs: true, tc: true, absMode: 'on', tcMode: 'on',
+    autoGear: true, autoClutch: true, autoBlip: true, idealLine: true,
+    stability: 1, damage: 0, fuelConsumption: false, tyreWear: 0,
+    tyreBlankets: true, slipstream: 1, penalties: true,
+  },
+  racer: {
+    label: 'Racer',
     abs: true, tc: true, absMode: 'factory', tcMode: 'factory',
     autoGear: false, autoClutch: true, autoBlip: true, idealLine: false,
     stability: 0.5, damage: 0.5, fuelConsumption: true, tyreWear: 1,
     tyreBlankets: true, slipstream: 1, penalties: true,
+  },
+  pro: {
+    label: 'Pro',
+    abs: true, tc: true, absMode: 'factory', tcMode: 'factory',
+    autoGear: false, autoClutch: false, autoBlip: false, idealLine: false,
+    stability: 0, damage: 1, fuelConsumption: true, tyreWear: 1,
+    tyreBlankets: false, slipstream: 1, penalties: true,
+  },
+});
+
+/** Fresh mutable copy of a preset's assist values (no label), or null. */
+export function assistPresetValues(id) {
+  const preset = ASSIST_PRESETS[id];
+  if (!preset) return null;
+  const { label, ...values } = preset;
+  return { ...values };
+}
+
+/**
+ * Apply a named preset onto `target` (a settings.assists object) in place,
+ * syncing the abs/tc booleans and the derived `preset` field. Unknown id /
+ * 'custom' leaves target untouched. Returns target (a fresh object if the
+ * caller passed a non-object). Never throws.
+ */
+export function applyAssistPreset(target, id) {
+  const out = isPlainObject(target) ? target : {};
+  const values = assistPresetValues(id);
+  if (values) {
+    Object.assign(out, values);
+    out.abs = out.absMode !== 'off';
+    out.tc = out.tcMode !== 'off';
+    out.preset = id;
+  }
+  return out;
+}
+
+/**
+ * Which named preset an assists object exactly matches, else 'custom'
+ * (AC behaviour: any manual row change selects Custom). Only preset-matrix
+ * fields are compared; extras (multipliers, preset itself) are ignored.
+ * A legacy boolean-only object (select.js's 4-field shape) matches on the
+ * fields it carries only if the missing matrix fields also match — in
+ * practice validateSettings fills defaults first, then derives this.
+ */
+export function assistPresetFor(assists) {
+  if (!isPlainObject(assists)) return 'custom';
+  for (const id of ['gamer', 'racer', 'pro']) {
+    const preset = ASSIST_PRESETS[id];
+    const match = Object.keys(preset).every((key) => {
+      if (key === 'label') return true;
+      return typeof preset[key] === 'number'
+        ? typeof assists[key] === 'number' && Math.abs(assists[key] - preset[key]) < 1e-9
+        : assists[key] === preset[key];
+    });
+    if (match) return id;
+  }
+  return 'custom';
+}
+
+export const DEFAULT_SETTINGS = deepFreeze({
+  // Default = AC "Racer" preset, taken from ASSIST_PRESETS above so the
+  // default can never drift from the preset again (FIDELITY #11).
+  // `preset` is derived by validateSettings from the rows (rows win);
+  // the multipliers are CM-style scaling rows, not part of the matrix.
+  assists: {
+    ...assistPresetValues('racer'),
+    preset: 'racer',
+    damageMultiplier: 1, fuelMultiplier: 1, tyreWearMultiplier: 1,
   },
   camera: 'chase',
   // AC vertical FOV: stock ~54-56 deg, slider 10-120 step 1 (settings-deep SS1.3).
@@ -70,6 +160,17 @@ export const DEFAULT_SETTINGS = deepFreeze({
   opponentsVolume: 0.8,
   uiVolume: 0.7,
   tyreSkidOnset: 133,
+  // Round-2 breadth audio row (settingsScreen Mute; game.js M key). Stock
+  // AC has no mute row; persisted here so Options and session agree.
+  muted: false,
+  // Read by game.js (`settings.shadows !== false` gates shadow maps).
+  shadows: true,
+  // Photo mode (photoMode.js reads/writes these flat keys). photoFov null
+  // = unset, so photo mode falls back to the driving fov as before.
+  photoFov: null, photoRoll: 0, photoGrid: false, photoLetterbox: false,
+  photoCaptureScale: 1, photoFlySpeed: 14,
+  // Minimap widget (minimap.js applySettings; defaults = its ctor).
+  minimap: { size: 180, opacity: 1, rotationMode: 'north', sectorColors: true },
   video: {
     resolution: 'native', renderingMode: 'single', fullscreen: true,
     vsync: false, framerateLimit: 0, anisotropic: 8, msaa: 2,
@@ -85,14 +186,51 @@ export const DEFAULT_SETTINGS = deepFreeze({
     gForceLongitudinal: 1.4, cameraShake: 1, appOverlapping: false,
     timeGap: true, lockHorizon: false, hideArms: false,
     lockVirtualWheel: false, hideVirtualWheel: false, virtualWheelLimit: 270,
+    // Round-2 breadth (T8-A3, additive): CM Display/System extras
+    // (settings-deep SS1.5), skidmarks/exposure (engine has both),
+    // virtual mirror, triple-screen numerics (SS1.3), skybox reflection.
+    // settingsScreen applies the ones the engine supports live and
+    // labels the rest as placeholders in-row.
+    refreshRateHz: 0, fixResolutionAutomatically: false, renderScale: 100,
+    shadows: true, maxFrameLatency: 0, mipLodBias: 0,
+    skidmarks: 'high', skidmarkLifetime: 240, exposure: 100,
+    virtualMirror: false,
+    tripleScreenWidth: 60, tripleBezel: 1, tripleSideAngle: 45,
+    tripleDistance: 60,
+    skyboxReflection: 150, carReflections: true, mirrorFov: 60,
   },
   profile: { name: '', nationality: '', team: '' },
-  general: { language: 'en', ignoreDisplayScaling: false },
+  general: {
+    language: 'en', ignoreDisplayScaling: false, showDriverNames: true,
+    // AC General > UI Modules (settings-deep SS6): ticked apps load next
+    // session. Keys mirror apps.js APP_IDS.
+    uiModules: {
+      standings: true, relative: true, tyres: true, damage: true,
+      pedals: true, session: true, gears: true, inputs: true,
+    },
+  },
+  // Minimap prefs (minimap.js applySettings shape: size is a multiplier
+  // of its 180px base, opacity 0..1, rotationMode north|heading).
+  minimap: { size: 1, opacity: 1, rotationMode: 'north' },
   // input.js honours steerRate/steerSensitivity/steerExpo/gamepadDeadzone/
   // rumble under settings.input (see _optionAny).
   input: {
     method: 'keyboard', steerRate: 1, steerSensitivity: 1, steerExpo: 0.6,
     gamepadDeadzone: 0.12, rumble: 1, mouseSteering: false, mouseSpeed: 0.1,
+    // Round-2 breadth Advanced rows (settingsScreen BREADTH_SPEC; recon
+    // settings-deep.md SS3.4 wheel / SS3.5 gamepad / SS3.6 keyboard).
+    // Defaults/ranges are exactly the UI spec so the breadth2 sidecar in
+    // settingsScreen.js can be deleted: these now persist via saveSettings.
+    // input.js already consumes triggerDeadzone/triggerSaturation/pedalRate;
+    // FFB/deadzone/gamma rows have no consumer yet (no wheel FFB path).
+    steerDeadzone: 0, throttleDeadzone: 0, brakeDeadzone: 0,
+    triggerDeadzone: 0.05, triggerSaturation: 0.98, speedSensitivity: 0,
+    steerFilter: 0, brakeGamma: 1, throttleGamma: 1, pedalRate: 1,
+    oppositeLockSpeed: 2.5, steerReturnRate: 1.8, wheelRotation: 900,
+    ffbGain: 100, ffbFilter: 0, ffbDamper: 100, ffbMinForce: 0,
+    ffbKerb: 0, ffbRoad: 0, ffbSlip: 0, ffbAbs: 0,
+    ffbInvert: false, ffbEnhancedUndersteer: false, ffbHalfRate: false,
+    combineKeyboard: true, mousePedals: false,
   },
   quality: 'medium', // perf: high (SSGI/4K shadows/god rays) is opt-in
   timeOfDay: 'noon',
@@ -325,6 +463,18 @@ export function validateSettings(input) {
 
     if (isPlainObject(input.assists)) {
       const a = input.assists;
+      // Preset-only input ({preset:'gamer'} with no matrix rows) applies
+      // the preset; when rows are present they win and `preset` is
+      // re-derived below, so the stored id can never contradict the rows.
+      const presetId = enumOr(a.preset, ASSIST_PRESET_IDS, null);
+      const rowKeys = Object.keys(assistPresetValues('racer'));
+      if (presetId && presetId !== 'custom'
+        && !rowKeys.some((k) => Object.prototype.hasOwnProperty.call(a, k))) {
+        applyAssistPreset(out.assists, presetId);
+      }
+      // Fallbacks are the (possibly preset-applied) current values, not
+      // the raw defaults, so preset-only input is not overwritten below.
+      const base = { ...out.assists };
       // Tri-state wins when present; legacy boolean-only saves (and
       // select.js's 4-field assists object) derive the mode from the bool.
       for (const [modeKey, boolKey] of [['absMode', 'abs'], ['tcMode', 'tc']]) {
@@ -337,17 +487,26 @@ export function validateSettings(input) {
           out.assists[modeKey] = a[boolKey] ? 'on' : 'off';
         }
       }
-      out.assists.autoGear = boolOr(a.autoGear, d.assists.autoGear);
-      out.assists.autoClutch = boolOr(a.autoClutch, d.assists.autoClutch);
-      out.assists.autoBlip = boolOr(a.autoBlip, d.assists.autoBlip);
-      out.assists.idealLine = boolOr(a.idealLine, d.assists.idealLine);
-      out.assists.stability = clampNumber(a.stability, 0, 1, d.assists.stability);
-      out.assists.damage = clampNumber(a.damage, 0, 1, d.assists.damage);
-      out.assists.fuelConsumption = boolOr(a.fuelConsumption, d.assists.fuelConsumption);
-      out.assists.tyreWear = clampInt(a.tyreWear, 0, 3, d.assists.tyreWear);
-      out.assists.tyreBlankets = boolOr(a.tyreBlankets, d.assists.tyreBlankets);
-      out.assists.slipstream = clampInt(a.slipstream, 1, 5, d.assists.slipstream);
-      out.assists.penalties = boolOr(a.penalties, d.assists.penalties);
+      out.assists.autoGear = boolOr(a.autoGear, base.autoGear);
+      out.assists.autoClutch = boolOr(a.autoClutch, base.autoClutch);
+      out.assists.autoBlip = boolOr(a.autoBlip, base.autoBlip);
+      out.assists.idealLine = boolOr(a.idealLine, base.idealLine);
+      out.assists.stability = clampNumber(a.stability, 0, 1, base.stability);
+      out.assists.damage = clampNumber(a.damage, 0, 1, base.damage);
+      out.assists.fuelConsumption = boolOr(a.fuelConsumption, base.fuelConsumption);
+      out.assists.tyreWear = clampInt(a.tyreWear, 0, 3, base.tyreWear);
+      out.assists.tyreBlankets = boolOr(a.tyreBlankets, base.tyreBlankets);
+      out.assists.slipstream = clampInt(a.slipstream, 1, 5, base.slipstream);
+      out.assists.penalties = boolOr(a.penalties, base.penalties);
+      // CM-style multiplier rows (round-2 breadth; ranges = UI sliders).
+      // Independent of the preset matrix: they never flip preset->Custom.
+      out.assists.damageMultiplier = clampNumber(
+        a.damageMultiplier, 0, 2, base.damageMultiplier);
+      out.assists.fuelMultiplier = clampNumber(
+        a.fuelMultiplier, 0, 3, base.fuelMultiplier);
+      out.assists.tyreWearMultiplier = clampNumber(
+        a.tyreWearMultiplier, 0, 3, base.tyreWearMultiplier);
+      out.assists.preset = assistPresetFor(out.assists);
     }
 
     out.camera = enumOr(input.camera, CAMERA_MODES, d.camera);
@@ -405,6 +564,26 @@ export function validateSettings(input) {
       ov.lockVirtualWheel = boolOr(v.lockVirtualWheel, dv.lockVirtualWheel);
       ov.hideVirtualWheel = boolOr(v.hideVirtualWheel, dv.hideVirtualWheel);
       ov.virtualWheelLimit = clampNumber(v.virtualWheelLimit, 0, 900, dv.virtualWheelLimit);
+      // Round-2 breadth fields (additive, see DEFAULT_SETTINGS note).
+      ov.refreshRateHz = clampInt(v.refreshRateHz, 0, 360, dv.refreshRateHz);
+      ov.fixResolutionAutomatically = boolOr(
+        v.fixResolutionAutomatically, dv.fixResolutionAutomatically);
+      ov.renderScale = clampNumber(v.renderScale, 50, 200, dv.renderScale);
+      ov.shadows = boolOr(v.shadows, dv.shadows);
+      ov.maxFrameLatency = clampInt(v.maxFrameLatency, 0, 3, dv.maxFrameLatency);
+      ov.mipLodBias = clampNumber(v.mipLodBias, -2, 2, dv.mipLodBias);
+      ov.skidmarks = enumOr(v.skidmarks,
+        ['off', 'low', 'medium', 'high', 'maximum'], dv.skidmarks);
+      ov.skidmarkLifetime = clampNumber(v.skidmarkLifetime, 30, 600, dv.skidmarkLifetime);
+      ov.exposure = clampNumber(v.exposure, 50, 150, dv.exposure);
+      ov.virtualMirror = boolOr(v.virtualMirror, dv.virtualMirror);
+      ov.tripleScreenWidth = clampNumber(v.tripleScreenWidth, 30, 120, dv.tripleScreenWidth);
+      ov.tripleBezel = clampNumber(v.tripleBezel, 0, 10, dv.tripleBezel);
+      ov.tripleSideAngle = clampNumber(v.tripleSideAngle, 0, 90, dv.tripleSideAngle);
+      ov.tripleDistance = clampNumber(v.tripleDistance, 30, 200, dv.tripleDistance);
+      ov.skyboxReflection = clampNumber(v.skyboxReflection, 0, 200, dv.skyboxReflection);
+      ov.carReflections = boolOr(v.carReflections, dv.carReflections);
+      ov.mirrorFov = clampNumber(v.mirrorFov, 20, 120, dv.mirrorFov);
     }
 
     if (isPlainObject(input.profile)) {
@@ -417,6 +596,20 @@ export function validateSettings(input) {
       out.general.language = enumOr(input.general.language, LANGUAGES, d.general.language);
       out.general.ignoreDisplayScaling = boolOr(
         input.general.ignoreDisplayScaling, d.general.ignoreDisplayScaling);
+      out.general.showDriverNames = boolOr(
+        input.general.showDriverNames, d.general.showDriverNames);
+      if (isPlainObject(input.general.uiModules)) {
+        for (const id of Object.keys(d.general.uiModules)) {
+          out.general.uiModules[id] = boolOr(
+            input.general.uiModules[id], d.general.uiModules[id]);
+        }
+      }
+    }
+    if (isPlainObject(input.minimap)) {
+      out.minimap.size = clampNumber(input.minimap.size, 0.5, 1.5, d.minimap.size);
+      out.minimap.opacity = clampNumber(input.minimap.opacity, 0.2, 1, d.minimap.opacity);
+      out.minimap.rotationMode = enumOr(
+        input.minimap.rotationMode, ['north', 'heading'], d.minimap.rotationMode);
     }
     if (isPlainObject(input.input)) {
       const i = input.input; const di = d.input;

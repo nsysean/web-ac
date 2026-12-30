@@ -420,6 +420,9 @@ export function mount(rootEl, game) {
     const r = el('div', 'ac-set-row');
     const lab = el('div', 'ac-set-lab');
     lab.appendChild(el('div', 'ac-set-name', name));
+    // desc is the honesty label: rows the engine does not consume yet say
+    // so here instead of pretending (round-2 breadth, T8-A3).
+    if (desc) lab.appendChild(el('div', 'ac-set-desc', desc));
     r.append(control, lab);
     return r;
   }
@@ -520,10 +523,14 @@ export function mount(rootEl, game) {
     };
     const v = s.video;
 
-    // Video — AC top tabs Display | Effects | View | Reflections.
-    // World detail drives the persisted quality enum (real); the rest of
-    // Display/Effects/Reflections persist in settings.video (renderer does
-    // not consume them yet — flagged in reviewer REPORT).
+    // Video — AC top tabs Display | Effects | View | Reflections, plus
+    // CM Display/System extras and engine-backed rows (round-2 breadth
+    // T8-A3). Rows that can act live do so via applyLiveVideo() below
+    // (fullscreen API, canvas saturation/preset filter, shadow toggle +
+    // map size, texture anisotropy, smoke rate, skidmarks, virtual
+    // mirror, post quality, render scale, exposure); rows the engine
+    // cannot honour yet carry a placeholder desc instead of faking it.
+    // Everything persists through settings.video (schema in settings.js).
     const video = panel('video');
     const vTabs = el('div', 'ac-set-toptabs');
     vTabs.setAttribute('role', 'tablist');
@@ -561,6 +568,81 @@ export function mount(rootEl, game) {
       requestAnimationFrame(tick);
     });
     const QUALITY_BY_WORLD = { minimum: 'low', low: 'low', medium: 'medium', high: 'high', maximum: 'ultra' };
+    // Live-apply for video rows. Runs after commit() (setTimeout 0 in the
+    // setters) because game.applySettings()->applyQuality() resets pixel
+    // ratio / post quality / shadow state from the quality tier; this
+    // re-asserts the finer-grained video choices on top. Every step is
+    // guarded: menu backdrop may have no particles/skidmarks/post yet,
+    // in which case the persisted value is re-applied next settings visit.
+    const applyLiveVideo = (opts = {}) => {
+      try {
+        // Saturation + effect preset as a canvas filter (neutral = none).
+        const presetFilter = { default: '', photographic: 'contrast(1.08)',
+          natural: 'contrast(0.96)', sepia: 'sepia(0.55)' }[v.effectPreset] || '';
+        const sat = v.saturation !== 100 ? `saturate(${v.saturation / 100})` : '';
+        if (game.canvas) game.canvas.style.filter =
+          [sat, presetFilter].filter(Boolean).join(' ');
+        // game.js applyQuality reads top-level settings.shadows.
+        s.shadows = v.shadows;
+        const r = game.renderer;
+        if (r) {
+          if (opts.exposure) r.toneMappingExposure = v.exposure / 100;
+          if (opts.renderScale) {
+            const cap = { low: 0.6, medium: 1, high: 1.5, ultra: 2 }[s.quality] || 1;
+            const base = Math.min(window.devicePixelRatio || 1, cap);
+            r.setPixelRatio(Math.max(0.25, base * v.renderScale / 100));
+            game.resize?.(true);
+          }
+          if (opts.post && game.post?.setQuality) {
+            // PostFX: 'low' disables the pipeline (direct render).
+            const q = !v.postProcessing ? 'low'
+              : { low: 'low', medium: 'medium', high: 'high',
+                  veryHigh: 'high', ultra: 'high' }[v.overallQuality] || 'medium';
+            game.post.setQuality(q);
+          }
+        }
+        if ((opts.shadows || opts.anisotropic) && game.scene?.traverse) {
+          const px = { low: 512, medium: 1024, high: 2048, ultra: 4096 }[v.shadowResolution];
+          game.scene.traverse((o) => {
+            if (opts.shadows && o.isLight && o.shadow) {
+              if (px && o.shadow.mapSize.x !== px) {
+                o.shadow.mapSize.set(px, px);
+                if (o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
+              }
+            }
+            if (opts.anisotropic && o.material) {
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              for (const m of mats) {
+                if (m.map && m.map.anisotropy !== v.anisotropic) {
+                  m.map.anisotropy = v.anisotropic; m.map.needsUpdate = true;
+                }
+              }
+            }
+          });
+          if (opts.shadows && r) {
+            r.shadowMap.enabled = v.shadows && s.quality !== 'low';
+            r.shadowMap.needsUpdate = true;
+          }
+        }
+        if (opts.smoke && game.particles) {
+          game.particles.rateScale = { off: 0, low: 0.36, medium: 0.62,
+            high: 1, maximum: 1.28 }[v.smoke] ?? 0.62;
+        }
+        if (opts.skidmarks && game.skidmarks) {
+          const on = v.skidmarks !== 'off';
+          game.skidmarks.marksEnabled = on;
+          if (game.skidmarks.group) game.skidmarks.group.visible = on;
+          game.skidmarks.markLifetimeS = v.skidmarkLifetime;
+        }
+        if (opts.mirror && game.cameraRig) {
+          game.cameraRig.virtualMirror = v.virtualMirror;
+        }
+      } catch { /* live-apply must never break the settings UI */ }
+    };
+    const live = (opts) => () => setTimeout(() => applyLiveVideo(opts), 0);
+    // Restore persisted live choices (filter/shadows/smoke/skid/mirror).
+    setTimeout(() => applyLiveVideo(
+      { smoke: true, skidmarks: true, mirror: true }), 0);
     vBodies.display.body.append(
       el('p', 'ac-set-advisory',
         'We advise you to check your video card control panel and set all ' +

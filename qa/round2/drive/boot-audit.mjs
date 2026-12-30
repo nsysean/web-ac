@@ -28,10 +28,10 @@ function importsOf(file) {
   const src = read(file).toString('utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')           // block comments (vendor docs)
     .replace(/^\s*\/\/.*$/gm, '');              // line comments
-  const specs = new Set();
-  for (const m of src.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/g)) specs.add(m[1]);
-  for (const m of src.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)) specs.add(m[1]); // boot-path dynamics
-  return [...specs];
+  const statik = new Set(), dynamic = new Set();
+  for (const m of src.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/g)) statik.add(m[1]);
+  for (const m of src.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)) dynamic.add(m[1]);
+  return { statik: [...statik], dynamic: [...dynamic] };
 }
 const resolve = (from, spec) => {
   if (importmap.imports[spec]) return importmap.imports[spec].replace(/^\.\//, '');
@@ -41,9 +41,15 @@ const resolve = (from, spec) => {
 const depth = new Map([[entry, 0]]);
 const queue = [entry];
 const unresolved = [];
+const lazyDynamics = []; // dynamic imports outside main.js: fetched later, non-blocking
 while (queue.length) {
   const f = queue.shift();
-  for (const spec of importsOf(f)) {
+  const { statik, dynamic } = importsOf(f);
+  // Only main.js dynamics are on the boot-to-menu path; others (cameraEffects
+  // in CameraRig ctor, hud touchControls, setupScreen->physics/setup) fire
+  // later / fire-and-forget and must not inflate the menu payload.
+  if (f !== entry) for (const spec of dynamic) lazyDynamics.push(`${f} -> ${spec}`);
+  for (const spec of [...statik, ...(f === entry ? dynamic : [])]) {
     const r = resolve(f, spec);
     if (!r || !existsSync(join(ROOT, r))) { unresolved.push(`${f} -> ${spec}`); continue; }
     if (!depth.has(r)) { depth.set(r, depth.get(f) + 1); queue.push(r); }
@@ -90,6 +96,7 @@ console.log('WEB-AC boot audit (static; wire = gzip-9)');
 console.log(`index refs: ${htmlRefs.join(', ')}`);
 console.log(`importmap: ${JSON.stringify(importmap.imports)}`);
 console.log(`module graph: ${modules.length} JS files, max discovery depth ${Math.max(...depth.values())}, unresolved: ${unresolved.length ? unresolved.join('; ') : 'none'}`);
+console.log(`lazy dynamic imports (not to menu): ${lazyDynamics.join('; ') || 'none'}`);
 console.log(`preloadAssets awaited in main.js: ${awaited} | sunset-only HDRI preload: ${sunsetOnly}`);
 console.log(`absolute-path refs in boot graph: ${absHits.length ? absHits.join('; ') : 'none'}`);
 console.log('');

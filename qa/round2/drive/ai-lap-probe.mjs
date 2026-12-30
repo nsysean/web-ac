@@ -43,7 +43,8 @@ const { resolveCollisions } = await import('../../../src/physics/collision.js');
 
 // ---------------------------------------------------------------- args
 const argv = process.argv.slice(2);
-const opt = { car: 'bmw-z4-gt3', skills: [0.98, 0.88], seed: 8919, json: false };
+const opt = { car: 'bmw-z4-gt3', skills: [0.98, 0.88], seed: 8919, json: false,
+  trace: 0, maxT: 900 };
 const trackIds = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -51,6 +52,8 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--skill') opt.skills = argv[++i].split(',').map(Number);
   else if (a === '--seed') opt.seed = Number(argv[++i]);
   else if (a === '--json') opt.json = true;
+  else if (a === '--trace') opt.trace = Number(argv[++i]); // print every N sim-seconds
+  else if (a === '--max-t') opt.maxT = Number(argv[++i]);
   else trackIds.push(a);
 }
 const defs = trackIds.length
@@ -79,7 +82,7 @@ function runLap(track, trackDef, skill) {
     carDef, aggression: 0.5, seed: opt.seed, trackWidth: trackDef.width,
   });
 
-  const FRAME = 1 / 60, PHYS = 1 / 120, MAX_T = 900;
+  const FRAME = 1 / 60, PHYS = 1 / 120, MAX_T = opt.maxT;
   let surf = track.sampleSurface(vehicle.state.x, vehicle.state.z);
   let prevProg = surf.progress;
   // Unwrapped progress; grid slot sits behind the line, so start negative.
@@ -116,6 +119,12 @@ function runLap(track, trackDef, skill) {
       }
     }
     t += FRAME;
+    if (opt.trace && Math.abs(t / opt.trace - Math.round(t / opt.trace)) < FRAME / opt.trace / 2) {
+      console.log(`  t=${t.toFixed(0)} prog=${surf.progress.toFixed(3)} lat=${surf.lateral.toFixed(1)} ` +
+        `${surf.surface} kmh=${st.speedKmh.toFixed(0)} tgt=${(ai.debug.targetSpeed * 3.6).toFixed(0)} ` +
+        `mode=${ai.debug.mode} steer=${input.steer.toFixed(2)} thr=${input.throttle.toFixed(2)} ` +
+        `brk=${input.brake.toFixed(2)} gear=${st.gear} lineDist=${ai.debug.lineDist.toFixed(1)}`);
+    }
     if (!Number.isFinite(st.x + st.z + st.speedKmh)) { nan = true; break; }
     topKmh = Math.max(topKmh, st.speedKmh);
 

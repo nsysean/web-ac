@@ -172,9 +172,12 @@ const WEATHER_PRESETS = {
 };
 
 const QUALITY = {
-  high:   { shadow: 2048, rain: 1500, stars: 900, clouds: 140, shadowExtent: 65 }, // perf: 4K shadow map was a frame killer
-  medium: { shadow: 1024, rain: 900,  stars: 550, clouds: 95,  shadowExtent: 58 },
-  low:    { shadow: 0,    rain: 400,  stars: 300, clouds: 55,  shadowExtent: 0 },
+  // Sky/cloud counts are near-free (points / 80-tri puffs / 2-tri shadow
+  // quads), so even low gets a real cloud layer, stars and fake cloud
+  // shadows — low has no shadow map, so the fake shadows matter most there.
+  high:   { shadow: 2048, rain: 1500, stars: 1400, clouds: 160, cloudShadows: 32, shadowExtent: 65 }, // perf: 4K shadow map was a frame killer
+  medium: { shadow: 1024, rain: 900,  stars: 850,  clouds: 110, cloudShadows: 24, shadowExtent: 58 },
+  low:    { shadow: 0,    rain: 400,  stars: 450,  clouds: 70,  cloudShadows: 16, shadowExtent: 0 },
 };
 
 // Weather presets that read as full cloud cover / murk for the HDRI pick.
@@ -290,8 +293,12 @@ function discTexture() {
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
     const dx = (x / (s - 1)) * 2 - 1, dy = (y / (s - 1)) * 2 - 1;
     const d = Math.sqrt(dx * dx + dy * dy);
-    const core = clamp((0.34 - d) / 0.06, 0, 1);          // hard-ish disc
-    const halo = Math.pow(clamp(1 - d, 0, 1), 2.4) * 0.55; // glow falloff
+    // Small core + tight halo: the old 0.34 core at discScale 120-165 m /
+    // 820 m read as a big grey disc washing out the pre-HDRI sky. The crisp
+    // sun disc itself now lives in the sky shader; this sprite is halo only
+    // (and doubles as the soft alpha for mist + fake cloud shadows).
+    const core = clamp((0.16 - d) / 0.05, 0, 1);
+    const halo = Math.pow(clamp(1 - d, 0, 1), 3.2) * 0.42; // glow falloff
     const a = clamp(core + halo, 0, 1);
     const i = (y * s + x) * 4;
     data[i] = data[i + 1] = data[i + 2] = 255;
@@ -475,19 +482,32 @@ export class Environment {
     scene.background = this._bg;
     scene.fog = new THREE.FogExp2(0xbcd3e6, 0.0007);
 
-    // ---- sky dome (original gradient + sun-glow shader) --------------------
+    // ---- sky dome: procedural gradient + sun disc + cloud layer -----------
+    // This is what the player sees from race start until the lazy HDRI
+    // (5-7 MB) lands, and permanently when offline/headless — so it has to
+    // stand on its own: saturated 3-stop gradient, crisp shader sun/moon
+    // disc (not the old grey sprite blob), fbm cloud deck with sun-forward
+    // scattering, horizon haze band. When the HDRI arrives the dome fades
+    // out over ~1.2 s (uOpacity) instead of popping.
+    this._hdriFade = 0; // 0 = procedural dome, 1 = HDRI background
     this._skyUniforms = {
       uTop: { value: new THREE.Color(0x2f6fd0) },
       uHorizon: { value: new THREE.Color(0xbcd9ef) },
       uBottom: { value: new THREE.Color(0x6b7a66) },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uSunCol: { value: new THREE.Color(0xfff2dd) },
-      uGlow: { value: 0.5 },
+      uCloudCol: { value: new THREE.Color(0xffffff) },
+      uGlow: { value: 0.5 },      // sun disc/halo strength (cloud-occluded)
+      uCloudAmt: { value: 0.1 },  // 0..1 coverage from weather preset
+      uCloudOp: { value: 0.5 },
+      uTime: { value: 0 },
+      uOpacity: { value: 1 },
     };
     const skyMat = new THREE.ShaderMaterial({
       uniforms: this._skyUniforms,
       side: THREE.BackSide,
       depthWrite: false,
+      transparent: true,
       fog: false,
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -498,18 +518,57 @@ export class Environment {
         }`,
       fragmentShader: /* glsl */`
         varying vec3 vDir;
-        uniform vec3 uTop, uHorizon, uBottom, uSunCol;
+        uniform vec3 uTop, uHorizon, uBottom, uSunCol, uCloudCol;
         uniform vec3 uSunDir;
-        uniform float uGlow;
+        uniform float uGlow, uCloudAmt, uCloudOp, uTime, uOpacity;
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                     mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.55 * vnoise(p);
+          v += 0.30 * vnoise(p * 2.13 + 17.3);
+          v += 0.15 * vnoise(p * 4.41 + 41.7);
+          return v;
+        }
         void main() {
-          float h = clamp(vDir.y, -1.0, 1.0);
+          vec3 dir = normalize(vDir);
+          float h = clamp(dir.y, -1.0, 1.0);
+          // 3-stop gradient: horizon -> mid -> zenith, so the upper sky
+          // stays saturated blue instead of washing to horizon grey.
+          vec3 mid = mix(uHorizon, uTop, 0.55);
           vec3 col = h >= 0.0
-            ? mix(uHorizon, uTop, pow(h, 0.55))
+            ? mix(mix(uHorizon, mid, smoothstep(0.0, 0.18, h)),
+                  uTop, smoothstep(0.12, 0.65, h))
             : mix(uHorizon, uBottom, pow(-h, 0.6));
-          float s = max(dot(normalize(vDir), normalize(uSunDir)), 0.0);
-          col += uSunCol * (pow(s, 350.0) * 0.9 + pow(s, 18.0) * 0.28
-                            + pow(s, 3.0) * 0.10) * uGlow;
-          gl_FragColor = vec4(col, 1.0);
+          // Horizon haze band the track edge dissolves into.
+          col = mix(col, uHorizon, exp(-abs(h) * 14.0) * 0.45);
+          float s = max(dot(dir, normalize(uSunDir)), 0.0);
+          // Cloud deck: fbm on a projected plane, coverage from weather,
+          // faded at the horizon, sun-lit toward the sun (forward scatter),
+          // darker base away from it. Drifts slowly with uTime.
+          if (h > -0.02 && uCloudAmt > 0.01) {
+            vec2 cp = dir.xz / (abs(h) + 0.22);
+            float n = fbm(cp * 1.35 + vec2(uTime * 0.004, uTime * 0.0016));
+            float cover = smoothstep(1.0 - uCloudAmt * 0.92,
+                                     1.0 - uCloudAmt * 0.92 + 0.34, n);
+            float fade = smoothstep(-0.02, 0.14, h);
+            vec3 cloudLit = uCloudCol * (0.82 + 0.55 * pow(s, 3.0));
+            vec3 cloudShade = uCloudCol * 0.72;
+            vec3 cloudCol = mix(cloudShade, cloudLit, clamp(n * 1.15 - 0.12, 0.0, 1.0));
+            col = mix(col, cloudCol, cover * fade * uCloudOp * 0.88);
+          }
+          // Sun/moon: crisp disc (~1.1 deg radius, game-exaggerated) over a
+          // tight halo — no broad grey wash. uGlow carries cloud occlusion.
+          float disc = smoothstep(0.99972, 0.99988, s);
+          col += uSunCol * (disc * 1.6 + pow(s, 700.0) * 0.85
+                            + pow(s, 90.0) * 0.22 + pow(s, 7.0) * 0.07) * uGlow;
+          gl_FragColor = vec4(col, uOpacity);
           #include <colorspace_fragment>
         }`,
     });
@@ -528,26 +587,78 @@ export class Environment {
     this._disc.renderOrder = -9;
     this.group.add(this._disc);
 
-    // ---- stars ---------------------------------------------------------------
+    // ---- stars: per-star size/phase shader points + Milky-Way band ---------
+    // Visible at dusk/night/midnight over BOTH the procedural dome and the
+    // night HDRI (opacity from the time/weather presets: cloud/fog kill
+    // them). ~35% cluster along a tilted great-circle band; sizes follow a
+    // bright-few/dim-many distribution; each star twinkles on its own phase.
     const rng = mulberry32(0x5eed);
     const starPos = new Float32Array(q.stars * 3);
     const starCol = new Float32Array(q.stars * 3);
+    const starSize = new Float32Array(q.stars);
+    const starPhase = new Float32Array(q.stars);
     const tint = new THREE.Color();
+    const bandN = new THREE.Vector3(0.45, 0.62, -0.64).normalize(); // band plane normal
+    const sv = new THREE.Vector3();
     for (let i = 0; i < q.stars; i++) {
       // Upper hemisphere, biased away from the horizon haze.
       const az = rng() * Math.PI * 2;
-      const y = 0.06 + Math.pow(rng(), 0.7) * 0.94;
-      const r = Math.sqrt(Math.max(0, 1 - y * y)) * 845;
-      starPos.set([Math.cos(az) * r, y * 845, Math.sin(az) * r], i * 3);
-      tint.setHSL(0.6 + rng() * 0.08, rng() * 0.5, 0.72 + rng() * 0.28);
+      const y = 0.05 + Math.pow(rng(), 0.7) * 0.95;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      sv.set(Math.cos(az) * r, y, Math.sin(az) * r);
+      if (rng() < 0.35) { // pull toward the Milky-Way band plane
+        sv.addScaledVector(bandN, -sv.dot(bandN) * (0.72 + rng() * 0.2));
+        if (sv.y < 0.04) sv.y = 0.04 + rng() * 0.1;
+        sv.normalize();
+      }
+      starPos.set([sv.x * 845, sv.y * 845, sv.z * 845], i * 3);
+      // Warm/cool mix, mostly near-white.
+      tint.setHSL(rng() < 0.25 ? 0.09 : 0.6 + rng() * 0.08,
+        rng() * 0.45, 0.7 + rng() * 0.3);
       starCol.set([tint.r, tint.g, tint.b], i * 3);
+      starSize[i] = 1.1 + Math.pow(rng(), 3.2) * 2.6; // px at 1x pixel ratio
+      starPhase[i] = rng() * Math.PI * 2;
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
-    this._starMat = new THREE.PointsMaterial({
-      size: 1.6, sizeAttenuation: false, vertexColors: true,
-      transparent: true, opacity: 0, depthWrite: false, fog: false,
+    starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSize, 1));
+    starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhase, 1));
+    this._starUniforms = {
+      uOpacity: { value: 0 },
+      uTime: { value: 0 },
+      uPixelRatio: { value: 1 },
+    };
+    this._starMat = new THREE.ShaderMaterial({
+      uniforms: this._starUniforms,
+      transparent: true, depthWrite: false, fog: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */`
+        attribute float aSize;
+        attribute float aPhase;
+        varying vec3 vCol;
+        varying float vFade;
+        uniform float uTime, uPixelRatio;
+        void main() {
+          vCol = color;
+          vFade = smoothstep(0.03, 0.22, normalize(position).y);
+          float tw = 0.82 + 0.18 * sin(uTime * (1.4 + fract(aPhase) * 1.8) + aPhase);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * tw * uPixelRatio;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */`
+        varying vec3 vCol;
+        varying float vFade;
+        uniform float uOpacity;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float a = smoothstep(1.0, 0.15, d) * uOpacity * vFade;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(vCol, a);
+          #include <colorspace_fragment>
+        }`,
+      vertexColors: true,
     });
     this._stars = new THREE.Points(starGeo, this._starMat);
     this._stars.frustumCulled = false;
@@ -572,16 +683,46 @@ export class Environment {
         }
       }
     }
+    // Lambert (sun-shaded tops, darker bellies) + faint emissive lift so
+    // puffs read white, not flat grey, over both dome and HDRI. Per-instance
+    // tint breaks up the uniform-blob look.
     this._cloudMat = new THREE.MeshLambertMaterial({
       color: 0xffffff, transparent: true, opacity: 0.55,
-      depthWrite: false, emissive: 0x222831,
+      depthWrite: false, emissive: 0x2a3038,
     });
     this._clouds = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 1), this._cloudMat, q.clouds);
     this._clouds.frustumCulled = false;
     this._clouds.renderOrder = -8;
+    {
+      const cTint = new THREE.Color();
+      for (let i = 0; i < q.clouds; i++) {
+        const v = 0.86 + rng() * 0.14;
+        cTint.setRGB(v, v * (0.985 + rng() * 0.015), v * (0.96 + rng() * 0.03));
+        this._clouds.setColorAt(i, cTint);
+      }
+      if (this._clouds.instanceColor) this._clouds.instanceColor.needsUpdate = true;
+    }
     this._cloudDrift = 0;
     this.group.add(this._clouds);
+
+    // ---- fake cloud shadows: soft dark quads drifting over the ground ----
+    // 2 tris each, radial-alpha texture, offset from their cloud along the
+    // sun direction (capped), same wind drift/wrap as the puffs. This is
+    // the moving light/dark patchwork AC/CSP shows under broken cloud —
+    // and on low (no shadow map) it is the only cloud-ground cue. Opacity
+    // scales with coverage x shadow strength, so heavy overcast = broad
+    // faint murk, light clouds = distinct moving patches, night = off.
+    this._cloudShadowMat = new THREE.MeshBasicMaterial({
+      map: this._discMat.map, color: 0x0a1018, transparent: true,
+      opacity: 0, depthWrite: false, fog: false,
+    });
+    this._cloudShadows = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(2, 2), this._cloudShadowMat, q.cloudShadows);
+    this._cloudShadows.frustumCulled = false;
+    this._cloudShadows.renderOrder = 2; // over opaque ground, under HUD/fx
+    this._cloudShadows.visible = false;
+    this.group.add(this._cloudShadows);
 
     // ---- rain: slanted line streaks in a box around the camera ---------------
     this._rainMax = q.rain;
@@ -783,9 +924,11 @@ export class Environment {
     };
     const horizon = grey(t.horizon);
     const nightLike = this.isNightLike(t);
+    // Clouds stay near-white in daylight (sun-lit), only storm/fog presets
+    // go properly dark; the old 0x59626e + horizon mix read as grey blobs.
     const cloudCol = new THREE.Color(0xffffff)
-      .lerp(new THREE.Color(0x59626e), w.cloudDark)
-      .lerp(new THREE.Color(t.horizon), nightLike ? 0.55 : 0.22);
+      .lerp(new THREE.Color(0x707a87), w.cloudDark)
+      .lerp(new THREE.Color(t.horizon), nightLike ? 0.5 : 0.1);
 
     // HDRI IBL already carries strong diffuse+specular sky light, so direct
     // fill lights are cut back to avoid a washed-out, overbright image.

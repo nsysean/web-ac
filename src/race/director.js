@@ -68,6 +68,47 @@
 //             config.laps counted laps if laps > 0, else runs open-ended.
 //   quali     no countdown; timed session (config.qualiMinutes, default 5),
 //             best valid lap decides the order; ends when the clock expires.
+//   drift     solo, no lights (explicit countdownSec honoured). Clock
+//             config.driftTimeSec/timeLimitSec (default 60; 0 = open).
+//             Ends at clock 0 once no chain is alive, at config.laps cap,
+//             on scorer finish, or target if finishOnTarget. Score/chain/
+//             combo/level from config.scorer (see below) or the built-in
+//             FITTED fallback scorer (recon modes/drift-scoring-deep).
+//   timeattack solo, no lights. 3 gates/lap (S/F + config.gates, default
+//             thirds — track checkpoints are NOT used). Lap 1 calibrates;
+//             later gates pay points+time for sector improvement (fallback
+//             formula FITTED to recon anchors). Ends at clock 0 / lap cap /
+//             scorer finish. NOTE: no longer aliased to timetrial.
+//   drag      countdown = staging + tree (config.tree 'pro' 0.400 s all
+//             ambers | 'sportsman' 0.500 s steps; random stage hold).
+//             Movement before green = false start / red light (foul).
+//             config.dragDistanceM (default 402.336 = 1/4 mi), RT/ET/
+//             trap/splits, heads-up winner = lowest RT+ET (dialInMs
+//             optional bracket). config.bestOf/rounds: series wins are
+//             tracked; director.nextRound() re-arms after a round.
+//   career / special (config.mode or config.career/config.special object):
+//             passthrough wrapper — underlying session is event.type/mode
+//             (default race); career/special/eventConfig/targets are kept
+//             verbatim-ish and echoed in lapInfo/modeState/sessionEnd,
+//             with medal (gold/silver/bronze) + championshipPoints derived.
+//             Nested per-mode config config.drift/timeattack/drag{...} and
+//             config.modeConfig{...} supply defaults; flat config wins.
+//
+// Scoring hookup (defensive): config.scorer | modeScorer | scoring |
+// scorekeeper (object, or factory fn(config)->object; config.createScorer
+// also a factory). A scorer may implement update(dt, ctx) returning a
+// snapshot {score|points, chain|bonus, combo, level, timeRemainingMs|Sec,
+// addTimeSec|bonusTimeSec, finished|done, winnerIndex, entries:[{index,
+// score,...}], events:[{type,...}]}, and/or snapshot()/getState()/state,
+// start(ctx), onEvent(ev) (director events are forwarded), reset().
+// Scorer events are re-emitted via onEvent with source:'scorer'. A scorer
+// that throws is disabled and the fallback flow takes over — it can never
+// kill the session. config.onScore(snapshot) is called per tick, guarded.
+// director.modeState / .score / .medal / .targets / .tree / .winnerIndex /
+// .modeWarnings expose the mode layer; standings/lapInfo rows carry
+// score/points/chain/combo/level + drag fields. New events: 'bank',
+// 'chainVoid', 'levelUp', 'checkpoint' (TA gate), 'timeAttackCalibrated',
+// 'tree', 'staged', 'falseStart', 'dragLaunch', 'dragFinish', 'dragResult'.
 //
 // Lap counting: progress is unwrapped per entry (totalProgress =
 // lapsOffset + progress). Cars gridded behind the line (progress > 0.5)
@@ -128,12 +169,42 @@ function finite(v, fallback = null) {
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 function frac(v) { return ((v % 1) + 1) % 1; }
 
-function normalizeMode(mode) {
+export const DIRECTOR_MODES = Object.freeze([
+  'practice', 'timetrial', 'race', 'quali', 'drift', 'timeattack', 'drag',
+]);
+
+export function normalizeMode(mode) {
   const m = String(mode || 'race').toLowerCase().replace(/[\s_-]/g, '');
-  if (m === 'practice' || m === 'freepractice') return 'practice';
-  if (m === 'timetrial' || m === 'hotlap' || m === 'timeattack') return 'timetrial';
-  if (m === 'quali' || m === 'qualifying' || m === 'qualification') return 'quali';
+  if (m === 'practice' || m === 'freepractice' || m === 'trackday') return 'practice';
+  if (m === 'timetrial' || m === 'hotlap') return 'timetrial';
+  if (m === 'quali' || m === 'qualifying' || m === 'qualification'
+    || m === 'weekend' || m === 'raceweekend') return 'quali';
+  if (m === 'drift' || m === 'drifting') return 'drift';
+  if (m === 'timeattack' || m === 'ta') return 'timeattack';
+  if (m === 'drag' || m === 'dragrace' || m === 'dragracing') return 'drag';
+  // Session-kind wrappers, resolved to an underlying mode in the ctor.
+  if (m === 'career' || m === 'championship') return 'career';
+  if (m === 'special' || m === 'specialevent' || m === 'specialevents') return 'special';
   return 'race'; // 'race', 'quickrace', anything unknown
+}
+
+const SCORE_MODES = new Set(['drift', 'timeattack']);
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+function pick(...vals) {
+  for (const v of vals) if (v !== undefined && v !== null) return v;
+  return undefined;
+}
+// Medal targets {bronze,silver,gold} (or [bronze,silver,gold]); null if empty.
+function sanitizeTargets(raw) {
+  const src = Array.isArray(raw)
+    ? { bronze: raw[0], silver: raw[1], gold: raw[2] } : raw;
+  if (!isObj(src)) return null;
+  const out = {
+    bronze: finite(src.bronze), silver: finite(src.silver),
+    gold: finite(src.gold),
+  };
+  return out.bronze === null && out.silver === null && out.gold === null
+    ? null : out;
 }
 
 // Checkpoints as sorted unique progress values strictly inside the lap.
@@ -262,12 +333,88 @@ export class RaceDirector {
   constructor(config = {}, track = {}, entries = []) {
     this.config = config || {};
     this.track = track || {};
-    this.mode = normalizeMode(this.config.mode);
+    // Career/special passthrough: wrapper objects are kept for results /
+    // unlock logic upstream; the session itself runs the event's mode.
+    this.requestedMode = this.config.mode ?? null;
+    this.career = isObj(this.config.career) ? { ...this.config.career } : null;
+    this.special = isObj(this.config.special) ? { ...this.config.special } : null;
+    const eventCfg = pick(this.config.event, this.config.careerEvent,
+      this.config.specialEvent);
+    this.eventConfig = isObj(eventCfg) ? { ...eventCfg } : null;
+    let mode = normalizeMode(pick(this.config.mode,
+      this.eventConfig?.type, this.eventConfig?.mode,
+      this.career?.type, this.special?.type));
+    this.sessionKind = mode === 'career' || mode === 'special' ? mode
+      : this.career ? 'career' : this.special ? 'special' : null;
+    if (mode === 'career' || mode === 'special') {
+      mode = normalizeMode(pick(this.eventConfig?.type, this.eventConfig?.mode,
+        this.career?.eventType, this.special?.eventType, 'race'));
+      if (mode === 'career' || mode === 'special') mode = 'race';
+    }
+    this.mode = mode;
+    this.modeConfig = {
+      ...(isObj(this.config[mode]) ? this.config[mode] : {}),
+      ...(isObj(this.config.modeConfig) ? this.config.modeConfig : {}),
+    };
+    const mc = (...keys) => {
+      for (const k of keys) {
+        const v = pick(this.config[k], this.modeConfig[k],
+          this.eventConfig?.[k]);
+        if (v !== undefined) return v;
+      }
+      return undefined;
+    };
+    this._mc = mc;
+    this.targets = sanitizeTargets(pick(this.config.targets,
+      this.config.medals, this.modeConfig.targets, this.eventConfig?.targets,
+      this.career?.targets, this.special?.targets));
+    this.targetPoints = finite(pick(mc('targetPoints', 'targetScore'),
+      SCORE_MODES.has(mode) ? this.targets?.gold : null));
+    this.finishOnTarget = mc('finishOnTarget') === true;
+    this.medalMetric = pick(mc('medalMetric'),
+      SCORE_MODES.has(mode) ? 'score'
+        : mode === 'timetrial' || mode === 'drag' ? 'time' : 'position');
+    this.modeWarnings = [];
+    this.winnerIndex = null;
+    this._scorer = null;
+    this._scorerFailed = false;
+    this._scorerStarted = false;
+    this._scorerFinished = false;
+    this._scoreSnapshot = null;
+    this._chainActive = false;
+    this._modeStarted = false;
+    this._modeDeadlineMs = null;
+    this._round = 1;
+    this._wins = {};
+    // Mode clock: drift defaults 60 s (explicit 0 = open-ended); TA gets a
+    // length-estimated calibration allowance, reset at calibration; drag
+    // has no session clock (per-run timeout in modeState instead).
+    const clockSec = finite(mc('driftTimeSec', 'timeAttackTimeSec',
+      'initialTimeSec', 'timeLimitSec', 'sessionTimeSec', 'timeSec'));
+    this._initialModeTimeMs = mode === 'drift'
+      ? (clockSec === null ? 60000 : clockSec > 0 ? clockSec * 1000 : null)
+      : mode === 'timeattack'
+        ? (clockSec !== null
+          ? (clockSec > 0 ? clockSec * 1000 : null) : undefined) // est. below
+        : null;
+    const hardCapSec = finite(mc('maxDurationSec', 'hardCapSec'));
+    this._hardCapMs = hardCapSec > 0 ? hardCapSec * 1000 : null;
+    this.dragDistanceM = clamp(finite(mc('dragDistanceM', 'distanceM',
+      'stripLengthM'), 402.336), 50, 5000);
+    this.treeType = mc('tree', 'treeType') === 'sportsman'
+      ? 'sportsman' : 'pro';
+    const roundsCfg = Math.floor(finite(mc('bestOf', 'rounds'), 1));
+    this.dragRounds = mode === 'drag' ? clamp(roundsCfg || 1, 1, 15) : 1;
+    this._tree = null;
+    this._staged = false;
+    this._stageWaitSec = 0;
 
     const lapsCfg = Math.floor(finite(this.config.laps, 0));
-    this.totalLaps = this.mode === 'race' ? (lapsCfg > 0 ? lapsCfg : 3)
-      : this.mode === 'timetrial' ? (lapsCfg > 0 ? lapsCfg : null)
-        : null; // practice / quali: open-ended laps
+    const lapCap = lapsCfg > 0 && lapsCfg < 999 ? lapsCfg : null;
+    this.lapCap = SCORE_MODES.has(mode) ? lapCap : null;
+    this.totalLaps = mode === 'race' ? (lapCap ?? 3)
+      : mode === 'timetrial' || SCORE_MODES.has(mode) ? lapCap
+        : null; // practice / quali / drag: no lap total
 
     const qualiMin = finite(
       this.config.qualiMinutes ?? this.config.qualifyingMinutes
@@ -306,7 +453,22 @@ export class RaceDirector {
     this.lengthM = lengthM > 100 ? lengthM : DEFAULT_LENGTH_M;
 
     this.pit = resolvePitGeometry(this.track, this.config, this.lengthM);
-    this.checkpoints = sanitizeCheckpoints(this.track.checkpoints, this.lengthM);
+    if (this._initialModeTimeMs === undefined) { // TA calibration allowance
+      this._initialModeTimeMs = clamp(this.lengthM / 35, 45, 240) * 1000;
+    }
+    if (this.mode === 'timeattack') {
+      // 3 gates/lap at sector lines; the track's 4-sector checkpoints
+      // would change the game, so only explicit gates override thirds.
+      const gates = sanitizeCheckpoints(pick(this.config.gates,
+        this.config.gateProgress, this.modeConfig.gates,
+        this.eventConfig?.gates, this.config.sectors), this.lengthM);
+      this.checkpoints = gates.length ? gates : [1 / 3, 2 / 3];
+    } else if (this.mode === 'drag' && !this.config.checkpoints) {
+      this.checkpoints = []; // linear strip: no lap checkpoints
+    } else {
+      this.checkpoints = sanitizeCheckpoints(this.track.checkpoints, this.lengthM);
+    }
+    this.gates = this.mode === 'timeattack' ? [0, ...this.checkpoints] : null;
     // Sector timing still wants splits on a track with no checkpoints;
     // the checkpoint gate (lap not counted) only applies to real ones.
     const timerCheckpoints = this.checkpoints.length
@@ -355,13 +517,44 @@ export class RaceDirector {
         pitTeleport: false, pendingPenalties: [], offenceCounts: {},
         slowSec: 0, stoppedSec: 0, maxSpeedKmh: 0, qualiDone: false,
         finalLapAnnounced: false,
+        // Mode layer (drift/TA score, drag timeslip); inert in other modes.
+        score: 0, chain: 0, combo: 0, bestCombo: 0, level: 1,
+        penaltyPoints: 0, dragDistanceM: 0, rtMs: null, etMs: null,
+        packageMs: null, trapSpeedKmh: null, splits: {}, splitsList: [],
+        redLight: false, foul: false, foulAtMs: null, beamClearMs: null,
+        breakout: false,
+        _mode: {
+          drifting: false, driftSign: 0, sideSec: 0, offSec: 0,
+          gateCount: 0, lastGateMs: null, sectorTimes: [],
+          prevSectorTimes: null, calibrated: false, offTrack: false,
+          impactRefractoryMs: -Infinity, dragStartX: null, dragStartZ: null,
+          dragStartHeading: null, dragStartProgress: null,
+          dragIntegratedM: 0, dragPrevDistM: 0, dragPrevMs: 0,
+          trapStartMs: null, gridX: null, gridZ: null,
+        },
       };
     });
     this.hasPlayer = this.entries.some((e) => e.isPlayer);
     this.playerIndex = this.hasPlayer
       ? this.entries.findIndex((e) => e.isPlayer) : 0;
+    if (SCORE_MODES.has(this.mode) && this.entries.length > 1) {
+      this.modeWarnings.push(
+        `${this.mode} is solo in AC; ${this.entries.length} entries given `
+        + '(game should force opponents 0) — scoring the player');
+    }
+    if (this.mode === 'drag' && this.entries.length !== 2) {
+      this.modeWarnings.push(
+        `drag expects exactly 2 entries, got ${this.entries.length}`);
+    }
+    if (this.mode === 'drag' && !(this.track.isStrip || this.track.dragStrip
+      || this.track.type === 'drag' || this.config.dragDistanceM)) {
+      this.modeWarnings.push('drag: no strip track flagged; distance from '
+        + 'state.distanceM / displacement / speed integration');
+    }
+    this._initScorer();
 
-    this._lightsTotal = this.config.startLights === false ? 0
+    this._lightsTotal = this.mode !== 'race'
+      || this.config.startLights === false ? 0
       : clamp(Math.round(finite(this.config.startLights, 5)), 0, 5);
     // Start lights (vanilla AC, recon hud/minimap-flags-penalties-pit §6):
     // dark housing get-ready, 5 reds at 1.0 s intervals, random hold
@@ -370,20 +563,31 @@ export class RaceDirector {
     // is exactly that, reds fill evenly, hold carved out (capped at 40%).
     const cdExplicit = finite(this.config.countdownSec ?? this.config.countdownSeconds);
     let hold = 0;
-    if (this.mode === 'race' && this._lightsTotal > 0) {
-      const fixed = finite(this.config.startHoldSec);
+    if ((this.mode === 'race' && this._lightsTotal > 0)
+      || this.mode === 'drag') {
+      const fixed = finite(pick(this.config.startHoldSec,
+        this.config.stageHoldSec));
       if (fixed !== null) hold = Math.max(0, fixed);
       else if (this.config.randomHold !== false) {
         const lo = Math.max(0, finite(this.config.holdMinSec, 0.2));
-        const hi = Math.max(lo, finite(this.config.holdMaxSec, 3.0));
+        const hi = Math.max(lo, finite(this.config.holdMaxSec,
+          this.mode === 'drag' ? 1.5 : 3.0));
         hold = lo + this._rng() * (hi - lo);
       }
     }
+    this._treeSec = this.mode === 'drag'
+      ? (this.treeType === 'sportsman' ? 1.5 : 0.4) : 0;
     if (cdExplicit !== null) {
-      this._countdownRemaining = this.mode === 'race' && cdExplicit > 0 ? cdExplicit : 0;
+      this._countdownRemaining = cdExplicit > 0
+        && ['race', 'drag', 'drift', 'timeattack'].includes(this.mode)
+        ? cdExplicit : 0;
       this._lightsReadySec = null; // legacy even-fill pacing
       if (this._countdownRemaining > 0) hold = Math.min(hold, this._countdownRemaining * 0.4);
       else hold = 0;
+    } else if (this.mode === 'drag') {
+      this._lightsReadySec = null;
+      this._countdownRemaining = Math.max(0,
+        finite(this._mc('stageReadySec'), 0.5)) + hold + this._treeSec;
     } else if (this.mode === 'race' && this._lightsTotal > 0) {
       this._lightsReadySec = Math.max(0, finite(this.config.lightsReadySec, 1.2));
       this._lightsIntervalSec = Math.max(0.1, finite(this.config.lightsIntervalSec, 1.0));
@@ -396,6 +600,18 @@ export class RaceDirector {
     }
     this._countdownTotal = this._countdownRemaining;
     this._holdSec = hold;
+    if (this.mode === 'drag') {
+      this._tree = {
+        type: this.treeType, stage: 'staging', ambers: 0,
+        green: false, red: false, staged: false,
+      };
+      // Staging gate only on the natural tree sequence; an explicit
+      // countdownSec (tests/tools) starts immediately unless opted in.
+      this._requireStaging = this._mc('requireStaging') === true
+        || (cdExplicit === null && this._mc('requireStaging') !== false);
+      this._stageTimeoutSec = Math.max(0,
+        finite(this._mc('stageTimeoutSec'), 7));
+    }
     this._lightsLit = 0;
     this._lightsState = this._countdownTotal > 0 && this._lightsTotal > 0 ? 'red' : 'off';
     this.phase = this._countdownRemaining > 0 ? 'countdown' : 'running';
@@ -734,6 +950,9 @@ export class RaceDirector {
   _endSession() {
     if (this.phase === 'finished') return;
     this.phase = 'finished';
+    // Unserved DT/SG convert to time on the classification (race only;
+    // pending queue is empty in other modes by construction).
+    for (const e of this.entries) this._convertPendingAtFinish(e);
     // Classification status: DSQ / finished / classified (still running
     // when the session ended, e.g. a lap down) / DNF (<50% distance).
     for (const e of this.entries) {
@@ -1409,17 +1628,23 @@ export class RaceDirector {
       } else if (this.startRule === 'time5') seconds = 5;
       else if (this.startRule === 'teleport') seconds = 30;
     }
-    if (seconds > 0) {
+    let serveByLap = null;
+    if (seconds > 0 && this.startRule === 'driveThrough') {
+      // Pending drive-through to actually serve; `seconds` is only the
+      // conversion if it is still unserved at the deadline/finish.
+      const p = this._issuePenalty(e, 'DT', 'jumpStart', seconds);
+      serveByLap = p ? p.serveByLap : null;
+    } else if (seconds > 0) {
       e.penaltyTimeSec += seconds;
       e.penalties.push({
-        type: this.startRule === 'driveThrough' ? 'DT' : 'TIME',
-        seconds, reason: 'jumpStart', lap: 1,
+        type: 'TIME', seconds, reason: 'jumpStart', lap: 1,
       });
     }
     this._emit({ type: 'jumpStart', index: e.index, seconds });
     if (seconds > 0) {
       this._emit({
         type: 'penalty', index: e.index, seconds, reason: 'jumpStart', lap: 1,
+        driveThrough: this.startRule === 'driveThrough', serveByLap,
       });
     }
   }
@@ -1435,8 +1660,8 @@ export class RaceDirector {
       && Math.abs(s.speedKmh) > 8) {
       e.reactionMs = this.raceTimeMs;
     }
-    e.inPit = s.surface === 'pit';
-    e.x = s.x; e.z = s.z;
+    // Spawn/grid placement: pit detection only (no traversal credit).
+    this._updatePit(e, s, 0, true);
     if (!e.seen) {
       e.seen = true;
       e.gridProgress = s.progress;
@@ -1467,18 +1692,20 @@ export class RaceDirector {
       type: 'penalty', index: e.index, seconds: PENALTY_SEC, reason,
       slowdown: true, warnings: e.warnings, lap: this._displayLap(e),
     });
-    // Track-limits ladder: every 4th warning (3rd strict) = drive-through,
-    // converted to +20 s here (no pit serving in the director).
+    // Track-limits ladder: every 4th warning (3rd strict) escalates —
+    // 1st drive-through, 2nd stop-go 10 s, 3rd+ stop-go 20 s — each to
+    // actually serve in the pits within penaltyServeLaps laps.
     const threshold = this.penaltiesMode === 'strict' ? 3 : 4;
     if (e.warnings % threshold === 0) {
-      e.penaltyTimeSec += 20;
-      e.penalties.push({
-        type: 'DT', seconds: 20, reason: 'trackLimits',
-        lap: this._displayLap(e),
-      });
+      e.offenceCounts.trackLimits = (e.offenceCounts.trackLimits || 0) + 1;
+      const n = e.offenceCounts.trackLimits;
+      const kind = n === 1 ? 'DT' : 'SG';
+      const seconds = n === 1 ? 20 : n === 2 ? 10 : 20;
+      const p = this._issuePenalty(e, kind, 'trackLimits', seconds);
       this._pending.push({
-        type: 'penalty', index: e.index, seconds: 20,
-        reason: 'trackLimits', driveThrough: true,
+        type: 'penalty', index: e.index, seconds,
+        reason: 'trackLimits', driveThrough: kind === 'DT',
+        stopGo: kind === 'SG', serveByLap: p ? p.serveByLap : null,
         warnings: e.warnings, lap: this._displayLap(e),
       });
     }
@@ -1515,10 +1742,11 @@ export class RaceDirector {
 
     e.lateral = s.lateral;
     e.surface = s.surface;
-    // inPit must track the live surface, not the spawn surface: pit-speed
-    // penalty, cut exemption and standings/relative PIT tags all read it.
-    e.inPit = s.surface === 'pit';
     e.speedKmh = s.speedKmh;
+    e.maxSpeedKmh = Math.max(e.maxSpeedKmh, Math.abs(s.speedKmh));
+    // Pit lane / stop machine / limiter / DT-SG serving. Runs before cut
+    // + wrong-way checks so their pit exemptions read live inPit.
+    this._updatePit(e, s, dt);
 
     // A progress jump far beyond what the car's speed explains is a cut
     // (or a teleport): the lap is invalid and any checkpoint inside the
@@ -1549,7 +1777,14 @@ export class RaceDirector {
     const latThreshold = width > 0 ? width / 2 + 1.0 : 24;
     const offSurface = s.surface === 'grass' || s.surface === 'gravel'
       || s.surface === 'sand' || s.surface === 'runoff';
-    const offTrack = !e.inPit
+    // Pit entry/exit blend diagonals (track.js draws them ~55 m either
+    // side of the lane) are not cuts either: on the pit side, inside the
+    // extended window, no further out than the lane's outer edge.
+    const pitBlend = e.pitDsM !== null && e.pitLateralM !== null
+      && e.pitDsM >= this.pit.entryDs - 60 && e.pitDsM <= this.pit.exitDs + 60
+      && e.pitLateralM > this.pit.halfWidth - 0.5
+      && e.pitLateralM <= this.pit.latMax + 2;
+    const offTrack = !e.inPit && !pitBlend
       && (offSurface || Math.abs(s.lateral) > latThreshold);
     if (offTrack && du > 0 && s.speedKmh > 50) {
       e.cutSec += dt;

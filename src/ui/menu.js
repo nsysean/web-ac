@@ -24,6 +24,11 @@
  * home; Drive row/rail opens Drive strip (10 AC modes, O40 circles,
  * red->chequer band, GO O74) mapping to canonical modes; Online is
  * labelled unavailable (no multiplayer backend), never faked.
+ * Round2 T9-A2: footer bar (profile/version chip, tip-of-the-day
+ * rotation, key prompts, Credits; hidden on start screen) and Career
+ * entry routing to src/data/career.js series/events (dynamic import;
+ * honest garage/circuit preview stub if that module is absent) —
+ * Career is never aliased to a quali/race-weekend session.
  */
 
 const STYLE_ID = 'acm-menu-style';
@@ -63,7 +68,7 @@ const MENU_ITEMS = [
   { id: 'timetrial', kind: 'mode', mode: 'timetrial', icon: 'stopwatch', label: 'Time Trial', sub: 'Hotlap against the clock' },
   { id: 'practice', kind: 'mode', mode: 'practice', icon: 'cone', label: 'Practice', sub: 'Free running, no pressure' },
   { id: 'quali', kind: 'mode', mode: 'quali', icon: 'calendar', label: 'Race Weekend', sub: 'Qualifying, then the race' },
-  { id: 'career', kind: 'mode', mode: 'quali', icon: 'trophy', label: 'Career', sub: 'A series of race weekends' },
+  { id: 'career', kind: 'career', icon: 'trophy', label: 'Career', sub: 'Series ladder · medals & points' },
   { id: 'settings', kind: 'settings', icon: 'gear', label: 'Settings', sub: 'Assists, camera, controls' },
   { id: 'how-to-play', kind: 'help', icon: 'help', label: 'How to Play', sub: 'Controls and driving basics' },
 ];

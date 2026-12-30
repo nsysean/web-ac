@@ -108,37 +108,100 @@ const titleCase = (s) => String(s || '').replace(/[-_]+/g, ' ')
   .replace(/\b\w/g, (c) => c.toUpperCase());
 
 // Tolerant field accessors — render whatever the data files give.
-const carClass = (c) => c?.class || c?.category || c?.cls || '';
+// Missing-field fallback in list/detail rendering is '--' (round2 T9-A4).
+const MISSING = '--';
+// Search normalisation: case- and diacritic-insensitive, so "nurburgring"
+// finds Nürburgring and "coupe" finds the 1M Coupé; multi-token queries
+// are ANDed ("bmw gt3", "italy monza") instead of one literal substring.
+const fold = (s) => String(s ?? '').toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const matchesQuery = (haystack, query) => {
+  const hay = fold(haystack);
+  return fold(query).split(/\s+/).filter(Boolean).every((tok) => hay.includes(tok));
+};
+// Class ids are normalised (case/spacing/aliases) so a new roster entry
+// written 'GT3', 'street' or 'open-wheel' groups with its peers instead
+// of spawning a duplicate heading — or vanishing from Categories.
+const CLASS_ALIAS = {
+  street: 'road', historic: 'classic', vintage: 'classic',
+  f1: 'formula', 'formula-1': 'formula', openwheel: 'formula',
+  'open-wheel': 'formula', 'single-seater': 'formula',
+};
+const carClass = (c) => {
+  const raw = String(c?.class || c?.category || c?.cls || '')
+    .trim().toLowerCase().replace(/[\s_]+/g, '-');
+  return CLASS_ALIAS[raw] || raw;
+};
 const carPower = (c) => num(c?.powerHp ?? c?.bhp ?? c?.power, 0);
 const carTorque = (c) => num(c?.torqueNm ?? c?.nm ?? c?.torque, 0);
 const carMass = (c) => num(c?.massKg ?? c?.weightKg ?? c?.kg, 0);
 const carTop = (c) => num(c?.topSpeedKmh ?? c?.topKmh ?? c?.topSpeed, 0);
 const carAccel = (c) => num(c?.accel0_100 ?? c?.accel0100 ?? c?.accel, 0);
 const carDesc = (c) => c?.desc || c?.description || '';
-const carName = (c) => [c?.brand, c?.name].filter(Boolean).join(' ') || c?.id || '—';
+const carName = (c) => [c?.brand, c?.name].filter(Boolean).join(' ') || c?.id || MISSING;
 
 // CM picker metadata the roster does not carry yet (recon/ui/
 // car-select-showroom-deep.md §6-7): brand country, CM class vocabulary
 // (street/race), DLC pack for the two DLC cars in the roster (Abarth 500
 // Assetto Corse = Dream Pack 3, SF15-T = Red Pack; recon/cars/
-// roster-classes-dlc.md), everything else base game.
+// roster-classes-dlc.md), everything else base game. Brand map covers
+// the round2 expansion brands (Mazda/Toyota/Audi/Porsche/Lamborghini)
+// plus likely AC marques, so new cars don't group under '--' country.
 const BRAND_COUNTRY = {
-  Abarth: 'Italy', Ferrari: 'Italy', BMW: 'Germany', 'Mercedes-Benz': 'Germany',
-  Nissan: 'Japan', McLaren: 'United Kingdom', Lotus: 'United Kingdom', KTM: 'Austria',
+  Abarth: 'Italy', 'Alfa Romeo': 'Italy', Ferrari: 'Italy', Lamborghini: 'Italy',
+  Maserati: 'Italy', Pagani: 'Italy', Tatuus: 'Italy', Dallara: 'Italy',
+  BMW: 'Germany', 'Mercedes-Benz': 'Germany', Mercedes: 'Germany',
+  Audi: 'Germany', Porsche: 'Germany', Volkswagen: 'Germany',
+  Nissan: 'Japan', Mazda: 'Japan', Toyota: 'Japan', Honda: 'Japan',
+  Subaru: 'Japan', Mitsubishi: 'Japan',
+  McLaren: 'United Kingdom', Lotus: 'United Kingdom',
+  'Aston Martin': 'United Kingdom', Bentley: 'United Kingdom',
+  Jaguar: 'United Kingdom', Caterham: 'United Kingdom', Radical: 'United Kingdom',
+  Ginetta: 'United Kingdom', Mini: 'United Kingdom',
+  KTM: 'Austria', Ford: 'United States', Chevrolet: 'United States',
+  Dodge: 'United States', Tesla: 'United States',
+  Peugeot: 'France', Renault: 'France', 'Citroën': 'France', Bugatti: 'France',
+  Alpine: 'France', Ligier: 'France', Oreca: 'France',
+  Hyundai: 'South Korea', Kia: 'South Korea', Volvo: 'Sweden',
+  Koenigsegg: 'Sweden', Spyker: 'Netherlands', Donkervoort: 'Netherlands',
+  Seat: 'Spain', Cupra: 'Spain', Holden: 'Australia',
 };
-const CLASS_LABEL = { road: 'Street', gt3: 'GT3', formula: 'Formula', classic: 'Classic', drift: 'Drift' };
-const classLabel = (c) => CLASS_LABEL[carClass(c)] || titleCase(carClass(c));
+const CLASS_LABEL = {
+  road: 'Street', gt2: 'GT2', gt3: 'GT3', gt4: 'GT4', gte: 'GTE',
+  formula: 'Formula', classic: 'Classic', drift: 'Drift', cup: 'Cup',
+  touring: 'Touring', tcr: 'TCR', rally: 'Rally', prototype: 'Prototype',
+  lmp: 'LMP', hypercar: 'Hypercar', race: 'Race',
+};
+const classLabel = (c) => {
+  const cls = carClass(c);
+  if (!cls) return MISSING;
+  // Unknown class (future roster): 'gt5' -> 'GT5', 'track-day' -> 'Track Day'.
+  return CLASS_LABEL[cls]
+    || (/^[a-z]+\d/.test(cls) ? cls.toUpperCase() : titleCase(cls));
+};
 const carCountry = (c) => c?.country || BRAND_COUNTRY[c?.brand] || '';
 const PACK_BY_ID = { 'abarth-500-assetto-corse': 'Dream Pack 3', 'ferrari-sf15-t': 'Red Pack' };
-const packOf = (c) => c?.pack || PACK_BY_ID[c?.id] || 'Base game';
+const packOf = (c) => c?.pack || (typeof c?.dlc === 'string' ? c.dlc : '')
+  || PACK_BY_ID[c?.id] || 'Base game';
 // CM tag chips (§6) derived from real fields only — no engine audio key,
-// no invented transmission. First tag carries the '#'.
+// no invented transmission (the old road->'manual' tag was wrong for the
+// DCT 458/GT-R; transmission now only when the data carries it, 'race'
+// only for known race classes). Data-carried c.tags are merged in.
+// First tag carries the '#'.
+const RACE_CLASSES = new Set(['gt2', 'gt3', 'gt4', 'gte', 'formula',
+  'classic', 'cup', 'touring', 'tcr', 'prototype', 'lmp', 'race']);
 function carTags(c) {
   const cls = carClass(c);
-  const tags = [`#${classLabel(c)}`, String(c?.drivetrain || '').toLowerCase(),
-    cls === 'road' ? 'manual' : 'race',
-    carCountry(c).toLowerCase().replace('united kingdom', 'uk')];
+  const tags = [cls ? `#${classLabel(c)}` : '',
+    String(c?.drivetrain || '').toLowerCase(),
+    String(c?.transmission || c?.gearbox || '').toLowerCase(),
+    RACE_CLASSES.has(cls) ? 'race' : '',
+    carCountry(c).toLowerCase().replace('united kingdom', 'uk')
+      .replace('united states', 'usa')];
   if (c?.year && c.year < 1990) tags.push('vintage');
+  if (Array.isArray(c?.tags)) {
+    for (const t of c.tags) if (t) tags.push(String(t).toLowerCase());
+  }
   return [...new Set(tags.filter(Boolean))];
 }
 // CM grouping tabs (§7 exact): selecting one re-groups the list.
@@ -158,14 +221,47 @@ function carColors(c) {
   return ['#c8102e'];
 }
 const trackLengthM = (t) => {
-  const m = num(t?.lengthM ?? t?.length, 0);
-  if (m > 0) return Math.round(m);
   const km = num(t?.lengthKm, 0);
-  return km > 0 ? Math.round(km * 1000) : 0;
+  const m = num(t?.lengthM ?? t?.length, 0);
+  // A sub-100 'lengthM' is really kilometres (5.793, not 6 m); prefer the
+  // explicit lengthKm then, so a mis-scaled new entry still sorts/shows.
+  if (m >= 100) return Math.round(m);
+  if (km > 0) return Math.round(km * 1000);
+  return m > 0 ? Math.round(m * 1000) : 0;
 };
+const fmtM = (m) => (m > 0 ? `${Math.round(m).toLocaleString('en-GB')} m` : MISSING);
 const trackPitBoxes = (t) => num(t?.pitBoxes ?? t?.pitboxes ?? t?.gridSlots, 0);
 // CM card name is the layout name (Monza), not the venue long name.
-const trackName = (t) => t?.shortName || t?.name || t?.id || '—';
+const trackName = (t) => t?.shortName || t?.name || t?.id || MISSING;
+// This entry's layout label ('GP', 'Indy', ...) when the data names it.
+const trackLayout = (t) => t?.layout || t?.layoutName || '';
+const directionLabel = (t) => {
+  const run = String(t?.run || t?.direction || '').trim().toLowerCase();
+  if (!run) return '';
+  if (/anti|counter|ccw/.test(run)) return 'Anti-clockwise';
+  if (/clock|cw/.test(run)) return 'Clockwise';
+  return titleCase(run);
+};
+// Centreline relief (m) from whichever field the entry carries:
+// reliefM/elevationM scalar, elevation[] of numbers or {progress,y},
+// or [x,z,y] control points. 0 = unknown/flat (detail shows '--').
+function trackReliefM(t) {
+  const scalar = num(t?.reliefM ?? t?.elevationM, 0);
+  if (scalar > 0) return Math.round(scalar);
+  const ys = [];
+  if (Array.isArray(t?.elevation)) {
+    for (const e of t.elevation) {
+      const y = typeof e === 'number' ? e : num(e?.y, NaN);
+      if (Number.isFinite(y)) ys.push(y);
+    }
+  }
+  if (!ys.length && Array.isArray(t?.controlPoints)) {
+    for (const p of t.controlPoints) {
+      if (Array.isArray(p) && p.length > 2 && Number.isFinite(+p[2])) ys.push(+p[2]);
+    }
+  }
+  return ys.length > 1 ? Math.round(Math.max(...ys) - Math.min(...ys)) : 0;
+}
 
 // ---------------------------------------------------------------------------
 // Module state (single mounted instance)
@@ -1844,21 +1940,21 @@ const CSS = `
    setup rail (clone right rail ~35%w incl. conditions,
    multiplayer-content-manager-deep S2), car list rail, and the narrow
    summary/Go! column (Go! ~7%w bottom-right, same S2). Normalised to
-   13.5 / 28.5 / 25.5 / 19.5 / 13 = 100%w. CSS-only: .sel-main is
+   13.5 / 27.5 / 26.5 / 19.5 / 13 = 100%w. CSS-only: .sel-main is
    display:contents so the existing sections become grid items (cars
    spans list+hero and sub-grids them, footer becomes the summary
    column); no DOM/JS/setup-row changes. Every track is minmax(0,Nfr)
    and every column min-width:0, so columns shrink/ellipsis/wrap
    instead of clipping at 1280x720. */
 .sel-root{display:grid;
-  grid-template-columns:minmax(0,13.5fr) minmax(0,28.5fr) minmax(0,25.5fr)
+  grid-template-columns:minmax(0,13.5fr) minmax(0,27.5fr) minmax(0,26.5fr)
     minmax(0,19.5fr) minmax(0,13fr);
   grid-template-rows:auto minmax(0,1fr)}
 .sel-chrome{grid-column:1/-1;grid-row:1;min-width:0}
 .sel-main{display:contents}
 .sel-col{min-width:0}
 .sel-cars{grid-column:1/3;grid-row:2;display:grid;padding:12px;
-  grid-template-columns:minmax(0,13.5fr) minmax(0,28.5fr);
+  grid-template-columns:minmax(0,13.5fr) minmax(0,27.5fr);
   grid-template-rows:auto minmax(0,1fr) auto;column-gap:12px}
 .sel-tracks{grid-column:3;grid-row:2}
 .sel-setup{grid-column:4;grid-row:2;border-right:1px solid #333331}

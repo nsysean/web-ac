@@ -34,7 +34,10 @@
 // out); a persisted layout wins over options.visible on later loads.
 // Updates only touch the DOM when a value actually changes.
 
-export const APP_IDS = ['standings', 'relative', 'tyres', 'damage', 'pedals', 'session', 'gears', 'inputs'];
+export const APP_IDS = ['standings', 'relative', 'tyres', 'damage', 'pedals', 'session', 'gears', 'inputs',
+  // Batch 2 (round2 T5-A3): ids deliberately distinct from batch 1's
+  // gears/inputs and from the fixed HUD modules (deltaBar/minimap).
+  'laphist', 'deltamini', 'fuelers', 'trackmini', 'chatflags', 'setupinfo', 'raceinfo'];
 
 const STYLE_ID = 'web-ac-apps-style';
 const MAX_STANDING_ROWS = 16;
@@ -48,6 +51,13 @@ const APP_META = {
   session: { title: 'Session', short: 'SES', stock: 'Session' },
   gears: { title: 'Gears', short: 'GEAR', stock: 'Gears' },
   inputs: { title: 'Input Graph', short: 'INP', stock: 'Input Graph' },
+  laphist: { title: 'Lap History', short: 'LAP', stock: 'Lap Times' },
+  deltamini: { title: 'Delta', short: 'DLT', stock: 'Performance Delta' },
+  fuelers: { title: 'Fuel / ERS', short: 'ERS', stock: 'ERS' },
+  trackmini: { title: 'Track Map', short: 'MAP', stock: 'Track Map' },
+  chatflags: { title: 'Chat & Flags', short: 'MSG', stock: 'Chat' },
+  setupinfo: { title: 'Setup', short: 'SET', stock: 'Setup' },
+  raceinfo: { title: 'Race Info', short: 'INFO', stock: 'Race Info' },
 };
 
 // Original line glyphs for the app bar (drawn for WEB-AC, not stock art).
@@ -60,6 +70,13 @@ const APP_ICONS = {
   session: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 3h5M12 3v2.5"/>',
   gears: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/>',
   inputs: '<path d="M3 18l4-9 4 6 4-10 3 7h3"/><path d="M3 21h18"/>',
+  laphist: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 3h5"/>',
+  deltamini: '<path d="M4 17L20 7M4 7v10M20 7v10"/><path d="M12 4v16"/>',
+  fuelers: '<path d="M13 3L6 13h5l-1.5 8L17 11h-5z"/>',
+  trackmini: '<path d="M5 19c-1.5-6 3-8 6-8s5.5-1 6.5-5c.8-3.2 3.5-2.5 3 1-.6 4.5-4 5-7 6S8 16 9.5 19c1 2-3.5 2.5-4.5 0z"/>',
+  chatflags: '<path d="M5 4v16M5 5h11l-2.5 3.5L16 12H5"/>',
+  setupinfo: '<path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/>',
+  raceinfo: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/>',
 };
 function appIconSvg(id) {
   return `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" `
@@ -280,6 +297,51 @@ const CSS = `
 .wa-inputs-legend{display:flex;gap:8px;margin-top:5px;font-size:10px;font-weight:800;
   letter-spacing:.06em;font-variant-numeric:tabular-nums}
 .wa-inputs-legend span{flex:1;text-align:center}
+/* ---- batch 2 apps (laphist/deltamini/fuelers/trackmini/chatflags/
+   setupinfo/raceinfo) ---- */
+.wa-kv[hidden],.wa2-row[hidden],.wa2-msg[hidden],.wa2-note[hidden],
+.wa2-canvas[hidden],.wa2-flagrow[hidden]{display:none}
+.wa2-row{display:flex;align-items:center;gap:5px;padding:2px 3px;border-radius:3px;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.wa2-row:nth-child(even){background:rgba(255,255,255,.05)}
+.wa2-lapno{width:34px;flex:0 0 auto;color:${COL.label};font-weight:700}
+.wa2-laptime{flex:1;font-weight:700}
+.wa2-lapdelta{width:62px;flex:0 0 auto;text-align:right;font-weight:700}
+.wa2-sectors{display:flex;gap:4px;margin:4px 0 2px}
+.wa2-sector{flex:1;text-align:center;padding:2px 0;border-radius:3px;
+  background:rgba(255,255,255,.07);font-size:10px;font-weight:700;
+  font-variant-numeric:tabular-nums;color:${COL.label}}
+.wa2-sector b{display:block;color:#fff;font-size:11px}
+.wa2-delta-val{font-size:30px;font-weight:800;line-height:1.1;text-align:center;
+  font-variant-numeric:tabular-nums}
+.wa2-delta-ref{text-align:center;color:${COL.label};font-size:10px;font-weight:700;
+  letter-spacing:.1em;text-transform:uppercase}
+.wa2-delta-bar{height:9px;margin-top:5px;border-radius:3px;position:relative;
+  background:rgba(255,255,255,.12);overflow:hidden}
+.wa2-delta-bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;
+  width:1px;background:rgba(255,255,255,.55)}
+.wa2-delta-fill{position:absolute;top:0;bottom:0;left:50%;width:0}
+.wa2-bar{height:8px;margin:3px 0 5px;border-radius:3px;overflow:hidden;
+  background:rgba(255,255,255,.12)}
+.wa2-bar i{display:block;height:100%;width:0;border-radius:3px;transition:width .2s}
+.wa2-canvas{display:block;width:100%;height:150px;border-radius:4px;
+  background:rgba(0,0,0,.35)}
+.wa2-flagrow{display:flex;align-items:center;gap:7px;padding:3px 4px;
+  border-radius:4px;background:rgba(255,255,255,.06);margin-bottom:5px}
+.wa2-flagchip{flex:0 0 auto;width:34px;height:22px;border-radius:2px;
+  background:#00c853;box-shadow:inset 0 0 0 1px rgba(0,0,0,.45)}
+.wa2-flagtext{flex:1;font-weight:700;line-height:1.25}
+.wa2-msg{display:flex;gap:5px;padding:1.5px 3px;line-height:1.3}
+.wa2-msg-name{flex:0 0 auto;color:${COL.yellow};font-weight:700;max-width:38%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa2-msg-text{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa2-msg.wa2-system{color:${COL.label};font-style:italic}
+.wa2-note{color:${COL.label};font-size:10px;font-style:italic;padding:2px 4px}
+/* 15 registry apps: shrink bar buttons on short viewports so the desktop
+   dots stay on screen (bar has no overflow clipping by design). */
+@media (max-height:980px){.wa-appbar{gap:5px}.wa-appbar-btn{width:40px;height:40px}}
+@media (max-height:800px){.wa-appbar{gap:4px}.wa-appbar-btn{width:34px;height:34px}
+  .wa-appbar-head{height:30px}.wa-appbar-desk{width:22px;height:22px}}
 @media (max-width:820px){.wa-appbar-wrap,.wa-desktop-toast{display:none}}
 @media (max-width:720px){.wa-apps{width:208px;right:8px;top:64px;font-size:11px}
   .wa-best{display:none}}
@@ -2493,93 +2555,4 @@ export function createQuickPitApp(opts = {}) {
     for (const src of [data, state, isObj(data.quickPit) ? data.quickPit : null]) {
       if (!isObj(src)) continue;
       for (const k of ['inPit', 'inPitLane', 'pitLane', 'inPits']) {
-        if (typeof src[k] === 'boolean') return src[k];
-      }
-      if (typeof src.surface === 'string') return src.surface === 'pit';
-    }
-    const standings = Array.isArray(data.standings) ? data.standings : [];
-    const idx = Math.round(num(data.playerIndex, NaN));
-    const me = (Number.isInteger(idx) && standings[idx])
-      || standings.find((e) => isObj(e) && (e.isPlayer || e.isMe));
-    if (isObj(me) && typeof me.inPit === 'boolean') return me.inPit;
-    return null;
-  }
-
-  function update(data) {
-    if (!mounted) return;
-    const d = isObj(data) ? data : {};
-    const state = isObj(d.state) ? d.state : {};
-    const carDef = isObj(d.carDef) ? d.carDef : {};
-    const qp = isObj(d.quickPit) ? d.quickPit
-      : isObj(state.quickPit) ? state.quickPit : null;
-
-    if (!maxAddFixed) {
-      const cap = num(pick(carDef,
-        ['fuelCapacityL', 'fuelCapacity', 'tankCapacityL', 'tankCapacity']));
-      if (Number.isFinite(cap) && cap > 0) {
-        maxAddLitres = clamp(Math.round(cap), 0, 999);
-        for (const cfg of presets) {
-          cfg.addLitres = Math.min(cfg.addLitres, maxAddLitres);
-        }
-      }
-    }
-    const hostCompounds = pick(d, ['compounds']) ?? pick(carDef, ['compounds'])
-      ?? (qp ? qp.compounds : undefined);
-    if (Array.isArray(hostCompounds) && hostCompounds.length) {
-      const sig = qpNormaliseCompounds(hostCompounds)
-        .map((c) => String(c.id)).join('|');
-      if (sig !== compoundsSig) setCompounds(hostCompounds);
-    }
-    // One-shot seeding only: per-frame data must never clobber driver edits.
-    if (!seededFromUpdate && qp && (qp.presets || qp.config)) {
-      seededFromUpdate = true;
-      if (Array.isArray(qp.presets)) {
-        presets = [0, 1, 2].map((i) => qpNormaliseConfig(qp.presets[i], presets[i]));
-      }
-      if (isObj(qp.config)) {
-        presets[activePreset - 1] = qpNormaliseConfig(
-          qp.config, presets[activePreset - 1]);
-      }
-      render();
-    }
-
-    const pit = qpPitStateOf(d, state);
-    if (pit !== null) {
-      const wasInPit = inPitNow;
-      inPitNow = pit;
-      if (autoShow && pit && !open) openMenu('pit');
-      else if (pit && open) openReason = 'pit'; // vanishes on exit, AC-style
-      else if (!pit && wasInPit === true && open && openReason === 'pit') closeMenu();
-    }
-    render();
-  }
-
-  function unmount() {
-    if (!mounted) return;
-    mounted = false;
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('keydown', onKeyDown, true);
-    }
-    root.remove();
-    // The shared <style> stays: injected once per page by design.
-  }
-
-  render();
-  return {
-    element: root,
-    update,
-    unmount,
-    open: openMenu,
-    close: closeMenu,
-    toggle: toggleMenu,
-    confirm,
-    isOpen: () => open,
-    getConfig,
-    setConfig,
-    setPresets,
-    setCompounds,
-    selectPreset,
-  };
-}
-
-export const createQuickPitMenu = createQuickPitApp;
+        if (ty

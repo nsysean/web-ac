@@ -24,10 +24,12 @@
 // game.closeSetup() for Back; otherwise Back just unmounts.
 //
 // Schema source, in order: ctx.schema / game.setupSchema -> dynamic import
-// of ../physics/setup.js (teammate module; adopted if it lands and exports
-// a recognisable schema/defaults — a missing file is silently ignored) ->
-// the built-in fallback schema below. Values are kept as a flat map of
-// dot-keys ("tyres.pressureFL"); onApply receives the unflattened object.
+// of ../physics/setup.js (T6-A1, landed: getSetupSchema(class) flat fields
+// grouped into the ten tabs below + supplementary gear-ratio/pitstop rows;
+// a missing/changed module is silently ignored) -> the built-in fallback
+// schema. Values are a flat map (physics keys verbatim, supplementary rows
+// dotted); onApply receives {class, preset, ...values} with dotted rows
+// nested, ready for clampSetup/applyToVehicle.
 
 import { CARS } from '../data/cars.js';
 
@@ -278,6 +280,99 @@ function builtinPresets(schema) {
 }
 
 // ---------------------------------------------------------------------------
+// Physics-schema adaptation (src/physics/setup.js): flat field keys are
+// kept verbatim so an applied setup feeds clampSetup/applyToVehicle
+// directly; field.group decides the tab. Supplementary dotted-key rows
+// (gear ratios, pitstop, …) ride along in the payload as nested objects
+// and are ignored by clampSetup.
+// ---------------------------------------------------------------------------
+
+const GROUP_TO_TAB = {
+  gearing: 'gears', tyres: 'tyres', fuel: 'fuel', electronics: 'electronics',
+  brakes: 'electronics', aero: 'aero', alignment: 'alignment',
+  steering: 'alignment', dampers: 'dampers', drivetrain: 'drivetrain',
+  suspension: 'suspensions',
+};
+const TAB_ORDER = ['gears', 'tyres', 'fuel', 'electronics', 'aero', 'alignment',
+  'dampers', 'drivetrain', 'suspensions', 'pitstop'];
+const TAB_HELP = {
+  gears: 'Final drive moves every gear at once; individual ratios trim each shift point. Shorter gearing accelerates harder, tops out earlier.',
+  tyres: 'Cold pressures are set here; the status panel predicts hot pressure. Softer compounds grip more and wear faster.',
+  fuel: 'Every 10 L is roughly 7 kg. Carry race distance plus a lap; the status panel estimates laps from consumption.',
+  electronics: 'Higher TC/ABS levels intervene earlier (0 = off). Brake bias forward is stable but locks fronts; rearward rotates the car.',
+  aero: 'Rear wing is grip in fast corners paid for on straights. Brake ducts cool the discs but add drag.',
+  alignment: 'Negative camber keeps the tyre flat while cornering. Toe-out front sharpens turn-in; toe-in rear stabilises exits.',
+  dampers: 'Bump controls compression over kerbs, rebound controls how fast the wheel returns. Fast settings only act on sharp hits.',
+  drivetrain: 'Power lock drives both wheels on throttle (traction, some push); coast lock stabilises braking. Preload is the always-on lock.',
+  suspensions: 'Stiffer front springs/ARB push the nose wide; stiffer rear frees rotation. Lower ride height helps aero until it bottoms out.',
+  pitstop: 'What the crew does at your next stop. Repairs and a tyre change cost stationary time — fuel only is fastest.',
+};
+// Fallback dotted key -> physics flat key (value carry-over on adoption).
+const KEY_ALIASES = {
+  'tyres.compound': 'compound', 'fuel.load': 'fuelL', 'gears.finalDrive': 'finalDrive',
+  'electronics.tc': 'tc', 'electronics.abs': 'abs', 'electronics.engineMap': 'ecuMap',
+  'electronics.engineBrake': 'engineBrake', 'electronics.brakeBias': 'brakeBias',
+  'electronics.brakePower': 'brakePower', 'aero.frontWing': 'frontWing',
+  'aero.rearWing': 'rearWing', 'aero.brakeDuctF': 'brakeDuctF', 'aero.brakeDuctR': 'brakeDuctR',
+  'alignment.camberFL': 'camberF', 'alignment.camberFR': 'camberF',
+  'alignment.camberRL': 'camberR', 'alignment.camberRR': 'camberR',
+  'alignment.toeF': 'toeF', 'alignment.toeR': 'toeR', 'alignment.steerRatio': 'steerRatio',
+  'drivetrain.diffPower': 'diffPower', 'drivetrain.diffCoast': 'diffCoast',
+  'drivetrain.diffPreload': 'diffPreload',
+  'suspensions.arbF': 'arbF', 'suspensions.arbR': 'arbR',
+  'suspensions.rideHeightF': 'rideHeightF', 'suspensions.rideHeightR': 'rideHeightR',
+  'suspensions.bumpstopRangeF': 'bumpstopRangeF', 'suspensions.bumpstopRangeR': 'bumpstopRangeR',
+};
+for (const c of ['FL', 'FR', 'RL', 'RR']) KEY_ALIASES[`tyres.pressure${c}`] = `pressure${c}`;
+for (const k of ['bumpF', 'bumpR', 'reboundF', 'reboundR', 'fastBumpF', 'fastBumpR', 'fastReboundF', 'fastReboundR']) {
+  KEY_ALIASES[`dampers.${k}`] = k;
+}
+
+export function adaptPhysicsSchema(mod, car) {
+  let fields;
+  try { fields = mod.getSetupSchema(car?.class); } catch { return null; }
+  if (!Array.isArray(fields) || !fields.length) return null;
+  const byTab = Object.fromEntries(TAB_ORDER.map((id) => [id, []]));
+  for (const f of fields) {
+    if (!f || f.fitted === false) continue; // not fitted on this class: hide row
+    const tab = f.key.startsWith('brakeDuct') ? 'aero'
+      : GROUP_TO_TAB[f.group] || (byTab[f.tab] ? f.tab : null);
+    if (!tab) continue;
+    if (f.type === 'enum' || Array.isArray(f.options)) {
+      byTab[tab].push({ key: f.key, label: f.label || f.key, unit: f.unit || '',
+        options: f.options.map(String), def: String(f.default ?? f.options[0]),
+        optionLabels: Object.fromEntries(f.options.map((o) =>
+          [o, mod.COMPOUNDS?.[o]?.label || String(o)])) });
+    } else {
+      const step = Math.abs(num(f.step, 1)) || 1;
+      byTab[tab].push({ key: f.key, label: f.label || f.key, unit: f.unit || '',
+        min: num(f.min, 0), max: num(f.max, 100), step,
+        def: num(f.default, num(f.min, 0)),
+        dec: step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step))) });
+    }
+  }
+  // Supplementary rows the physics schema does not carry.
+  const fb = fallbackSchema(car);
+  const supplement = (tabId, keys) => {
+    const src = fb.tabs.find((t) => t.id === tabId);
+    for (const fld of src?.fields || []) {
+      if (keys(fld.key)) byTab[tabId].push(fld);
+    }
+  };
+  supplement('gears', (k) => /^gears\.gear\d+$/.test(k));
+  supplement('fuel', (k) => k === 'fuel.lowWarning' || k === 'fuel.perLap');
+  supplement('electronics', (k) => k === 'electronics.turboBoost');
+  supplement('drivetrain', (k) => k === 'drivetrain.awdSplitFront');
+  supplement('pitstop', () => true);
+  // Gear ratios read before final drive.
+  byTab.gears.sort((a, b) => (a.key === 'finalDrive') - (b.key === 'finalDrive'));
+  const tabs = TAB_ORDER
+    .filter((id) => byTab[id].length)
+    .map((id) => ({ id, label: id.toUpperCase(), help: TAB_HELP[id] || '', fields: byTab[id] }));
+  return tabs.length ? { tabs, source: 'external' } : null;
+}
+
+// ---------------------------------------------------------------------------
 // Mount
 // ---------------------------------------------------------------------------
 
@@ -379,46 +474,60 @@ export function mount(root, game, ctx = {}) {
   }
   function renderStatus() {
     const v = values;
-    const g = (k, fb = null) => (k in v ? v[k] : fb);
-    const corner = (c, camberKey, toe) => {
-      const cold = g(`tyres.pressure${c}`);
+    // Read either key style: physics flat keys (pressureFL) or fallback
+    // dotted keys (tyres.pressureFL).
+    const g = (...keys) => { for (const k of keys) if (k in v) return v[k]; return null; };
+    let hot = null;
+    try { hot = physicsMod?.hotPressures?.({ class: car.class, ...v }) || null; } catch { hot = null; }
+    const corner = (c, camber, toe) => {
+      const cold = g(`pressure${c}`, `tyres.pressure${c}`);
+      const hotPsi = hot ? hot[c.toLowerCase()] : (cold !== null ? +cold + 1.5 : null);
       return `<div class="stp-corner"><h4>${c}</h4>
-        <div>Camber <b>${g(camberKey, '—')}${g(camberKey) !== null ? '°' : ''}</b></div>
+        <div>Camber <b>${camber !== null ? camber + '°' : '—'}</b></div>
         <div>Toe <b>${toe !== null ? (+toe).toFixed(2) + '°' : '—'}</b></div>
-        <div>Pressure <b>${cold !== null ? `Cold ${(+cold).toFixed(1)} · Hot ~${(+cold + 1.5).toFixed(1)} psi` : '—'}</b></div>
+        <div>Pressure <b>${cold !== null ? `Cold ${(+cold).toFixed(1)} · Hot ~${(+hotPsi).toFixed(1)} psi` : '—'}</b></div>
       </div>`;
     };
     const perLap = num(g('fuel.perLap'), 0) > 0 ? +g('fuel.perLap')
       : num(ctx.fuelPerLap ?? car.fuelPerLap, car.class === 'formula' ? 2.4 : car.class === 'road' ? 1.6 : 2.9);
-    const fuel = num(g('fuel.load'), 0);
+    const fuel = num(g('fuelL', 'fuel.load'), 0);
     const topGear = Math.max(...Object.keys(v).filter((k) => /^gears\.gear\d+$/.test(k))
       .map((k) => +k.slice(10)), 0);
-    const ratio = topGear ? num(v[`gears.gear${topGear}`], 0) * num(v['gears.finalDrive'], 0) : 0;
+    const ratio = topGear ? num(v[`gears.gear${topGear}`], 0) * num(g('finalDrive', 'gears.finalDrive'), 0) : 0;
     const wheelR = num(car.wheelRadiusM ?? car.wheelRadius, 0.34);
     const topSpeed = ratio > 0 && car.redlineRpm
       ? Math.round((car.redlineRpm / 60) * 2 * Math.PI * wheelR / ratio * 3.6) : null;
     const powerWeight = car.powerHp && car.massKg
       ? Math.round(car.powerHp / ((car.massKg + fuel * 0.74) / 1000)) : null;
     const changed = changedKeys().length;
+    const compoundId = g('compound', 'tyres.compound');
+    const compoundLabel = physicsMod?.COMPOUNDS?.[compoundId]?.label || compoundId || '—';
+    const caster = g('caster') ?? schema.casterDeg ?? null;
+    const heightF = g('rideHeightF', 'suspensions.rideHeightF');
+    const heightR = g('rideHeightR', 'suspensions.rideHeightR');
+    let warnings = [];
+    try { warnings = physicsMod?.validateSetup?.({ class: car.class, ...v }, car.class)?.warnings || []; }
+    catch { warnings = []; }
     statusEl.innerHTML = `<h3>CAR STATUS</h3>
       <div class="stp-corners">
-        ${corner('FL', 'alignment.camberFL', g('alignment.toeF'))}
-        ${corner('FR', 'alignment.camberFR', g('alignment.toeF'))}
-        ${corner('RL', 'alignment.camberRL', g('alignment.toeR'))}
-        ${corner('RR', 'alignment.camberRR', g('alignment.toeR'))}
+        ${corner('FL', g('camberF', 'alignment.camberFL'), g('toeF', 'alignment.toeF'))}
+        ${corner('FR', g('camberF', 'alignment.camberFR'), g('toeF', 'alignment.toeF'))}
+        ${corner('RL', g('camberR', 'alignment.camberRL'), g('toeR', 'alignment.toeR'))}
+        ${corner('RR', g('camberR', 'alignment.camberRR'), g('toeR', 'alignment.toeR'))}
       </div>
       <dl class="stp-readouts">
-        <div><dt>Caster (front)</dt><dd>${schema.casterDeg ?? '—'}${schema.casterDeg ? '°' : ''}</dd></div>
-        <div><dt>Ride height F / R</dt><dd>${g('suspensions.rideHeightF', '—')} / ${g('suspensions.rideHeightR', '—')} mm</dd></div>
-        <div><dt>Rake</dt><dd>${g('suspensions.rideHeightR') !== null ? (+g('suspensions.rideHeightR') - +g('suspensions.rideHeightF', 0)) + ' mm' : '—'}</dd></div>
-        <div><dt>Compound</dt><dd>${esc(g('tyres.compound', '—'))}</dd></div>
+        <div><dt>Caster (front)</dt><dd>${caster ?? '—'}${caster !== null ? '°' : ''}</dd></div>
+        <div><dt>Ride height F / R</dt><dd>${heightF ?? '—'} / ${heightR ?? '—'} mm</dd></div>
+        <div><dt>Rake</dt><dd>${heightR !== null && heightF !== null ? (+heightR - +heightF) + ' mm' : '—'}</dd></div>
+        <div><dt>Compound</dt><dd>${esc(compoundLabel)}</dd></div>
         <div><dt>Fuel</dt><dd>${fuel} L · ~${perLap > 0 ? (fuel / perLap).toFixed(1) : '—'} laps (est. ${perLap} L/lap)</dd></div>
-        <div><dt>Brake bias</dt><dd>${g('electronics.brakeBias', '—')}% front</dd></div>
-        <div><dt>Wings F / R</dt><dd>${g('aero.frontWing', '—')} / ${g('aero.rearWing', '—')} clicks</dd></div>
-        <div><dt>Diff power / coast</dt><dd>${g('drivetrain.diffPower', '—')}% / ${g('drivetrain.diffCoast', '—')}%</dd></div>
+        <div><dt>Brake bias</dt><dd>${g('brakeBias', 'electronics.brakeBias') ?? '—'}% front</dd></div>
+        <div><dt>Wings F / R</dt><dd>${g('frontWing', 'aero.frontWing') ?? '—'} / ${g('rearWing', 'aero.rearWing') ?? '—'} clicks</dd></div>
+        <div><dt>Diff power / coast</dt><dd>${g('diffPower', 'drivetrain.diffPower') ?? '—'}% / ${g('diffCoast', 'drivetrain.diffCoast') ?? '—'}%</dd></div>
         ${topSpeed ? `<div><dt>Gearing top speed</dt><dd>~${topSpeed} km/h at redline</dd></div>` : ''}
         ${powerWeight ? `<div><dt>Power / weight</dt><dd>${powerWeight} hp/t incl. fuel</dd></div>` : ''}
       </dl>
+      ${warnings.length ? `<ul class="stp-warnings">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       <p class="stp-dirty">${changed ? `${changed} change${changed > 1 ? 's' : ''} not applied` : 'Setup applied / unchanged'}</p>`;
     el('headmeta').innerHTML =
       `<span>Preset <b>${esc(presetName)}</b></span>` +
@@ -570,35 +679,43 @@ export function mount(root, game, ctx = {}) {
   renderPresets();
   renderAll();
 
-  // Adopt the physics team's schema/defaults if that module lands; a 404 or
-  // an unrecognisable shape leaves the fallback schema in place. Keys the
-  // user already touched keep their edited values.
+  // Adopt the physics team's schema (src/physics/setup.js, T6-A1) when it
+  // is present: getSetupSchema(class) flat fields grouped into this
+  // screen's ten tabs, supplemented with the rows that module does not
+  // carry (individual gear ratios, pitstop strategy, fuel helpers).
+  // A missing/changed module leaves the fallback schema in place; keys the
+  // user already touched keep their edited values across the swap.
+  function physicsPresetValues(name) {
+    const preset = name.toLowerCase();
+    const base = physicsMod.defaultSetup(car.class, preset, car);
+    // Supplementary (non-physics) rows keep their schema defaults, with
+    // the wet compound mirrored into the pitstop row.
+    const out = { ...schemaDefaults(schema), ...base };
+    if (preset === 'wet' && 'pitstop.compound' in out) out['pitstop.compound'] = 'Wet';
+    return out;
+  }
   if (!ctx.schema && !game.setupSchema && !ctx.noDynamicSetup) {
     import('../physics/setup.js').then((mod) => {
-      if (!current) return;
-      const ext = normalizeSchema(mod.SETUP_SCHEMA || mod.SCHEMA || mod.setupSchema
-        || mod.TABS || mod.default?.schema);
-      const makeDefaults = mod.createDefaultSetup || mod.defaultSetup || mod.getDefaultSetup
-        || mod.DEFAULT_SETUP || mod.default?.defaults;
-      let extDefaults = null;
-      try { extDefaults = flattenSetup(typeof makeDefaults === 'function' ? makeDefaults(car) : makeDefaults); }
-      catch { extDefaults = null; }
-      if (ext) {
-        const keep = {};
-        for (const k of touched) keep[k] = values[k];
-        schema = ext;
-        if (!schema.tabs.some((t) => t.id === activeTab)) activeTab = schema.tabs[0].id;
-        values = coerceAll(schema, { ...extDefaults, ...keep });
-        appliedSnapshot = { ...values };
-        renderPresets(); renderAll();
-      } else if (extDefaults && Object.keys(extDefaults).length) {
-        const merged = { ...values };
-        for (const [k, v] of Object.entries(extDefaults)) if (!touched.has(k) && k in merged) merged[k] = v;
-        values = coerceAll(schema, merged);
-        appliedSnapshot = { ...values };
-        renderRows(); renderStatus();
-      }
-    }).catch(() => { /* setup.js not landed yet — fallback schema stands */ });
+      if (!current || typeof mod.getSetupSchema !== 'function') return;
+      const adapted = adaptPhysicsSchema(mod, car);
+      if (!adapted) return;
+      physicsMod = mod;
+      const keep = {};
+      for (const k of touched) keep[KEY_ALIASES[k] || k] = values[k];
+      const prior = {};
+      for (const [k, val] of Object.entries(values)) prior[KEY_ALIASES[k] || k] = val;
+      schema = adapted;
+      if (!schema.tabs.some((t) => t.id === activeTab)) activeTab = schema.tabs[0].id;
+      // Physics defaults seed anything the fallback/last-applied values
+      // do not already cover; user edits win.
+      values = coerceAll(schema, {
+        ...physicsPresetValues(presetName === 'Last applied' ? 'Safe' : presetName),
+        ...prior, ...keep,
+        ...flattenSetup(ctx.setup || ctx.values),
+      });
+      appliedSnapshot = { ...values };
+      renderPresets(); renderAll();
+    }).catch(() => { /* setup.js absent — fallback schema stands */ });
   }
 
   const handle = {
@@ -695,6 +812,7 @@ const CSS = `
 .stp-readouts dt{color:#9a9a94}.stp-readouts dd{margin:0;color:#fff;text-align:right;
   font-variant-numeric:tabular-nums}
 .stp-dirty{color:#ffb3ab;margin:12px 0 0}
+.stp-warnings{margin:12px 0 0;padding-left:18px;color:#f5c542;line-height:1.5}
 .stp-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;
   padding:10px 18px;border-top:1px solid #333331;background:#1b1b1b}
 .stp-btn{background:#252525;border:1px solid #3a3a3a;color:#e8e8e6;font:inherit;
