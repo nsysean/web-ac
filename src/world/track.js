@@ -42,6 +42,31 @@ function blurCircular(src, radius, passes = 1) {
   return cur;
 }
 
+// Smoothstep-interpolated profile over lap progress (wraps 0..1).
+// Accepts [{ progress, <valueKey> }] entries; returns null when there is no
+// usable profile so callers fall back to their constant. Smoothstep (not
+// linear) keeps grade/width-rate continuous at each authored point.
+function makeProfile(entries, valueKey) {
+  if (!Array.isArray(entries)) return null;
+  const pts = entries
+    .map((e) => (e && typeof e === 'object'
+      ? { p: wrap01(Number(e.progress)), v: Number(e[valueKey]) }
+      : null))
+    .filter((e) => e && Number.isFinite(e.p) && Number.isFinite(e.v))
+    .sort((a, b) => a.p - b.p);
+  if (pts.length === 0) return null;
+  if (pts.length === 1) return () => pts[0].v;
+  return (progress) => {
+    const p = wrap01(progress);
+    let i = pts.length - 1;
+    for (let k = 0; k < pts.length; k++) if (pts[k].p <= p) i = k;
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const span = wrap01(b.p - a.p) || 1;
+    const t = clamp(wrap01(p - a.p) / span, 0, 1);
+    return lerp(a.v, b.v, t * t * (3 - 2 * t));
+  };
+}
+
 // Dilate a boolean ring by `radius` samples each way (fills small gaps too).
 function dilateCircular(flags, radius) {
   const n = flags.length;
@@ -62,19 +87,58 @@ function dilateCircular(flags, radius) {
  * every ~stepM metres and rotated so sample 0 is the start/finish line.
  * Returns { samples, lengthM, width, halfWidth, spacing, startProgress,
  *           racingLine, pointAt(progress, lateral?) , trackDef }
- * sample: { x, z, heading, curvature, s, progress, tx, tz, rx, rz,
- *           isCorner, gravelSide }  (t = forward, r = right, unit vectors;
- *           curvature signed, + = turning right; s = metres from start line)
+ * sample: { x, z, y, width, halfWidth, grade, heading, curvature, s,
+ *           progress, tx, tz, rx, rz, isCorner, gravelSide }
+ *           (t = forward, r = right, unit vectors; curvature signed,
+ *           + = turning right; s = metres from start line; y = elevation
+ *           in metres above the circuit low point, grade = dy/ds;
+ *           width/halfWidth are the LOCAL road width at that sample).
+ * width/halfWidth on the return value stay the NOMINAL width.
+ *
+ * Elevation sources, in priority order (all optional, y defaults to 0):
+ *   1. trackDef.elevation = [{ progress, y }] profile (start-relative)
+ *   2. trackDef.elevation = [y, ...] parallel to controlPoints
+ *   3. controlPoints as [x, y, z] triples (y = middle coordinate)
+ * Width sources: trackDef.widthProfile = [{ progress, width }], else the
+ * nominal trackDef.width everywhere. Profiles smoothstep-interpolate.
  */
 export function computeSpline(trackDef, stepM = 4) {
   if (!trackDef || !Array.isArray(trackDef.controlPoints) || trackDef.controlPoints.length < 4) {
     throw new Error('computeSpline: trackDef.controlPoints needs >= 4 [x,z] points');
   }
-  const pts = trackDef.controlPoints.map((p) => [Number(p[0]), Number(p[1])]);
+  // [x, z] pairs, or [x, y, z] triples when a circuit carries elevation in
+  // its control points (detected per point; mixed input degrades to y=0
+  // for the pairs rather than misreading z as y).
+  const rawPts = trackDef.controlPoints;
+  const pts = rawPts.map((p) => (Array.isArray(p) && p.length >= 3
+    ? [Number(p[0]), Number(p[2])]
+    : [Number(p[0]), Number(p[1])]));
   const width = Number(trackDef.width) > 0 ? Number(trackDef.width) : 12;
   const halfWidth = width / 2;
   const startProgress = wrap01(Number(trackDef.startProgress) || 0);
   const m = pts.length;
+
+  // Per-control-point y (sources 2/3) becomes a profile keyed by raw
+  // chord-fraction progress, shifted to start-relative progress.
+  const chordProfile = (ys) => {
+    if (!ys || ys.every((v) => !Number.isFinite(v))) return null;
+    const cum = [0];
+    for (let i = 0; i < m; i++) {
+      const a = pts[i], b = pts[(i + 1) % m];
+      cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+    }
+    const total = cum[m] || 1;
+    return makeProfile(ys.map((y, i) => ({
+      progress: wrap01(cum[i] / total - startProgress),
+      y: Number.isFinite(y) ? y : 0,
+    })), 'y');
+  };
+  const elevAt = makeProfile(trackDef.elevation, 'y')
+    || (Array.isArray(trackDef.elevation) && trackDef.elevation.length === m
+      ? chordProfile(trackDef.elevation.map(Number)) : null)
+    || chordProfile(rawPts.map((p) => (Array.isArray(p) && p.length >= 3 ? Number(p[1]) : NaN)))
+    || (() => 0);
+  const widthAt = makeProfile(trackDef.widthProfile, 'width') || (() => width);
 
   // Dense evaluation of the closed uniform Catmull-Rom spline.
   const dense = []; // {x,z,dx,dz} derivative wrt segment parameter
@@ -129,13 +193,21 @@ export function computeSpline(trackDef, stepM = 4) {
   for (let i = 0; i < count; i++) {
     const p = atRawS(startS + i * spacing);
     const heading = Math.atan2(p.tx, -p.tz);
+    const progress = i / count;
+    const localWidth = clamp(widthAt(progress), 4, 30);
     samples[i] = {
-      x: p.x, z: p.z, heading, curvature: 0,
-      s: i * spacing, progress: i / count,
+      x: p.x, z: p.z, y: elevAt(progress), heading, curvature: 0,
+      width: localWidth, halfWidth: localWidth / 2, grade: 0,
+      s: i * spacing, progress,
       tx: p.tx, tz: p.tz,
       rx: Math.cos(heading), rz: Math.sin(heading),
       isCorner: false, gravelSide: 0,
     };
+  }
+  // Grade dy/ds (central difference; smoothstep profile => smooth grade).
+  for (let i = 0; i < count; i++) {
+    const prev = samples[(i - 1 + count) % count], next = samples[(i + 1) % count];
+    samples[i].grade = (next.y - prev.y) / (2 * spacing);
   }
 
   // Signed curvature = d(heading)/ds (+ turning right), smoothed.
@@ -166,9 +238,14 @@ export function computeSpline(trackDef, stepM = 4) {
     const a = samples[i0], b = samples[i1];
     const heading = a.heading + wrapAngle(b.heading - a.heading) * t;
     const cx = lerp(a.x, b.x, t), cz = lerp(a.z, b.z, t);
+    const localWidth = lerp(a.width, b.width, t);
     return {
       x: cx + Math.cos(heading) * lateral,
       z: cz + Math.sin(heading) * lateral,
+      y: lerp(a.y, b.y, t),
+      width: localWidth,
+      halfWidth: localWidth / 2,
+      grade: lerp(a.grade, b.grade, t),
       heading,
       curvature: lerp(a.curvature, b.curvature, t),
       progress: wrap01(progress),
@@ -189,18 +266,23 @@ export function computeSpline(trackDef, stepM = 4) {
  */
 export function computeRacingLine(samples, spacing, halfWidth) {
   const n = samples.length;
-  const maxOff = Math.max(0, halfWidth - 1.9);
+  // Local half width per sample when the spline carries a width profile
+  // (chicane pinch pulls the line in, entry flare lets it out); the
+  // halfWidth argument is the nominal fallback for bare sample arrays.
+  const maxOffAt = (i) => Math.max(0,
+    (Number.isFinite(samples[i].halfWidth) ? samples[i].halfWidth : halfWidth) - 1.9);
   const kWide = blurCircular(samples.map((s) => s.curvature), 5, 2);
   // Apex side: turning right (k>0) apex is on the right (+lateral).
-  let offset = Array.from(kWide, (k) => maxOff * Math.tanh(k / 0.0075));
+  let offset = Array.from(kWide, (k, i) => maxOffAt(i) * Math.tanh(k / 0.0075));
   // Long smoothing (~60 m radius, repeated) turns apex pull into out-in-out.
   const radius = Math.max(4, Math.round(56 / spacing));
   offset = Array.from(blurCircular(offset, radius, 3));
-  for (let i = 0; i < n; i++) offset[i] = clamp(offset[i], -maxOff, maxOff);
+  for (let i = 0; i < n; i++) offset[i] = clamp(offset[i], -maxOffAt(i), maxOffAt(i));
 
   const line = samples.map((s, i) => ({
     x: s.x + s.rx * offset[i],
     z: s.z + s.rz * offset[i],
+    y: Number.isFinite(s.y) ? s.y : 0,
     speed: 0, heading: s.heading, progress: s.progress, curvature: 0, lateral: offset[i],
   }));
   // Heading/curvature of the offset line itself (what the car actually drives).
@@ -577,9 +659,9 @@ class QuadSoup {
 
 const PIT_DS_MIN = -150; // pit lane extent in signed metres from the start line
 const PIT_DS_MAX = 120;
-const KERB_W = 1.2;
+const KERB_W_DEFAULT = 1.2; // per-track override: trackDef.kerbWidth
 const APRON_W = 2.2; // green painted apron beyond corner kerbs
-const GRAVEL_W = 11.5; // gravel reaches halfWidth + GRAVEL_W (inside Armco at +13)
+const GRAVEL_W = 11.5; // gravel reaches local halfWidth + GRAVEL_W (Armco nominal +13)
 
 function normaliseQuality(q) {
   if (q === 'low' || q === 0) return 0;
@@ -605,8 +687,15 @@ export function buildTrack(trackDef, scene, opts = {}) {
   const spline = computeSpline(trackDef);
   const { samples, lengthM, width, halfWidth, spacing, racingLine, pointAt } = spline;
   const n = samples.length;
-  const barrierLateral = halfWidth + 13;
-  const pitLat0 = halfWidth + 1.5, pitLat1 = halfWidth + 8.5; // pit lane, right side
+  const barrierLateral = halfWidth + 13; // nominal; collision/grass key off this
+  const kerbW = clamp(Number(trackDef.kerbWidth) || KERB_W_DEFAULT, 0.4, 2.5);
+  const pitSide = Number(trackDef.pitSide) < 0 ? -1 : 1; // +1 right, -1 left
+  // Pit lane laterals, signed by pitSide (pitLat0 = track-side edge). The
+  // start-straight local width anchors them so a width flare there cannot
+  // swallow the pit entry line.
+  const pitHalf = samples[0].halfWidth;
+  const pitLat0 = pitSide * (pitHalf + 1.5), pitLat1 = pitSide * (pitHalf + 8.5);
+  const inPitSpan = (ds) => ds >= PIT_DS_MIN && ds <= PIT_DS_MAX;
 
   // Signed metres from start line for a progress value, in [-length/2, length/2).
   const signedDs = (progress) => (wrap01(progress + 0.5) - 0.5) * lengthM;
@@ -653,8 +742,11 @@ export function buildTrack(trackDef, scene, opts = {}) {
   /**
    * Surface under a point. Fast (grid + 2 segment projections); safe to call
    * for every car every physics tick.
-   * -> { surface, grip, progress, lateral, heading, curvature, distance, s }
-   * lateral + = right of travel; distance = metres to the centreline.
+   * -> { surface, grip, progress, lateral, heading, curvature, distance, s,
+   *      y, grade, width, halfWidth }
+   * lateral + = right of travel; distance = metres to the centreline;
+   * y/grade/width are the LOCAL elevation and road width at that progress
+   * (width profile + kerbWidth + pitSide all honoured in classification).
    */
   function sampleSurface(x, z) {
     const idx = nearestSample(x, z);
@@ -678,13 +770,15 @@ export function buildTrack(trackDef, scene, opts = {}) {
     const absLat = Math.abs(lateral);
     const near = best.t < 0.5 ? a : b; // flags from the nearer endpoint
     const ds = signedDs(progress);
+    const localHalf = lerp(a.halfWidth, b.halfWidth, best.t);
+    const pitLat = lateral * pitSide; // + = toward the pit lane
 
     let surface;
-    if (absLat <= halfWidth) surface = 'asphalt';
-    else if (lateral >= pitLat0 && lateral <= pitLat1 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) surface = 'pit';
-    else if (absLat <= halfWidth + KERB_W + APRON_W && near.isCorner) surface = 'kerb'; // kerb + green apron
+    if (absLat <= localHalf) surface = 'asphalt';
+    else if (pitLat >= pitHalf + 1.5 && pitLat <= pitHalf + 8.5 && inPitSpan(ds)) surface = 'pit';
+    else if (absLat <= localHalf + kerbW + APRON_W && near.isCorner) surface = 'kerb'; // kerb + green apron
     else if (near.gravelSide !== 0 && Math.sign(lateral) === near.gravelSide
-      && absLat > halfWidth + KERB_W + APRON_W && absLat <= halfWidth + GRAVEL_W) surface = 'gravel';
+      && absLat > localHalf + kerbW + APRON_W && absLat <= localHalf + GRAVEL_W) surface = 'gravel';
     else surface = 'grass';
 
     return {
@@ -696,6 +790,10 @@ export function buildTrack(trackDef, scene, opts = {}) {
       curvature: lerp(a.curvature, b.curvature, best.t),
       distance: Math.sqrt(best.d2),
       s: progress * lengthM,
+      y: lerp(a.y, b.y, best.t),
+      grade: lerp(a.grade, b.grade, best.t),
+      width: localHalf * 2,
+      halfWidth: localHalf,
     };
   }
 
@@ -802,9 +900,13 @@ export function buildTrack(trackDef, scene, opts = {}) {
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
 
-    // Asphalt ribbon (closed; v repeats every 12 m).
+    // Asphalt ribbon (closed; v repeats every 12 m). Per-sample local
+    // half width, so chicane pinches / entry flares show in the mesh.
+    // NOTE: ribbon Y stays flat this round — elevation is sampled data
+    // (samples[].y) until terrain + car Y follow it; lifting the ribbon
+    // alone would bury/float the planar-physics cars.
     addRoadMesh(
-      ribbonGeometry(samples.map((s, i) => edge(s, -halfWidth, halfWidth, (i * spacing) / 12)), 0.02, true),
+      ribbonGeometry(samples.map((s, i) => edge(s, -s.halfWidth, s.halfWidth, (i * spacing) / 12)), 0.02, true),
       { y: 0 },
     );
 
@@ -819,12 +921,13 @@ export function buildTrack(trackDef, scene, opts = {}) {
       const inPitZone = signedDs(a.progress) >= PIT_DS_MIN && signedDs(a.progress) <= PIT_DS_MAX;
       if (a.isCorner || b.isCorner) {
         for (const side of [-1, 1]) {
-          if (side > 0 && inPitZone) continue; // pit lane replaces the right kerb there
-          const l0 = side * halfWidth, l1 = side * (halfWidth + KERB_W);
+          if (side === pitSide && inPitZone) continue; // pit lane replaces that kerb
+          const l0a = side * a.halfWidth, l1a = side * (a.halfWidth + kerbW);
+          const l0b = side * b.halfWidth, l1b = side * (b.halfWidth + kerbW);
           // Reverse corner order on the left so the quad faces up on both sides.
           const kc = [
-            [a.x + a.rx * l0, a.z + a.rz * l0], [b.x + b.rx * l0, b.z + b.rz * l0],
-            [b.x + b.rx * l1, b.z + b.rz * l1], [a.x + a.rx * l1, a.z + a.rz * l1],
+            [a.x + a.rx * l0a, a.z + a.rz * l0a], [b.x + b.rx * l0b, b.z + b.rz * l0b],
+            [b.x + b.rx * l1b, b.z + b.rz * l1b], [a.x + a.rx * l1a, a.z + a.rz * l1a],
           ];
           const ku = [[0, v0], [0, v1], [1, v1], [1, v0]];
           // Flat kerb profile 0.02 -> 0.05 m (FIA build-spec, recon
@@ -839,10 +942,11 @@ export function buildTrack(trackDef, scene, opts = {}) {
             kc[2][0], ky[2], kc[2][1], kc[3][0], ky[3], kc[3][1], ku,
           );
           // Green apron strip beyond the kerb.
-          const a0 = side * (halfWidth + KERB_W), a1 = side * (halfWidth + KERB_W + APRON_W);
+          const a0a = side * (a.halfWidth + kerbW), a1a = side * (a.halfWidth + kerbW + APRON_W);
+          const a0b = side * (b.halfWidth + kerbW), a1b = side * (b.halfWidth + kerbW + APRON_W);
           const ac = [
-            [a.x + a.rx * a0, a.z + a.rz * a0], [b.x + b.rx * a0, b.z + b.rz * a0],
-            [b.x + b.rx * a1, b.z + b.rz * a1], [a.x + a.rx * a1, a.z + a.rz * a1],
+            [a.x + a.rx * a0a, a.z + a.rz * a0a], [b.x + b.rx * a0b, b.z + b.rz * a0b],
+            [b.x + b.rx * a1b, b.z + b.rz * a1b], [a.x + a.rx * a1a, a.z + a.rz * a1a],
           ];
           const au = [[0, v0], [0, v1], [1, v1], [1, v0]];
           if (side < 0) { ac.reverse(); au.reverse(); }

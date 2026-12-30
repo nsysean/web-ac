@@ -1,5 +1,13 @@
 // carModel.js — real GLB car body (assets/models/ferrari.glb via assetLoader).
 //
+// IDENTITY GATE (round2 T1-A4): ferrari.glb is a Ferrari 458 Italia, so it
+// is used ONLY for the 458 Italia (and a closed-body Ferrari GT3 if the
+// roster ever gains one — it currently has none: GT3 is BMW/McLaren/
+// Mercedes). Every other car returns null here and carMesh builds it
+// procedurally. The gate lives in this export, so carMesh's broader
+// useModelPath check cannot put the 458 body under another car's label
+// (the Abarth-in-showroom bug) even though carMesh is owned separately.
+//
 // buildCarFromModel(carDef, colorHex, opts) clones the parsed template,
 // normalizes it into car space (nose -Z, origin ground centre, dimensions
 // from carDef), upgrades materials for the PMREM environment, extracts the
@@ -29,6 +37,33 @@ const CLASS_DIMS = {
   classic: { lengthM: 4.49, widthM: 1.93, wheelbaseM: 2.56, wheelRadius: 0.34 },
   drift:   { lengthM: 4.35, widthM: 1.75, wheelbaseM: 2.57, wheelRadius: 0.32 },
 };
+
+/**
+ * carModelAppliesTo(carDef) -> bool
+ * True only for cars the 458 GLB can honestly represent: the 458 Italia
+ * itself, or a closed-body Ferrari GT3 (458/488/296 GT3 class) if one is
+ * added to the roster. Open-wheel Ferraris (SF15-T, 312T), drift/classic
+ * cars and every non-Ferrari are procedural. Exported so carMesh can
+ * tighten its own check to this one line if its owner wishes:
+ *   const useModelPath = carModel.carModelAppliesTo?.(carDef) ?? false;
+ * (Not required: buildCarFromModel enforces the same gate and returns
+ * null, which carMesh already treats as "build procedural".)
+ */
+export function carModelAppliesTo(carDef) {
+  if (!carDef || carDef.noModel) return false;
+  const cls = String(carDef.class || 'road').toLowerCase();
+  if (cls === 'formula' || cls === 'classic' || cls === 'drift') return false;
+  const id = String(carDef.id || '').toLowerCase();
+  if (id === 'ferrari-458-italia') return true;
+  const brand = String(carDef.brand || '').toLowerCase();
+  const name = String(carDef.name || '').toLowerCase();
+  // Closed-body Ferrari GT3 (none in the current roster).
+  if (cls === 'gt3' && (brand === 'ferrari' || id.startsWith('ferrari-'))) return true;
+  // Id-less defs (previews/tests): accept only an explicit 458 identity,
+  // never a bare class/brand match.
+  if (!id && brand === 'ferrari' && cls === 'road' && name.includes('458')) return true;
+  return false;
+}
 
 function dimsOf(carDef) {
   const base = CLASS_DIMS[carDef?.class] || CLASS_DIMS.road;
@@ -127,8 +162,11 @@ function resolveMaterial(src, ctx) {
   if (nm.includes('glass')) {
     return {
       mat: cachedStatic(src, 'glass', () => physical({
-        color: 0x0c141c, metalness: 0.0, roughness: 0.04,
-        transparent: true, opacity: 0.8, depthWrite: false,
+        // 0.62 (was 0.8 over near-black): with the interior shells stripped
+        // the cabin/seats should read through the glass instead of the
+        // greenhouse rendering as a solid black box.
+        color: 0x16222e, metalness: 0.0, roughness: 0.04,
+        transparent: true, opacity: 0.62, depthWrite: false,
         clearcoat: 1.0, clearcoatRoughness: 0.02,
         ior: 1.5, specularIntensity: 1.0, envMapIntensity: 1.6,
       })),
@@ -252,13 +290,53 @@ function boxBounds(node, target) {
   const box = target || new THREE.Box3();
   box.makeEmpty();
   node.traverse((o) => {
-    if (!o.isMesh || !o.geometry) return;
+    // Skip hidden meshes (stripped interior shells): Box3.setFromObject
+    // would still count them, skewing scale/centre/roof height.
+    if (!o.isMesh || !o.geometry || o.visible === false) return;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
     if (!o.geometry.boundingBox) return;
     const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
     box.union(b);
   });
   return box;
+}
+
+/**
+ * Hide the GLB's whole-car interior shells. ferrari.glb merges interior
+ * trim by material into meshes named interior_dark / interior_light whose
+ * bounds span ~4.48m of the car's 4.52m length and ~1.8-2.24m of width —
+ * rendered opaque behind the glass they read as a huge black box filling
+ * the cabin (car-select reviewer, round 2). Real interior pieces (seats,
+ * dash, carpet, steering column, wheel nuts) are far smaller and stay.
+ * A mesh is stripped only if an interior material covers >70% of the
+ * model's length AND width, so scattered exterior merged meshes
+ * (plastic/metal/chrome/glass, similar spans, non-interior materials)
+ * are untouched. Returns the number hidden.
+ */
+function stripInteriorShells(modelRoot) {
+  modelRoot.updateMatrixWorld(true);
+  const whole = new THREE.Box3().setFromObject(modelRoot);
+  const wholeSize = whole.getSize(new THREE.Vector3());
+  if (!(wholeSize.x > 0.1 && wholeSize.z > 0.1)) return 0;
+  let hidden = 0;
+  const size = new THREE.Vector3();
+  modelRoot.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const isInterior = mats.some((m) => /interior/i.test(String(m?.name || '')))
+      || /^interior(_|$)/i.test(String(o.name || ''));
+    if (!isInterior) return;
+    boxBounds(o).getSize(size);
+    if (size.z > wholeSize.z * 0.70 && size.x > wholeSize.x * 0.70) {
+      o.visible = false;
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.userData.noShadow = true;
+      o.userData.__hiddenInteriorShell = true;
+      hidden += 1;
+    }
+  });
+  return hidden;
 }
 
 function isUnder(node, ancestor) {
@@ -366,6 +444,9 @@ function doorSurfaceX(modelRoot, paintMeshes, targetY, halfW, maxAbsZ) {
  */
 export function buildCarFromModel(carDef, colorHex, opts = {}) {
   carDef = carDef || {};
+  // Identity gate first: non-matching cars never touch the GLB loader and
+  // return null, so carMesh builds them procedurally (see header).
+  if (!carModelAppliesTo(carDef)) return null;
   let template = null;
   try { template = typeof getCarGLTF === 'function' ? getCarGLTF() : null; }
   catch { template = null; }
@@ -402,6 +483,9 @@ export function buildCarFromModel(carDef, colorHex, opts = {}) {
     modelRoot.name = 'modelRoot';
     group.add(modelRoot);
     markSharedGeometry(modelRoot);
+    // Before any bounds/scale maths, so the shells cannot skew length,
+    // centre, grounding or roof height.
+    const hiddenInteriorShells = stripInteriorShells(modelRoot);
 
     const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
     const wheelsByName = {};
@@ -422,9 +506,19 @@ export function buildCarFromModel(carDef, colorHex, opts = {}) {
     }
 
     // --- uniform scale to length, mild x correction to width ---
-    let box = new THREE.Box3().setFromObject(modelRoot);
+    // boxBounds (not Box3.setFromObject) so stripped interior shells are
+    // excluded. For the 458: model ~4.53m long, tyre outer width ~1.91m,
+    // carDef 4.53 x 1.94m, so s ~= 1.00 and xExtra ~= 1.02 (no distortion);
+    // scaled roof lands ~1.24m, tyre bottoms grounded at y = 0 below.
+    group.updateMatrixWorld(true);
+    let box = boxBounds(modelRoot);
     const modelLen = box.max.z - box.min.z;
-    if (!(modelLen > 0.2)) return null;
+    const modelHeight = box.max.y - box.min.y;
+    if (!(modelLen > 0.2) || !Number.isFinite(modelHeight)
+        || modelHeight < 0.4 || modelHeight > modelLen * 0.6) {
+      console.warn('[carModel] implausible model bounds, using procedural fallback');
+      return null;
+    }
     const s = dims.lengthM / modelLen;
     const wheelBoxes = {};
     let wMinX = Infinity;
@@ -442,7 +536,7 @@ export function buildCarFromModel(carDef, colorHex, opts = {}) {
     group.updateMatrixWorld(true);
 
     // --- centre x/z, sit tire bottoms exactly on y = 0 ---
-    box = new THREE.Box3().setFromObject(modelRoot);
+    box = boxBounds(modelRoot);
     let wheelMinY = Infinity;
     for (const n of WHEEL_NAMES) {
       wheelBoxes[n] = boxBounds(wheelsByName[n]);
@@ -453,8 +547,15 @@ export function buildCarFromModel(carDef, colorHex, opts = {}) {
     modelRoot.position.z -= (box.min.z + box.max.z) / 2;
     modelRoot.position.y -= wheelMinY;
     group.updateMatrixWorld(true);
-    box = new THREE.Box3().setFromObject(modelRoot);
+    box = boxBounds(modelRoot);
     const topY = box.max.y;
+    if (!Number.isFinite(topY) || topY < 0.5 || topY > 2.2) {
+      console.warn('[carModel] implausible scaled height, using procedural fallback');
+      return null;
+    }
+    group.userData.__carModel = 'ferrari-458-glb';
+    group.userData.__hiddenInteriorShells = hiddenInteriorShells;
+    group.userData.__modelDims = { ...dims, topY };
 
     // --- materials / lights ---
     const ctx = { paint, brake: brakeMat, headlight: headMat };

@@ -5,7 +5,12 @@
 // Conventions (CONTRACT.md + task spec):
 //   * Car nose points -Z, tail +Z, origin at ground centre (y = 0 is the road).
 //   * Dimensions come from carDef: lengthM / widthM / wheelbaseM / wheelRadius,
-//     with fallbacks 4.5 / 1.9 / 2.7 / 0.33 metres.
+//     with fallbacks 4.5 / 1.9 / 2.7 / 0.33 metres. Optional heightM (overall,
+//     drives hScale), cabin{widthM,lengthM,zM}/cabinWidthM/... and
+//     wing{spanM,chordM,heightM,angleDeg}/wingSpanM/... plus bodyStyle
+//     ('hatch'|'coupe'|'roadster'|'open'|'mid'|'muscle'|'boxy'|'gt'|...)
+//     are honoured defensively when present (see carDimensions/bodyStyleCue);
+//     absent or malformed fields fall back to the archetype cues.
 //   * Axles sit at z = -wheelbaseM/2 (front) and +wheelbaseM/2 (rear), hub height
 //     = wheelRadius. The caller (carMesh.js) positions buildWheel() groups there.
 //   * Low-poly, castShadow on solid parts, shared geometries / static materials
@@ -33,18 +38,124 @@ export function carClassOf(carDef) {
   return ['road', 'gt3', 'formula', 'classic', 'drift'].includes(c) ? c : 'road';
 }
 
+/**
+ * Defensive field lookup: teammate data may carry dims flat on carDef
+ * (lengthM/heightM/cabinWidthM/wingSpanM...), under short aliases
+ * (length/height/wheelbase), or nested (dimensions{}, cabin{}, wing{},
+ * aero{}). First finite positive value wins; anything else is ignored so
+ * a half-landed data change can never NaN the geometry.
+ */
+function pickNum(sources, keys) {
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    for (const k of keys) {
+      const v = +src[k];
+      if (Number.isFinite(v) && v > 0) return v;
+    }
+  }
+  return undefined;
+}
+function dimSources(d) {
+  return [d, d.dimensions, d.dims, d.body, d.size];
+}
+/** Authored overall top (m, before hScale) for the car's archetype. */
+function authoredTopOf(d) {
+  const cue = MODEL_CUES[String((d && d.id) || '')] || {};
+  if (cue.roofY) return cue.roofY;
+  const styled = bodyStyleCue(d); // function declaration, hoisted
+  if (styled && styled.roofY) return styled.roofY;
+  const arch = (styled && styled.arch) || cue.arch
+    || (CLASS_CUES[carClassOf(d)] || {}).arch;
+  const archTop = { formula: 1.12, classicFormula: 1.16, openTub: 1.16 }[arch];
+  if (archTop) return archTop;
+  return (CLASS_CUES[carClassOf(d)] || {}).roofY || 1.27;
+}
+
 export function carDimensions(carDef) {
   const d = carDef || {};
-  const lengthM = num(d.lengthM, 4.5);
-  const widthM = num(d.widthM, 1.9);
-  const wheelbaseM = Math.min(num(d.wheelbaseM, 2.7), lengthM * 0.92);
-  const wheelRadius = num(d.wheelRadius, 0.33);
+  const src = dimSources(d);
+  const lengthM = clamp(pickNum(src, ['lengthM', 'length', 'overallLengthM']) ?? 4.5, 2.5, 6.5);
+  const widthM = clamp(pickNum(src, ['widthM', 'width', 'overallWidthM']) ?? 1.9, 1.2, 2.6);
+  const wheelbaseM = clamp(
+    pickNum(src, ['wheelbaseM', 'wheelbase']) ?? 2.7, 1.6, Math.min(4.2, lengthM * 0.92));
+  const wheelDia = pickNum(src, ['wheelDiameterM', 'tyreDiameterM', 'tireDiameterM']);
+  const wheelRadius = clamp(
+    pickNum(src, ['wheelRadius', 'wheelRadiusM', 'tyreRadiusM', 'tireRadiusM'])
+      ?? (wheelDia ? wheelDia / 2 : 0.33), 0.2, 0.55);
+  // Overall height, when the data provides it, is authoritative: scale all
+  // authored heights so the roof/airbox lands on it. Otherwise heights are
+  // authored for a ~4.5 m car and stretched gently with length (legacy).
+  const heightRaw = pickNum(src, ['heightM', 'height', 'overallHeightM', 'roofHeightM']);
+  const authoredTop = authoredTopOf(d);
+  const hScale = heightRaw
+    ? clamp(heightRaw / authoredTop, 0.72, 1.30)
+    : clamp(lengthM / 4.5, 0.9, 1.12);
+  const heightM = heightRaw ? clamp(heightRaw, 0.7, 2.2) : authoredTop * hScale;
+
+  // Cabin overrides (all optional): width/length in m or fraction of the
+  // car, centre as absolute z in metres (cabinCenterZM, nose -Z) or a
+  // fore/aft shift fraction. Silhouette heights (nose/beltline/roof/deck)
+  // are absolute metres when present.
+  const sil = (d.silhouette && typeof d.silhouette === 'object') ? d.silhouette : {};
+  const cabinSrc = [d, d.cabin, d.dimensions, d.dims];
+  const cabinWidthM = pickNum(cabinSrc, ['cabinWidthM'])
+    ?? pickNum([d.cabin], ['widthM', 'width']);
+  const cabinWidthFrac = pickNum(cabinSrc, ['cabinWidthFrac', 'cabinWidthFraction']);
+  const cabinLengthM = pickNum(cabinSrc, ['cabinLengthM'])
+    ?? pickNum([d.cabin], ['lengthM', 'length']);
+  const cabinLengthFrac = pickNum(cabinSrc, ['cabinLengthFrac', 'cabinLengthFraction']);
+  const cabinCenterZM = (() => {
+    const v = +(d.cabinCenterZM ?? d.cabinCentreZM
+      ?? (d.cabin && (d.cabin.centerZM ?? d.cabin.centreZM)));
+    return Number.isFinite(v) ? clamp(v, -lengthM * 0.35, lengthM * 0.35) : undefined;
+  })();
+  const cabinZRaw = (() => {
+    const v = +(d.cabinZM ?? d.cabinOffsetM ?? d.cabinZ
+      ?? (d.cabin && (d.cabin.zM ?? d.cabin.offsetM ?? d.cabin.z)));
+    return Number.isFinite(v) && v !== 0 ? v : undefined;
+  })();
+  const cabin = {
+    widthFrac: cabinWidthM ? clamp(cabinWidthM / widthM, 0.45, 0.95)
+      : cabinWidthFrac ? clamp(cabinWidthFrac, 0.45, 0.95) : undefined,
+    lengthFrac: cabinLengthM ? clamp(cabinLengthM / lengthM, 0.18, 0.75)
+      : cabinLengthFrac ? clamp(cabinLengthFrac, 0.18, 0.75) : undefined,
+    centerZM: cabinCenterZM,
+    zFrac: cabinZRaw === undefined ? undefined
+      : clamp(Math.abs(cabinZRaw) > 1.5 ? cabinZRaw / lengthM : cabinZRaw, -0.25, 0.25),
+    beltYM: pickNum(cabinSrc, ['beltHeightM', 'beltYM', 'beltlineHeightM'])
+      ?? pickNum([sil], ['beltlineHeightM', 'beltHeightM']),
+    roofYM: pickNum(cabinSrc, ['roofYM']) ?? pickNum([sil], ['roofHeightM']),
+    noseYM: pickNum([d, sil], ['noseHeightM', 'noseYM']),
+    deckYM: pickNum([d, sil], ['rearDeckHeightM', 'deckHeightM', 'deckYM']),
+  };
+  // Rear-wing overrides (all optional, absolute metres / degrees).
+  const wingSrc = [d, d.wing, d.aero, d.rearWing, sil];
+  const wingSpanM = pickNum(wingSrc, ['wingSpanM', 'spanM', 'rearWingSpanM']);
+  const wingSpanFrac = pickNum(wingSrc, ['wingSpanFrac', 'spanFrac']);
+  const wing = {
+    spanM: wingSpanM ? clamp(wingSpanM, 0.5, widthM * 1.05)
+      : wingSpanFrac ? clamp(wingSpanFrac, 0.3, 1.05) * widthM : undefined,
+    chordM: (() => { const v = pickNum(wingSrc, ['wingChordM', 'chordM', 'rearWingChordM']);
+      return v ? clamp(v, 0.12, 0.7) : undefined; })(),
+    heightM: (() => { const v = pickNum(wingSrc, ['wingHeightM', 'rearWingHeightM']);
+      return v ? clamp(v, 0.5, 1.9) : undefined; })(),
+    angleDeg: (() => { const v = +(d.wingAngleDeg ?? (d.wing && d.wing.angleDeg)
+      ?? (d.aero && d.aero.wingAngleDeg));
+      return Number.isFinite(v) && v !== 0 ? clamp(v, -5, 45) : undefined; })(),
+    frontSpanM: (() => { const v = pickNum(wingSrc, ['frontWingSpanM']);
+      return v ? clamp(v, 0.6, widthM * 1.05) : undefined; })(),
+    type: sil.wingType || d.wingType || undefined,
+  };
+  const groundClearanceM = (() => {
+    const v = pickNum([d, sil], ['groundClearanceM']);
+    return v ? clamp(v, 0.03, 0.20) : undefined;
+  })();
   return {
-    lengthM, widthM, wheelbaseM, wheelRadius,
+    lengthM, widthM, wheelbaseM, wheelRadius, heightM, cabin, wing,
+    groundClearanceM,
     halfL: lengthM / 2, halfW: widthM / 2,
     frontAxleZ: -wheelbaseM / 2, rearAxleZ: wheelbaseM / 2,
-    // Heights are authored for a ~4.5 m car and stretched gently with length.
-    hScale: clamp(lengthM / 4.5, 0.9, 1.12),
+    hScale,
     cls: carClassOf(d),
   };
 }
@@ -60,9 +171,13 @@ export function wheelWidthFor(carDef, front) {
     drift:   [0.28, 0.32],
   };
   const cue = modelOf(carDef).wheel;
-  const w = cue && cue.w ? cue.w[front ? 0 : 1] : table[cls][front ? 0 : 1];
+  // Explicit tyre widths from the data (wheelWidthFrontM/RearM) win over
+  // the authored cue/table so arch/tyre fitment tracks the roster.
+  const dataW = pickNum([carDef || {}],
+    front ? ['wheelWidthFrontM', 'tyreWidthFrontM'] : ['wheelWidthRearM', 'tyreWidthRearM']);
+  const w = dataW ?? (cue && cue.w ? cue.w[front ? 0 : 1] : table[cls][front ? 0 : 1]);
   const widthM = num(carDef && carDef.widthM, 1.9);
-  return clamp(w, 0.14, widthM * 0.34);
+  return clamp(w, 0.14, Math.max(widthM * 0.34, 0.20));
 }
 
 function parseColor(colorHex, carDef) {
@@ -177,7 +292,7 @@ const MODEL_CUES = {
   },
   'lotus-elise-sc': {
     arch: 'tinyMid', beltY: 0.72, roofY: 1.26, deckY: 0.86, hoodY: 0.69,
-    cabinZ: -0.03, cabinW: 0.74, noseY: 0.52, tailW: 0.94, targa: true,
+    cabinZ: -0.03, cabinW: 0.74, noseY: 0.52, tailW: 0.94, targa: true, roadster: true,
     lights: 'round2', tail: 'round2', grille: 'oval', exhaust: 'dualCentre',
     spoiler: 'lip', roundels: false, stripes: 'centre', accent: 0x355e3b, sideIntake: 'scoop',
     wheel: { w: [0.20, 0.23], spokes: 7, rim: 0x8a8d93, slick: false },
@@ -194,10 +309,61 @@ const CLASS_CUES = {
   classic: { arch: 'classicRoad', beltY: 0.82, roofY: 1.41, deckY: 0.79, hoodY: 0.84, cabinZ: 0, cabinW: 0.76, noseY: 0.68, tailW: 0.78, lights: 'round2', tail: 'round1', grille: 'oval', exhaust: 'dual', spoiler: 'none', roundels: true, stripes: 'centre' },
   drift: { arch: 'boxy', beltY: 0.70, roofY: 1.25, deckY: 0.84, hoodY: 0.67, cabinZ: 0, cabinW: 0.79, noseY: 0.53, tailW: 0.92, lights: 'swept', tail: 'bar', grille: 'wideMouth', exhaust: 'dualLeft', spoiler: 'driftWing', roundels: true, stripes: 'slash' },
 };
+/**
+ * Silhouette archetype from an explicit body-style field, for cars with no
+ * MODEL_CUES entry (or a data-side restyle). Returns cue overrides or null.
+ * Known roster ids keep their authored cues; only the arch is restyled.
+ */
+function bodyStyleCue(carDef) {
+  const sil = (carDef && carDef.silhouette && typeof carDef.silhouette === 'object')
+    ? carDef.silhouette : {};
+  const raw = String((carDef && (carDef.bodyStyle || carDef.bodyType
+    || sil.bodyStyle || sil.style
+    || (typeof carDef.silhouette === 'string' ? carDef.silhouette : '')
+    || carDef.arch || (carDef.body && carDef.body.style))) || '').toLowerCase();
+  if (!raw) return null;
+  const engine = String(sil.enginePosition || (carDef && carDef.enginePosition) || '')
+    .toLowerCase();
+  if (/hatch/.test(raw)) return { arch: 'hatch', beltY: 0.86, roofY: 1.52, deckY: 0.98,
+    hoodY: 0.78, cabinW: 0.80, noseY: 0.62, spoiler: 'roof' };
+  if (/roadster|convertible|cabrio|spyder|spider|targa/.test(raw)) return { arch: 'tinyMid',
+    roadster: true, targa: true, beltY: 0.72, roofY: 1.22, deckY: 0.86, hoodY: 0.68,
+    cabinZ: -0.03, cabinW: 0.74, noseY: 0.52, spoiler: 'lip' };
+  if (/opentub|open|tub|track.?day|exo/.test(raw)) return { arch: 'openTub' };
+  if (/classicformula/.test(raw)) return { arch: 'classicFormula' };
+  if (/boxy|wedge|e30/.test(raw)) return { arch: 'boxy', boxFlares: true, beltY: 0.80,
+    roofY: 1.42, deckY: 0.96, hoodY: 0.73, cabinW: 0.78, noseY: 0.62 };
+  if (/gtcoupe|gt|widebody|wide-body/.test(raw)) return {
+    arch: engine === 'mid' ? 'gtMid' : 'gtFront', beltY: 0.72, roofY: 1.24,
+    deckY: 0.88, hoodY: 0.70, cabinZ: engine === 'mid' ? -0.045 : 0.05,
+    cabinW: 0.72, noseY: 0.54, spoiler: 'gt3Wing', roundels: true,
+    sideIntake: engine === 'mid' ? 'scoop' : 'louvres',
+    engineGlass: engine === 'mid' };
+  if (/mid|supercar/.test(raw)) return { arch: 'mid', beltY: 0.74, roofY: 1.20, deckY: 0.90,
+    hoodY: 0.70, cabinZ: -0.055, cabinW: 0.76, noseY: 0.50, engineGlass: true,
+    sideIntake: 'scoop', spoiler: 'ducktail' };
+  if (/muscle|gt-?r|fastback/.test(raw)) return { arch: 'muscle', beltY: 0.84, roofY: 1.34,
+    deckY: 0.98, hoodY: 0.77, cabinW: 0.78, noseY: 0.62, spoiler: 'gtWing' };
+  if (/coupe|coupé|saloon|sedan/.test(raw)) return { arch: 'coupe', beltY: 0.82, roofY: 1.38,
+    deckY: 0.94, hoodY: 0.76, cabinZ: 0.03, cabinW: 0.78, noseY: 0.60, spoiler: 'lip' };
+  if (/classic|vintage|historic/.test(raw)) return { arch: 'classicRoad' };
+  if (/formula|single.?seat/.test(raw)) return { arch: 'formula' };
+  return null;
+}
+
 function modelOf(carDef) {
   const cls = carClassOf(carDef);
   const cue = MODEL_CUES[String((carDef && carDef.id) || '')] || {};
-  return { ...CLASS_CUES[cls], ...cue, cls, id: String((carDef && carDef.id) || '') };
+  const styled = bodyStyleCue(carDef);
+  // Roster cue wins over a generic style string; style fills unknown cars.
+  const merged = { ...CLASS_CUES[cls], ...(styled || {}), ...cue };
+  if (styled && !cue.arch) merged.arch = styled.arch;
+  return { ...merged, cls, id: String((carDef && carDef.id) || '') };
+}
+
+/** Public: which silhouette archetype a carDef will build as. */
+export function silhouetteOf(carDef) {
+  return modelOf(carDef).arch;
 }
 
 /* ------------------------------------------------- cached shared resources */
@@ -268,14 +434,14 @@ const darkMetalMat = () => cachedMat('darkMetal', () => physical({
   anisotropy: 0.4, anisotropyRotation: 0.0, envMapIntensity: 1.15,
 }));
 const interiorMat = () => cachedMat('interior', () => physical({
-  color: 0x17181c, roughness: 0.92, metalness: 0.0,
-  sheen: 0.25, sheenRoughness: 0.85, sheenColor: new THREE.Color(0x3a3d44),
-  envMapIntensity: 0.45,
+  color: 0x2a2c33, roughness: 0.92, metalness: 0.0,
+  sheen: 0.25, sheenRoughness: 0.85, sheenColor: new THREE.Color(0x565b66),
+  envMapIntensity: 0.6,
 }));
 const seatMat = () => cachedMat('seat', () => physical({
-  color: 0x23242e, roughness: 0.86, metalness: 0.0,
-  sheen: 0.55, sheenRoughness: 0.65, sheenColor: new THREE.Color(0x4c5060),
-  envMapIntensity: 0.55,
+  color: 0x3a3d4a, roughness: 0.86, metalness: 0.0,
+  sheen: 0.55, sheenRoughness: 0.65, sheenColor: new THREE.Color(0x767c8f),
+  envMapIntensity: 0.7,
 }));
 const redTrimMat = () => cachedMat('redTrim', () => physical({
   color: 0xc01818, roughness: 0.38, metalness: 0.15,
@@ -345,16 +511,19 @@ function makePaintMaterial(color) {
   catch { return std({ color, metalness: 0.15, roughness: 0.32 }); }
 }
 function makeGlassMaterial() {
+  // Blue-grey and genuinely see-through: seats/dash/pillars must read
+  // through it, otherwise the greenhouse is just a black cabin box.
   const opts = {
-    color: 0x0c141c, metalness: 0.0, roughness: 0.04,
-    transparent: true, opacity: 0.82, envMapIntensity: 1.6,
+    color: 0x33505f, metalness: 0.0, roughness: 0.05,
+    transparent: true, opacity: 0.55, envMapIntensity: 1.7,
     clearcoat: 1.0, clearcoatRoughness: 0.02, ior: 1.5, specularIntensity: 1.0,
+    depthWrite: false,
   };
   try { return new THREE.MeshPhysicalMaterial(opts); }
   catch {
     return std({
-      color: 0x0c141c, metalness: 0.0, roughness: 0.06,
-      transparent: true, opacity: 0.82,
+      color: 0x33505f, metalness: 0.0, roughness: 0.06,
+      transparent: true, opacity: 0.55, depthWrite: false,
     });
   }
 }
@@ -468,37 +637,85 @@ const PROFILE_ROUND = [ // monocoque / airbox / fin slabs
   [0.97, 0.28], [0.72, 0.04],
 ];
 
+/** One Chaikin corner-cut pass over a closed profile (keeps bottom centre). */
+function smoothProfile(profile) {
+  const out = [];
+  for (let i = 0; i < profile.length; i++) {
+    const [ax, ay] = profile[i];
+    const [bx, by] = profile[(i + 1) % profile.length];
+    out.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25]);
+    out.push([ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]);
+  }
+  return out;
+}
+
+/**
+ * Catmull-Rom midpoint between stations i and i+1, clamped to the segment's
+ * own range (plus a hair) so smoothing can never bulge past the authored
+ * width/height or dip under the floor. This turns the faceted station-to-
+ * station shell into a continuous nose/roofline/deck curve.
+ */
+function stationMidpoint(stations, i) {
+  const p0 = stations[Math.max(i - 1, 0)], p1 = stations[i];
+  const p2 = stations[i + 1], p3 = stations[Math.min(i + 2, stations.length - 1)];
+  const mid = {};
+  for (const k of ['z', 'w', 'y0', 'y1']) {
+    const cr = 0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * 0.5
+      + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * 0.25
+      + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * 0.125);
+    const lo = Math.min(p1[k], p2[k]), hi = Math.max(p1[k], p2[k]);
+    const pad = (hi - lo) * 0.12 + 1e-4;
+    mid[k] = clamp(cr, lo - pad, hi + pad);
+  }
+  mid.z = (p1.z + p2.z) / 2; // keep z strictly monotonic for the sweep
+  return mid;
+}
+
 /**
  * Sweep `profile` through stations [{z, w (half width), y0, y1}].
- * Indexed + computeVertexNormals => smooth low-poly shell; end caps are fans.
+ * Stations are Catmull-Rom subdivided and the profile Chaikin-smoothed,
+ * then indexed + computeVertexNormals => genuinely smooth shading along
+ * and around the shell. End caps use duplicated ring vertices so their
+ * flat normals never smear into the nose/tail shading.
  */
 function loftGeometry(stations, profile) {
-  const key = 'loft:' + profile.length + ':' + stations
+  const key = 'loft2:' + profile.length + ':' + stations
     .map((s) => [s.z, s.w, s.y0, s.y1].map((v) => v.toFixed(3)).join(',')).join('|');
   return cachedGeo(key, () => {
-    const ring = profile.length;
-    const positions = [], uvs = [], index = [];
+    const ringPts = smoothProfile(profile);
+    const ring = ringPts.length;
+    const swept = [];
     stations.forEach((s, i) => {
-      for (const [fx, fy] of profile) {
+      swept.push(s);
+      if (i < stations.length - 1) swept.push(stationMidpoint(stations, i));
+    });
+    const positions = [], uvs = [], index = [];
+    swept.forEach((s, i) => {
+      for (const [fx, fy] of ringPts) {
         positions.push(fx * s.w, s.y0 + (s.y1 - s.y0) * fy, s.z);
-        uvs.push((fx + 1) / 2, i / Math.max(stations.length - 1, 1));
+        uvs.push((fx + 1) / 2, i / Math.max(swept.length - 1, 1));
       }
     });
-    for (let i = 0; i < stations.length - 1; i++) {
+    for (let i = 0; i < swept.length - 1; i++) {
       for (let j = 0; j < ring; j++) {
         const a = i * ring + j, b = i * ring + (j + 1) % ring;
         const c = a + ring, d = b + ring;
         index.push(a, c, b, b, c, d);
       }
     }
-    // End caps (fan around each end ring's centroid).
-    for (const end of [0, stations.length - 1]) {
-      const s = stations[end];
+    // End caps (fan around each end ring's centroid, duplicated ring).
+    for (const end of [0, swept.length - 1]) {
+      const s = swept[end];
+      const base = positions.length / 3;
+      for (const [fx, fy] of ringPts) {
+        positions.push(fx * s.w, s.y0 + (s.y1 - s.y0) * fy, s.z);
+        uvs.push((fx + 1) / 2, end === 0 ? 0 : 1);
+      }
       const ci = positions.length / 3;
       positions.push(0, (s.y0 + s.y1) / 2, s.z);
       uvs.push(0.5, end === 0 ? 0 : 1);
       for (let j = 0; j < ring; j++) {
-        const a = end * ring + j, b = end * ring + (j + 1) % ring;
+        const a = base + j, b = base + (j + 1) % ring;
         if (end === 0) index.push(ci, a, b); else index.push(ci, b, a);
       }
     }
@@ -895,20 +1112,48 @@ function mergedBeams(parent, mat, beams, name) {
   return m;
 }
 
-/** Dark arch cavity discs + optional flare rings over each wheel. */
-function wheelArches(ctx, flareTube, flareMat, rivets) {
+/** Body half-width at a given z, interpolated from loft stations. */
+function bodyHalfWidthAt(stations, z, fallback) {
+  if (!stations || !stations.length) return fallback;
+  if (z <= stations[0].z) return stations[0].w;
+  for (let i = 0; i < stations.length - 1; i++) {
+    const a = stations[i], b = stations[i + 1];
+    if (z <= b.z) {
+      const t = (z - a.z) / Math.max(b.z - a.z, 1e-6);
+      return a.w + (b.w - a.w) * t;
+    }
+  }
+  return stations[stations.length - 1].w;
+}
+
+/**
+ * Dark arch cavity discs + optional flare rings over each wheel.
+ * Placement is derived, not fixed: centre on the hub (axle z from the
+ * wheelbase, hub height = loaded radius ~0.985R, matching carMesh squash),
+ * radius = tyre + a 35-55 mm arch gap, and x from the body's actual
+ * half-width at that axle (stations when given) so flares sit on the
+ * fender surface on narrow hatch and widebody GT3 alike, with the cavity
+ * disc tucked inboard of the tyre's outer face.
+ */
+function wheelArches(ctx, flareTube, flareMat, rivets, bodyStations) {
   const { group, dims } = ctx;
   const { halfW, wheelRadius: R } = dims;
-  for (const axleZ of [dims.frontAxleZ, dims.rearAxleZ]) {
+  const hubY = R * 0.985;
+  for (const [axleZ, front] of [[dims.frontAxleZ, true], [dims.rearAxleZ, false]]) {
+    const archR = R + clamp(R * (front ? 0.12 : 0.14), 0.035, 0.055);
+    const bodyW = clamp(bodyHalfWidthAt(bodyStations, axleZ, halfW), halfW * 0.8, halfW * 1.04);
+    const tyreOuter = halfW - 0.01; // carMesh inset tucks the tyre just inside
     for (const s of [-1, 1]) {
       const disc = new THREE.Mesh(halfDisc(), archMat());
-      disc.scale.set(R * 1.16, R * 1.16, 1);
-      disc.position.set(s * (halfW - 0.09), R, axleZ);
+      disc.scale.set(archR, archR, 1);
+      disc.position.set(s * Math.min(bodyW - 0.07, tyreOuter - 0.05), hubY, axleZ);
       disc.rotation.y = s * Math.PI / 2;
       group.add(finish(disc, 'archCavity', false));
       if (flareTube > 0) {
-        const flare = new THREE.Mesh(torusGeo(R * 1.14, flareTube, Math.PI), flareMat);
-        flare.position.set(s * (halfW - 0.005), R, axleZ);
+        const flare = new THREE.Mesh(torusGeo(archR, flareTube, Math.PI), flareMat);
+        // Lip centre just inboard of the fender surface: the tube crowns
+        // ~0.65 tube proud of the body instead of floating a full tube out.
+        flare.position.set(s * (bodyW - flareTube * 0.35), hubY, axleZ);
         flare.rotation.y = Math.PI / 2; // arc becomes the top half, in the YZ plane
         group.add(finish(flare, 'archFlare'));
       }
@@ -918,8 +1163,8 @@ function wheelArches(ctx, flareTube, flareMat, rivets) {
           const a = (i / 6) * Math.PI;
           parts.push({
             geo: unitSphere(),
-            pos: [s * (halfW + flareTube * 0.8),
-              R + Math.sin(a) * R * 1.14, axleZ + Math.cos(a) * R * 1.14],
+            pos: [s * (bodyW + flareTube * 0.45),
+              hubY + Math.sin(a) * archR, axleZ + Math.cos(a) * archR],
             scale: [0.024, 0.024, 0.024],
           });
         }
@@ -970,10 +1215,29 @@ function diffuser(ctx, widthFrac, finCount, y, zOff) {
   group.add(mergedMesh(parts, carbon, 'diffuserFins'));
 }
 
-/** Rear wing: two elements, endplates, pylons, gurney flap. */
-function rearWing(ctx, o) {
+/** Effective rear-wing span (m): carDef wingSpanM override or archetype. */
+function wingSpanOf(ctx, spanFrac) {
+  return (ctx.dims.wing && ctx.dims.wing.spanM) || ctx.dims.widthM * spanFrac;
+}
+/** Endplate centre height matching rearWing()'s wingHeightM handling. */
+function wingPlateY(ctx, fallbackY, endplateH) {
+  const h = ctx.dims.wing && ctx.dims.wing.heightM;
+  return h ? Math.max(h - endplateH * 0.45, 0.55) : fallbackY;
+}
+
+/** Rear wing: two elements, endplates, pylons, gurney flap.
+ *  Explicit wing dims on carDef (wingSpanM/chord/height/angle, see
+ *  carDimensions) override the archetype's span/chord/height/angle. */
+function rearWing(ctx, oIn) {
   const { group, dims, paint, carbon } = ctx;
-  const span = dims.widthM * o.spanFrac;
+  const w = dims.wing || {};
+  const o = { ...oIn };
+  if (w.chordM) o.chord = w.chordM;
+  // wingHeightM is the top of the wing assembly; the main element sits
+  // below it by part of the endplate/flap stack.
+  if (w.heightM) o.y = Math.max(w.heightM - o.endplateH * 0.45, o.deckY + 0.06);
+  if (w.angleDeg !== undefined) o.angle = w.angleDeg * Math.PI / 180;
+  const span = w.spanM || dims.widthM * o.spanFrac;
   const mat = o.paintWing ? paint : carbon;
   box(group, mat, [span, 0.035, o.chord], [0, o.y, o.z], [-o.angle, 0, 0], 'wingMain');
   box(group, mat, [span * 0.98, 0.028, o.chord * 0.72],
@@ -1010,7 +1274,9 @@ function topStripes(ctx, hoodY, roofY, deckY, single) {
   const w = single ? 0.20 : 0.13;
   for (const x of offsets) {
     box(group, accentMat, [w, 0.014, L * 0.20], [x, hoodY, -L * 0.29], [-0.06, 0, 0], 'stripeHood');
-    box(group, accentMat, [w, 0.014, L * 0.16], [x, roofY, L * 0.04], null, 'stripeRoof');
+    if (roofY !== null) { // null on open roadsters: no roof to stripe
+      box(group, accentMat, [w, 0.014, L * 0.16], [x, roofY, L * 0.04], null, 'stripeRoof');
+    }
     if (deckY !== null) {
       box(group, accentMat, [w, 0.014, L * 0.14], [x, deckY, L * 0.42], [-0.02, 0, 0], 'stripeDeck');
     }
@@ -1020,11 +1286,24 @@ function topStripes(ctx, hoodY, roofY, deckY, single) {
 function interior(ctx, beltY, roofY, cage) {
   const { group, dims } = ctx;
   const W = dims.widthM, L = dims.lengthM;
-  box(group, interiorMat(), [W * 0.62, 0.34, L * 0.44], [0, beltY - 0.10, L * 0.04], null, 'cabinTub');
-  box(group, interiorMat(), [W * 0.60, 0.15, 0.30], [0, beltY + 0.10, -L * 0.145], [0.25, 0, 0], 'dashboard');
+  // Low, narrow tub well below the beltline — the old tall/wide box filled
+  // the whole greenhouse and read as a solid black cabin through the glass.
+  box(group, interiorMat(), [W * 0.54, 0.22, L * 0.40], [0, beltY - 0.20, L * 0.04], null, 'cabinTub');
+  box(group, interiorMat(), [W * 0.56, 0.13, 0.28], [0, beltY + 0.08, -L * 0.145], [0.25, 0, 0], 'dashboard');
+  box(group, interiorMat(), [0.20, 0.16, L * 0.22], [0, beltY - 0.06, L * 0.02], null, 'centreConsole');
+  // Seat-back height scales with cabin height so low roofs (Elise/GT3)
+  // never have seat tops poking through the glass/above the windscreen.
+  const seatH = clamp((roofY - beltY) * 0.92, 0.32, 0.58);
   for (const s of [-1, 1]) {
-    box(group, seatMat(), [0.44, 0.58, 0.13], [s * W * 0.19, beltY + 0.12, L * 0.15],
-      [0.20, 0, 0], 'seatBack');
+    box(group, seatMat(), [0.44, seatH, 0.13],
+      [s * W * 0.19, beltY + seatH / 2 - 0.17, L * 0.15], [0.20, 0, 0], 'seatBack');
+    // Accent insert + bolsters so the seats read as seats through glass.
+    box(group, ctx.accentMat, [0.20, seatH * 0.7, 0.03],
+      [s * W * 0.19, beltY + seatH / 2 - 0.15, L * 0.15 - 0.075], [0.20, 0, 0], 'seatInsert');
+    for (const b of [-1, 1]) {
+      box(group, seatMat(), [0.09, seatH * 0.75, 0.16],
+        [s * W * 0.19 + b * 0.20, beltY + seatH / 2 - 0.19, L * 0.15], [0.20, 0, 0], 'seatBolster');
+    }
     box(group, seatMat(), [0.26, 0.17, 0.11], [s * W * 0.19, roofY - 0.20, L * 0.185],
       [0.20, 0, 0], 'headrest');
     box(group, seatMat(), [0.46, 0.12, 0.46], [s * W * 0.19, beltY - 0.08, L * 0.07], null, 'seatBase');
@@ -1119,25 +1398,91 @@ function baseClosedStations(ctx) {
   };
 }
 
+/**
+ * Per-archetype plan/profile shaping, applied by station z-fraction:
+ *   noseW  width multiplier at the tip (pointed mid-engine nose vs blunt
+ *          muscle/hatch face), noseDrop extra tip height drop (authored m),
+ *   haunch rear-axle width multiplier (GT3/mid widebody hips),
+ *   deckDrop how far the rear deck falls from belt to tail (fastback coupe
+ *          vs flat hatch/boxy deck), waist mid-door pinch.
+ */
+const ARCH_SHAPE = {
+  hatch:    { noseW: 0.92, noseDrop: 0.02, haunch: 1.00, deckDrop: 0.00, waist: 0.99 },
+  coupe:    { noseW: 0.88, noseDrop: 0.05, haunch: 1.01, deckDrop: 0.06, waist: 0.97 },
+  mid:      { noseW: 0.78, noseDrop: 0.10, haunch: 1.03, deckDrop: 0.03, waist: 0.95 },
+  tinyMid:  { noseW: 0.80, noseDrop: 0.08, haunch: 1.02, deckDrop: 0.02, waist: 0.94 },
+  muscle:   { noseW: 0.98, noseDrop: 0.00, haunch: 1.02, deckDrop: 0.02, waist: 0.99 },
+  gtFront:  { noseW: 0.90, noseDrop: 0.04, haunch: 1.03, deckDrop: 0.04, waist: 0.96 },
+  gtMid:    { noseW: 0.80, noseDrop: 0.09, haunch: 1.03, deckDrop: 0.03, waist: 0.95 },
+  boxy:     { noseW: 0.96, noseDrop: 0.01, haunch: 1.01, deckDrop: 0.00, waist: 1.00 },
+  classicRoad: { noseW: 0.82, noseDrop: 0.03, haunch: 0.99, deckDrop: 0.08, waist: 0.96 },
+};
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
 /** Reshape the class template into the model's silhouette (see MODEL_CUES). */
 function closedBodyStations(ctx) {
   const st = baseClosedStations(ctx);
-  const m = ctx.model;
+  const m = { ...ctx.model };
   if (!m.beltY) return st;
   const { lengthM: L, halfW, hScale: hs } = ctx.dims;
+  // Absolute cabin heights from carDef override the authored cue (converted
+  // back into authored units so every downstream Y() stays consistent).
+  const cab = ctx.dims.cabin || {};
+  if (cab.beltYM) m.beltY = clamp(cab.beltYM / hs, 0.45, 1.15);
+  if (cab.roofYM) m.roofY = clamp(cab.roofYM / hs, m.beltY + 0.18, 1.95);
+  if (cab.noseYM) m.noseY = clamp(cab.noseYM / hs, 0.25, 1.05);
+  if (cab.deckYM) m.deckY = clamp(cab.deckYM / hs, 0.45, 1.35);
+  // Bonnet line follows an overridden beltline (headlights/grille hang off
+  // hoodY); keep the authored belt-to-hood drop, bounded.
+  if (cab.beltYM) m.hoodY = clamp(m.beltY - clamp(ctx.model.beltY - ctx.model.hoodY, 0.04, 0.14),
+    0.35, m.beltY - 0.03);
+  const shape = ARCH_SHAPE[m.arch] || ARCH_SHAPE.coupe;
   const kBody = m.beltY / st.beltY;
-  st.body = st.body.map((s, i, arr) => ({
-    ...s,
-    y1: i === 0 ? m.noseY * hs : s.y0 + (s.y1 - s.y0) * kBody,
-    w: i === arr.length - 1 ? m.tailW * halfW
-      : Math.min(s.w * (m.arch === 'mid' || m.arch === 'gtMid' || m.arch === 'muscle' ? 1.02 : 1), halfW * 1.03),
-  }));
-  const cabinLenK = { hatch: 1.18, tinyMid: 0.88, gtFront: 0.92, mid: 0.95, gtMid: 0.95, boxy: 1.05 }[m.arch] || 1;
+  const rearAxleFrac = ctx.dims.rearAxleZ / L;
+  st.body = st.body.map((s, i, arr) => {
+    const zf = s.z / L; // -0.5 nose .. +0.5 tail
+    // Width: nose taper + waist pinch + rear haunch, all smooth in z.
+    const noseK = 1 - (1 - shape.noseW) * smoothstep(-0.34, -0.50, zf);
+    const waistK = 1 - (1 - shape.waist)
+      * Math.exp(-((zf + 0.02) ** 2) / (2 * 0.16 ** 2));
+    const haunchK = 1 + (shape.haunch - 1)
+      * Math.exp(-((zf - rearAxleFrac) ** 2) / (2 * 0.13 ** 2));
+    let y1 = i === 0 ? (m.noseY - shape.noseDrop) * hs
+      : s.y0 + (s.y1 - s.y0) * kBody;
+    // Deck fall toward the tail (fastback) / flat deck (hatch, boxy).
+    y1 -= shape.deckDrop * hs * smoothstep(0.18, 0.50, zf);
+    // Nose profile: blend the first stations down toward the tip height so
+    // mid-engine cars get a genuinely low, sloping nose, not a step.
+    if (zf < -0.30) {
+      const t = smoothstep(-0.30, -0.50, zf);
+      y1 = y1 * (1 - t * 0.55) + (m.noseY - shape.noseDrop) * hs * t * 0.55;
+    }
+    return {
+      ...s, y1,
+      w: i === arr.length - 1 ? m.tailW * halfW
+        : Math.min(s.w * noseK * waistK * haunchK, halfW * 1.035),
+    };
+  });
+  // Cabin length: archetype factor, or explicit cabinLength from carDef
+  // (fraction of car length spanned by the greenhouse stations).
+  let cabinLenK = { hatch: 1.18, tinyMid: 0.88, gtFront: 0.92, mid: 0.95, gtMid: 0.95, boxy: 1.05 }[m.arch] || 1;
+  const cabinSpan = Math.max(...st.cabin.map((s) => s.z)) - Math.min(...st.cabin.map((s) => s.z));
+  if (cab.lengthFrac && cabinSpan > 0) cabinLenK = (cab.lengthFrac * L) / cabinSpan;
+  // cue cabinW is cabin width as a fraction of body width (max cabin
+  // half-width = cabinW * halfW), same convention as dims.cabin.widthFrac.
+  const cabinW = cab.widthFrac !== undefined ? cab.widthFrac : m.cabinW;
   const zc = st.cabin.reduce((a, s) => a + s.z, 0) / st.cabin.length;
+  // Absolute cabin centre (cabinCenterZM) beats a fractional shift; the
+  // authored cabinZ cue is the fallback. Shift is in metres either way.
+  const cabinShiftM = cab.centerZM !== undefined ? cab.centerZM - zc
+    : (cab.zFrac !== undefined ? cab.zFrac : (m.cabinZ || 0)) * L;
   const maxCabinW = Math.max(...st.cabin.map((s) => s.w));
   const reshape = (list) => list.map((s) => ({
-    z: zc + (s.z - zc) * cabinLenK + (m.cabinZ || 0) * L,
-    w: s.w * (m.cabinW * halfW) / maxCabinW,
+    z: zc + (s.z - zc) * cabinLenK + cabinShiftM,
+    w: s.w * (cabinW * halfW) / maxCabinW,
     y0: m.beltY * hs + (s.y0 - st.beltY * hs)
       * ((m.roofY - m.beltY) / Math.max(st.roofY - st.beltY, 0.01)),
     y1: m.beltY * hs + (s.y1 - st.beltY * hs)
@@ -1145,7 +1490,8 @@ function closedBodyStations(ctx) {
   }));
   st.cabin = reshape(st.cabin);
   st.roof = reshape(st.roof);
-  return { ...st, beltY: m.beltY, roofY: m.roofY, deckY: m.deckY, hoodY: m.hoodY };
+  return { ...st, beltY: m.beltY, roofY: m.roofY, deckY: m.deckY, hoodY: m.hoodY,
+    noseY: m.noseY, cabinShift: cabinShiftM };
 }
 
 function buildClosedBody(ctx) {
@@ -1161,12 +1507,65 @@ function buildClosedBody(ctx) {
     S(-0.44, 0.78, 0.13, 0.40), S(-0.20, 0.82, 0.11, 0.42), S(0.10, 0.82, 0.11, 0.42),
     S(0.44, 0.78, 0.13, 0.40),
   ], PROFILE_BODY, 'lowerTub');
-  box(group, carbon, [W * 0.84, 0.05, L * 0.88], [0, 0.09, 0], null, 'underbody');
+  box(group, carbon, [W * 0.84, 0.05, L * 0.88],
+    [0, clamp(dims.groundClearanceM ?? 0.09, 0.045, 0.16), 0], null, 'underbody');
   interior(ctx, Y(st.beltY), Y(st.roofY), cls === 'gt3' || cls === 'drift');
-  const glassMesh = loft(group, glass, st.cabin, PROFILE_CABIN, 'greenhouse', false);
-  glassMesh.receiveShadow = false;
   const m = ctx.model;
-  loft(group, m.carbonRoof || m.targa ? carbon : paint, st.roof, PROFILE_CABIN, 'roofPanel');
+  if (m.roadster) {
+    // Open roadster (Elise): windscreen only — the front cabin stations as
+    // a raked screen — then exposed seats, twin roll hoops and a tonneau
+    // deck. No roof panel, no glass box.
+    const screenStations = st.cabin.slice(0, 3).map((s, i) => ({
+      ...s, w: s.w * 0.98, y1: i === 2 ? s.y0 + (s.y1 - s.y0) * 0.92 : s.y1,
+    }));
+    const screen = loft(group, glass, screenStations, PROFILE_CABIN, 'windscreen', false);
+    screen.receiveShadow = false;
+    const hoopZ = L * 0.16 + (st.cabinShift || 0);
+    for (const s of [-1, 1]) {
+      const hoop = new THREE.Mesh(torusGeo(0.20, 0.030, Math.PI), carbon);
+      hoop.position.set(s * W * 0.19, Y(st.beltY) + 0.10, hoopZ);
+      group.add(finish(hoop, 'rollHoop'));
+      // Painted buttress from hoop down to the rear deck.
+      beam(group, paint, [s * W * 0.19, Y(st.roofY) - 0.06, hoopZ + 0.02],
+        [s * W * 0.24, Y(st.deckY) + 0.02, L * 0.34], 0.045, 'rollHoopButtress');
+    }
+    box(group, paint, [W * 0.62, 0.05, L * 0.16], [0, Y(st.deckY) + 0.01, L * 0.30],
+      [-0.06, 0, 0], 'tonneauDeck');
+  } else {
+    const glassMesh = loft(group, glass, st.cabin, PROFILE_CABIN, 'greenhouse', false);
+    glassMesh.receiveShadow = false;
+    glassMesh.renderOrder = 3; // after interior, before decals
+    loft(group, m.carbonRoof || m.targa ? carbon : paint, st.roof, PROFILE_CABIN, 'roofPanel');
+    // Painted A/C pillars + slim B-pillar + beltline trim break the glass
+    // into separate windows instead of one black cabin box.
+    const cab = st.cabin, roof = st.roof;
+    const pillarMat = cls === 'gt3' ? carbon : paint;
+    const cThick = m.arch === 'hatch' ? 0.075 : m.arch === 'boxy' ? 0.065 : 0.05;
+    const pillars = [];
+    for (const s of [-1, 1]) {
+      pillars.push( // A-pillar: belt at screen base -> roof front corner
+        [[s * cab[1].w * 0.96, cab[1].y0 + 0.02, cab[1].z],
+         [s * roof[0].w * 0.94, roof[0].y1 - 0.03, roof[0].z], 0.038],
+        // C-pillar: roof rear corner -> deck (thick on hatch/boxy)
+        [[s * roof[roof.length - 1].w * 0.94, roof[roof.length - 1].y1 - 0.03,
+          roof[roof.length - 1].z],
+         [s * cab[cab.length - 1].w * 1.02, cab[cab.length - 1].y0 + 0.03,
+          cab[cab.length - 1].z], cThick]);
+    }
+    mergedBeams(group, pillarMat, pillars, 'cabinPillars');
+    const bPillars = [];
+    for (const s of [-1, 1]) {
+      const mid = cab[Math.floor(cab.length / 2)];
+      bPillars.push([[s * mid.w * 0.99, mid.y0 + 0.02, mid.z + L * 0.03],
+        [s * mid.w * 0.90, mid.y1 - 0.04, mid.z + L * 0.03], 0.022]);
+      // Beltline trim along the glass base.
+      box(group, cls === 'classic' ? chromeMat() : trimMat(),
+        [0.025, 0.035, (cab[cab.length - 1].z - cab[0].z) * 0.92],
+        [s * (Math.max(...cab.map((c) => c.w)) + 0.005), Y(st.beltY) + 0.01,
+          (cab[0].z + cab[cab.length - 1].z) / 2], null, 'beltlineTrim');
+    }
+    mergedBeams(group, trimMat(), bPillars, 'bPillars');
+  }
   if (m.engineGlass) { // mid-engine glass deck + vent slats behind the cabin
     box(group, glass, [W * 0.52, 0.03, L * 0.20], [0, Y(st.deckY) + 0.005, L * 0.30],
       [-0.10, 0, 0], 'engineCoverGlass');
@@ -1188,7 +1587,7 @@ function buildClosedBody(ctx) {
 
   // Wheel arches + side skirts / running boards.
   if (cls === 'classic') {
-    wheelArches(ctx, 0, paint, false);
+    wheelArches(ctx, 0, paint, false, st.body);
     for (const axleZ of [dims.frontAxleZ, dims.rearAxleZ]) {
       for (const s of [-1, 1]) { // separate rounded fenders over each wheel
         blob(group, paint, [0.34, 0.30, dims.wheelRadius * 2.9],
@@ -1205,7 +1604,16 @@ function buildClosedBody(ctx) {
     const flare = m.arch === 'hatch' ? 0.055 : m.boxFlares ? 0.045
       : cls === 'gt3' ? 0.065 : cls === 'drift' ? 0.075
       : m.arch === 'tinyMid' || m.arch === 'mid' ? 0.02 : 0.032;
-    wheelArches(ctx, flare, cls === 'gt3' || m.arch === 'hatch' ? carbon : paint, cls === 'drift');
+    wheelArches(ctx, flare, cls === 'gt3' || m.arch === 'hatch' ? carbon : paint,
+      cls === 'drift', st.body);
+    if (cls === 'gt3') { // widebody: smooth painted haunches over both axles
+      for (const axleZ of [dims.frontAxleZ, dims.rearAxleZ]) {
+        for (const s of [-1, 1]) {
+          blob(group, paint, [0.30, 0.34, dims.wheelRadius * 3.1],
+            [s * (halfW - 0.10), dims.wheelRadius + Y(0.26), axleZ], null, 'widebodyHaunch');
+        }
+      }
+    }
     if (m.boxFlares) { // E30 M3 box arches: flat-topped blisters, not round flares
       for (const axleZ of [dims.frontAxleZ, dims.rearAxleZ]) {
         for (const s of [-1, 1]) {
@@ -1272,7 +1680,7 @@ function buildClosedBody(ctx) {
     }
     group.add(mergedMesh(slats, chromeMat(), 'grilleSlats'));
   } else {
-    const gy = Y(m.hoodY - 0.16); // grille centre just under the bonnet line
+    const gy = Y(st.hoodY - 0.16); // grille centre just under the bonnet line
     if (m.grille === 'kidney') { // BMW twin kidneys + lower mouth
       for (const s of [-1, 1]) {
         blob(group, chromeMat(), [W * 0.17, Y(0.20), 0.06], [s * W * 0.105, gy, -halfL + 0.015],
@@ -1378,7 +1786,7 @@ function buildClosedBody(ctx) {
   }
 
   // Headlights + indicators, styled per model.
-  const hy = m.hoodY - 0.07;
+  const hy = st.hoodY - 0.07;
   for (const s of [-1, 1]) {
     const pushHead = (lens) => { lens.castShadow = false; ctx.headlights.push(lens); return lens; };
     if (cls === 'classic') {
@@ -1431,7 +1839,7 @@ function buildClosedBody(ctx) {
   }
 
   // Taillights (the brake-light meshes the caller flashes), per model.
-  const ty = m.deckY - 0.14;
+  const ty = st.deckY - 0.14;
   for (const s of [-1, 1]) {
     const pushTail = (lens) => { lens.castShadow = false; ctx.brakeLights.push(lens); return lens; };
     if (m.tail === 'round1' || m.tail === 'round2') {
@@ -1543,7 +1951,7 @@ function buildClosedBody(ctx) {
     });
     for (const s of [-1, 1]) { // brand plate on each wing endplate
       brandPlate(group, carDef, 0.44,
-        [s * (W * 0.46 + 0.016), Y(1.08), halfL - 0.12], [0, s * Math.PI / 2, 0], 'wingBrandPlate');
+        [s * (wingSpanOf(ctx, 0.92) / 2 + 0.016), wingPlateY(ctx, Y(1.08), 0.34), halfL - 0.12], [0, s * Math.PI / 2, 0], 'wingBrandPlate');
     }
     if (m.arch === 'gtMid') { // MP4 roof intake snorkel
       blob(group, carbon, [0.30, 0.10, 0.44], [0, Y(st.roofY) + 0.03, L * 0.08], null, 'roofScoop');
@@ -1560,12 +1968,12 @@ function buildClosedBody(ctx) {
     });
     for (const s of [-1, 1]) {
       brandPlate(group, carDef, 0.46,
-        [s * (W * 0.48 + 0.016), Y(1.30), halfL - 0.10], [0, s * Math.PI / 2, 0], 'wingBrandPlate');
+        [s * (wingSpanOf(ctx, 0.96) / 2 + 0.016), wingPlateY(ctx, Y(1.30), 0.40), halfL - 0.10], [0, s * Math.PI / 2, 0], 'wingBrandPlate');
     }
   }
 
   // Mirrors, door furniture, antenna, fuel cap.
-  const cabinShift = (m.cabinZ || 0) * L;
+  const cabinShift = st.cabinShift || 0;
   mirrors(ctx, Y(st.beltY) + 0.07, -L * 0.135 + cabinShift,
     cls === 'classic' ? chromeMat() : m.arch === 'hatch' ? ctx.accentMat : paint,
     cls === 'classic');
@@ -1578,9 +1986,9 @@ function buildClosedBody(ctx) {
     box(group, amberMat(), [0.015, 0.04, 0.10],
       [s * (halfW + 0.002), Y(st.beltY - 0.18), -L * 0.20], null, 'sideIndicator');
   }
-  if (cls !== 'classic' && m.arch !== 'hatch') {
+  if (cls !== 'classic' && m.arch !== 'hatch' && !m.roadster) {
     box(group, carbon, [0.025, 0.10, 0.22],
-      [0, Y(st.roofY) - 0.02, L * 0.155 + cabinShift], [-0.35, 0, 0], 'sharkFinAntenna');
+      [0, Y(st.roofY) - 0.055, L * 0.155 + cabinShift], [-0.35, 0, 0], 'sharkFinAntenna');
   }
   cyl(group, cls === 'classic' ? chromeMat() : darkMetalMat(), 0.055, 0.02,
     [halfW * 0.86, Y(st.deckY) - 0.06, L * 0.36], 'x', 'fuelCap', true);
@@ -1588,7 +1996,7 @@ function buildClosedBody(ctx) {
   // Livery: stripes per model; number roundels on racers/cup/drift only
   // (road cars carry the rear brand plate instead, per recon).
   if (m.stripes === 'centre') {
-    topStripes(ctx, Y(st.hoodY) + 0.012, Y(st.roofY) - 0.004,
+    topStripes(ctx, Y(st.hoodY) + 0.012, m.roadster ? null : Y(st.roofY) - 0.004,
       Y(st.deckY) + 0.010, false);
   } else if (m.stripes === 'side' || m.stripes === 'mSide' || m.stripes === 'slash') {
     for (const s of [-1, 1]) {
@@ -1710,18 +2118,19 @@ function buildFormulaBody(ctx) {
   beam(group, steelMat(), [0, Y(0.52), -L * 0.30], [0, Y(0.66), -L * 0.30], 0.008, 'pitotTube');
 
   // Front wing: three elements, endplates, cascade winglets, nose pylons.
-  box(group, carbon, [W * 0.96, 0.03, 0.44], [0, 0.10, -halfL + 0.23], [0.05, 0, 0], 'frontWingMain');
-  box(group, carbon, [W * 0.90, 0.025, 0.30], [0, 0.175, -halfL + 0.36], [-0.28, 0, 0], 'frontWingFlap');
-  box(group, paint, [W * 0.80, 0.022, 0.20], [0, 0.245, -halfL + 0.45], [-0.48, 0, 0], 'frontWingFlap2');
+  const fwSpan = (dims.wing && dims.wing.frontSpanM) || W * 0.96;
+  box(group, carbon, [fwSpan, 0.03, 0.44], [0, 0.10, -halfL + 0.23], [0.05, 0, 0], 'frontWingMain');
+  box(group, carbon, [fwSpan * 0.94, 0.025, 0.30], [0, 0.175, -halfL + 0.36], [-0.28, 0, 0], 'frontWingFlap');
+  box(group, paint, [fwSpan * 0.84, 0.022, 0.20], [0, 0.245, -halfL + 0.45], [-0.48, 0, 0], 'frontWingFlap2');
   for (const s of [-1, 1]) {
-    box(group, carbon, [0.025, 0.24, 0.56], [s * W * 0.475, 0.17, -halfL + 0.28], null, 'frontWingEndplate');
-    box(group, carbon, [0.20, 0.018, 0.16], [s * W * 0.42, 0.30, -halfL + 0.30],
+    box(group, carbon, [0.025, 0.24, 0.56], [s * fwSpan * 0.495, 0.17, -halfL + 0.28], null, 'frontWingEndplate');
+    box(group, carbon, [0.20, 0.018, 0.16], [s * fwSpan * 0.44, 0.30, -halfL + 0.30],
       [-0.35, s * 0.25, s * 0.15], 'cascadeWinglet');
     beam(group, carbon, [s * 0.05, Y(0.36), -halfL + 0.10],
       [s * 0.05, 0.13, -halfL + 0.24], 0.022, 'nosePylon');
     // Pale marker light so headlights[] is meaningful on a formula car.
     const marker = blob(group, ctx.headMat, [0.055, 0.055, 0.055],
-      [s * W * 0.475, 0.26, -halfL + 0.06], null, 'markerLight');
+      [s * fwSpan * 0.495, 0.26, -halfL + 0.06], null, 'markerLight');
     marker.castShadow = false;
     ctx.headlights.push(marker);
   }
@@ -1732,7 +2141,7 @@ function buildFormulaBody(ctx) {
     endplateH: 0.44, deckY: Y(0.82), pylonSpread: 0.10, paintWing: true, pylonLean: 0.1,
   });
   for (const s of [-1, 1]) {
-    brandPlate(group, carDef, 0.40, [s * (W * 0.31 + 0.016), Y(1.04), halfL - 0.16],
+    brandPlate(group, carDef, 0.40, [s * (wingSpanOf(ctx, 0.62) / 2 + 0.016), wingPlateY(ctx, Y(1.04), 0.44), halfL - 0.16],
       [0, s * Math.PI / 2, 0], 'wingBrandPlate');
   }
   box(group, carbon, [W * 0.55, 0.03, 0.22], [0, Y(0.78), halfL - 0.12], [-0.30, 0, 0], 'beamWing');
@@ -1844,12 +2253,13 @@ function buildClassicFormulaBody(ctx) {
   }
 
   // Full-width front wing, tall rear wing on struts, diffuser.
-  box(group, paint, [W * 0.94, 0.03, 0.34], [0, 0.12, -halfL + 0.18], [0.06, 0, 0], 'frontWing');
-  box(group, accentMat, [W * 0.94, 0.02, 0.08], [0, 0.145, -halfL + 0.06], [0.06, 0, 0], 'frontWingStripe');
+  const fwSpan = (dims.wing && dims.wing.frontSpanM) || W * 0.94;
+  box(group, paint, [fwSpan, 0.03, 0.34], [0, 0.12, -halfL + 0.18], [0.06, 0, 0], 'frontWing');
+  box(group, accentMat, [fwSpan, 0.02, 0.08], [0, 0.145, -halfL + 0.06], [0.06, 0, 0], 'frontWingStripe');
   for (const s of [-1, 1]) {
-    box(group, paint, [0.025, 0.20, 0.42], [s * W * 0.46, 0.18, -halfL + 0.20], null, 'frontWingEndplate');
+    box(group, paint, [0.025, 0.20, 0.42], [s * fwSpan * 0.49, 0.18, -halfL + 0.20], null, 'frontWingEndplate');
     const marker = blob(group, ctx.headMat, [0.05, 0.05, 0.05],
-      [s * W * 0.46, 0.26, -halfL + 0.02], null, 'markerLight');
+      [s * fwSpan * 0.49, 0.26, -halfL + 0.02], null, 'markerLight');
     marker.castShadow = false; ctx.headlights.push(marker);
   }
   rearWing(ctx, {
@@ -1857,7 +2267,7 @@ function buildClassicFormulaBody(ctx) {
     endplateH: 0.42, deckY: Y(0.84), pylonSpread: 0.16, paintWing: true, pylonLean: 0.15,
   });
   for (const s of [-1, 1]) {
-    brandPlate(group, carDef, 0.42, [s * (W * 0.36 + 0.016), Y(1.10), halfL - 0.14],
+    brandPlate(group, carDef, 0.42, [s * (wingSpanOf(ctx, 0.72) / 2 + 0.016), wingPlateY(ctx, Y(1.10), 0.42), halfL - 0.14],
       [0, s * Math.PI / 2, 0], 'wingBrandPlate');
   }
   diffuser(ctx, 0.50, 5, 0.16, 0.10);
@@ -1976,7 +2386,7 @@ function buildOpenTubBody(ctx) {
     endplateH: 0.32, deckY: Y(0.84), pylonSpread: 0.20, paintWing: false, pylonLean: -0.25,
   });
   for (const s of [-1, 1]) {
-    brandPlate(group, carDef, 0.42, [s * (W * 0.43 + 0.016), Y(1.06), halfL - 0.12],
+    brandPlate(group, carDef, 0.42, [s * (wingSpanOf(ctx, 0.86) / 2 + 0.016), wingPlateY(ctx, Y(1.06), 0.32), halfL - 0.12],
       [0, s * Math.PI / 2, 0], 'wingBrandPlate');
     const lens = box(group, ctx.brakeMat, [0.34, 0.06, 0.045],
       [s * W * 0.28, Y(0.72), halfL + 0.005], null, 'brakeLight');
@@ -2035,14 +2445,14 @@ export function buildBody(carDef, colorHex, number) {
     brakeLights: [], headlights: [],
   };
 
-  if (dims.cls === 'formula') buildFormulaBody(ctx);
+  if (dims.cls === 'formula' || ctx.model.arch === 'formula') buildFormulaBody(ctx);
   else if (ctx.model.arch === 'classicFormula') buildClassicFormulaBody(ctx);
   else if (ctx.model.arch === 'openTub') buildOpenTubBody(ctx);
   else buildClosedBody(ctx);
 
   group.userData = {
-    carClass: dims.cls,
-    lengthM: dims.lengthM, widthM: dims.widthM,
+    carClass: dims.cls, silhouette: ctx.model.arch,
+    lengthM: dims.lengthM, widthM: dims.widthM, heightM: dims.heightM,
     wheelbaseM: dims.wheelbaseM, wheelRadius: dims.wheelRadius,
     frontAxleZ: dims.frontAxleZ, rearAxleZ: dims.rearAxleZ,
     brakeLights: ctx.brakeLights, headlights: ctx.headlights,

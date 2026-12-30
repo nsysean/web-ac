@@ -19,6 +19,10 @@
 //     shows the car's flank without the camera spinning after it.
 //   * Cockpit eye leans/shifts under g load (damped, head-lag), gaze looks
 //     into the corner; look-back turns the head over the shoulder.
+//   * Glance L/R/back (hold, smooth return), per-class seat fore/aft/up/down
+//     (persisted), and an F11 virtual mirror (renderMirror()) — round2 T3-A5.
+//     Keys are self-listened (COCKPIT_KEYS) until input.js owns them; pass
+//     opts.keys=false and drive setGlance()/adjustSeat() from input instead.
 //   * TV cameras are chosen as broadcast shots — prefer a vantage the car is
 //     approaching, cut after it passes, pan with distance-scaled lead and
 //     zoom that anticipates the approach.
@@ -41,6 +45,34 @@ export const COCKPIT_EYES = {
   drift: { x: -0.38, y: 1.14, z: 0.50, pitchDeg: 4 },
 };
 export const ALL_CAMERA_MODES = [...CAMERA_MODES, 'orbit'];
+
+/** Round2 glance/mirror/seat keys (KeyboardEvent.code). Chosen free against
+ *  input.js DEFAULT_BINDINGS + settings.js bindings + game.js hotkeys
+ *  (WASD/Space/Q/E/Shift/B/C/R/F8/Esc, L lights, H horn, M mute, P pause):
+ *  settings lookLeft/lookRight (ArrowLeft/Right) collide with input.js
+ *  arrow steering fallback, so they are NOT used. F11 = AC virtual mirror;
+ *  KeyV is the fallback (browsers may keep F11 for fullscreen). */
+export const COCKPIT_KEYS = Object.freeze({
+  glanceLeft: 'KeyZ', glanceRight: 'KeyX', // hold; both together = glance back
+  virtualMirror: 'F11', virtualMirrorAlt: 'KeyV', // toggle
+  seatFore: 'KeyU', seatAft: 'KeyO', seatUp: 'KeyI', seatDown: 'KeyK', // hold, cockpit only
+  seatReset: 'KeyY',
+});
+/** Glance head yaw (rad): ~72° to the mirror/blind spot, back over shoulder. */
+export const GLANCE_YAW = 1.26;
+export const SEAT_LIMITS = Object.freeze({
+  fore: [-0.30, 0.30], // m toward dash (+) / away (-), applied eye.z -= fore
+  up: [-0.15, 0.20], // m above (+) / below (-) nominal eye
+  pitchDeg: [-6, 6], // extra gaze pitch, API-only (no key)
+});
+const SEAT_STORE_KEY = 'webac.seat.v1'; // {<carClass>:{fore,up,pitchDeg}}
+const MIRROR_STORE_KEY = 'webac.virtualMirror.v1'; // '1' | '0'
+const storeGet = (k) => {
+  try { return globalThis.localStorage?.getItem(k) ?? null; } catch { return null; }
+};
+const storeSet = (k, v) => {
+  try { globalThis.localStorage?.setItem(k, v); } catch { /* private mode */ }
+};
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -110,7 +142,45 @@ export class CameraRig {
     this._eyeLat = 0;
     this._eyeLong = 0;
     this._eyeDip = 0;
+    this._glanceYaw = 0; // seat + virtual-mirror prefs survive reset
+    this._glanceActive = 0;
+    this._headYaw = 0;
     this.carClass = COCKPIT_EYES[opts.carClass] ? opts.carClass : 'road';
+
+    // Glance (hold L/R/back, smooth return) + seat + virtual mirror.
+    this._glanceInput = { left: false, right: false, back: false }; // setGlance()
+    this._glanceKeys = new Set(); // COCKPIT_KEYS codes currently held
+    this._seatKeys = new Set();
+    this._glanceYaw = 0; // smoothed head yaw, rad (+ = right)
+    this._glanceActive = 0; // 0..1 blend glance vs legacy look-back
+    this._glanceSide = 1; // last glance side, picks back-over-shoulder sign
+    this._headYaw = 0; // glance/look-back combined, computed per update
+    this._seats = {}; // per-class {fore,up,pitchDeg}, persisted
+    try {
+      const raw = JSON.parse(storeGet(SEAT_STORE_KEY) || '{}');
+      if (raw && typeof raw === 'object') {
+        for (const cls of Object.keys(COCKPIT_EYES)) {
+          if (raw[cls]) this._seats[cls] = this._clampSeat(raw[cls]);
+        }
+      }
+    } catch { /* corrupt blob -> nominal seats */ }
+    this._seatCur = { ...this._seatFor(this.carClass) }; // damped, rendered
+    this._seatSaveT = 0;
+    this.virtualMirror = opts.virtualMirror != null
+      ? !!opts.virtualMirror : storeGet(MIRROR_STORE_KEY) === '1';
+    this._mirrorEvery = Math.max(1, Math.round(finite(opts.mirrorEvery, 1)) || 1);
+    this._mirrorFrame = 0;
+    this._mirror = null; // lazy {cam, rt, quadScene, quadCam, tex} in renderMirror
+    this._keysEnabled = opts.keys !== false
+      && typeof window !== 'undefined' && !!window.addEventListener;
+    this._onCockpitKeyDown = (e) => this._cockpitKey(e, true);
+    this._onCockpitKeyUp = (e) => this._cockpitKey(e, false);
+    this._onCockpitBlur = () => { this._glanceKeys.clear(); this._seatKeys.clear(); };
+    if (this._keysEnabled) {
+      window.addEventListener('keydown', this._onCockpitKeyDown);
+      window.addEventListener('keyup', this._onCockpitKeyUp);
+      window.addEventListener('blur', this._onCockpitBlur);
+    }
 
     // TV trackside cameras (built lazily per track object).
     this._tvTrack = null;
@@ -191,6 +261,180 @@ export class CameraRig {
   setLookBack(on) {
     this._lookBack = !!on;
     return this._lookBack;
+  }
+
+  /**
+   * Hold-to-glance. Preferred once input.js owns the keys (then construct
+   * with opts.keys=false). state.glanceLeft/Right/Back in update() and the
+   * built-in COCKPIT_KEYS are OR-ed with this. Both sides held = back.
+   */
+  setGlance(g = {}) {
+    this._glanceInput.left = !!g.left;
+    this._glanceInput.right = !!g.right;
+    this._glanceInput.back = !!g.back;
+    return { ...this._glanceInput };
+  }
+
+  /** Current smoothed glance yaw (rad, + right) — QA/telemetry. */
+  get glanceYaw() { return this._glanceYaw; }
+
+  // ---- seat (per car class, persisted to localStorage) ----
+
+  _clampSeat(v = {}) {
+    return {
+      fore: clamp(finite(v.fore), ...SEAT_LIMITS.fore),
+      up: clamp(finite(v.up), ...SEAT_LIMITS.up),
+      pitchDeg: clamp(finite(v.pitchDeg), ...SEAT_LIMITS.pitchDeg),
+    };
+  }
+
+  _seatFor(cls) {
+    return this._seats[cls] || (this._seats[cls] = { fore: 0, up: 0, pitchDeg: 0 });
+  }
+
+  /** Seat offset for the current class: {fore, up, pitchDeg, carClass}. */
+  getSeat() { return { ...this._seatFor(this.carClass), carClass: this.carClass }; }
+
+  setSeat(v = {}) {
+    const seat = this._seatFor(this.carClass);
+    Object.assign(seat, this._clampSeat({ ...seat, ...v }));
+    this._saveSeats();
+    return this.getSeat();
+  }
+
+  /** Relative adjust (m): +fore toward dash, +up raises eye. */
+  adjustSeat(dFore = 0, dUp = 0) {
+    const seat = this._seatFor(this.carClass);
+    return this.setSeat({ fore: seat.fore + finite(dFore), up: seat.up + finite(dUp) });
+  }
+
+  resetSeat() { return this.setSeat({ fore: 0, up: 0, pitchDeg: 0 }); }
+
+  _saveSeats() { storeSet(SEAT_STORE_KEY, JSON.stringify(this._seats)); }
+
+  // ---- virtual mirror (F11 strip, recon cockpit-dash-deep §9: 35,1,30,8) ----
+
+  setVirtualMirror(on) {
+    this.virtualMirror = !!on;
+    storeSet(MIRROR_STORE_KEY, this.virtualMirror ? '1' : '0');
+    return this.virtualMirror;
+  }
+
+  toggleVirtualMirror() { return this.setVirtualMirror(!this.virtualMirror); }
+
+  /**
+   * Draw the virtual-mirror strip. Coordinator must call once per frame
+   * AFTER the main render (post chain included):
+   *   rig.renderMirror(renderer, scene);
+   * Renders the scene from a rear-facing cam just behind the car into a
+   * small RT (<=768x192, opts.mirrorEvery>1 renders it at a lower rate,
+   * quad still drawn every frame), then blits it horizontally flipped
+   * (true mirror: car on your left appears on the left) into the
+   * top-centre strip with a dark border. No-op (false) when toggled off,
+   * in tv/orbit, or before the first update(). Restores viewport/scissor/
+   * render-target/autoClear. Cost = one extra scene draw at strip res.
+   */
+  renderMirror(renderer, scene) {
+    if (!this.virtualMirror || !renderer || !scene || !this._lastState) return false;
+    if (this.mode === 'tv' || this.mode === 'orbit') return false;
+    const s = this._lastState;
+    const size = renderer.getSize(new THREE.Vector2());
+    const W = size.x; const H = size.y;
+    if (!(W > 0 && H > 0)) return false;
+    const stripW = Math.round(W * 0.30); const stripH = Math.round(H * 0.08);
+    const stripX = Math.round(W * 0.35); const stripY = H - Math.round(H * 0.01) - stripH;
+    if (!this._mirror) {
+      const rt = new THREE.WebGLRenderTarget(640, 160, { depthBuffer: true });
+      rt.texture.wrapS = THREE.RepeatWrapping;
+      rt.texture.repeat.x = -1; rt.texture.offset.x = 1; // mirror flip
+      const quadScene = new THREE.Scene();
+      const border = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.MeshBasicMaterial({ color: 0x050607, depthTest: false, depthWrite: false }),
+      );
+      const img = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.97, 1.86),
+        new THREE.MeshBasicMaterial({ map: rt.texture, depthTest: false, depthWrite: false, toneMapped: false }),
+      );
+      img.position.z = 0.01;
+      quadScene.add(border, img);
+      this._mirror = {
+        rt, quadScene,
+        cam: new THREE.PerspectiveCamera(20, stripW / stripH, 0.1, 600),
+        quadCam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      };
+    }
+    const m = this._mirror;
+    const prevTarget = renderer.getRenderTarget();
+    const prevViewport = renderer.getViewport(new THREE.Vector4());
+    const prevScissor = renderer.getScissor(new THREE.Vector4());
+    const prevScissorTest = renderer.getScissorTest();
+    const prevAutoClear = renderer.autoClear;
+    try {
+      if ((this._mirrorFrame++ % this._mirrorEvery) === 0) {
+        const pr = renderer.getPixelRatio ? renderer.getPixelRatio() : 1;
+        const rtW = clamp(Math.round(stripW * pr), 160, 768);
+        const rtH = clamp(Math.round(stripH * pr), 48, 192);
+        if (m.rt.width !== rtW || m.rt.height !== rtH) m.rt.setSize(rtW, rtH);
+        // Just behind the car (own cockpit/seat would block an eye cam),
+        // looking back and slightly down; ~72° horizontal FOV.
+        m.cam.aspect = stripW / stripH;
+        m.cam.fov = 2 * Math.atan(Math.tan(36 * Math.PI / 180) / m.cam.aspect) * 180 / Math.PI;
+        m.cam.updateProjectionMatrix();
+        this._localToWorld(s, 0, 1.32, 2.35, m.cam.position);
+        this._localToWorld(s, 0, 0.85, 34, this._v2);
+        m.cam.up.set(0, 1, 0);
+        m.cam.lookAt(this._v2);
+        renderer.autoClear = true;
+        renderer.setRenderTarget(m.rt);
+        renderer.render(scene, m.cam);
+      }
+      renderer.setRenderTarget(null);
+      renderer.autoClear = false;
+      renderer.setScissorTest(true);
+      renderer.setViewport(stripX, stripY, stripW, stripH);
+      renderer.setScissor(stripX, stripY, stripW, stripH);
+      renderer.render(m.quadScene, m.quadCam);
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setViewport(prevViewport.x, prevViewport.y, prevViewport.z, prevViewport.w);
+      renderer.setScissor(prevScissor.x, prevScissor.y, prevScissor.z, prevScissor.w);
+      renderer.setScissorTest(prevScissorTest);
+      renderer.autoClear = prevAutoClear;
+    }
+    return true;
+  }
+
+  /** Remove key listeners + mirror RT. Rig is unusable for keys after. */
+  dispose() {
+    if (this._keysEnabled && typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this._onCockpitKeyDown);
+      window.removeEventListener('keyup', this._onCockpitKeyUp);
+      window.removeEventListener('blur', this._onCockpitBlur);
+    }
+    this._keysEnabled = false;
+    this._glanceKeys.clear();
+    this._seatKeys.clear();
+    if (this._mirror) { this._mirror.rt.dispose(); this._mirror = null; }
+  }
+
+  _cockpitKey(e, down) {
+    if (!e || !e.code || e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || t.tagName === 'INPUT'
+      || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    const K = COCKPIT_KEYS;
+    if (e.code === K.glanceLeft || e.code === K.glanceRight) {
+      if (down) this._glanceKeys.add(e.code); else this._glanceKeys.delete(e.code);
+    } else if ([K.seatFore, K.seatAft, K.seatUp, K.seatDown].includes(e.code)) {
+      if (down) this._seatKeys.add(e.code);
+      else { this._seatKeys.delete(e.code); this._saveSeats(); }
+    } else if (down && !e.repeat && (e.code === K.virtualMirror || e.code === K.virtualMirrorAlt)) {
+      if (e.code === K.virtualMirror && e.preventDefault) e.preventDefault();
+      this.toggleVirtualMirror();
+    } else if (down && !e.repeat && e.code === K.seatReset && this.mode === 'cockpit') {
+      this.resetSeat();
+    }
   }
 
   /** Impact / kerb thump. Forwarded to CameraEffects when present. */
@@ -280,6 +524,7 @@ export class CameraRig {
     if (Math.abs(this._lookBackBlend - lbTarget) < 0.001) this._lookBackBlend = lbTarget;
     const b = this._lookBackBlend;
     this._lbEased = b * b * (3 - 2 * b);
+    this._updateGlanceSeat(dt, s);
 
     // Mode handlers return framing + how much of the effects layer applies.
     let fovTarget = this.baseFov;
@@ -389,6 +634,57 @@ export class CameraRig {
 
   // ------------------------------------------------------------------ modes
 
+  // Glance smoothing + held-key seat travel + combined head yaw.
+  // Glance attacks fast (lambda 11) and returns slower (7.5) so release
+  // reads as the head swinging back, not a cut. Legacy look-back (KeyB)
+  // blends out while a glance is active so back+back never sums to 360°.
+  _updateGlanceSeat(dt, s) {
+    const K = COCKPIT_KEYS;
+    const left = this._glanceInput.left || s.glanceLeft || this._glanceKeys.has(K.glanceLeft);
+    const right = this._glanceInput.right || s.glanceRight || this._glanceKeys.has(K.glanceRight);
+    const back = this._glanceInput.back || s.glanceBack || (left && right);
+    if (left && !right) this._glanceSide = -1;
+    else if (right && !left) this._glanceSide = 1;
+    const driving = this.mode !== 'tv' && this.mode !== 'orbit';
+    const target = !driving ? 0
+      : back ? this._glanceSide * Math.PI
+        : left ? -GLANCE_YAW : right ? GLANCE_YAW : 0;
+    if (this._snap) this._glanceYaw = target;
+    else {
+      this._glanceYaw = dampAngle(this._glanceYaw, target, target !== 0 ? 11 : 7.5, dt);
+      if (target === 0 && Math.abs(this._glanceYaw) < 0.001) this._glanceYaw = 0;
+    }
+    const activeTarget = (left || right || back) && driving ? 1 : 0;
+    this._glanceActive = this._snap ? activeTarget
+      : lerp(this._glanceActive, activeTarget, dampT(10, dt));
+    this._headYaw = this._glanceYaw * this._glanceActive
+      + this._lbEased * Math.PI * (1 - this._glanceActive);
+
+    // Seat keys travel only in cockpit (AC onboard adjust); API any mode.
+    if (this.mode === 'cockpit' && this._seatKeys.size) {
+      const seat = this._seatFor(this.carClass);
+      const dFore = ((this._seatKeys.has(K.seatFore) ? 1 : 0)
+        - (this._seatKeys.has(K.seatAft) ? 1 : 0)) * 0.25 * dt;
+      const dUp = ((this._seatKeys.has(K.seatUp) ? 1 : 0)
+        - (this._seatKeys.has(K.seatDown) ? 1 : 0)) * 0.18 * dt;
+      if (dFore || dUp) {
+        Object.assign(seat, this._clampSeat({
+          ...seat, fore: seat.fore + dFore, up: seat.up + dUp,
+        }));
+        this._seatSaveT += dt; // throttle localStorage writes while held
+        if (this._seatSaveT > 0.25) { this._seatSaveT = 0; this._saveSeats(); }
+      }
+    }
+    const seat = this._seatFor(this.carClass);
+    if (this._snap) this._seatCur = { ...seat };
+    else {
+      const t = dampT(12, dt);
+      this._seatCur.fore = lerp(this._seatCur.fore, seat.fore, t);
+      this._seatCur.up = lerp(this._seatCur.up, seat.up, t);
+      this._seatCur.pitchDeg = lerp(this._seatCur.pitchDeg, seat.pitchDeg, t);
+    }
+  }
+
   _chase(dt, s, far) {
     const speedT = clamp(s.speedKmh / 260, 0, 1); // 0..1 across the speed range
     const lb = this._lbEased;
@@ -429,7 +725,10 @@ export class CameraRig {
     }
 
     // Swing around the side for look-back.
-    const camHeading = this._chaseHeading + lb * Math.PI;
+    // Glance swings the chase cam around the flank (back = look-back arc);
+    // legacy look-back already in lb, glance fades out as lb takes over.
+    const camHeading = this._chaseHeading + lb * Math.PI
+      + this._glanceYaw * this._glanceActive * (1 - lb);
     const cfx = Math.sin(camHeading);
     const cfz = -Math.cos(camHeading);
     const crx = Math.cos(camHeading);
@@ -450,13 +749,15 @@ export class CameraRig {
     // the corner so the apex is in frame; looking back, look past the car
     // at what's behind it.
     const ahead = (far ? 5 : 3.2) + speedT * 8;
-    const lookDir = 1 - lb * 2; // +1 forward, -1 backward
+    const lookAngle = s.heading + lb * Math.PI
+      + this._glanceYaw * this._glanceActive * (1 - lb);
     const lookLat = (clamp(steer * (2 + speedT * 6), -4.5, 4.5)
-      + clamp(latVel * 0.06, -1.2, 1.2)) * (1 - lb);
+      + clamp(latVel * 0.06, -1.2, 1.2)) * (1 - lb)
+      * (1 - Math.min(1, Math.abs(this._glanceYaw) / GLANCE_YAW) * this._glanceActive);
     const look = this._v3.set(
-      s.x + Math.sin(s.heading) * ahead * lookDir + Math.cos(s.heading) * lookLat,
+      s.x + Math.sin(lookAngle) * ahead + Math.cos(s.heading) * lookLat,
       s.y + 1.0 - speedT * 0.15 + lb * 0.2,
-      s.z - Math.cos(s.heading) * ahead * lookDir + Math.sin(s.heading) * lookLat,
+      s.z - Math.cos(lookAngle) * ahead + Math.sin(s.heading) * lookLat,
     );
 
     if (this._snap) {
@@ -498,12 +799,17 @@ export class CameraRig {
     this._eyeLong = lerp(this._eyeLong, longTarget, t);
     this._eyeDip = lerp(this._eyeDip, dipTarget, t);
 
-    // Driver eye, left-hand drive. Look-back shifts it toward the centre
-    // and up a touch — turning over the shoulder, not spinning in place.
+    // Driver eye, left-hand drive, plus persisted seat offset. Head turn
+    // (glance/look-back) pivots the eye around the neck: sideways toward
+    // the glance, slightly back, and toward centre/up over the shoulder.
     const eye = COCKPIT_EYES[s.carClass] || COCKPIT_EYES[this.carClass] || COCKPIT_EYES.road;
-    const lx = lerp(eye.x + this._eyeLat, eye.x * 0.25, lb);
-    const ly = eye.y - this._eyeDip + lb * 0.04;
-    const lz = eye.z + this._eyeLong;
+    const headYaw = this._headYaw;
+    const backBlend = smoothstep(1.2, Math.PI, Math.abs(headYaw));
+    const lx = lerp(eye.x + this._eyeLat * (1 - backBlend), eye.x * 0.25, backBlend)
+      + Math.sin(headYaw) * 0.09;
+    const ly = eye.y + this._seatCur.up - this._eyeDip + backBlend * 0.04;
+    const lz = eye.z - this._seatCur.fore + this._eyeLong
+      + (1 - Math.cos(headYaw)) * 0.09;
     this._localToWorld(s, lx, ly, lz, this._pos);
 
     // Tiny speed vibration only as fallback — CameraEffects owns it when
@@ -524,12 +830,13 @@ export class CameraRig {
     if (signedSpeed > 8) {
       slipGaze = clamp(wrapPi(Math.atan2(s.vx, -s.vz) - s.heading), -0.4, 0.4) * 0.25;
     }
-    const gaze = s.heading + lb * Math.PI
-      + (steer * (0.16 + speedT * 0.3) + slipGaze) * (1 - lb);
+    const gaze = s.heading + headYaw
+      + (steer * (0.16 + speedT * 0.3) + slipGaze)
+        * (1 - Math.min(1, Math.abs(headYaw) / 1.2));
     this._look.set(
       this._pos.x + Math.sin(gaze) * 30,
-      this._pos.y - Math.tan(eye.pitchDeg * Math.PI / 180) * 30
-        + clamp(this._gLong, -1.5, 1) * 0.18 * (1 - lb),
+      this._pos.y - Math.tan((eye.pitchDeg + this._seatCur.pitchDeg) * Math.PI / 180) * 30
+        + clamp(this._gLong, -1.5, 1) * 0.18 * (1 - backBlend),
       this._pos.z - Math.cos(gaze) * 30,
     );
 
@@ -539,7 +846,7 @@ export class CameraRig {
       rollScale: 1,
       fovKickScale: 0.55,
       // Head/body roll against lateral load + a touch of steering lean.
-      roll: clamp(this._gLat * 0.014 - steer * 0.025, -0.06, 0.06) * (1 - lb),
+      roll: clamp(this._gLat * 0.014 - steer * 0.025, -0.06, 0.06) * (1 - backBlend),
     };
   }
 
@@ -552,7 +859,7 @@ export class CameraRig {
       const vib = clamp(s.speedKmh / 220, 0, 1) * 0.004;
       if (vib > 0) this._pos.y += Math.sin(this._time * 43.9 + 0.8) * vib;
     }
-    const gaze = s.heading + this._lbEased * Math.PI;
+    const gaze = s.heading + this._headYaw; // glance + look-back, combined
     this._look.set(
       this._pos.x + Math.sin(gaze) * 26,
       s.y + lookY,
@@ -795,6 +1102,10 @@ export class CameraRig {
       y: finite(state && state.y),
       steeringAngle: finite(state && state.steeringAngle),
       lookBack: !!(state && state.lookBack),
+      glanceLeft: !!(state && state.glanceLeft),
+      glanceRight: !!(state && state.glanceRight),
+      glanceBack: !!(state && state.glanceBack),
+      carClass: state && state.carClass,
       gLat: state && state.gLat,
       gLong: state && state.gLong,
       surface: state && state.surface,

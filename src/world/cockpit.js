@@ -165,6 +165,10 @@ export function buildCockpit(carDef, colorHex) {
 
   const redline = Math.max(3000, num(def.redlineRpm, isFormula ? 13500 : 7500));
   const idle = Math.min(redline - 500, Math.max(600, num(def.idleRpm, 950)));
+  // Dial full-scale sits past the limit so the redline arc has room to
+  // read (needle at redline ≈ 82–86% of sweep, arc from there to max).
+  const tachMax = Math.ceil(redline * 1.15 / 1000) * 1000;
+  const speedMax = Math.ceil(Math.max(120, num(def.topSpeedKmh, 280)) * 1.15 / 20) * 20;
 
   let accent;
   try {
@@ -316,7 +320,7 @@ export function buildCockpit(carDef, colorHex) {
 
   const eye = COCKPIT_EYES[cls];
   const driverX = eye.x;
-  const wheelY = isFormula ? 0.84 : isClassic ? 0.90 : isGT3 ? 0.93 : 0.95;
+  const wheelY = isFormula ? 0.84 : isClassic ? 0.90 : isGT3 ? 0.88 : 0.95;
   const group = new THREE.Group();          // car-space authoring group
   group.name = 'cockpitCarSpace';
   group.position.set(-eye.x, -eye.y, -eye.z);
@@ -374,8 +378,11 @@ export function buildCockpit(carDef, colorHex) {
         for (let i = 0; i < 9; i++) {
           ball(group, 0.008, M.chrome, s * 0.585, 0.845, -0.78 + i * 0.18);
         }
-      } else { // cockpit side padding at shoulder height
-        box(group, 0.05, 0.16, 0.85, M.cagePad, s * 0.575, 0.80, 0.18);
+      } else { // cockpit side padding: headrest-surround cheeks framing the
+        // lower corners (recon §4 sides/headrest y55-100%, x<18%/>82%).
+        // Taller/inboard/longer than iter7 (top 0.88, front z-0.245 barely
+        // read); top 0.94 stays below the 1.02 eye, front end z-0.40.
+        box(group, 0.06, 0.20, 1.00, M.cagePad, s * 0.56, 0.84, 0.10);
       }
     }
   } else {
@@ -431,6 +438,15 @@ export function buildCockpit(carDef, colorHex) {
       box(back, 0.30, 0.16, 0.11, M.seat, 0, 0.80, 0.01);              // separate headrest
       bar(back, -0.08, 0.66, 0.03, -0.08, 0.74, 0.03, 0.012, M.chrome, 8);
       bar(back, 0.08, 0.66, 0.03, 0.08, 0.74, 0.03, 0.012, M.chrome, 8);
+    } else if (isFormula) {
+      // F1 U-shaped headrest surround (SF15-T moulded pad, not the narrow
+      // 0.31 m slab iter7 shared with road/GT3): wide back pad + side ears
+      // wrapping the helmet, total ~0.56 m wide, behind the eye plane.
+      box(back, 0.44, 0.26, 0.15, M.seat, 0, 0.74, 0);
+      for (const s of [-1, 1]) {
+        box(back, 0.08, 0.24, 0.30, M.seat, s * 0.24, 0.72, -0.05);
+        box(back, 0.085, 0.045, 0.02, M.dialDark, s * 0.11, 0.66, -0.082);
+      }
     } else {
       box(back, 0.36 * narrow, 0.24, 0.15, M.seat, 0, 0.74, 0);        // integrated headrest
       for (const s of [-1, 1]) {                                        // harness slots
@@ -457,34 +473,176 @@ export function buildCockpit(carDef, colorHex) {
 
   // ============================================================== dashboard
   // Display geometry per class (also drives binnacle / bezel size).
-  const disp = isGT3 ? { w: 0.36, h: 0.21, x: driverX, y: 1.00, z: -0.84 }
-    : isFormula ? { w: 0.150, h: 0.105, x: 0, y: 0, z: 0.040 } // in-wheel LCD
+  const disp = isGT3 ? { w: 0.44, h: 0.24, x: driverX, y: 0.94, z: -0.72 } // recon TFT 38,52,24,17: was ~14x15%screen, now ~19x19%
+    // In-wheel LCD: recon 43,60,14,13%screen. Iter7 read ~9% wide inside a
+    // ~20%-wide wheel; 0.168x0.110 (+bezel) fills the plate between the
+    // button columns, nudged up/flush (z 0.040 floated proud of buttons).
+    : isFormula ? { w: 0.168, h: 0.110, x: 0, y: 0.008, z: 0.034 }
     : isClassic ? { w: 0.20, h: 0.09, x: 0.44, y: 0.79, z: -0.84 }
     : isDrift ? { w: 0.26, h: 0.16, x: -0.18, y: 0.95, z: -0.85 }
     : { w: 0.31, h: 0.18, x: driverX, y: 0.99, z: -0.85 };
 
   const needles = { rpm: null, speed: null, aux: null };
 
-  function buildDial(parent, x, y, z, r, faceMat, tickCount) {
+  // ---- analogue dial faces: original canvas artwork per dial (numbers,
+  // major/minor ticks, redline arc, unit). Sweep 270°, zero at 225°
+  // (lower-left), matching needleAngle() in update(). Classic = warm
+  // black face + cream numerals (recon §5); road/drift = dark face,
+  // white numerals, orange needle (recon §2). No canvas (node) falls
+  // back to tick boxes in a contrasting colour.
+  function dialSpec(kind, opts) {
+    if (kind === 'rpm') {
+      const labels = [];
+      for (let v = 0; v <= tachMax; v += 1000) labels.push({ f: v / tachMax, t: String(v / 1000) });
+      return { labels, minors: tachMax / 500, majorEvery: 2,
+        redFrom: redline / tachMax, redTo: 1, unit: 'RPM x1000', label: '' };
+    }
+    if (kind === 'speed') {
+      const step = speedMax > 240 ? 40 : 20;
+      const labels = [];
+      for (let v = 0; v <= speedMax; v += step) labels.push({ f: v / speedMax, t: String(v) });
+      return { labels, minors: speedMax / (step / 2), majorEvery: 2,
+        redFrom: null, unit: 'km/h', label: '' };
+    }
+    // Aux gauge: end letters only (E/F, C/H, 0/max), red zone at one end.
+    return {
+      labels: [{ f: 0, t: opts.lo || '0' }, { f: 0.5, t: opts.mid || '' },
+        { f: 1, t: opts.hi || '' }],
+      minors: 10, majorEvery: 5,
+      redFrom: opts.red === 'high' ? 0.82 : null,
+      redTo: opts.red === 'low' ? 0.14 : 1,
+      unit: opts.unit || '', label: opts.label || '',
+    };
+  }
+
+  function dialFaceTexture(spec) {
+    const made = makeCanvas(256, 256);
+    if (!made) return null;
+    const ctx = made.ctx;
+    const cx = 128;
+    const cy = 128;
+    const R = 124;
+    const ink = isClassic ? '#e8e0c8' : '#f2f5f7';
+    const dimInk = isClassic ? '#a99f83' : '#8a949c';
+    const grad = ctx.createRadialGradient(cx, cy - 30, 20, cx, cy, R);
+    grad.addColorStop(0, isClassic ? '#211c15' : '#191d22');
+    grad.addColorStop(0.75, isClassic ? '#14110c' : '#101214');
+    grad.addColorStop(1, '#08090b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = isClassic ? 'rgba(232,224,200,0.35)' : 'rgba(242,245,247,0.28)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 4, 0, Math.PI * 2); ctx.stroke();
+    const pt = (f, rad) => {
+      const a = (225 - 270 * f) * Math.PI / 180;
+      return [cx + Math.cos(a) * rad, cy - Math.sin(a) * rad];
+    };
+    // Redline / danger arc, under the ticks.
+    const arc = (f0, f1, color, width, rad) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const p = pt(f0 + (f1 - f0) * i / 24, rad);
+        if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+      }
+      ctx.stroke();
+    };
+    if (spec.redFrom !== null && spec.redFrom !== undefined) {
+      arc(spec.redFrom, 1, '#c8102e', 15, R * 0.80);
+    } else if (spec.redTo !== undefined && spec.redTo < 1) {
+      arc(0, spec.redTo, '#c8102e', 15, R * 0.80);
+    }
+    // Ticks: minor + longer/wider major, red inside the danger zone.
+    for (let i = 0; i <= spec.minors; i++) {
+      const f = i / spec.minors;
+      const major = i % spec.majorEvery === 0;
+      const inRed = (spec.redFrom != null && f >= spec.redFrom)
+        || (spec.redTo !== undefined && spec.redTo < 1 && f <= spec.redTo);
+      const p0 = pt(f, R * (major ? 0.74 : 0.80));
+      const p1 = pt(f, R * 0.885);
+      ctx.strokeStyle = inRed ? '#ff4653' : ink;
+      ctx.lineWidth = major ? 6 : 3;
+      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+    }
+    // Numerals / end letters.
+    const longest = Math.max(...spec.labels.map((l) => l.t.length), 1);
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 ' + (longest >= 3 ? 26 : 32) + 'px Arial, sans-serif';
+    for (const l of spec.labels) {
+      if (!l.t) continue;
+      const inRed = spec.redFrom != null && l.f >= spec.redFrom;
+      ctx.fillStyle = inRed ? '#ff4653' : ink;
+      const p = pt(l.f, R * 0.585);
+      ctx.fillText(l.t, p[0], p[1]);
+    }
+    if (spec.label) {
+      ctx.fillStyle = dimInk;
+      ctx.font = '700 19px Arial, sans-serif';
+      ctx.fillText(spec.label, cx, cy - R * 0.33);
+    }
+    if (spec.unit) {
+      ctx.fillStyle = dimInk;
+      ctx.font = '700 20px Arial, sans-serif';
+      ctx.fillText(spec.unit, cx, cy + R * 0.36);
+    }
+    const tex = new THREE.CanvasTexture(made.canvas);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }
+
+  // opts: {kind:'rpm'|'speed'|'aux', label, lo, mid, hi, red, unit}
+  // (a bare number is still accepted as a legacy redline fraction).
+  function buildDial(parent, x, y, z, r, faceMat, tickCount, opts) {
+    const o = typeof opts === 'object' && opts ? opts : {};
+    const spec = dialSpec(o.kind || 'aux', o);
+    if (typeof opts === 'number') spec.redFrom = opts;
     const dial = new THREE.Group();
     dial.position.set(x, y, z);
     parent.add(dial);
-    cyl(dial, r, r, 0.035, M.chrome, 0, 0, 0, Math.PI / 2, 0, 0, 24);
+    cyl(dial, r, r, 0.035, M.chrome, 0, 0, 0, Math.PI / 2, 0, 0, 28);
+    const tex = dialFaceTexture(spec);
     const face = new THREE.Mesh(
-      cached('circ' + (r * 0.88), () => new THREE.CircleGeometry(r * 0.88, 24)), faceMat);
+      cached('circ' + (r * 0.92), () => new THREE.CircleGeometry(r * 0.92, 32)),
+      tex ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }) : faceMat);
     place(face, dial, 0, 0, 0.019);
-    for (let i = 0; i < tickCount; i++) {
-      const f = i / (tickCount - 1);
-      const a = (225 - 270 * f) * Math.PI / 180;
-      const major = i % 3 === 0;
-      box(dial, 0.006, major ? 0.02 : 0.012, 0.004, M.dialDark,
-        Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, 0.021, 0, 0, a - Math.PI / 2);
+    face.receiveShadow = false;
+    // Bezel ring over the face edge.
+    const bezel = new THREE.Mesh(
+      cached('bezel' + r, () => new THREE.TorusGeometry(r * 0.93, r * 0.055, 8, 36)),
+      isClassic ? M.chrome : M.dialDark);
+    place(bezel, dial, 0, 0, 0.020);
+    if (!tex) { // no-canvas fallback: contrasting tick boxes
+      const tickMat = std({ color: 0xe8e4d8, roughness: 0.5 });
+      const redMat = std({ color: 0xc8102e, roughness: 0.5 });
+      for (let i = 0; i < tickCount; i++) {
+        const f = i / (tickCount - 1);
+        const a = (225 - 270 * f) * Math.PI / 180;
+        const major = i % 3 === 0;
+        box(dial, Math.max(0.003, r * 0.05), major ? r * 0.20 : r * 0.12, 0.004,
+          spec.redFrom != null && f >= spec.redFrom ? redMat : tickMat,
+          Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, 0.021, 0, 0, a - Math.PI / 2);
+      }
     }
+    // Needle: tapered-look blade + counterweight tail, class colour.
     const needle = new THREE.Group();
-    needle.position.set(0, 0, 0.026);
+    needle.position.set(0, 0, 0.027);
     dial.add(needle);
-    box(needle, 0.007, r * 0.78, 0.004, M.needle, 0, r * 0.30, 0);
-    cyl(dial, r * 0.14, r * 0.14, 0.012, M.dialDark, 0, 0, 0.028, Math.PI / 2, 0, 0, 12);
+    const needleMat = std({
+      color: isClassic ? 0xf2f5f7 : 0xff6a00, roughness: 0.45,
+      emissive: isClassic ? 0x222222 : 0x571f00, emissiveIntensity: 0.7,
+    });
+    const nw = Math.max(0.0035, r * 0.065);
+    box(needle, nw, r * 0.82, 0.004, needleMat, 0, r * 0.29, 0);
+    box(needle, nw * 0.55, r * 0.16, 0.004, needleMat, 0, r * 0.74, 0); // tip
+    box(needle, nw * 1.5, r * 0.26, 0.004, M.dialDark, 0, -r * 0.15, 0); // tail
+    // Hub: chrome ring, dark cap, needle-colour centre dot.
+    cyl(dial, r * 0.17, r * 0.17, 0.012, M.chrome, 0, 0, 0.029, Math.PI / 2, 0, 0, 20);
+    cyl(dial, r * 0.115, r * 0.115, 0.016, M.dialDark, 0, 0, 0.031, Math.PI / 2, 0, 0, 16);
+    cyl(dial, r * 0.045, r * 0.045, 0.018, needleMat, 0, 0, 0.032, Math.PI / 2, 0, 0, 12);
     needle.rotation.z = 135 * Math.PI / 180;
     return needle;
   }
@@ -519,11 +677,15 @@ export function buildCockpit(carDef, colorHex) {
     box(group, 1.56, 0.09, 0.42, M.dashTop, 0, 1.005, -0.93, -0.07, 0, 0);
     box(group, 1.50, 0.30, 0.16, M.trim, 0, 0.63, -0.95);
     box(group, 1.46, 0.022, 0.02, M.chrome, 0, 0.745, -0.805);
-    needles.rpm = buildDial(group, 0, 0.93, -0.80, 0.095, M.dialFace, 14);
-    needles.aux = buildDial(group, -0.24, 0.92, -0.80, 0.060, M.dialFace, 10);
-    buildDial(group, 0.24, 0.92, -0.80, 0.060, M.dialFace, 10);
-    buildDial(group, -0.42, 0.92, -0.80, 0.052, M.dialFace, 9);
-    buildDial(group, 0.42, 0.92, -0.80, 0.052, M.dialFace, 9);
+    needles.rpm = buildDial(group, 0, 0.93, -0.80, 0.095, M.dialFace, 14, { kind: 'rpm' });
+    needles.aux = buildDial(group, -0.24, 0.92, -0.80, 0.060, M.dialFace, 10,
+      { label: 'OIL P', lo: '0', hi: '8', red: 'low' });
+    buildDial(group, 0.24, 0.92, -0.80, 0.060, M.dialFace, 10,
+      { label: 'WATER', lo: 'C', hi: 'H', red: 'high' });
+    buildDial(group, -0.42, 0.92, -0.80, 0.052, M.dialFace, 9,
+      { label: 'OIL T', lo: 'C', hi: 'H', red: 'high' });
+    buildDial(group, 0.42, 0.92, -0.80, 0.052, M.dialFace, 9,
+      { label: 'FUEL', lo: 'E', mid: '1/2', hi: 'F', red: 'low' });
     // Toggle switches + glovebox.
     for (let i = 0; i < 5; i++) {
       const tx = -0.12 + i * 0.07;
@@ -551,8 +713,8 @@ export function buildCockpit(carDef, colorHex) {
     vent(-0.66, 0.90, -0.83);
     vent(0.66, 0.90, -0.83);
     // Rear-camera monitor centre above dash + red FIRE flip cover.
-    box(group, 0.24, 0.13, 0.03, M.dialDark, 0.02, 1.17, -0.86, -0.10, 0, 0);
-    box(group, 0.215, 0.105, 0.008, M.mirror, 0.02, 1.17, -0.842, -0.10, 0, 0);
+    box(group, 0.28, 0.14, 0.03, M.dialDark, -0.08, 1.14, -0.86, -0.10, 0, 0);
+    box(group, 0.255, 0.115, 0.008, M.mirror, -0.08, 1.14, -0.842, -0.10, 0, 0);
     box(group, 0.055, 0.075, 0.02, M.btnRed, 0.30, 0.755, -0.80, -0.30, 0, 0);
   } else {
     // Road / drift: full sculpted dash, centre stack, glovebox, vents.
@@ -588,13 +750,19 @@ export function buildCockpit(carDef, colorHex) {
       }
     }
     if (isRoad) { // twin analogue cluster flanking the centre LCD
-      needles.speed = buildDial(group, -0.545, 0.99, -0.845, 0.078, M.dialDark, 13);
-      needles.rpm = buildDial(group, -0.175, 0.99, -0.845, 0.078, M.dialDark, 13, 0.80);
-      needles.aux = buildDial(group, -0.545, 0.845, -0.845, 0.034, M.dialDark, 7);
-      buildDial(group, -0.175, 0.845, -0.845, 0.034, M.dialDark, 7);
+      needles.speed = buildDial(group, -0.545, 0.99, -0.845, 0.078, M.dialDark, 13,
+        { kind: 'speed' });
+      needles.rpm = buildDial(group, -0.175, 0.99, -0.845, 0.078, M.dialDark, 13,
+        { kind: 'rpm' });
+      needles.aux = buildDial(group, -0.545, 0.845, -0.845, 0.034, M.dialDark, 7,
+        { label: 'FUEL', lo: 'E', hi: 'F', red: 'low' });
+      buildDial(group, -0.175, 0.845, -0.845, 0.034, M.dialDark, 7,
+        { label: 'TEMP', lo: 'C', hi: 'H', red: 'high' });
     } else { // drift: dominant tach, speedo deleted on pro cars
-      needles.rpm = buildDial(group, -0.52, 0.99, -0.845, 0.088, M.dialDark, 14, 0.82);
-      needles.speed = buildDial(group, -0.52, 0.835, -0.845, 0.040, M.dialDark, 9);
+      needles.rpm = buildDial(group, -0.52, 0.99, -0.845, 0.088, M.dialDark, 14,
+        { kind: 'rpm' });
+      needles.speed = buildDial(group, -0.52, 0.835, -0.845, 0.040, M.dialDark, 9,
+        { kind: 'speed' });
     }
     for (let i = 0; i < 3; i++) {
       cyl(group, 0.030, 0.030, 0.03, M.alu, 0.005 + i * 0.095, 0.72, -0.775,
@@ -611,9 +779,12 @@ export function buildCockpit(carDef, colorHex) {
     if (isDrift) {
       // Auxiliary gauge pod on the dash top.
       box(group, 0.34, 0.05, 0.12, M.carbon, -0.02, 1.045, -0.88, -0.3, 0, 0);
-      buildDial(group, -0.12, 1.06, -0.845, 0.038, M.dialDark, 9);   // water-T
-      needles.aux = buildDial(group, -0.02, 1.07, -0.85, 0.042, M.dialDark, 9); // boost
-      buildDial(group, 0.08, 1.06, -0.845, 0.038, M.dialDark, 9);    // oil-P
+      buildDial(group, -0.12, 1.06, -0.845, 0.038, M.dialDark, 9,
+        { label: 'WATER', lo: 'C', hi: 'H', red: 'high' });
+      needles.aux = buildDial(group, -0.02, 1.07, -0.85, 0.042, M.dialDark, 9,
+        { label: 'BOOST', lo: '0', hi: '2', red: 'high' });
+      buildDial(group, 0.08, 1.06, -0.845, 0.038, M.dialDark, 9,
+        { label: 'OIL P', lo: '0', hi: '8', red: 'low' });
       cyl(group, 0.018, 0.018, 0.02, M.btnRed, -0.66, 0.80, -0.80, Math.PI / 2, 0, 0, 12); // kill
     }
   }
@@ -672,23 +843,27 @@ export function buildCockpit(carDef, colorHex) {
 
   // ================================================ pillars / roof / halo
   if (isFormula) {
-    // Halo: front strut (offset from the eye line) splitting into two arcs
-    // that pass above/beside the driver's head to a rear crossbar.
-    bar(group, 0, 0.82, -1.10, 0, 1.20, -0.62, 0.026, M.body, 12);
+    // Halo (modern-formula template; SF15-T itself is pre-halo, recon
+    // formula-classic §68). Iter7 arcs were fat red diagonals across the
+    // upper frame (r 0.026-0.027, junction 1.17 m from eye). Slimmer tube,
+    // junction pushed forward/up and arcs out to x±0.63/y1.34 so they hug
+    // the top corners; centre strut stays x=50%, recon y8-45%screen.
+    bar(group, 0, 0.80, -1.18, 0, 1.26, -0.78, 0.016, M.body, 12);
     for (const s of [-1, 1]) {
       const pts = [
-        [0, 1.20, -0.62], [s * 0.34, 1.28, -0.48], [s * 0.57, 1.28, -0.08],
-        [s * 0.57, 1.24, 0.44], [s * 0.40, 1.08, 0.74],
+        [0, 1.26, -0.78], [s * 0.40, 1.33, -0.62], [s * 0.63, 1.34, -0.16],
+        [s * 0.63, 1.30, 0.40], [s * 0.42, 1.12, 0.72],
       ];
       for (let i = 0; i < pts.length - 1; i++) {
         bar(group, pts[i][0], pts[i][1], pts[i][2],
-          pts[i + 1][0], pts[i + 1][1], pts[i + 1][2], 0.027, M.body, 12);
-        ball(group, 0.028, M.body, pts[i + 1][0], pts[i + 1][1], pts[i + 1][2]);
+          pts[i + 1][0], pts[i + 1][1], pts[i + 1][2], 0.018, M.body, 12);
+        ball(group, 0.019, M.body, pts[i + 1][0], pts[i + 1][1], pts[i + 1][2]);
       }
     }
-    bar(group, -0.40, 1.08, 0.74, 0.40, 1.08, 0.74, 0.026, M.body, 12);
-    // Marshalling-light pod on the halo strut (lit from state.flag).
-    box(group, 0.11, 0.045, 0.03, M.dialDark, 0, 1.13, -0.70, -0.5, 0, 0);
+    bar(group, -0.42, 1.12, 0.72, 0.42, 1.12, 0.72, 0.017, M.body, 12);
+    // Marshalling-light pod on the halo strut (lit from state.flag), shrunk
+    // and seated on the slimmer strut line (was a 0.11 m black slab).
+    box(group, 0.075, 0.035, 0.025, M.dialDark, 0, 1.14, -0.88, -0.5, 0, 0);
     // Airbox hint behind the headrest.
     box(group, 0.30, 0.34, 0.55, M.body, 0, 1.12, 0.95, 0.15, 0, 0);
     cyl(group, 0.09, 0.11, 0.10, M.dialDark, 0, 1.30, 0.78, Math.PI / 2 - 0.15, 0, 0, 16);
@@ -704,27 +879,27 @@ export function buildCockpit(carDef, colorHex) {
   } else {
     const caged = isGT3 || isDrift;
     const pillarMat = caged ? M.cage : M.headliner;
-    const pr = caged ? 0.026 : 0.032;
+    const pr = isGT3 ? 0.021 : caged ? 0.026 : 0.032; // GT3 cage tube 42mm dia, was 52
     for (const s of [-1, 1]) {
       bar(group, s * 0.74, 0.94, -1.00, s * 0.64, 1.44, -0.30, pr, pillarMat, 12); // A-pillar
       bar(group, s * 0.64, 1.44, -0.30, s * 0.64, 1.44, 0.85, pr, pillarMat, 12);  // roof rail
       bar(group, s * 0.71, 0.82, 0.80, s * 0.64, 1.44, 0.85, pr, pillarMat, 12);   // B-pillar
       if (caged) {
-        bar(group, s * 0.74, 0.94, -1.00, s * 0.70, 1.20, -0.62, 0.020, M.cage, 10);
+        bar(group, s * 0.74, 0.94, -1.00, s * 0.70, 1.20, -0.62, isGT3 ? 0.016 : 0.020, M.cage, 10);
         bar(group, s * 0.73, 0.84, -0.62, s * 0.73, 0.84, 0.62, 0.022, M.cage, 10); // door bar
         bar(group, s * 0.73, 0.62, -0.62, s * 0.73, 0.84, 0.62, 0.020, M.cage, 10);
         bar(group, s * 0.64, 1.44, 0.85, s * 0.70, 0.62, 1.00, 0.020, M.cage, 10);  // rear stay
         // Helmet-height padding on the A-pillar / roof rail (driver side).
         if (s < 0) {
-          bar(group, s * 0.665, 1.32, -0.44, s * 0.64, 1.44, -0.10, 0.040, M.cagePad, 10);
-          bar(group, s * 0.64, 1.44, -0.10, s * 0.64, 1.44, 0.45, 0.040, M.cagePad, 10);
+          bar(group, s * 0.665, 1.32, -0.44, s * 0.64, 1.44, -0.10, isGT3 ? 0.028 : 0.040, M.cagePad, 10);
+          bar(group, s * 0.64, 1.44, -0.10, s * 0.64, 1.44, 0.45, isGT3 ? 0.028 : 0.040, M.cagePad, 10);
         }
       }
     }
     bar(group, -0.64, 1.44, -0.30, 0.64, 1.44, -0.30, pr, pillarMat, 12);  // header
     bar(group, -0.64, 1.44, 0.85, 0.64, 1.44, 0.85, pr, pillarMat, 12);    // rear header
     if (caged) {
-      bar(group, -0.74, 1.03, -0.99, 0.74, 1.03, -0.99, 0.023, M.cage, 12); // dash bar
+      bar(group, -0.74, 1.03, -0.99, 0.74, 1.03, -0.99, isGT3 ? 0.019 : 0.023, M.cage, 12); // dash bar
       bar(group, -0.64, 1.44, 0.30, 0.64, 1.44, 0.30, 0.020, M.cage, 10);   // roof bar
       bar(group, -0.64, 1.44, 0.85, 0.64, 1.44, 0.30, 0.017, M.cage, 10);   // roof diagonal
       bar(group, -0.64, 1.44, 0.85, 0.64, 1.10, 0.88, 0.018, M.cage, 10);   // harness bar diag
@@ -760,19 +935,39 @@ export function buildCockpit(carDef, colorHex) {
 
   // ================================================================= mirrors
   function sideMirror(s) {
-    const mx = isFormula ? s * 0.70 : isClassic ? s * 0.72 : s * 0.87;
-    const my = isFormula ? 1.04 : isClassic ? 1.00 : 1.04;
-    const mz = isFormula ? -0.62 : isClassic ? -0.78 : -0.68;
-    bar(group, (isFormula || isClassic) ? s * 0.55 : s * 0.78, my - 0.05, mz + 0.02,
-      mx, my, mz, 0.013, isClassic ? M.chrome : M.trim, 8);
+    // Formula (recon 4,42,8,7 / 88,42,8,7): iter7 centres ~18/82% x, low.
+    // Out to x±0.82, forward z-0.72, up y1.08 on cockpit-edge stalks ->
+    // centres ~15/85% (physical limit; 8/92 needs x>1.0 m at this eye).
+    const mx = isFormula ? s * 0.82 : isClassic ? s * 0.72 : s * 0.87;
+    const my = isFormula ? 1.08 : isClassic ? 1.00 : 1.04;
+    const mz = isFormula ? -0.72 : isClassic ? -0.78 : -0.68;
+    if (isFormula) {
+      bar(group, s * 0.60, 0.99, -0.66, mx - s * 0.06, my - 0.02, mz,
+        0.009, M.trim, 8);
+    } else {
+      bar(group, (isFormula || isClassic) ? s * 0.55 : s * 0.78, my - 0.05, mz + 0.02,
+        mx, my, mz, 0.013, isClassic ? M.chrome : M.trim, 8);
+    }
     if (isClassic) { // bullet mirror: round chrome shell + convex glass
       const shell = cyl(group, 0.058, 0.045, 0.055, M.chrome, mx, my, mz, Math.PI / 2, 0, 0, 18);
       shell.name = s < 0 ? 'mirrorL' : 'mirrorR';
       ball(group, 0.052, M.mirror, mx, my, mz + 0.022, 1, 1, 0.35);
       return;
     }
-    const mh = isFormula ? 0.075 : isRoad ? 0.125 : 0.115;
-    const mw2 = isFormula ? 0.13 : isRoad ? 0.22 : 0.20;
+    const mh = isFormula ? 0.085 : isRoad ? 0.125 : 0.115;
+    const mw2 = isFormula ? 0.16 : isRoad ? 0.22 : 0.20;
+    if (isFormula) {
+      // Width along x, glass facing the driver. (Shared code below authors
+      // housing/glass depth-long in z, so formula mirrors read edge-on and
+      // near-invisible in iter7; left as-is for road/GT3/drift owners.)
+      const housing = box(group, mw2, mh, 0.05, M.body, mx, my, mz, 0, -s * 0.15, 0);
+      housing.name = s < 0 ? 'mirrorL' : 'mirrorR';
+      box(group, mw2 * 0.98, mh * 0.32, 0.052, M.accent,
+        mx, my + mh * 0.34, mz, 0, -s * 0.15, 0); // cap stripe
+      const glass = new THREE.Mesh(boxGeo(mw2 - 0.025, mh - 0.02, 0.01), M.mirror);
+      place(glass, group, mx, my, mz + 0.028, 0, -s * 0.15, 0);
+      return;
+    }
     const housing = box(group, 0.055, mh, mw2, M.body, mx, my, mz, 0, -s * 0.18, 0);
     housing.name = s < 0 ? 'mirrorL' : 'mirrorR';
     box(group, 0.058, mh * 0.45, mw2 * 0.98, M.accent, mx, my + mh * 0.30, mz, 0, -s * 0.18, 0); // cap stripe
@@ -782,10 +977,14 @@ export function buildCockpit(carDef, colorHex) {
   sideMirror(-1);
   sideMirror(1);
   if (enclosed) {
-    const mw = isGT3 ? 0.36 : 0.27;
-    bar(group, 0, 1.44, -0.30, 0, 1.345, -0.36, 0.011, M.trim, 8);
-    box(group, mw, 0.085, 0.025, M.trim, 0, 1.315, -0.375, -0.08, 0, 0);
-    box(group, mw - 0.025, 0.065, 0.008, M.mirror, 0, 1.315, -0.36, -0.08, 0, 0);
+    // GT3 centre mirror recon 41,4,18,7: was 0.36 wide at y1.315/z-0.375
+    // (~22x9%screen, centre x~71 from LHD eye, oversized top-right iter7).
+    const mw = isGT3 ? 0.30 : 0.27;
+    const cmx = isGT3 ? -0.10 : 0, cmy = isGT3 ? 1.38 : 1.315;
+    const cmz = isGT3 ? -0.48 : -0.375, cmh = isGT3 ? 0.070 : 0.085;
+    bar(group, cmx, 1.44, -0.30, cmx, cmy + (isGT3 ? 0.04 : 0.03), cmz + (isGT3 ? 0.02 : 0.015), 0.011, M.trim, 8);
+    box(group, mw, cmh, 0.025, M.trim, cmx, cmy, cmz, -0.08, 0, 0);
+    box(group, mw - 0.025, cmh - 0.020, 0.008, M.mirror, cmx, cmy, cmz + 0.015, -0.08, 0, 0);
   }
 
   // ============================================================ steering wheel
@@ -802,7 +1001,7 @@ export function buildCockpit(carDef, colorHex) {
 
   const wheelMount = new THREE.Group();
   wheelMount.name = 'steeringWheelMount';
-  wheelMount.position.set(driverX, wheelY, -0.55);
+  wheelMount.position.set(driverX, wheelY, isGT3 ? -0.46 : -0.55);
   wheelMount.rotation.x = isFormula || isGT3 ? 0.38 : 0.30;   // top toward driver
   group.add(wheelMount);
 
@@ -810,7 +1009,7 @@ export function buildCockpit(carDef, colorHex) {
   steeringWheel.name = 'steeringWheel';
   wheelMount.add(steeringWheel);
 
-  const wheelR = isClassic ? 0.205 : (isGT3 || isFormula) ? 0.175 : 0.19;
+  const wheelR = isClassic ? 0.205 : isGT3 ? 0.20 : isFormula ? 0.175 : 0.19; // GT3 yoke recon 30,58,40,38: was ~20% wide
   const tube = isClassic ? 0.0145 : 0.021;
   if (isGT3 || isFormula) {
     // Rectangular yoke / butterfly: suede grip arcs at 9/3 joined by flat
@@ -823,11 +1022,11 @@ export function buildCockpit(carDef, colorHex) {
         M.wheelRim);
       place(grip, steeringWheel, 0, 0, 0, 0, 0,
         sgn > 0 ? -arc / 2 : Math.PI - arc / 2);
-      grip.scale.set(1, 0.88, 1);
+      grip.scale.set(1, isGT3 ? 0.82 : 0.88, 1);
       ball(steeringWheel, 0.034, M.wheelRim, sgn * wheelR * 0.98, 0.02, 0, 0.75, 1.6, 0.9);
     }
     const ex = wheelR * Math.cos(arc / 2);
-    const ey = wheelR * Math.sin(arc / 2) * 0.88;
+    const ey = wheelR * Math.sin(arc / 2) * (isGT3 ? 0.82 : 0.88);
     box(steeringWheel, ex * 2 + 0.03, 0.034, 0.036, M.carbon, 0, ey, 0);   // flat top
     box(steeringWheel, ex * 2 + 0.03, 0.034, 0.036, M.carbon, 0, -ey, 0);  // flat bottom
     box(steeringWheel, 0.030, 0.038, 0.042, M.accent, 0, ey, 0);           // centre stripe
@@ -853,23 +1052,24 @@ export function buildCockpit(carDef, colorHex) {
   } else if (isGT3 || isFormula) {
     // Carbon button plate with printed functional labels (original layout),
     // colour-coded buttons, 12-position rotaries along the bottom edge.
-    const plateW = isFormula ? 0.27 : 0.25;
-    const plateH = isFormula ? 0.17 : 0.155;
+    const plateW = isFormula ? 0.27 : 0.29;
+    const plateH = isFormula ? 0.17 : 0.17;
     box(steeringWheel, plateW, plateH, 0.032, M.carbon, 0, 0, 0.010);
     const controls = isFormula ? [
-      [-0.112, 0.052, 'DRS', M.btnYellow], [-0.112, 0.0, 'RADIO', M.btnBlue],
-      [-0.112, -0.052, 'PIT', M.btnRed], [0.112, 0.052, 'NEUT', M.btnGreen],
-      [0.112, 0.0, 'DRINK', M.btnWhite], [0.112, -0.052, 'FLASH', M.btnBlue],
+      // x±0.118 (was 0.112): clears the wider in-wheel LCD bezel.
+      [-0.118, 0.052, 'DRS', M.btnYellow], [-0.118, 0.0, 'RADIO', M.btnBlue],
+      [-0.118, -0.052, 'PIT', M.btnRed], [0.118, 0.052, 'NEUT', M.btnGreen],
+      [0.118, 0.0, 'DRINK', M.btnWhite], [0.118, -0.052, 'FLASH', M.btnBlue],
     ] : [
-      [-0.098, 0.048, 'NEUT', M.btnGreen], [-0.098, 0.0, 'RADIO', M.btnBlue],
-      [-0.098, -0.048, 'WIPER', M.btnWhite], [0.098, 0.048, 'START', M.btnRed],
-      [0.098, 0.0, 'PIT', M.btnYellow], [0.098, -0.048, 'FLASH', M.btnBlue],
-      [-0.045, 0.052, 'DRINK', M.btnWhite], [0.045, 0.052, 'PAGE', M.btnWhite],
-      [-0.045, 0.0, 'TC+', M.btnBlack], [0.045, 0.0, 'ABS+', M.btnBlack],
+      [-0.115, 0.052, 'NEUT', M.btnGreen], [-0.115, 0.0, 'RADIO', M.btnBlue],
+      [-0.115, -0.052, 'WIPER', M.btnWhite], [0.115, 0.052, 'START', M.btnRed],
+      [0.115, 0.0, 'PIT', M.btnYellow], [0.115, -0.052, 'FLASH', M.btnBlue],
+      [-0.052, 0.056, 'DRINK', M.btnWhite], [0.052, 0.056, 'PAGE', M.btnWhite],
+      [-0.052, 0.0, 'TC+', M.btnBlack], [0.052, 0.0, 'ABS+', M.btnBlack],
     ];
     const rotaries = isFormula
       ? [[-0.082, 'STRAT'], [-0.028, 'DIFF'], [0.028, 'BBAL'], [0.082, 'HPP']]
-      : [[-0.082, 'TC'], [-0.028, 'ABS'], [0.028, 'BB'], [0.082, 'MAP']];
+      : [[-0.095, 'TC'], [-0.032, 'ABS'], [0.032, 'BB'], [0.095, 'MAP']];
     const plateTex = makeTexture(512, 320, (ctx, w, h) => {
       ctx.fillStyle = '#101216'; ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 3;
@@ -955,15 +1155,17 @@ export function buildCockpit(carDef, colorHex) {
   }
   box(dispGroup, disp.w + 0.035, disp.h + 0.035, 0.028, M.dialDark, 0, 0, -0.010);
 
-  const CANVAS_W = 512;
-  const CANVAS_H = Math.max(140, Math.min(512, Math.round(512 * disp.h / disp.w)));
+  // 2x backing store, drawn in 512-wide logical units (drawDisplay
+  // scales the ctx): text stays crisp at glancing angles / close eye.
+  const CANVAS_W = 1024;
+  const CANVAS_H = Math.max(280, Math.min(1024, Math.round(1024 * disp.h / disp.w)));
   const made = makeCanvas(CANVAS_W, CANVAS_H);
   let displayTexture = null;
   let displayMat;
   if (made) {
     displayTexture = new THREE.CanvasTexture(made.canvas);
     if (THREE.SRGBColorSpace) displayTexture.colorSpace = THREE.SRGBColorSpace;
-    displayTexture.anisotropy = 4;
+    displayTexture.anisotropy = 8;
     displayMat = new THREE.MeshBasicMaterial({ map: displayTexture });
   } else {
     displayMat = M.screenOff;
@@ -991,16 +1193,16 @@ export function buildCockpit(carDef, colorHex) {
   const leds = [];
   if (ledSpec.n > 1) {
     const parent = isFormula ? steeringWheel : dispGroup;
-    const ly = isFormula ? 0.128 : disp.h / 2 + 0.038;
+    const ly = isFormula ? 0.128 : disp.h / 2 + 0.034;
     const lz = isFormula ? 0.024 : 0.002;
-    const span = isFormula ? 0.19 : 0.30;
+    const span = isFormula ? 0.19 : 0.36; // GT3 12 LEDs across TFT top edge (recon S3)
     if (!isFormula) box(dispGroup, span + 0.04, 0.026, 0.018, M.dialDark, 0, ly, -0.006);
     for (let i = 0; i < ledSpec.n; i++) {
       const lm = std({
         color: 0x14161a, roughness: 0.35,
         emissive: ledSpec.colors[i], emissiveIntensity: 0.04,
       });
-      const led = ball(parent, 0.0095, lm,
+      const led = ball(parent, isGT3 ? 0.0115 : 0.0095, lm,
         (i / (ledSpec.n - 1) - 0.5) * span, ly, lz);
       led.receiveShadow = false;
       leds.push(lm);
@@ -1021,7 +1223,7 @@ export function buildCockpit(carDef, colorHex) {
   if (isFormula) {
     [0xff2a2a, 0xffd400, 0x2a7fff].forEach((c, i) => {
       const fm = std({ color: 0x14161a, roughness: 0.35, emissive: c, emissiveIntensity: 0.04 });
-      const dot = ball(group, 0.011, fm, (i - 1) * 0.035, 1.145, -0.715);
+      const dot = ball(group, 0.0085, fm, (i - 1) * 0.024, 1.145, -0.862);
       dot.receiveShadow = false;
       flagLights.push(fm);
     });
@@ -1056,8 +1258,9 @@ export function buildCockpit(carDef, colorHex) {
   function drawDisplay(state, rpm, gear, speedKmh, frac) {
     if (!made) return;
     const ctx = made.ctx;
-    const W = CANVAS_W;
-    const H = CANVAS_H;
+    ctx.setTransform(CANVAS_W / 512, 0, 0, CANVAS_W / 512, 0, 0);
+    const W = 512;
+    const H = CANVAS_H / (CANVAS_W / 512);
     const gearText = gear < 0 ? 'R' : gear === 0 ? 'N' : String(Math.round(gear));
     const delta = fmtDelta(state);
     const fuelL = fuelLitres(state);
@@ -1075,8 +1278,8 @@ export function buildCockpit(carDef, colorHex) {
 
     const field = (label, value, x, y, align, color, size) => {
       ctx.textAlign = align || 'left';
-      ctx.fillStyle = C.dim;
-      ctx.font = '600 ' + Math.round((size || 30) * 0.52) + 'px Arial, sans-serif';
+      ctx.fillStyle = '#aeb9c2';
+      ctx.font = '700 ' + Math.max(17, Math.round((size || 30) * 0.58)) + 'px Arial, sans-serif';
       ctx.fillText(label, x, y - (size || 30) * 0.92);
       ctx.fillStyle = color || C.fg;
       ctx.font = '800 ' + (size || 30) + 'px Arial, sans-serif';
@@ -1087,7 +1290,7 @@ export function buildCockpit(carDef, colorHex) {
       const bw = (W - 40) / segs;
       for (let i = 0; i < segs; i++) {
         const f = i / (segs - 1);
-        ctx.fillStyle = frac < f ? 'rgba(255,255,255,0.10)'
+        ctx.fillStyle = frac < f ? 'rgba(255,255,255,0.17)'
           : f > 0.92 ? C.bad : f > 0.82 ? C.warn : isRoad ? C.fg : C.accent;
         ctx.fillRect(20 + i * bw, y, bw - 3, hgt);
       }
@@ -1104,15 +1307,15 @@ export function buildCockpit(carDef, colorHex) {
       // Timing tag only — the dials carry rpm; no period digital dash.
       ctx.textAlign = 'center';
       ctx.fillStyle = C.amber;
-      ctx.font = '800 64px Arial, sans-serif';
-      ctx.fillText(gearText, 90, H / 2 + 24);
-      ctx.font = '800 52px Arial, sans-serif';
-      ctx.fillText(String(Math.round(Math.abs(speedKmh))), 250, H / 2 + 20);
-      ctx.fillStyle = C.dim; ctx.font = '600 19px Arial, sans-serif';
+      ctx.font = '800 76px Arial, sans-serif';
+      ctx.fillText(gearText, 90, H / 2 + 28);
+      ctx.font = '800 60px Arial, sans-serif';
+      ctx.fillText(String(Math.round(Math.abs(speedKmh))), 250, H / 2 + 24);
+      ctx.fillStyle = '#c9b98f'; ctx.font = '700 21px Arial, sans-serif';
       ctx.fillText('GEAR', 90, H - 14);
       ctx.fillText('km/h', 250, H - 14);
       ctx.fillText('DELTA', 415, H - 14);
-      ctx.font = '800 40px Arial, sans-serif';
+      ctx.font = '800 44px Arial, sans-serif';
       ctx.fillStyle = delta ? delta.color : C.dim;
       ctx.fillText(delta ? delta.text : '--.---', 415, H / 2 + 16);
     } else if (isFormula) {
@@ -1160,12 +1363,12 @@ export function buildCockpit(carDef, colorHex) {
       const map = Math.round(num(state.map !== undefined ? state.map : state.engineMap, 1));
       field('FUEL', fuelL === null ? '--' : fuelL.toFixed(1) + 'L', 24, H - 14, 'left',
         fuelL !== null && fuelL < 8 ? C.warn : C.fg, 32);
-      field('TC', String(tc), 168, H - 14, 'center', state.tcActive ? C.good : C.fg, 32);
-      field('ABS', String(abs), 238, H - 14, 'center', state.absActive ? C.warn : C.fg, 32);
-      field('MAP', String(map), 308, H - 14, 'center', C.fg, 32);
-      field('BB', bb.toFixed(1) + '%', 392, H - 14, 'center', C.fg, 32);
+      field('TC', String(tc), 162, H - 14, 'center', state.tcActive ? C.good : C.fg, 32);
+      field('ABS', String(abs), 226, H - 14, 'center', state.absActive ? C.warn : C.fg, 32);
+      field('MAP', String(map), 290, H - 14, 'center', C.fg, 32);
+      field('BB', bb.toFixed(1) + '%', 362, H - 14, 'center', C.fg, 32);
       field('OIL/WTR', oil + '/' + water, 488, H - 14, 'right',
-        oil > 125 ? C.bad : C.fg, 30);
+        oil > 125 ? C.bad : C.fg, 28);
       if (pit) {
         ctx.fillStyle = C.warn; ctx.font = '800 32px Arial, sans-serif';
         ctx.textAlign = 'center'; ctx.fillText('PIT LIMITER', W / 2, 66);
@@ -1187,29 +1390,32 @@ export function buildCockpit(carDef, colorHex) {
         350, H - 14, 'center', C.fg, 32);
       field('LAP', Number.isFinite(lap) ? String(Math.round(lap)) : '--', 462, H - 14, 'center', C.fg, 32);
     } else { // road centre LCD: gear/speed, fuel, trip/clock, warnings. No race data.
+      // Layout fits H≈298 (0.31x0.18 screen); the old y=356 row was
+      // drawn off-canvas, so fuel/clock never showed.
       ctx.textAlign = 'center';
       ctx.fillStyle = gear < 0 ? C.warn : C.fg;
-      ctx.font = '800 120px Arial, sans-serif';
-      ctx.fillText(gearText, W / 2, 168);
-      ctx.fillStyle = C.dim; ctx.font = '600 22px Arial, sans-serif';
-      ctx.fillText('GEAR', W / 2, 200);
-      field('SPEED', Math.round(Math.abs(speedKmh)) + ' km/h', W / 2, 272, 'center', C.fg, 44);
+      ctx.font = '800 96px Arial, sans-serif';
+      ctx.fillText(gearText, W / 2, 124);
+      ctx.fillStyle = '#aeb9c2'; ctx.font = '700 20px Arial, sans-serif';
+      ctx.fillText('GEAR', W / 2, 150);
+      field('SPEED', Math.round(Math.abs(speedKmh)) + ' km/h', W / 2, 206, 'center', C.fg, 42);
       const fuelFrac = fuelL === null ? null : clamp01(fuelL / tankL);
+      const rowY = H - 42;
       field('FUEL', fuelFrac === null ? '--' : Math.round(fuelFrac * 100) + '%',
-        92, 356, 'center', fuelFrac !== null && fuelFrac < 0.12 ? C.warn : C.fg, 36);
+        84, rowY, 'center', fuelFrac !== null && fuelFrac < 0.12 ? C.warn : C.fg, 34);
       if (fuelFrac !== null) {
-        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(32, 368, 120, 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.17)'; ctx.fillRect(28, rowY + 8, 112, 8);
         ctx.fillStyle = fuelFrac < 0.12 ? C.warn : C.accent;
-        ctx.fillRect(32, 368, 120 * fuelFrac, 10);
+        ctx.fillRect(28, rowY + 8, 112 * fuelFrac, 8);
       }
-      field('COOLANT', water + 'C', W - 92, 356, 'center', water > 110 ? C.bad : C.fg, 36);
+      field('COOLANT', water + 'C', W - 84, rowY, 'center', water > 110 ? C.bad : C.fg, 34);
       if (delta) {
-        field('DELTA', delta.text, W / 2, 356, 'center', delta.color, 40);
+        field('DELTA', delta.text, W / 2, rowY, 'center', delta.color, 38);
       } else {
         const now = new Date();
         const clock = String(now.getHours()).padStart(2, '0') + ':'
           + String(now.getMinutes()).padStart(2, '0');
-        field('TRIP / CLOCK', clock, W / 2, 356, 'center', C.fg, 36);
+        field('CLOCK', clock, W / 2, rowY, 'center', C.fg, 34);
       }
       // Warning-lamp row.
       ctx.font = '800 26px Arial, sans-serif';
@@ -1218,9 +1424,10 @@ export function buildCockpit(carDef, colorHex) {
         ['OIL', oil > 135, C.bad], ['FUEL', fuelFrac !== null && fuelFrac < 0.08, C.warn],
         ['!', (num(state.damage, 0) > 0.5), C.bad],
       ];
+      // Top row, clear of the gear numeral and the fuel bar below.
       lamps.forEach((l, i) => {
-        ctx.fillStyle = l[1] ? l[2] : 'rgba(255,255,255,0.18)';
-        ctx.fillText(l[0], 70 + i * 93, H - 22);
+        ctx.fillStyle = l[1] ? l[2] : 'rgba(255,255,255,0.22)';
+        ctx.fillText(l[0], 62 + i * 97, 36);
       });
     }
     if (displayTexture) displayTexture.needsUpdate = true;
@@ -1243,10 +1450,11 @@ export function buildCockpit(carDef, colorHex) {
 
     // Analogue needles — every call.
     const needleAngle = (f) => (135 - 270 * clamp01(f)) * Math.PI / 180;
-    if (needles.rpm) needles.rpm.rotation.z = needleAngle(frac);
+    // Needles read against the printed full-scale (tachMax/speedMax),
+    // so the tach needle enters the red arc exactly at redline.
+    if (needles.rpm) needles.rpm.rotation.z = needleAngle(rpm / tachMax);
     if (needles.speed) {
-      const top = Math.max(120, num(def.topSpeedKmh, 280));
-      needles.speed.rotation.z = needleAngle(Math.abs(speedKmh) / top);
+      needles.speed.rotation.z = needleAngle(Math.abs(speedKmh) / speedMax);
     }
     if (needles.aux) {
       const auxF = isClassic ? 0.22 + frac * 0.68          // oil pressure

@@ -86,13 +86,18 @@ function tyreWidthOf(carDef, front) {
 
 function dimsOf(carDef) {
   const base = CLASS_DIMS[carDef?.class] || CLASS_DIMS.road;
-  const lengthM = clamp(num(carDef?.lengthM, base.lengthM), 2.5, 6.5);
+  // Defensive aliases: dims may arrive under length/width/wheelbase while
+  // the data team migrates fields; canonical *M names win when present.
+  const pick = (...vals) => vals.find((v) => Number.isFinite(v) && v > 0);
+  const lengthM = clamp(num(pick(carDef?.lengthM, carDef?.length), base.lengthM), 2.5, 6.5);
   return {
     lengthM,
-    widthM: clamp(num(carDef?.widthM, base.widthM), 1.2, 2.6),
-    // Axles must stay inside the bodywork (parts team uses the same cap).
-    wheelbaseM: clamp(num(carDef?.wheelbaseM, base.wheelbaseM), 1.6, Math.min(4.2, lengthM * 0.92)),
-    wheelRadius: clamp(num(carDef?.wheelRadius, base.wheelRadius), 0.2, 0.55),
+    widthM: clamp(num(pick(carDef?.widthM, carDef?.width), base.widthM), 1.2, 2.6),
+    // Axles inside the bodywork with real overhangs fore/aft (>=0.3m total
+    // beyond the stricter of the parts cap and a 0.7m combined overhang).
+    wheelbaseM: clamp(num(pick(carDef?.wheelbaseM, carDef?.wheelbase), base.wheelbaseM),
+      1.6, Math.min(4.2, lengthM * 0.92, Math.max(1.6, lengthM - 0.7))),
+    wheelRadius: clamp(num(pick(carDef?.wheelRadius, carDef?.tyreRadius), base.wheelRadius), 0.2, 0.55),
   };
 }
 
@@ -369,6 +374,146 @@ function fallbackCockpit(carDef, colorHex) {
   return { group, steeringWheel, display };
 }
 
+// ------------------------------------------- exterior assembly sanitation
+// Parts/fallback/GLB bodies are normalised here so exterior + showroom
+// views never show a black cabin slab, an open-top greenhouse, or missing
+// class plates, whatever builder produced the shell.
+
+function plateNumber(carDef, color, explicit) {
+  if (Number.isFinite(+explicit) && +explicit > 0) return Math.floor(+explicit) % 1000;
+  const seed = `${carDef?.id || carDef?.class || 'web-ac'}|${color.toString(16)}`;
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return 2 + (h % 97);
+}
+
+function makePlateTexture(text, sub, round) {
+  try {
+    if (typeof document === 'undefined') return null;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 256;
+    const g = cv.getContext('2d');
+    if (!g) return null;
+    g.clearRect(0, 0, 256, 256);
+    if (round) {
+      g.beginPath(); g.arc(128, 128, 118, 0, Math.PI * 2);
+      g.fillStyle = '#f4f4f0'; g.fill();
+      g.lineWidth = 8; g.strokeStyle = '#191b1e'; g.stroke();
+      g.fillStyle = '#555a60'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '700 30px Arial, Helvetica, sans-serif';
+      g.fillText(sub, 128, 58);
+      g.fillStyle = '#14161a';
+      g.font = `900 ${text.length > 2 ? 104 : 132}px Arial, Helvetica, sans-serif`;
+      g.fillText(text, 128, 142);
+    } else {
+      g.fillStyle = 'rgba(14,16,20,0.92)';
+      if (g.roundRect) { g.beginPath(); g.roundRect(8, 84, 240, 88, 12); g.fill(); }
+      else g.fillRect(8, 84, 240, 88);
+      g.fillStyle = '#f4f4f0'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '800 44px Arial, Helvetica, sans-serif';
+      g.fillText(text, 128, 130);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  } catch { return null; }
+}
+
+/** Add class plates only when the body builder left none (fallback/GLB). */
+function addAssemblyPlates(group, carDef, color, number, dims) {
+  let hasRoundel = false, hasPlate = false;
+  group.traverse((o) => {
+    if (/roundel/i.test(o.name || '')) hasRoundel = true;
+    if (/brandPlate|numberPlate/i.test(o.name || '')) hasPlate = true;
+  });
+  const cls = carDef?.class || 'road';
+  const race = cls === 'gt3' || cls === 'drift' || cls === 'classic' || cls === 'formula';
+  const { lengthM: L, widthM: W } = dims;
+  const add = (tex, w, h, x, y, z, ry, name) => {
+    if (!tex) return;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshStandardMaterial({
+        map: tex, transparent: true, alphaTest: 0.04, depthWrite: false,
+        roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2,
+      }));
+    m.name = name; m.position.set(x, y, z); m.rotation.y = ry;
+    m.renderOrder = 5; m.userData.noShadow = true;
+    group.add(m);
+  };
+  if (race && !hasRoundel) {
+    const tex = makePlateTexture(String(plateNumber(carDef, color, number)),
+      cls.toUpperCase(), true);
+    const size = cls === 'formula' ? 0.34 : cls === 'classic' ? 0.50 : 0.58;
+    const y = cls === 'formula' ? 0.44 : cls === 'gt3' ? 0.56 : 0.62;
+    const x = cls === 'formula' ? Math.min(W / 2 - 0.18, 0.72) : W / 2 + 0.012;
+    const z = cls === 'formula' ? L * 0.10 : L * 0.015;
+    for (const s of [-1, 1]) add(tex, size, size, s * x, y, z, s * Math.PI / 2, 'doorRoundel');
+    if (cls === 'gt3') { // roof number reads from chase-above / TV
+      const roof = makePlateTexture(String(plateNumber(carDef, color, number)), 'GT3', true);
+      if (roof) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46),
+          new THREE.MeshStandardMaterial({
+            map: roof, transparent: true, alphaTest: 0.04, depthWrite: false,
+            roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2,
+          }));
+        m.name = 'roofRoundel'; m.position.set(0, 1.235, L * 0.04);
+        m.rotation.x = -Math.PI / 2; m.renderOrder = 5; m.userData.noShadow = true;
+        group.add(m);
+      }
+    }
+  }
+  if (!race && !hasPlate) { // road cars: discreet rear plate, no roundels
+    add(makePlateTexture(`WEB-AC ${cls.toUpperCase()}`, '', false),
+      0.54, 0.54, 0, 0.55, L / 2 + 0.012, 0, 'rearNumberPlate');
+  }
+}
+
+function sanitizeExterior(group, carDef, color, number, dims) {
+  const cls = carDef?.class || 'road';
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    const name = o.name || '';
+    if (name === 'cabinTub') {
+      // Interior floor slab: keep it below the beltline so chase-above /
+      // showroom views see seats+dash through glass, not a black box
+      // filling the greenhouse.
+      o.scale.y *= 0.5;
+      o.position.y -= 0.09;
+      o.castShadow = false;
+    }
+    if (/^(dashboard|seatBack|seatBase|headrest|steeringWheel|steeringColumn|rollCage)$/.test(name)) {
+      o.castShadow = false; // interior detail, never an exterior shadow slab
+    }
+    if (/greenhouse|glass|windscreen|windshield/i.test(name)) {
+      // Sane glasshouse: dark enough to read as a roof/glass from above,
+      // clear enough to hint the interior; drawn after interior+decals
+      // ordering is handled by renderOrder, no depth-write sorting holes.
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        m.transparent = true;
+        m.opacity = clamp(num(m.opacity, 0.8), 0.74, 0.86);
+        m.depthWrite = false;
+        if (m.side === THREE.DoubleSide) m.side = THREE.FrontSide;
+      }
+      o.renderOrder = Math.max(o.renderOrder || 0, 4);
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.userData.noShadow = true;
+    }
+    if (/roundel|brandPlate|numberPlate|sideStripe|sidePinstripe/i.test(name)) {
+      o.renderOrder = Math.max(o.renderOrder || 0, 5);
+      o.castShadow = false;
+      o.userData.noShadow = true;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) if (m) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; }
+    }
+  });
+  addAssemblyPlates(group, carDef, color, number, dims);
+  return cls;
+}
+
 // ------------------------------------------------------------- light rig
 
 // Normalize brake/headlight entries (Mesh | Material | Object3D | Light)
@@ -496,13 +641,21 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
 
   // --- body: real GLB for closed-body cars, procedural otherwise/fallback ---
   // The formula class and the 312T keep their procedural open-wheel bodies.
-  const useModelPath = carDef.class !== 'formula' && carDef.id !== 'ferrari-312t'
+  // Per-car identity: assemble from procedural parts (per-model silhouettes
+  // in carMeshParts) by default. The single shared GLB made every closed
+  // car the same mid-engine silhouette under any label (chase-car /
+  // car-select reports), so it is explicit opt-in only.
+  const useModelPath = (opts.useModel === true || carDef.useModel === true)
+    && carDef.class !== 'formula' && carDef.id !== 'ferrari-312t'
     && !carDef.noModel;
+  // Builders must see the same normalised dims the wheels/track use, even
+  // when carDef dims are missing/aliased (parts fallbacks differ by class).
+  const normDef = { ...carDef, ...dims };
   let modelResult = null;
   if (useModelPath) {
     try {
       if (typeof carModel.buildCarFromModel === 'function') {
-        modelResult = carModel.buildCarFromModel(carDef, color, { quality, number });
+        modelResult = carModel.buildCarFromModel(normDef, color, { quality, number });
       }
     } catch (err) {
       console.warn('[carMesh] carModel failed, using procedural body', err);
@@ -521,7 +674,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   } else {
     modelResult = null;
     try {
-      if (typeof parts.buildBody === 'function') body = parts.buildBody(carDef, color, number);
+      if (typeof parts.buildBody === 'function') body = parts.buildBody(normDef, color, number);
     } catch (err) { console.warn('[carMesh] buildBody failed, using fallback', err); }
     if (!body || !body.group) {
       try { body = fallbackBody(carDef, color, dims); }
@@ -533,6 +686,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
       body = { group: g, brakeLights: [], headlights: [], materials: {} };
     }
   }
+  sanitizeExterior(body.group, normDef, color, number, dims);
   sprung.add(body.group);
 
   // Livery/roundels are built inside parts.buildBody (number threaded
@@ -542,10 +696,14 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
 
   // --- cockpit (interior; group positioned for driver eye) ---
   let cockpit = null;
-  if (quality !== 'low' || opts.cockpit) {
+  // Cockpit is an interior overlay: build it only for the player car
+  // (opts.cockpit === true, as game.js passes). Menu/showroom/chase/AI
+  // cars previously carried the dash/seat boxes inside a near-transparent
+  // greenhouse — the black cabin box in the reviewer reports.
+  if (opts.cockpit === true) {
     try {
       if (typeof cockpitModule.buildCockpit === 'function') {
-        cockpit = cockpitModule.buildCockpit(carDef, color);
+        cockpit = cockpitModule.buildCockpit(normDef, color);
       }
     } catch (err) { console.warn('[carMesh] buildCockpit failed, using fallback', err); }
     if (!cockpit || !cockpit.group) {
@@ -588,7 +746,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   // track offset that poked GT3 rears out and tucked classic tyres 7cm in.
   const halfBase = dims.wheelbaseM / 2;
   const trackOf = (front) => Math.max(0.3,
-    dims.widthM / 2 - tune.inset[front ? 0 : 1] - tyreWidthOf(carDef, front) / 2);
+    dims.widthM / 2 - tune.inset[front ? 0 : 1] - tyreWidthOf(normDef, front) / 2);
   let trackF = trackOf(true);
   let trackR = trackOf(false);
   const corners = [
@@ -651,7 +809,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
       pivot.userData.camber = pivot.rotation.z;
       let wheel = null;
       try {
-        if (typeof parts.buildWheel === 'function') wheel = parts.buildWheel(carDef, c.front);
+        if (typeof parts.buildWheel === 'function') wheel = parts.buildWheel(normDef, c.front);
       } catch (err) { console.warn('[carMesh] buildWheel failed, using fallback', err); }
       if (!wheel) {
         try { wheel = fallbackWheel(carDef, c.front, dims); }
@@ -724,6 +882,8 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   ud.colorHex = color;
   ud.number = number;
   ud.dims = udDims;
+  ud.usedModel = !!body.usedModel;
+  ud.bodySource = body.usedModel ? 'model' : 'parts';
   ud.materials = body.materials || {};
   ud.headlightsOn = false;
   ud._brakeRecords = brakeRecords;
@@ -771,6 +931,12 @@ export function syncCarMesh(group, state, dt) {
   if (ud.cockpitUpdate) { try { ud.cockpitUpdate(state); } catch (e) { ud.cockpitUpdate = null; } }
   const step = clamp(num(dt, 1 / 60), 0, 0.1);
 
+  const camMode = state.cameraMode || state.mode || state.camera;
+  if (ud.cockpit && typeof camMode === 'string') {
+    ud.cockpit.visible = camMode === 'cockpit';
+  } else if (ud.cockpit && (state.exterior || state.showroom)) {
+    ud.cockpit.visible = false;
+  }
   group.position.set(num(state.x, group.position.x), num(state.y, 0), num(state.z, group.position.z));
   group.rotation.y = -num(state.heading, 0);
 
