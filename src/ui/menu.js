@@ -18,8 +18,9 @@
  *
  * API (unchanged): mount(rootEl, game) -> { unmount() }, unmount().
  * Navigation: game.openSelect(mode) with canonical mode ids
- * 'race' | 'timetrial' | 'practice' | 'quali'; game.openSettings().
- * Defensive fallbacks (uiNavigate / ui:screen event / startRace) kept.
+ * 'race' | 'timetrial' | 'practice' | 'quali' | 'drift' | 'timeattack' |
+ * 'drag'; game.openSettings(). Defensive fallbacks (uiNavigate /
+ * ui:screen event / startRace) kept.
  * Round2 T9-A1: AC start 2x2 tiles (316x164/6px, badge on cross) ->
  * home; Drive row/rail opens Drive strip (10 AC modes, O40 circles,
  * red->chequer band, GO O74) mapping to canonical modes; Online is
@@ -29,6 +30,16 @@
  * entry routing to src/data/career.js series/events (dynamic import;
  * honest garage/circuit preview stub if that module is absent) —
  * Career is never aliased to a quali/race-weekend session.
+ * Round3 W4: Drive strip Drift / Time Attack / Drag launch their real
+ * mode ids ('drift' | 'timeattack' | 'drag'); start-tile / Drive-strip /
+ * GO / Back listeners are registered ONCE per mount (they used to stack
+ * inside setSelected() on every selection change); the Special Events
+ * sheet renders src/data/specialEvents.js (car/track + Bronze/Silver/Gold
+ * targets) with medals/best scores read from localStorage
+ * 'webac.special.v1' and launches via game.startRace({ mode: 'special',
+ * special: event, event, specialEventId, carId, trackId }); the Replay
+ * Theatre watch action is gated on game.hasReplay() (or recorded frames +
+ * entries) and disabled with an honest note when unplayable from the menu.
  */
 
 const STYLE_ID = 'acm-menu-style';
@@ -74,19 +85,21 @@ const MENU_ITEMS = [
 ];
 
 /* AC Drive strip (deep 3.4, Steam order). `mode` = canonical engine id
-   handed to openSelect; `note` is shown verbatim so fallbacks for modes
-   the engine lacks (drift/drag scoring, time-attack traffic) are honest. */
+   handed to openSelect; `sheet` = in-menu sheet opened instead of a race
+   setup screen (Special Events). Round-3: Drift, Time Attack and Drag are
+   real session modes (director + game normalizeMode understand them), so
+   they launch their own ids directly; Online stays honestly unavailable. */
 const DRIVE_MODES = [
   { id: 'practice', label: 'Practice', icon: 'cone', mode: 'practice', note: 'Free running. Learn the circuit, no pressure.' },
   { id: 'hotlap', label: 'Hotlap', icon: 'flame', mode: 'timetrial', note: 'Hotlap against the clock, ghost on.' },
-  { id: 'time-attack', label: 'Time Attack', icon: 'stopwatch', mode: 'timetrial', note: 'Runs as Hotlap for now \u2014 no time-attack traffic yet.' },
-  { id: 'drift', label: 'Drift', icon: 'drift', mode: 'practice', note: 'Free practice for now \u2014 drift scoring is not built yet.' },
-  { id: 'drag', label: 'Drag', icon: 'bolt', mode: 'practice', note: 'Free practice for now \u2014 no drag strip / launch timing yet.' },
+  { id: 'time-attack', label: 'Time Attack', icon: 'stopwatch', mode: 'timeattack', note: 'Solo time attack \u2014 three scoring gates per lap; lap 1 calibrates.' },
+  { id: 'drift', label: 'Drift', icon: 'drift', mode: 'drift', note: 'Solo drift trial \u2014 60-second clock, chains, combos and a 25,000 pt gold target.' },
+  { id: 'drag', label: 'Drag', icon: 'bolt', mode: 'drag', note: 'Heads-up drag \u2014 staging tree, reaction time and elapsed time over 1/8 or 1/4 mile.' },
   { id: 'quick-race', label: 'Quick Race', icon: 'flag', mode: 'race', note: 'Grid start against AI.' },
   { id: 'race-weekend', label: 'Race Weekend', icon: 'calendar', mode: 'quali', note: 'Qualifying, then the race.' },
   { id: 'championship', label: 'Championship', icon: 'trophy', mode: 'quali', note: 'Opens a race weekend \u2014 championship standings are not built yet.' },
   { id: 'online', label: 'Online', icon: 'globe', mode: null, note: 'Online is unavailable \u2014 WEB-AC has no multiplayer servers yet.' },
-  { id: 'special-events', label: 'Special Events', icon: 'star', mode: 'race', note: 'Opens a quick race \u2014 curated special events are not built yet.' },
+  { id: 'special-events', label: 'Special Events', icon: 'star', mode: 'special', sheet: 'special', note: 'Curated hotlap, race, drift and time-attack challenges with bronze, silver and gold targets.' },
 ];
 
 /* Original driving tips (written for WEB-AC, not copied from any game).
@@ -324,6 +337,57 @@ const CSS = `
   font-size:12px;padding:6px 16px;cursor:pointer}
 .acm-career-drive:hover,.acm-career-drive:focus-visible{background:var(--acm-red-bright);outline:none}
 .acm-career-note{font-size:11.5px;line-height:1.55;color:var(--acm-muted);margin-top:12px}
+
+/* ---- special events sheet (round-3 W4): seeded events + medal targets ---- */
+.acm-special-filters{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
+.acm-special-filter{background:var(--acm-panel);border:1px solid var(--acm-line);
+  color:var(--acm-muted);font:inherit;font-size:12px;padding:5px 10px;cursor:pointer}
+.acm-special-filter:hover{background:var(--acm-row);color:#fff}
+.acm-special-filter.is-on{background:var(--acm-red);border-color:var(--acm-red-bright);color:#fff}
+.acm-special-filter:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-special-filter b{font-weight:400;margin-left:5px;color:inherit;opacity:.8}
+.acm-special-list{display:flex;flex-direction:column;gap:4px}
+.acm-special-card{background:var(--acm-panel);border-top:1px solid var(--acm-line);
+  border-left:4px solid transparent;padding:9px 12px}
+.acm-special-card.is-playable{border-left-color:var(--acm-red-bright)}
+.acm-special-head{display:flex;align-items:center;gap:10px}
+.acm-special-type{flex:none;font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+  padding:2px 7px;background:var(--acm-row);color:#fff}
+.acm-special-type--hotlap{background:#2F5C74}
+.acm-special-type--race{background:var(--acm-red)}
+.acm-special-type--drift{background:#6B4A1E}
+.acm-special-type--timeattack{background:#3E5B33}
+.acm-special-type--drag{background:#4A3F63}
+.acm-special-name{flex:1;min-width:0;font-size:13.5px;font-weight:400;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-special-medal{flex:none;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.acm-special-meta{margin-top:3px;font-size:11.5px;color:var(--acm-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-special-meta b{font-weight:400;color:var(--acm-text)}
+.acm-special-meta b.is-missing{color:#D98C5F}
+.acm-special-targets{margin-top:5px;font-size:11.5px;color:var(--acm-muted);
+  display:flex;flex-wrap:wrap;gap:2px 14px}
+.acm-special-target{white-space:nowrap;font-variant-numeric:tabular-nums}
+.acm-special-target--bronze{color:#C47B4A}
+.acm-special-target--silver{color:#C8CED1}
+.acm-special-target--gold{color:#E8B33C}
+.acm-special-target.is-missing{color:var(--acm-muted);opacity:.85}
+.acm-special-target small{font-size:10px;opacity:.75;margin-left:3px}
+.acm-special-sub{margin-top:3px;font-size:11px;color:var(--acm-muted);font-variant-numeric:tabular-nums}
+.acm-special-note{margin-top:4px;font-size:11px;line-height:1.45;color:#C8CED1}
+.acm-special-foot{display:flex;align-items:center;gap:10px;margin-top:7px}
+.acm-special-reason{font-size:11px;color:var(--acm-muted)}
+.acm-special-reason.is-blocked{color:#D98C5F}
+.acm-special-foot .acm-career-drive:disabled{background:var(--acm-row-hi);color:var(--acm-muted);cursor:not-allowed}
+.acm-special-empty{padding:14px 2px;font-size:12.5px;color:var(--acm-muted)}
+
+/* ---- Replay Theatre sheet (round-3 W4): watch action gated on replay data ---- */
+.acm-replay-actions{display:flex;align-items:center;gap:14px;margin:2px 0 0}
+.acm-replay-watch{flex:none;background:var(--acm-red);border:0;color:#fff;font:inherit;
+  font-size:13px;padding:9px 22px;cursor:pointer;transition:background .15s ease}
+.acm-replay-watch:hover,.acm-replay-watch:focus-visible{background:var(--acm-red-bright);outline:none}
+.acm-replay-watch:disabled{background:var(--acm-row-hi);color:var(--acm-muted);cursor:not-allowed}
+.acm-replay-actions .acm-replay-note{flex:1;margin:0;font-size:12px;line-height:1.55;color:var(--acm-muted)}
 
 /* ---- overlay sheet (how to play / credits) ---- */
 .acm-overlay{position:absolute;inset:0;display:grid;place-items:center;padding:20px;
@@ -743,6 +807,7 @@ export function mount(rootEl, game = {}) {
   let lastFocused = null;
   let tipIndex = initialTip;
   let careerToken = 0; // cancels a pending career-data render on close/reopen
+  let specialToken = 0; // cancels a pending special-events render on close/reopen
   let tipTimer = null;
   let tipFadeTimer = null;
   let destroyed = false;
@@ -752,9 +817,15 @@ export function mount(rootEl, game = {}) {
     cleanups.push(() => target.removeEventListener(type, fn, opts));
   };
 
-  function setSelected(index, { focus = false } = {}) {
-    selected = ((index % buttons.length) + buttons.length) % buttons.length;
-    tileBtns.forEach((btn, i) => listen(btn, 'click', () => {
+  /* One-time wiring (round-3 fix): start tiles, Drive strip, GO and Back are
+     registered ONCE per mount here. They previously lived inside
+     setSelected(), which runs on every arrow / hover / selection change, so
+     every navigation stacked another copy of every listener (duplicate
+     ui:click emits and duplicate activate()/openDrive() calls per click).
+     All referenced functions are hoisted declarations, so registering before
+     their definitions is safe; cleanups still remove each listener on
+     unmount. */
+  tileBtns.forEach((btn, i) => listen(btn, 'click', () => {
     emit(game, 'ui:click', { item: `start:${TILES[i].id}` });
     if (TILES[i].career) { enterHome(); activate(MENU_ITEMS.findIndex((m) => m.id === 'career')); }
     else if (TILES[i].drive) openDrive(TILES[i].drive); else enterHome();
@@ -767,6 +838,9 @@ export function mount(rootEl, game = {}) {
     const m = DRIVE_MODES[driveIndex];
     if (!m.mode) return; // Online: honestly unavailable, GO disabled
     emit(game, 'ui:click', { item: `drive:${m.id}`, mode: m.mode });
+    // Special Events opens the in-menu sheet (event list + medals), not a
+    // race-setup screen; everything else routes to its canonical mode id.
+    if (m.sheet === 'special') { openSheet('special'); return; }
     // Defensive: a future engine may handle the AC mode id directly.
     try {
       if (typeof game.openDriveMode === 'function' && game.openDriveMode(m.id) !== false) return;
@@ -775,7 +849,10 @@ export function mount(rootEl, game = {}) {
   });
   listen(driveBack, 'click', closeDrive);
 
-  buttons.forEach((btn, i) => {
+  /* Selection state only — never registers listeners (see note above). */
+  function setSelected(index, { focus = false } = {}) {
+    selected = ((index % buttons.length) + buttons.length) % buttons.length;
+    buttons.forEach((btn, i) => {
       btn.classList.toggle('is-selected', i === selected);
       if (i === selected) btn.setAttribute('aria-current', 'true');
       else btn.removeAttribute('aria-current');
@@ -847,8 +924,10 @@ export function mount(rootEl, game = {}) {
 
   function launchCareerEvent(series, event, noteEl) {
     const type = event.type || event.typeFallback;
-    const mode = type === 'time-attack' ? 'timetrial'
-      : type === 'race-weekend' ? 'quali' : 'race';
+    const mode = type === 'time-attack' ? 'timeattack'
+      : type === 'drift' ? 'drift'
+        : type === 'drag' ? 'drag'
+          : type === 'race-weekend' ? 'quali' : 'race';
     emit(game, 'ui:click', { item: `career:${event.id}`, mode });
     try {
       if (typeof game.openCareerEvent === 'function') {
@@ -1003,16 +1082,321 @@ export function mount(rootEl, game = {}) {
     return undefined;
   }
 
+  /* ---- Replay Theatre gate (round-3 W4) ----------------------------------
+     A replay is watchable from the menu only when the engine says so
+     (game.hasReplay()) or when recorded frames (>1) and a populated entry
+     list are actually present. Used by the rail Replays cell AND the sheet's
+     Watch button, which stays disabled with an honest note otherwise. */
+  function replayReady() {
+    if (typeof game.hasReplay === 'function') {
+      try { return !!game.hasReplay(); } catch (_) { return false; }
+    }
+    return Array.isArray(game.replayFrames) && game.replayFrames.length > 1
+      && Array.isArray(game.entries) && game.entries.length > 0;
+  }
+
+  /* ---- Special Events (round-3 W4): seeded events from
+     src/data/specialEvents.js (dynamic import). Progress is written by
+     game.js under localStorage['webac.special.v1'] as
+     { medals: { [eventId]: 'bronze'|'silver'|'gold' }, bestScores: { [eventId]: number } }.
+     The reader also tolerates the data module's older { events: { id: { medal,
+     best } } } shape and its 'web-ac.specialEvents.v1' key, and is fully
+     guarded (private mode / corrupt JSON / no localStorage never throws). ---- */
+  function specialProgress() {
+    const out = { medals: {}, bestScores: {} };
+    const goodMedal = (m) => (m === 'bronze' || m === 'silver' || m === 'gold' ? m : null);
+    const goodBest = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    let raw = null;
+    try {
+      const ls = globalThis.localStorage;
+      if (!ls || typeof ls.getItem !== 'function') return out;
+      let text = null;
+      for (const key of ['webac.special.v1', 'web-ac.specialEvents.v1']) {
+        try {
+          const t = ls.getItem(key);
+          if (t) { text = t; break; }
+        } catch (_) { /* try the next key */ }
+      }
+      if (!text) return out;
+      raw = JSON.parse(text);
+    } catch (_) { return out; }
+    if (!raw || typeof raw !== 'object') return out;
+    // Shape A (data-module progress): { events: { [id]: { medal, best, ... } } }
+    if (raw.events && typeof raw.events === 'object') {
+      for (const [id, entry] of Object.entries(raw.events)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const m = goodMedal(entry.medal);
+        if (m) out.medals[id] = m;
+        const b = goodBest(entry.best ?? entry.bestScore);
+        if (b != null) out.bestScores[id] = b;
+      }
+    }
+    // Shape B (game.js writer, canonical): { medals: { [id]: medal }, bestScores: { [id]: number } }
+    if (raw.medals && typeof raw.medals === 'object') {
+      for (const [id, m] of Object.entries(raw.medals)) {
+        const gm = goodMedal(m);
+        if (gm) out.medals[id] = gm;
+      }
+    }
+    if (raw.bestScores && typeof raw.bestScores === 'object') {
+      for (const [id, v] of Object.entries(raw.bestScores)) {
+        const b = goodBest(v);
+        if (b != null) out.bestScores[id] = b;
+      }
+    }
+    return out;
+  }
+
+  /* Launch a special event: game.startRace wrapper config consumed by
+     game._normalizeConfig (mode 'special' -> sessionKind 'special', event
+     type resolves the real session mode, targets = event.medals, and
+     _saveEventProgress writes back to 'webac.special.v1'). Only events with
+     an exact carId AND trackId may be launched — no silent stand-ins. */
+  function launchSpecialEvent(ev, noteEl) {
+    if (!ev || !ev.id || !ev.carId || !ev.trackId) return undefined;
+    emit(game, 'ui:click', { item: `special:${ev.id}`, mode: 'special', event: ev.id });
+    const fail = (msg) => {
+      if (!noteEl) return;
+      noteEl.textContent = msg;
+      noteEl.classList.add('is-blocked');
+    };
+    try {
+      if (typeof game.startRace !== 'function') {
+        emit(game, 'ui:screen', { screen: 'special-event', event: ev.id });
+        fail('Event launching is not wired up in this build yet.');
+        return undefined;
+      }
+      const result = game.startRace({
+        mode: 'special',
+        special: ev,
+        event: ev,
+        specialEventId: ev.id,
+        carId: ev.carId,
+        trackId: ev.trackId,
+      });
+      if (result && typeof result.then === 'function') {
+        result.then((ok) => {
+          if (ok === false) fail('The session could not be started — see the console for details.');
+        }, (err) => {
+          console.error('[web-ac menu] special event launch failed', ev.id, err);
+          fail('The session could not be started — see the console for details.');
+        });
+      } else if (result === false) {
+        fail('The session could not be started — see the console for details.');
+      }
+      return result;
+    } catch (err) {
+      console.error('[web-ac menu] special event launch failed', ev.id, err);
+      fail('The session could not be started — see the console for details.');
+      return undefined;
+    }
+  }
+
+  async function renderSpecialEvents(token) {
+    sheetBody.replaceChildren(el('p', null, 'Loading special events\u2026'));
+    let mod = null;
+    try { mod = await import('../data/specialEvents.js'); } catch (_) { mod = null; }
+    if (destroyed || token !== specialToken || !overlayOpen) return;
+    const events = mod && Array.isArray(mod.SPECIAL_EVENTS) ? mod.SPECIAL_EVENTS : null;
+    if (!events || !events.length) {
+      sheetBody.replaceChildren(el('p', null,
+        'Special Events data is not installed in this build, so there is no event list to show yet.'));
+      return;
+    }
+    const progress = specialProgress();
+    const typeIds = Array.isArray(mod.SPECIAL_EVENT_TYPES) && mod.SPECIAL_EVENT_TYPES.length
+      ? mod.SPECIAL_EVENT_TYPES : [...new Set(events.map((e) => e.type))];
+    const typeLabels = mod.SPECIAL_EVENT_TYPE_LABELS || {};
+    const typeLabel = (t) => typeLabels[t] || titleCase(t);
+    const fmtTarget = (ev, medal) => {
+      if (typeof mod.formatMedalTarget === 'function') {
+        try { return mod.formatMedalTarget(ev, medal); } catch (_) { /* fallback below */ }
+      }
+      const v = ev.medals ? ev.medals[medal] : null;
+      return `${medal[0].toUpperCase()}${medal.slice(1)} ${v == null ? '\u2014' : v}`;
+    };
+    const fmtResult = (ev, v) => {
+      if (v == null) return null;
+      if (typeof mod.formatResult === 'function') {
+        try { return mod.formatResult(ev, v); } catch (_) { /* fallback below */ }
+      }
+      return String(v);
+    };
+    const fmtLap = (ms) => (typeof mod.formatLapMs === 'function'
+      ? mod.formatLapMs(ms) : `${Math.round(ms / 1000)} s`);
+    const hasRefs = (ev) => !!ev.carId && !!ev.trackId && !ev.carMissing && !ev.trackMissing;
+    let typeFilter = 'all';
+    let refsOnly = false;
+
+    sheetBody.replaceChildren();
+    // Summary: seeded count / exact car+track count + medal tally from storage.
+    const medals = { gold: 0, silver: 0, bronze: 0 };
+    for (const ev of events) {
+      const m = progress.medals[ev.id];
+      if (m && m in medals) medals[m] += 1;
+    }
+    const withRefs = events.filter(hasRefs).length;
+    const medalled = medals.gold + medals.silver + medals.bronze;
+    const sumRow = el('div', 'acm-career-summary');
+    const sumLeft = el('span');
+    sumLeft.append(el('b', null, `${events.length} seeded events`),
+      document.createTextNode(`  \u00b7  ${withRefs} with exact car & track in the roster`));
+    const sumRight = el('span', null,
+      `Medals  ${medals.gold} gold \u00b7 ${medals.silver} silver \u00b7 ${medals.bronze} bronze`);
+    sumRow.append(sumLeft, sumRight);
+    const bar = el('div', 'acm-career-progress');
+    const barFill = el('div');
+    barFill.style.width = `${events.length ? Math.round((medalled / events.length) * 100) : 0}%`;
+    bar.appendChild(barFill);
+
+    // Filter chips: event type counts + a "car & track in roster" toggle.
+    const filterRow = el('div', 'acm-special-filters');
+    filterRow.setAttribute('role', 'group');
+    filterRow.setAttribute('aria-label', 'Filter special events');
+    const listBox = el('div', 'acm-special-list');
+    const filterBtns = [];
+    const countFor = (id) => (id === 'all' ? events.length : events.filter((e) => e.type === id).length);
+    const chips = [['all', 'All'], ...typeIds.map((t) => [t, typeLabel(t)])]
+      .filter(([id]) => countFor(id) > 0);
+    chips.push(['refs', 'Car + track in roster']);
+    for (const [id, label] of chips) {
+      const b = el('button', 'acm-special-filter');
+      b.type = 'button';
+      if (id === 'refs') {
+        b.dataset.specialToggle = 'refs';
+        b.append(document.createTextNode(label), el('b', null, String(withRefs)));
+        b.addEventListener('click', () => { refsOnly = !refsOnly; syncFilters(); renderList(); });
+      } else {
+        b.dataset.specialType = id;
+        b.append(document.createTextNode(label), el('b', null, String(countFor(id))));
+        b.addEventListener('click', () => { typeFilter = id; syncFilters(); renderList(); });
+      }
+      filterRow.appendChild(b);
+      filterBtns.push(b);
+    }
+    function syncFilters() {
+      for (const b of filterBtns) {
+        const on = b.dataset.specialToggle === 'refs'
+          ? refsOnly : b.dataset.specialType === typeFilter;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+    }
+
+    function specialCard(ev) {
+      const carOk = !!ev.carId && !ev.carMissing;
+      const trackOk = !!ev.trackId && !ev.trackMissing;
+      const canRun = carOk && trackOk;
+      const card = el('div', 'acm-special-card' + (canRun ? ' is-playable' : ''));
+      card.dataset.eventId = ev.id;
+      const head = el('div', 'acm-special-head');
+      const type = ev.type || 'event';
+      head.append(
+        el('span', `acm-special-type acm-special-type--${type}`, typeLabel(type)),
+        el('span', 'acm-special-name', ev.name || ev.id));
+      const held = progress.medals[ev.id];
+      if (held) head.appendChild(el('span', `acm-special-medal acm-career-medal--${held}`, held));
+      card.appendChild(head);
+
+      // Car / track labels exactly as seeded; missing roster refs are flagged
+      // inline (never substituted with a different car or circuit).
+      const meta = el('div', 'acm-special-meta');
+      meta.append(
+        el('b', carOk ? null : 'is-missing',
+          `${ev.carLabel || '\u2014'}${carOk ? '' : ' (car not in roster)'}`),
+        document.createTextNode(' @ '),
+        el('b', trackOk ? null : 'is-missing',
+          `${ev.trackLabel || '\u2014'}${trackOk ? '' : ' (track not in roster)'}`));
+      if (ev.engineMode) meta.append(document.createTextNode(`  \u00b7  engine mode ${ev.engineMode}`));
+      card.appendChild(meta);
+
+      // Bronze / Silver / Gold targets from the seeded event — never invented:
+      // formatMedalTarget() prints '—' where the source target is unpublished,
+      // '25,000 pts' for Drift gold, 'P3/P2/P1' (inferred) for Race.
+      const targets = el('div', 'acm-special-targets');
+      const src = ev.medals && ev.medals.source;
+      for (const medal of ['bronze', 'silver', 'gold']) {
+        const raw = ev.medals ? ev.medals[medal] : null;
+        const span = el('span', `acm-special-target acm-special-target--${medal}`
+          + (raw == null ? ' is-missing' : ''), fmtTarget(ev, medal));
+        if (raw == null) span.title = 'Target unpublished in the source data';
+        else if (src === 'inferred') span.title = 'Inferred target (not officially verified for special events)';
+        else if (src === 'exact-gold-only') span.title = 'Exact target from the source data';
+        if (raw != null && src === 'inferred' && medal === 'gold') {
+          span.appendChild(el('small', null, 'inferred'));
+        }
+        targets.appendChild(span);
+      }
+      card.appendChild(targets);
+
+      // Persisted result lines (best score / medal from webac.special.v1).
+      const subBits = [];
+      if (ev.achievedGoldMs) {
+        subBits.push(`Gold lap seen: ${fmtLap(ev.achievedGoldMs)} (guide bound, not the target)`);
+      }
+      const best = progress.bestScores[ev.id];
+      if (best != null) subBits.push(`Best: ${fmtResult(ev, best) || best}`);
+      if (subBits.length) card.appendChild(el('div', 'acm-special-sub', subBits.join('  \u00b7  ')));
+      if (ev.note) card.appendChild(el('div', 'acm-special-note', ev.note));
+
+      const foot = el('div', 'acm-special-foot');
+      const drive = el('button', 'acm-career-drive', 'Drive');
+      drive.type = 'button';
+      drive.disabled = !canRun;
+      const why = !carOk && !trackOk ? 'Car and track are not in the WEB-AC roster yet'
+        : !carOk ? 'Car is not in the WEB-AC roster yet'
+          : !trackOk ? 'Track is not in the WEB-AC roster yet' : '';
+      drive.setAttribute('aria-label', canRun
+        ? `Drive ${ev.name}` : `Drive ${ev.name} — unavailable: ${why}`);
+      if (!canRun) drive.title = why;
+      const status = el('span', 'acm-special-reason' + (canRun ? '' : ' is-blocked'),
+        canRun ? 'Exact car & track match' : why);
+      drive.addEventListener('click', () => { if (!drive.disabled) launchSpecialEvent(ev, status); });
+      foot.append(drive, status);
+      card.appendChild(foot);
+      return card;
+    }
+
+    function renderList() {
+      const visible = events.filter((ev) => (typeFilter === 'all' || ev.type === typeFilter)
+        && (!refsOnly || hasRefs(ev)));
+      listBox.replaceChildren();
+      if (!visible.length) {
+        listBox.appendChild(el('p', 'acm-special-empty', refsOnly
+          ? 'No events with this filter have both their exact car and track in the roster yet.'
+          : 'No events match this filter.'));
+        return;
+      }
+      for (const ev of visible) listBox.appendChild(specialCard(ev));
+    }
+
+    sheetBody.append(sumRow, bar, filterRow, listBox, el('p', 'acm-career-note',
+      'Medals and best results are read from localStorage \u201cwebac.special.v1\u201d '
+      + '(written when a special-event session finishes). Targets are seeded only: '
+      + 'Drift Gold is 25,000 pts, Race uses inferred podium positions (P3/P2/P1), '
+      + 'and \u201c\u2014\u201d means the target is unpublished \u2014 nothing is invented. '
+      + 'Events whose car or track is not in the WEB-AC roster yet are listed for '
+      + 'reference but cannot be started (no silent stand-ins).'));
+    syncFilters();
+    renderList();
+  }
+
   function openSheet(kind) {
     lastFocused = document.activeElement;
     sheetBody.replaceChildren();
-    sheet.classList.toggle('is-wide', kind === 'career');
+    sheet.classList.toggle('is-wide', kind === 'career' || kind === 'special');
     if (kind === 'career') {
       sheetKicker.textContent = 'WEB-AC';
       sheetTitle.textContent = 'Career';
       sheet.setAttribute('aria-label', 'Career series');
       careerToken += 1;
       renderCareer(careerToken);
+    } else if (kind === 'special') {
+      sheetKicker.textContent = 'WEB-AC';
+      sheetTitle.textContent = 'Special Events';
+      sheet.setAttribute('aria-label', 'Special events');
+      specialToken += 1;
+      renderSpecialEvents(specialToken);
     } else if (kind === 'credits') {
       sheetKicker.textContent = 'WEB-AC';
       sheetTitle.textContent = 'Credits';
@@ -1023,12 +1407,50 @@ export function mount(rootEl, game = {}) {
         el('p', null, `Build ${version}. Thanks for playing — see you at the apex.`),
       );
     } else if (kind === 'replays') {
+      // Replay Theatre: the Watch action is gated on real replay data and
+      // disabled with an honest note whenever playback from the menu is not
+      // possible (no recorded frames yet, or no startReplay in this build).
       sheetKicker.textContent = 'WEB-AC';
-      sheetTitle.textContent = 'Replays';
-      sheet.setAttribute('aria-label', 'Replays');
+      sheetTitle.textContent = 'Replay Theatre';
+      sheet.setAttribute('aria-label', 'Replay Theatre');
+      const ready = replayReady();
+      const canWatch = ready && typeof game.startReplay === 'function';
+      const actions = el('div', 'acm-replay-actions');
+      const watchBtn = el('button', 'acm-replay-watch', 'Watch last replay');
+      watchBtn.type = 'button';
+      watchBtn.disabled = !canWatch;
+      watchBtn.setAttribute('aria-label', canWatch
+        ? 'Watch last replay' : 'Watch last replay \u2014 unavailable');
+      const replayNote = el('p', 'acm-replay-note', canWatch
+        ? 'Your last session is ready to watch back.'
+        : ready
+          ? 'A replay buffer exists, but replay playback is not wired up from the menu in this build.'
+          : 'No replay is ready yet. Finish a session first \u2014 the Watch button only enables once laps have been recorded.');
+      watchBtn.addEventListener('click', () => {
+        // Re-check at click time: the replay buffer can change while open.
+        if (!replayReady()) {
+          watchBtn.disabled = true;
+          replayNote.textContent = 'No replay is available to watch any more \u2014 it was cleared when a new session started.';
+          return;
+        }
+        let started = false;
+        try {
+          started = typeof game.startReplay === 'function' && !!game.startReplay();
+        } catch (err) {
+          console.error('[web-ac menu] replay playback failed', err);
+          started = false;
+        }
+        if (!started) {
+          watchBtn.disabled = typeof game.startReplay !== 'function';
+          replayNote.textContent = 'The replay could not be started from the menu.';
+        }
+      });
+      actions.append(watchBtn, replayNote);
       sheetBody.append(el('p', null,
-        'No replay has been recorded yet. Finish a session and your last '
-        + 'drive will be waiting here to watch back.'));
+        'Replay Theatre plays back the last recorded session from the menu. '
+        + 'The replay buffer is cleared whenever a new session starts, so this '
+        + 'button is only live while a recorded replay is still in memory.'),
+        actions);
     } else {
       sheetKicker.textContent = 'Before you roll out';
       sheetTitle.textContent = 'How to Play';
@@ -1059,6 +1481,7 @@ export function mount(rootEl, game = {}) {
   function closeSheet() {
     if (!overlayOpen) return;
     careerToken += 1; // drop any pending career render
+    specialToken += 1; // drop any pending special-events render
     overlayOpen = false;
     overlay.classList.remove('is-open');
     overlay.hidden = true;
@@ -1127,9 +1550,13 @@ export function mount(rootEl, game = {}) {
     listen(btn, 'click', () => {
       if (i === 0 && driveOpen) { closeDrive(); homeIdle = true; setSelected(0); return; }
       if (RAIL[i].item >= 0) return activate(RAIL[i].item);
-      // Replays: real replay if one exists, else AC-style empty state.
+      // Replays: only try real playback when a recorded replay is actually
+      // available (same gate as the Replay Theatre Watch button); otherwise
+      // open the sheet, which explains the disabled state honestly.
       let started = false;
-      try { started = typeof game.startReplay === 'function' && game.startReplay(); } catch (_) { started = false; }
+      if (replayReady()) {
+        try { started = typeof game.startReplay === 'function' && !!game.startReplay(); } catch (_) { started = false; }
+      }
       if (!started) {
         homeIdle = false; section.style.visibility = '';
         railBtns.forEach((b, j) => b.classList.toggle('is-selected', j === i));

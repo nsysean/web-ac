@@ -20,8 +20,11 @@
 // paths break here first): qa/01-menu.png, qa/02-select.png (via
 // __webac.openSelect/showSelect), qa/03-gameplay.png (via __webac.startRace
 // plus real keyboard throttle/steering). Browser path, in order:
-//   1. headless Chrome over CDP (--remote-debugging-pipe, no driver needed):
-//      --chrome, /opt/meta-chromium/chrome, $CHROME_PATH, then system paths;
+//   1. headless Chrome / Edge / Chromium over CDP (--remote-debugging-pipe,
+//      no driver needed): --chrome, /opt/meta-chromium/chrome, $CHROME_PATH,
+//      then host-installed browsers for process.platform — Windows: Chrome,
+//      Edge and Chromium under Program Files, Program Files (x86) and
+//      LocalAppData; macOS: /Applications/...; Linux: /usr/bin/..., /snap/bin/;
 //   2. playwright / puppeteer / puppeteer-core, only if already importable.
 // Nothing is ever installed or downloaded. Absence of any browser is a
 // warning (skip), not a failure, unless --require-screenshots.
@@ -171,7 +174,7 @@ const MANIFEST = [
 // (CONTRACT.md) — a transitive hop through ui/world breaks `node --test`
 // just as surely as a direct import.
 const PURE_PREFIXES = ['src/physics/', 'src/data/'];
-const PURE_FILES = new Set(['src/race/timing.js']);
+const PURE_FILES = new Set(['src/race/modes.js', 'src/race/timing.js']);
 const isPure = (r) => PURE_FILES.has(r) || PURE_PREFIXES.some((p) => r.startsWith(p));
 
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
@@ -271,6 +274,36 @@ function extractImports(code) {
   return { found, dynamicNonLiteral };
 }
 
+// `node --check` every src/ and tests/ module through a small worker pool.
+// Import-graph scanning cannot catch a syntax error in a file whose imports
+// happen to resolve, so this pass parses each module with the real runtime.
+function checkJsSyntax(files) {
+  const failures = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const r = files[next++];
+      const res = await new Promise((resolvePromise) => {
+        let stderr = '';
+        let settled = false;
+        const finish = (value) => { if (!settled) { settled = true; resolvePromise(value); } };
+        const child = spawn(process.execPath, ['--check', join(ROOT, r)],
+          { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+        child.stderr.on('data', (d) => { stderr += d; });
+        child.on('error', (err) => finish({ ok: false, msg: err.message }));
+        child.on('close', (code) => {
+          const lines = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const msg = lines.find((l) => /Error/.test(l)) || lines[0] || `exit code ${code}`;
+          finish({ ok: code === 0, msg: msg.slice(0, 160) });
+        });
+      });
+      if (!res.ok) failures.push(`${r} (${res.msg})`);
+    }
+  };
+  const workers = Math.max(1, Math.min(6, files.length));
+  return Promise.all(Array.from({ length: workers }, worker)).then(() => failures);
+}
+
 async function staticChecks() {
   const allFiles = await walk(ROOT);
   const fileSet = new Set(allFiles);
@@ -335,7 +368,18 @@ async function staticChecks() {
      empty.length ? `empty: ${list(empty)}` : ''].filter(Boolean).join(' · ') ||
     'all CONTRACT.md files present and non-empty');
 
-  // ---- 3. import resolution + module graph ------------------------------
+  // ---- 3. syntax pass: node --check on every src/ and tests/ .js file ---
+  const syntaxFiles = allFiles
+    .filter((r) => /^(src|tests)\//.test(r) && r.endsWith('.js'))
+    .sort();
+  const syntaxFailures = await checkJsSyntax(syntaxFiles);
+  record(`JS syntax pass (node --check, src/ + tests/: ${syntaxFiles.length} files)`,
+    syntaxFailures.length === 0,
+    syntaxFailures.length
+      ? `${syntaxFailures.length}/${syntaxFiles.length} failed: ${list(syntaxFailures, 8)}`
+      : `${syntaxFiles.length} files parsed cleanly`);
+
+  // ---- 4. import resolution + module graph ------------------------------
   // Browsers resolve ESM specifiers literally: an extensionless or
   // directory import that Node would forgive is a 404 on Pages, so only an
   // exact file match passes here.
@@ -384,7 +428,7 @@ async function staticChecks() {
   if (dynamicWarn.length)
     record('non-literal dynamic imports (not statically auditable)', 'warn', list(dynamicWarn));
 
-  // ---- 4. pure modules must not reach three, even transitively ----------
+  // ---- 5. pure modules must not reach three, even transitively ----------
   const threeViolations = []; const pureDom = [];
   for (const r of scanFiles.filter((f) => isPure(f) && /\.js$/.test(f))) {
     const seen = new Set([r]); const queue = [[r, r]];
@@ -400,13 +444,13 @@ async function staticChecks() {
         pureDom.push(`${r}:${i + 1}`);
     });
   }
-  record('pure modules do not import three (physics/, data/, race/timing.js, transitive)',
+  record('pure modules do not import three (physics/, data/, race/modes.js, race/timing.js, transitive)',
     threeViolations.length === 0,
     threeViolations.length ? list(threeViolations, 6) : 'no path from a pure module to vendor/three');
   if (pureDom.length)
     record('pure modules touch DOM globals (node-testability risk)', 'warn', list(pureDom));
 
-  // ---- 5. relative-path audit for the Pages subpath ---------------------
+  // ---- 6. relative-path audit for the Pages subpath ---------------------
   // Root-absolute references (/src/…, fetch('/…'), url(/…)) work at a domain
   // root and 404 under /web-ac/ — exactly the deployment we ship to.
   const rootAbsolute = []; const external = []; const assetMissing = [];
@@ -463,7 +507,7 @@ async function staticChecks() {
   if (external.length)
     record('external resource references (offline/Pages risk)', 'warn', list(external));
 
-  // ---- 6. reachability from the entry point + stub markers --------------
+  // ---- 7. reachability from the entry point + stub markers --------------
   const reachable = new Set(['src/main.js']);
   const queue = ['src/main.js'];
   if (html) for (const m of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
@@ -645,12 +689,43 @@ async function serverSelfTest(base, port) {
 // --remote-debugging-pipe (fds 3/4, NUL-delimited JSON) — no playwright/
 // puppeteer install needed, just a Chrome binary. A driver package is only
 // a fallback, and only if it is already importable. Nothing is installed.
+// Host-installed Windows browsers: Chrome, Edge and Chromium under Program
+// Files, Program Files (x86) and LocalAppData. Candidates are only probed
+// with existsSync inside screenshotPhase(), so --no-screenshots never touches
+// (or pays for) a browser binary.
+function windowsBrowserCandidates() {
+  const roots = [
+    process.env.ProgramFiles || 'C:\\Program Files',
+    process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+    process.env.LOCALAPPDATA ||
+      (process.env.USERPROFILE ? join(process.env.USERPROFILE, 'AppData', 'Local') : ''),
+  ].filter(Boolean);
+  const browsers = [
+    ['Google', 'Chrome', 'Application', 'chrome.exe'],
+    ['Microsoft', 'Edge', 'Application', 'msedge.exe'],
+    ['Chromium', 'Application', 'chrome.exe'],
+  ];
+  const out = [];
+  for (const root of roots)
+    for (const relParts of browsers) out.push(join(root, ...relParts));
+  return out;
+}
+const MACOS_BROWSER_CANDIDATES = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+];
+const LINUX_BROWSER_CANDIDATES = [
+  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable', '/snap/bin/chromium',
+];
 const CHROME_CANDIDATES = [
   opts.chrome,
   '/opt/meta-chromium/chrome',
   opts.chromeEnv,
-  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable', '/snap/bin/chromium',
+  ...(process.platform === 'win32' ? windowsBrowserCandidates() : []),
+  ...(process.platform === 'darwin' ? MACOS_BROWSER_CANDIDATES : []),
+  ...(process.platform === 'linux' ? LINUX_BROWSER_CANDIDATES : []),
 ].filter(Boolean);
 const CHROME_ARGS = [
   '--no-sandbox', '--disable-dev-shm-usage', '--disable-extensions',
@@ -926,7 +1001,7 @@ async function screenshotPhase(base) {
       record('screenshots', false, `browser present but launch failed — ${launchFailure}`);
     else
       record('screenshots', opts.requireScreenshots ? false : 'warn',
-        'skipped — no Chrome/Chromium binary and no playwright/puppeteer importable (nothing installed)');
+        'skipped — no Chrome/Edge/Chromium binary and no playwright/puppeteer importable (nothing installed)');
     return;
   }
   console.log(`       browser: ${page.kind}`);

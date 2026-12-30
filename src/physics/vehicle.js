@@ -93,6 +93,10 @@ const SURFACE_FALLBACK = { asphalt: 1, pit: 0.97, kerb: 0.88, grass: 0.45, grave
 const SURFACE_CRR = { asphalt: 0.012, pit: 0.012, kerb: 0.02, grass: 0.11, gravel: 0.22 };
 const SURFACE_PLOUGH = { asphalt: 0, pit: 0, kerb: 0, grass: 0.0035, gravel: 0.006 }; // x mass, v^2 drag
 
+function roadGrade(sample) {
+  return clamp(fin(sample?.grade ?? sample?.slope, 0), -0.45, 0.45);
+}
+
 function surfaceInfo(surface) {
   const name = (surface && typeof surface.surface === 'string')
     ? surface.surface.toLowerCase() : 'asphalt';
@@ -110,6 +114,9 @@ function surfaceInfo(surface) {
   }
   return {
     name,
+    y: fin(surface?.y, 0),
+    grade: roadGrade(surface),
+    heading: Number.isFinite(surface?.heading) ? surface.heading : null,
     mult: clamp(mult, 0.05, 1.25),
     crr: SURFACE_CRR[name] ?? 0.012,
     plough: SURFACE_PLOUGH[name] ?? 0,
@@ -316,6 +323,8 @@ export class Vehicle {
   // opts = { fuel, damage } or { fresh: true } is passed.
   reset(x, z, heading, opts) {
     this._x = fin(x, 0);
+    this._y = fin(opts?.y, 0);
+    this._grade = roadGrade(opts);
     this._z = fin(z, 0);
     this._heading = Math.atan2(Math.sin(fin(heading, 0)), Math.cos(fin(heading, 0)));
     this._u = 0; this._s = 0; this._yawRate = 0;
@@ -465,10 +474,19 @@ export class Vehicle {
 
     // --- Loads: static + downforce + longitudinal/lateral transfer. ---
     const mass = d.massKg - (1 - this._fuel) * 35;
+    // Filter sample discontinuities with a 40 ms time constant.
+    const blend = 1 - Math.exp(-h / 0.04);
+    this._y += (surf.y - this._y) * blend;
+    const projGrade = surf.heading !== null
+      ? clamp(surf.grade * Math.cos(this._heading - surf.heading), -0.45, 0.45)
+      : surf.grade;
+    this._grade += (projGrade - this._grade) * blend;
+    const theta = Math.atan(this._grade);
+    const normalWeight = mass * G * Math.cos(theta);
     const downforce = this._downforce(speedAbs);
     const transferLong = mass * clamp(this._aLong, -14, 14) * this.cgHeight / this.wheelbase;
-    let fzF = mass * G * this.frontFrac + downforce * this.aeroFrontFrac - transferLong;
-    let fzR = mass * G * (1 - this.frontFrac) + downforce * (1 - this.aeroFrontFrac) + transferLong;
+    let fzF = normalWeight * this.frontFrac + downforce * this.aeroFrontFrac - transferLong;
+    let fzR = normalWeight * (1 - this.frontFrac) + downforce * (1 - this.aeroFrontFrac) + transferLong;
     fzF = Math.max(fzF, 400);
     fzR = Math.max(fzR, 400);
     const latSide = mass * clamp(this._aLat, -16, 16) * this.cgHeight / this.trackWidth;
@@ -607,7 +625,8 @@ export class Vehicle {
     let fy = fyFrontBody + fyR;
     fx += -this.dragK * u * speedAbs;                       // aero drag
     fx += -Math.sign(u) * 0.05 * downforce;                 // induced drag
-    fx += -Math.tanh(u / 0.6) * surf.crr * (mass * G + downforce); // rolling
+    fx -= mass * G * Math.sin(theta);
+    fx += -Math.tanh(u / 0.6) * surf.crr * (normalWeight + downforce); // rolling
     fx += -surf.plough * mass * u * speedAbs;               // grass/gravel bogging
     const kSide = 2 + this.dragK * 4;
     fy += -kSide * s * Math.abs(s) - mass * 0.015 * s;      // side aero/damping
@@ -742,6 +761,9 @@ export class Vehicle {
       : surf.offTrack ? 0.35 * clamp(Math.abs(u) / 20, 0, 1) : 0;
     Object.assign(this.state, {
       x: this._x,
+      y: this._y,
+      grade: this._grade,
+      slope: this._grade,
       z: this._z,
       heading: this._heading,
       vx,

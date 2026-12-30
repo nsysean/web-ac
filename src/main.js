@@ -177,18 +177,20 @@ function showFatal(err) {
 // canvas that failed one context type may refuse another. The probe context
 // is released immediately so it doesn't count against the browser's limit.
 function probeWebGL() {
-  for (const [type, version] of [['webgl2', 2], ['webgl', 1]]) {
-    let gl = null;
-    try {
-      const probe = document.createElement('canvas');
-      probe.width = probe.height = 1;
-      gl = probe.getContext(type, { failIfMajorPerformanceCaveat: false });
-      if (gl) {
-        return { version, maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0 };
-      }
-    } catch { /* try the next context type */ } finally {
-      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  let gl = null;
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = probe.height = 1;
+    gl = probe.getContext('webgl2', { failIfMajorPerformanceCaveat: false });
+    if (gl) {
+      return {
+        version: 2,
+        maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0,
+        maxSamples: gl.getParameter(gl.MAX_SAMPLES) || 0,
+      };
     }
+  } catch { /* WebGL2 unavailable */ } finally {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
   }
   return null;
 }
@@ -200,7 +202,7 @@ async function boot() {
   bootInfo.webgl = probeWebGL();
   if (!bootInfo.webgl) {
     throw new Error(
-      'WebGL is unavailable in this browser, so the 3D simulator cannot run. ' +
+      'WebGL2 is unavailable in this browser, so the 3D simulator cannot run. ' +
       'Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration enabled.');
   }
   markStage('loading');

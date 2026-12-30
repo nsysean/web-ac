@@ -12,6 +12,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { CARS, carById } from '../src/data/cars.js';
 import { TRACKS, trackById } from '../src/data/tracks.js';
@@ -658,4 +661,131 @@ test('director: fake-progress race runs, orders standings, and finishes', () => 
   // covers either quantity in either unit.
   assert.ok(lapSeconds >= 30 && lapSeconds <= 400,
     `recorded time ${lapTime} -> ${lapSeconds.toFixed(1)} s is implausible`);
+});
+
+// ------------------------------------------- assets + pure-data (round 3)
+
+test('assets: GLB manifest maps every car to a real, valid glTF-binary model', () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const carsDir = join(repoRoot, 'assets', 'cars');
+  const manifest = JSON.parse(readFileSync(join(carsDir, 'manifest.json'), 'utf8'));
+  assert.ok(manifest && typeof manifest === 'object', 'manifest.json must parse to an object');
+  assert.ok(manifest.cars && typeof manifest.cars === 'object' && !Array.isArray(manifest.cars),
+    'manifest.cars must be an object keyed by roster car id');
+  assert.ok(manifest.models && typeof manifest.models === 'object' && !Array.isArray(manifest.models),
+    'manifest.models must be an object keyed by .glb filename');
+
+  const inCarsDir = (absPath) => {
+    const rel = relative(carsDir, absPath);
+    return rel.length > 0 && !rel.startsWith('..') && !isAbsolute(rel);
+  };
+  const assertGlbHeader = (absPath, tag) => {
+    const size = statSync(absPath).size;
+    assert.ok(size >= 12, `${tag}: file is ${size} bytes, need >= 12 for a GLB header`);
+    const header = Buffer.alloc(12);
+    const fd = openSync(absPath, 'r');
+    try { readSync(fd, header, 0, 12, 0); } finally { closeSync(fd); }
+    const magic = header.readUInt32LE(0);
+    const version = header.readUInt32LE(4);
+    const declaredLength = header.readUInt32LE(8);
+    assert.equal(magic, 0x46546c67,
+      `${tag}: bad GLB magic 0x${magic.toString(16)} (want 0x46546c67 = 'glTF' little-endian)`);
+    assert.equal(header.toString('latin1', 0, 4), 'glTF',
+      `${tag}: first four bytes must spell glTF`);
+    assert.equal(version, 2, `${tag}: glTF binary container version ${version}, want 2`);
+    assert.ok(declaredLength >= 12,
+      `${tag}: declared GLB length ${declaredLength} must be >= 12 bytes`);
+  };
+
+  // Every roster car has a complete mapping whose .glb exists under assets/cars/.
+  for (const car of CARS) {
+    const entry = manifest.cars[car.id];
+    assert.ok(entry && typeof entry === 'object',
+      `car ${car.id}: missing from manifest.cars`);
+    assert.ok(typeof entry.path === 'string' && entry.path.trim().length > 0,
+      `car ${car.id}: manifest mapping needs a non-empty path`);
+    assert.ok(Number.isFinite(entry.yawOffset),
+      `car ${car.id}: manifest mapping needs a finite yawOffset, got ${entry.yawOffset}`);
+    const abs = resolve(repoRoot, entry.path);
+    assert.ok(inCarsDir(abs),
+      `car ${car.id}: mapped path ${entry.path} resolves outside assets/cars/`);
+    assert.match(abs, /\.glb$/i, `car ${car.id}: mapped path ${entry.path} is not a .glb`);
+    const st = statSync(abs, { throwIfNoEntry: false });
+    assert.ok(st && st.isFile(),
+      `car ${car.id}: mapped model ${entry.path} does not exist under assets/cars/`);
+    const fileName = entry.path.split('/').pop();
+    assert.ok(manifest.models[fileName] && typeof manifest.models[fileName] === 'object',
+      `car ${car.id}: ${fileName} has no manifest.models metadata entry`);
+    assertGlbHeader(abs, `car ${car.id}`);
+  }
+
+  // No dead metadata rows: every manifest.models entry has a file on disk.
+  for (const [file, meta] of Object.entries(manifest.models)) {
+    assert.ok(meta && typeof meta === 'object', `manifest.models["${file}"] must be an object`);
+    const st = statSync(join(carsDir, file), { throwIfNoEntry: false });
+    assert.ok(st && st.isFile(), `manifest.models["${file}"] has no file under assets/cars/`);
+  }
+
+  // Every .glb file in assets/cars/ carries a valid glTF-binary header,
+  // including models not currently mapped to a roster car.
+  const glbFiles = readdirSync(carsDir).filter((f) => /\.glb$/i.test(f)).sort();
+  assert.ok(glbFiles.length >= CARS.length,
+    `expected >= ${CARS.length} .glb files under assets/cars/, found ${glbFiles.length}`);
+  for (const file of glbFiles) {
+    assert.ok(manifest.models[file], `${file}: present on disk but missing from manifest.models`);
+    assertGlbHeader(join(carsDir, file), file);
+  }
+});
+
+test('pure data imports: modes, career and specialEvents load in Node with non-empty exports', async () => {
+  const [modes, career, special] = await Promise.all([
+    import('../src/race/modes.js'),
+    import('../src/data/career.js'),
+    import('../src/data/specialEvents.js'),
+  ]);
+
+  // --- race/modes.js: Drift / Time Attack / Drag scorers + medal helpers.
+  assert.ok(Object.keys(modes).length > 0, 'src/race/modes.js must export members');
+  for (const name of ['DriftScorer', 'TimeAttackScorer', 'DragScorer', 'createModeScorer', 'evaluateMedal']) {
+    assert.equal(typeof modes[name], 'function', `modes.${name} must be a function export`);
+  }
+  assert.ok(Array.isArray(modes.MODE_IDS) && modes.MODE_IDS.length >= 3,
+    `modes.MODE_IDS must list the scorers, got ${JSON.stringify(modes.MODE_IDS)}`);
+  const driftSnap = modes.createModeScorer('drift').snapshot();
+  assert.equal(driftSnap.mode, 'drift', 'DriftScorer snapshot mode');
+  assert.ok(finite(driftSnap.points) && finite(driftSnap.timeLeftSec),
+    `DriftScorer snapshot needs finite points/timeLeftSec, got ${JSON.stringify(driftSnap)}`);
+  for (const id of modes.MODE_IDS) {
+    const scorer = modes.createModeScorer(id);
+    assert.equal(typeof scorer.update, 'function', `createModeScorer('${id}').update`);
+    assert.ok(Array.isArray(scorer.update(1 / 60, {})),
+      `createModeScorer('${id}').update must return an events array`);
+  }
+
+  // --- data/career.js: series/events present and valid against the live roster.
+  assert.ok(Object.keys(career).length > 0, 'src/data/career.js must export members');
+  assert.ok(Array.isArray(career.CAREER_SERIES) && career.CAREER_SERIES.length > 0,
+    'career.CAREER_SERIES must be a non-empty array');
+  assert.ok(Array.isArray(career.CAREER_EVENTS) && career.CAREER_EVENTS.length > 0,
+    'career.CAREER_EVENTS must be a non-empty array');
+  const careerCheck = career.validateCareerData(CARS.map((c) => c.id), TRACKS.map((t) => t.id));
+  assert.equal(careerCheck.ok, true,
+    `career.validateCareerData against the live roster failed: ${JSON.stringify(careerCheck.errors)}`);
+
+  // --- data/specialEvents.js: seeded events, type counts and id lookup.
+  assert.ok(Object.keys(special).length > 0, 'src/data/specialEvents.js must export members');
+  assert.ok(Array.isArray(special.SPECIAL_EVENTS) && special.SPECIAL_EVENTS.length > 0,
+    'special.SPECIAL_EVENTS must be a non-empty array');
+  assert.ok(Array.isArray(special.SPECIAL_EVENT_TYPES) && special.SPECIAL_EVENT_TYPES.length >= 4,
+    'special.SPECIAL_EVENT_TYPES must be a non-empty array');
+  const typeCounts = special.countsByType();
+  const counted = Object.values(typeCounts).reduce((a, b) => a + b, 0);
+  assert.equal(counted, special.SPECIAL_EVENTS.length,
+    `countsByType total ${counted} != SPECIAL_EVENTS.length ${special.SPECIAL_EVENTS.length}`);
+  for (const ev of special.SPECIAL_EVENTS) {
+    assert.ok(typeof ev.id === 'string' && ev.id.length > 0, 'every special event needs an id');
+    assert.ok(special.SPECIAL_EVENT_TYPES.includes(ev.type),
+      `special event ${ev.id} has unknown type ${ev.type}`);
+    assert.equal(special.specialEventById(ev.id), ev, `specialEventById('${ev.id}') round-trip`);
+  }
 });

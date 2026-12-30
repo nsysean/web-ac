@@ -20,7 +20,10 @@
 // game.applySettings?.() and game.events.emit('settings:changed', settings).
 // Back / Esc: game.openMenu?.() if present, else game.toMenu().
 
-import { saveSettings, resetSettings, validateSettings, DEFAULT_SETTINGS } from '../core/settings.js';
+import {
+  saveSettings, resetSettings, validateSettings, DEFAULT_SETTINGS,
+  ASSIST_PRESETS, assistPresetFor, applyAssistPreset,
+} from '../core/settings.js';
 
 // ---------------------------------------------------------------------------
 // Option lists (mirror src/core/settings.js enums)
@@ -34,44 +37,28 @@ const NATIONALITIES = ['', 'Hong Kong', 'China', 'United Kingdom', 'Germany',
   'Italy', 'France', 'Spain', 'Japan', 'Australia', 'United States', 'Canada',
   'Netherlands', 'Brazil', 'Finland'].map((n) => [n, n || '—']);
 
-// Assists presets (AC Drive-setup Realism tabs: Custom | Gamer | Racer |
-// Pro; recon settings-deep.md SS4, exact matrix [U] proposed there).
-// ABS/TC are tri-state Off/Factory/On; booleans abs/tc sync to mode!=='off'
-// for game.js/physics. Custom is derived: any manual change that stops
-// matching a preset selects it, exactly as in AC. Default settings = Racer.
-const ASSIST_PRESETS = [
-  ['custom', 'Custom', null],
-  ['gamer', 'Gamer', {
-    absMode: 'on', tcMode: 'on', autoGear: true, autoClutch: true,
-    autoBlip: true, idealLine: true, stability: 1, damage: 0,
-    fuelConsumption: false, tyreWear: 0, tyreBlankets: true,
-    slipstream: 1, penalties: true,
-  }],
-  ['racer', 'Racer', {
-    absMode: 'factory', tcMode: 'factory', autoGear: false,
-    autoClutch: true, autoBlip: true, idealLine: false, stability: 0.5,
-    damage: 0.5, fuelConsumption: true, tyreWear: 1, tyreBlankets: true,
-    slipstream: 1, penalties: true,
-  }],
-  ['pro', 'Pro', {
-    absMode: 'factory', tcMode: 'factory', autoGear: false,
-    autoClutch: false, autoBlip: false, idealLine: false, stability: 0,
-    damage: 1, fuelConsumption: true, tyreWear: 1, tyreBlankets: false,
-    slipstream: 1, penalties: true,
-  }],
+// Assists presets (AC Realism tabs: Custom | Gamer | Racer | Pro) come from
+// ../core/settings.js — the single canonical matrix (round-3 FIDELITY
+// #11/#12): Gamer stability 1.0 / Racer 0.5 / Pro 0, Pro keeps factory
+// ABS/TC. applyAssistPreset() mutates settings.assists in place (full
+// matrix + abs/tc booleans synced to mode !== 'off' + preset id) and
+// assistPresetFor() derives Custom whenever the rows stop matching.
+// ABS/TC stay tri-state Off/Factory/On here; booleans abs/tc sync to
+// mode !== 'off' for game.js/physics. Default settings = Racer.
+const PRESET_ORDER = ['custom', 'gamer', 'racer', 'pro'];
+const presetLabel = (id) => (id === 'custom' ? 'Custom' : (ASSIST_PRESETS[id]?.label || id));
+
+// Fixed session keys handled outside settings.bindings (camera rig + HUD
+// apps read these KeyboardEvent.code values directly; input.js does not
+// consume a binding for them yet), so the Controls tab lists them as a
+// read-only reference instead of fake rebind slots.
+const FIXED_KEYS = [
+  ['Glance Left', 'Z', 'Hold — cockpit/camera look left (cameras.js self-listens KeyZ)'],
+  ['Glance Right', 'X', 'Hold — look right (KeyX); Z + X together glance back'],
+  ['Virtual Mirror', 'F11 / V', 'Toggle — F11 is the AC default, V is the browser-safe fallback'],
+  ['Quick-Pit', 'M', 'Toggle the HUD quick-pit menu (apps.js toggleKey); M is also game Mute today'],
+  ['Seat Adjust', 'U / O / I / K / Y', 'Hold U/O = fore/aft, I/K = up/down; Y resets — cockpit view only'],
 ];
-function applyPreset(a, v) {
-  Object.assign(a, v);
-  a.abs = a.absMode !== 'off';
-  a.tc = a.tcMode !== 'off';
-}
-function activePreset(a) {
-  for (const [id, , v] of ASSIST_PRESETS) {
-    if (v && Object.keys(v).every((k) =>
-      typeof v[k] === 'number' ? Math.abs(a[k] - v[k]) < 1e-9 : a[k] === v[k])) return id;
-  }
-  return 'custom';
-}
 
 // [action, label] per Controls panel (AC Main | Shifters | Secondary).
 const BINDING_GROUPS = {
@@ -311,6 +298,12 @@ const CSS = `
 #ui-root .ac-set .ac-set-key:hover{border-color:#c00000}
 #ui-root .ac-set .ac-set-key.listening{background:#c00000;border-color:transparent;
   animation:ac-set-pulse .8s ease-in-out infinite alternate}
+/* read-only key reference chips (fixed session keys: glance/mirror/pit/seat) */
+.ac-set-keyref{display:inline-flex;align-items:center;justify-content:center;
+  width:100%;min-height:34px;padding:8px 12px;text-align:center;font-size:14.5px;
+  letter-spacing:.04em;background:#222528;border:1px dashed rgba(255,255,255,.22);
+  color:#fff;font-variant-numeric:tabular-nums}
+.ac-set-keyref.is-fixed{color:rgba(255,255,255,.9);cursor:default}
 @keyframes ac-set-pulse{from{filter:brightness(.85)}to{filter:brightness(1.25)}}
 .ac-set-cols{display:grid;grid-template-columns:1fr 1fr;column-gap:44px}
 .ac-set-cols .ac-set-row{grid-template-columns:minmax(0,1fr) 1fr;column-gap:18px}
@@ -412,6 +405,10 @@ export function mount(rootEl, game) {
 
   // --- commit pipeline: every change goes through here --------------------
   function commit() {
+    // Keep the derived preset id in step with the rows before persisting;
+    // settings.js re-derives it as well, so a stored id can never contradict
+    // the matrix rows.
+    try { if (isObj(s.assists)) s.assists.preset = assistPresetFor(s.assists); } catch { /* derive only */ }
     try { saveSettings(s); } catch { /* persistence must never break the UI */ }
     try { game.applySettings?.(); } catch { /* game-side hook */ }
     try { game.events?.emit?.('settings:changed', s); } catch { /* bus */ }
@@ -824,22 +821,29 @@ export function mount(rootEl, game) {
       row('Virtual mirror', 'Rear-view strip in session (F11 toggles it live)',
         checkbox(() => v.virtualMirror, (x) => { v.virtualMirror = x; },
           'Virtual mirror', live({ mirror: true }))),
-      row('Minimap size', 'Persisted — HUD does not apply minimap prefs yet', slider({
+      // Minimap prefs — schema-ready in settings.minimap {size, opacity,
+      // rotationMode, sectorColors}; minimap.js applySettings() consumes this
+      // exact shape once the HUD passes the prefs through (hud.js still
+      // constructs the minimap without them today — kept honestly labelled).
+      row('Minimap size', 'Persisted in settings.minimap.size (0.5–1.5× of the 180 px base) — HUD does not apply minimap prefs yet', slider({
         min: 0.5, max: 1.5, step: 0.1, label: 'Minimap size',
         get: () => s.minimap.size,
         set: (x) => { s.minimap.size = Math.round(x * 10) / 10; },
         format: (x) => `${Math.round(x * 10) / 10}x`,
       })),
-      row('Minimap opacity', 'Persisted — HUD does not apply minimap prefs yet', slider({
+      row('Minimap opacity', 'Persisted in settings.minimap.opacity — HUD does not apply minimap prefs yet', slider({
         min: 0.2, max: 1, step: 0.1, label: 'Minimap opacity',
         get: () => s.minimap.opacity,
         set: (x) => { s.minimap.opacity = Math.round(x * 10) / 10; },
         format: (x) => `${Math.round(x * 100)}%`,
       })),
-      row('Minimap rotation', 'Persisted — HUD does not apply minimap prefs yet', select(
+      row('Minimap rotation', 'Persisted in settings.minimap.rotationMode — HUD does not apply minimap prefs yet', select(
         [['north', 'North up'], ['heading', 'Heading up']],
         () => s.minimap.rotationMode,
         (x) => { s.minimap.rotationMode = x; }, 'Minimap rotation')),
+      row('Minimap sector colours', 'Persisted in settings.minimap.sectorColors — tints minimap sectors once the HUD applies minimap prefs',
+        checkbox(() => s.minimap.sectorColors, (x) => { s.minimap.sectorColors = x; },
+          'Minimap sector colours')),
       row('Triple screen — screen width', 'Placeholder — triple rendering not supported yet', slider({
         min: 30, max: 120, step: 1, label: 'Triple screen width',
         get: () => v.tripleScreenWidth,
@@ -910,72 +914,14 @@ export function mount(rootEl, game) {
     //
     // Round-2 breadth keys (muted, input deadzone/gamma/FFB..., assists
     // multipliers) live at their canonical homes on the settings object
-    // (s.muted, s.input.*, s.assists.*). The concurrent round-2 schema
-    // work added them to src/core/settings.js with these exact defaults/
-    // ranges, so commit()/saveSettings() persists them; the sidecar
-    // localStorage key below is a fallback for builds without that schema
-    // (validateSettings() drops unknown keys), written on every
-    // breadth-row change and re-applied here on build (this block runs
-    // before Controls/Realism, so saveBreadth is in scope there too).
-    // Precedence: live value (schema/session) > sidecar > default, so the
-    // schema value is authoritative and Reset All still resets these rows.
-    // Delete the sidecar once the schema change is committed.
-    const BREADTH_KEY = 'webac.settings.breadth2.v1';
-    // Numeric spec: [default, min, max]; boolean spec: plain default.
-    // Defaults/ranges from recon settings-deep.md SS2-SS4 where known
-    // (FFB gain 100%, filter/effects 0%, CM damper 100%, brake gamma 1,
-    // opposite-lock 2.5, return rate 1.8, mouse speed already schema'd).
-    const BREADTH_SPEC = {
-      muted: false,
-      input: {
-        steerDeadzone: [0, 0, 0.5], throttleDeadzone: [0, 0, 0.5],
-        brakeDeadzone: [0, 0, 0.5], triggerDeadzone: [0.05, 0, 0.4],
-        triggerSaturation: [0.98, 0.5, 1], speedSensitivity: [0, 0, 1],
-        steerFilter: [0, 0, 1], brakeGamma: [1, 0.2, 3],
-        throttleGamma: [1, 0.2, 3], pedalRate: [1, 0.5, 2],
-        oppositeLockSpeed: [2.5, 0.5, 5], steerReturnRate: [1.8, 0.5, 4],
-        wheelRotation: [900, 180, 1080],
-        ffbGain: [100, 0, 150], ffbFilter: [0, 0, 100],
-        ffbDamper: [100, 0, 100], ffbMinForce: [0, 0, 100],
-        ffbKerb: [0, 0, 100], ffbRoad: [0, 0, 100],
-        ffbSlip: [0, 0, 100], ffbAbs: [0, 0, 100],
-        ffbInvert: false, ffbEnhancedUndersteer: false, ffbHalfRate: false,
-        combineKeyboard: true, mousePedals: false,
-      },
-      assists: {
-        damageMultiplier: [1, 0, 2], fuelMultiplier: [1, 0, 3],
-        tyreWearMultiplier: [1, 0, 3],
-      },
-    };
-    let breadthSaved = {};
-    try { breadthSaved = JSON.parse(localStorage.getItem(BREADTH_KEY)) || {}; } catch { /* private mode */ }
-    if (!isObj(breadthSaved)) breadthSaved = {};
-    const breadthInit = (target, spec, saved) => {
-      for (const [k, specV] of Object.entries(spec)) {
-        if (Array.isArray(specV)) {
-          const [def, lo, hi] = specV;
-          const cand = [target[k], saved?.[k]].find((x) => Number.isFinite(x));
-          target[k] = clamp(cand ?? def, lo, hi);
-        } else {
-          target[k] = typeof target[k] === 'boolean' ? target[k]
-            : typeof saved?.[k] === 'boolean' ? saved[k] : specV;
-        }
-      }
-    };
-    breadthInit(s, { muted: BREADTH_SPEC.muted }, breadthSaved);
-    breadthInit(s.input, BREADTH_SPEC.input, breadthSaved.input);
-    breadthInit(s.assists, BREADTH_SPEC.assists, breadthSaved.assists);
-    const saveBreadth = () => {
-      try {
-        const pick = (target, spec) => Object.fromEntries(
-          Object.keys(spec).map((k) => [k, target[k]]));
-        localStorage.setItem(BREADTH_KEY, JSON.stringify({
-          muted: s.muted,
-          input: pick(s.input, BREADTH_SPEC.input),
-          assists: pick(s.assists, BREADTH_SPEC.assists),
-        }));
-      } catch { /* private mode: live object still holds values this session */ }
-    };
+    // (s.muted, s.input.*, s.assists.*). src/core/settings.js now carries
+    // the full schema with these exact defaults/ranges (REPORT-settings-
+    // schema.md §3), so every row below binds straight to `s` and persists
+    // through commit() -> saveSettings() -> validateSettings(). The old
+    // round-2 breadth localStorage sidecar has been removed: nothing is
+    // written or read under that legacy key any more, and Reset All resets
+    // these rows through the schema.
+    //
     // Persisted mute is the source of truth in Options; this re-applies it
     // over any in-session M-key toggle when the screen (re)builds.
     if (isObj(game.audio)) game.audio.muted = !!s.muted;
@@ -988,12 +934,9 @@ export function mount(rootEl, game) {
     audio.append(
       el('h2', null, 'Audio'),
       volRow('Master volume', 'volume'),
-      row('Mute', '', checkbox(
-        () => s.muted, (x) => { s.muted = x; }, 'Mute',
-        () => {
-          if (isObj(game.audio)) game.audio.muted = !!s.muted;
-          saveBreadth();
-        })),
+      row('Mute', 'Persisted in settings.muted (game.js M key toggles the same value in session)',
+        checkbox(() => s.muted, (x) => { s.muted = x; }, 'Mute',
+          () => { if (isObj(game.audio)) game.audio.muted = !!s.muted; })),
       volRow('Tyres', 'sfxVolume'),
       row('Tyre skid volume onset', '', slider({
         min: 0, max: 200, step: 1, label: 'Tyre skid volume onset',
@@ -1027,7 +970,7 @@ export function mount(rootEl, game) {
     const pills = el('div', 'ac-set-pillrow');
     const cBodies = {};
     for (const [id, label] of [['main', 'Main Controls'], ['shifters', 'Shifters'],
-      ['secondary', 'Secondary'], ['advanced', 'Advanced']]) {
+      ['secondary', 'Secondary'], ['advanced', 'Advanced'], ['fixed', 'Fixed Keys']]) {
       const b = el('button', id === controlsTab ? 'on' : null, label);
       b.type = 'button';
       b.addEventListener('click', () => {
@@ -1064,13 +1007,14 @@ export function mount(rootEl, game) {
     const inp = s.input;
     // Advanced breadth rows (recon SS3.4 wheel / SS3.5 gamepad / SS3.6
     // keyboard): deadzones, gamma, filter, speed sensitivity and the full
-    // FFB block. Schema keys (steerRate/steerSensitivity/steerExpo/
-    // gamepadDeadzone/rumble/mouse*) persist via commit(); breadth keys
-    // persist via saveBreadth() (see Audio). input.js already consumes
+    // FFB block. Every key here is schema-validated in src/core/settings.js
+    // (INPUT_BREADTH_NUMERIC / INPUT_BREADTH_BOOLEAN, same ranges as the
+    // sliders below), so rows bind straight to s.input and persist through
+    // commit(); the legacy localStorage sidecar is gone. input.js already consumes
     // triggerDeadzone/triggerSaturation/pedalRate live from settings.input;
     // the FFB/deadzone/gamma rows have no consumer yet (no wheel FFB path).
     const advSlider = (label, key, min, max, step, format) => row(label, '', slider({
-      min, max, step, label, onChange: saveBreadth,
+      min, max, step, label,
       get: () => inp[key], set: (x) => { inp[key] = x; }, format,
     }));
     const advPct01 = (label, key) => advSlider(label, key, 0, 1, 0.01,
@@ -1082,7 +1026,7 @@ export function mount(rootEl, game) {
     const advFfb = (label, key, max = 100) => advSlider(label, key, 0, max, 1,
       (x) => `${Math.round(x)}%`);
     const advTog = (label, key) => row(label, '', checkbox(
-      () => inp[key], (x) => { inp[key] = x; }, label, saveBreadth));
+      () => inp[key], (x) => { inp[key] = x; }, label));
     const advCols = el('div', 'ac-set-cols');
     advCols.append(
       row('Keyboard steering speed', '', slider({
@@ -1150,6 +1094,21 @@ export function mount(rootEl, game) {
       advTog('Half FFB update rate', 'ffbHalfRate'),
     );
     cBodies.advanced.body.append(advCols);
+    // Fixed session keys (glance / virtual mirror / quick-pit / seat) are
+    // read directly by the camera rig and HUD apps, not through
+    // settings.bindings — listed read-only so the reference is honest and
+    // not a set of fake rebind slots.
+    const fixedCols = el('div', 'ac-set-cols');
+    for (const [label, keys, desc] of FIXED_KEYS) {
+      const chip = el('span', 'ac-set-keyref is-fixed', keys);
+      chip.setAttribute('role', 'note');
+      chip.setAttribute('aria-label', `${label}: ${keys} — fixed key`);
+      fixedCols.appendChild(row(label, desc, ctl(chip)));
+    }
+    cBodies.fixed.body.append(fixedCols, el('p', 'ac-set-note',
+      'Fixed session keys handled by the camera rig and HUD apps — reference only, '
+      + 'not rebindable yet. Rebinding above covers throttle, brake, steering, gears, '
+      + 'camera, reset, pause, photo mode and the secondary slots.'));
     const resetBindBtn = el('button', 'ac-set-redbtn', 'Reset Bindings');
     resetBindBtn.type = 'button';
     resetBindBtn.addEventListener('click', () => {
@@ -1187,18 +1146,23 @@ export function mount(rootEl, game) {
     presetBar.setAttribute('role', 'group');
     presetBar.setAttribute('aria-label', 'Realism preset');
     const presetBtns = new Map();
+    // Presets come from core/settings.js (single source): assistPresetFor()
+    // returns 'custom' unless every matrix row matches a named preset, so
+    // any manual change below flips the highlighted button to Custom.
     const syncPresets = () => {
-      const cur = activePreset(s.assists);
+      const cur = assistPresetFor(s.assists);
       for (const [id, b] of presetBtns) {
         b.setAttribute('aria-pressed', String(id === cur));
       }
     };
-    for (const [id, label, values] of ASSIST_PRESETS) {
-      const b = el('button', null, label);
+    for (const id of PRESET_ORDER) {
+      const b = el('button', null, presetLabel(id));
       b.type = 'button';
-      if (values) {
+      if (id !== 'custom') {
         b.addEventListener('click', () => {
-          applyPreset(s.assists, values);
+          // applyAssistPreset mutates s.assists in place: full matrix +
+          // abs/tc booleans synced + preset id (Custom leaves rows alone).
+          applyAssistPreset(s.assists, id);
           rebuild();
           commit();
           overlay.querySelector('.ac-set-presets button[aria-pressed="true"]')
@@ -1224,10 +1188,10 @@ export function mount(rootEl, game) {
     // Breadth multipliers (CM-style, recon SS4): finer scaling on top of
     // the stock damage % / fuel on-off / tyre-wear discrete rows. They are
     // independent fields (not in the preset matrix, so they do not flip
-    // the preset to Custom) and persist via saveBreadth() (see Audio).
+    // the preset to Custom — assistPresetFor() ignores them) and persist
+    // through commit() on their canonical assists.* keys.
     const mult = (label, key, max, step) => slider({
-      min: 0, max, step, label,
-      onChange: () => { syncPresets(); saveBreadth(); },
+      min: 0, max, step, label, onChange: syncPresets,
       get: () => a[key], set: (x) => { a[key] = Math.round(x * 100) / 100; },
       format: (x) => (x <= 0 ? 'Off' : `${Math.round(x * 100) / 100}x`),
     });

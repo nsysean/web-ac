@@ -41,6 +41,30 @@ function frac(v, capacity) {
   if (has(capacity) && +capacity > 1) return clamp(v / +capacity, 0, 1);
   return clamp(v / 100, 0, 1);
 }
+// ---- round 3 mode overlays (Drift / Time Attack / Drag) ----
+function firstFinite(...vals) {
+  for (const v of vals) if (has(v)) return +v;
+  return null;
+}
+function fmtInt(v) {
+  return has(v) ? Math.round(+v).toLocaleString('en-US') : '—';
+}
+function normMode(v) {
+  return typeof v === 'string' ? v.trim().toLowerCase().replace(/[\s_-]+/g, '') : '';
+}
+function fmtDriftClock(sec) {
+  if (!has(sec)) return '--';
+  const s = Math.max(0, +sec);
+  if (s >= 10) return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  return s.toFixed(1);
+}
+function fmtTaClock(sec) {
+  if (!has(sec)) return '--.-';
+  const s = Math.max(0, +sec);
+  const m = Math.floor(s / 60);
+  const r = s - m * 60;
+  return m > 0 ? `${m}:${r.toFixed(1).padStart(4, '0')}` : r.toFixed(1);
+}
 
 const CSS = `
 .ac-hud{position:absolute;inset:0;z-index:30;pointer-events:none;overflow:hidden;
@@ -336,6 +360,67 @@ const CSS = `
   .ac-wrongway{font-size:21px}.ac-toast{font-size:15px}
   .ac-hint{display:none}
 }
+
+/* ---- compact mode overlays: Drift / Time Attack / Drag (round 3) ---- */
+.ac-mh{position:absolute;right:14px;top:2.2vh;width:min(256px,34vw);padding:7px 10px 8px;z-index:31}
+.ac-mh[hidden],.ac-mh-pane[hidden],.ac-mh-badge[hidden]{display:none}
+.ac-mh-head{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+.ac-mh-title{font-size:11px;font-weight:900;letter-spacing:.2em;color:#fff;text-transform:uppercase;white-space:nowrap}
+.ac-mh-badge{margin-left:auto;flex:none;font-size:9px;font-weight:900;letter-spacing:.13em;padding:1px 6px;border-radius:2px;
+  background:rgba(255,255,255,.14);color:#dbe4ec;text-transform:uppercase;white-space:nowrap}
+.ac-mh-badge+.ac-mh-badge{margin-left:0}
+.ac-mh-badge.ac-mh-amber{background:#ffb300;color:#1a1200}
+.ac-mh-badge.ac-mh-danger{background:#e10600;color:#fff}
+.ac-mh-badge.ac-mh-cal{background:#2e7cf6;color:#fff}
+.ac-mh-badge.ac-mh-ok{background:#18a84a;color:#fff}
+.ac-mh-badge.ac-mh-blink{animation:ac-blink .45s steps(2,start) infinite}
+.ac-mh-main{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.ac-mh-col{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ac-mh-col.ac-mh-right{align-items:flex-end;text-align:right}
+.ac-mh-sub{font-size:9px;font-weight:800;letter-spacing:.16em;color:#9aa7b4;text-transform:uppercase;white-space:nowrap}
+.ac-mh-val{font-size:31px;font-weight:900;font-style:italic;line-height:1;color:#fff}
+.ac-mh-val.ac-mh-warn{color:#ffb300}
+.ac-mh-val.ac-mh-danger{color:#ff4438;animation:ac-blink .45s steps(2,start) infinite}
+.ac-mh-chain{color:#ffd400}
+.ac-mh-pos{color:#2ee66b}
+.ac-mh-neg{color:#ff5546}
+.ac-mh-bar{height:5px;margin-top:6px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden}
+.ac-mh-bar>i{display:block;height:100%;width:0;border-radius:2px;background:#ffd400}
+.ac-mh-bar>i.ac-mh-lvl{background:#2ee66b}
+.ac-mh-ind{display:none;margin-top:6px;padding:2px 7px;border-radius:2px;font-size:11px;font-weight:900;letter-spacing:.06em;
+  text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-mh-ind.ac-show{display:block}
+.ac-mh-ind.ac-mh-ind-good{background:rgba(46,230,107,.18);color:#b9ffd0}
+.ac-mh-ind.ac-mh-ind-bad{background:rgba(225,6,0,.25);color:#ffb3ad}
+.ac-mh-line{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:2px;font-size:15px;font-weight:800;white-space:nowrap}
+.ac-mh-line>span:first-child{font-size:9px;font-weight:800;letter-spacing:.16em;color:#9aa7b4;text-transform:uppercase}
+/* drag christmas tree: pre/stage pair, 3 amber bulbs, green, red */
+.ac-mh-tree{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:1px 0 5px;padding:5px 8px;
+  border-radius:4px;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.08)}
+.ac-mh-tstage{display:flex;flex-direction:column;gap:4px;align-items:center}
+.ac-mh-tambers,.ac-mh-tbig{display:flex;gap:6px;align-items:center}
+.ac-mh-bulb{display:block;width:17px;height:17px;border-radius:50%;background:#1b1f25;
+  border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 2px 4px rgba(0,0,0,.75);transition:background .05s,box-shadow .05s}
+.ac-mh-bulb.ac-mh-pre,.ac-mh-bulb.ac-mh-stg{width:11px;height:11px}
+.ac-mh-bulb.ac-mh-pre.ac-on{background:#4da3ff;box-shadow:0 0 8px rgba(77,163,255,.95)}
+.ac-mh-bulb.ac-mh-stg.ac-on{background:#ffd400;box-shadow:0 0 8px rgba(255,212,0,.95)}
+.ac-mh-bulb.ac-mh-amber.ac-on{background:#ff9f1a;box-shadow:0 0 11px rgba(255,159,26,.95),inset 0 1px 2px rgba(255,255,255,.4)}
+.ac-mh-bulb.ac-mh-green.ac-on{background:#18c94f;box-shadow:0 0 12px rgba(24,201,79,.95),inset 0 1px 2px rgba(255,255,255,.4)}
+.ac-mh-bulb.ac-mh-red.ac-on{background:#e10600;box-shadow:0 0 12px rgba(225,6,0,.95);animation:ac-blink .3s steps(2,start) infinite}
+.ac-mh-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:5px}
+.ac-mh-cell{min-width:0;padding:3px 3px 4px;border-radius:3px;background:rgba(255,255,255,.07);text-align:center}
+.ac-mh-cell span{display:block;font-size:8px;font-weight:800;letter-spacing:.1em;color:#9aa7b4;text-transform:uppercase;white-space:nowrap}
+.ac-mh-cell b{display:block;margin-top:1px;font-size:13px;font-weight:800;color:#fff;white-space:nowrap}
+.ac-mh-cell b.ac-mh-neg{color:#ff5546}
+.ac-mh-cell b.ac-mh-pos{color:#2ee66b}
+@media (max-width:820px){
+  .ac-mh{right:8px;top:8px;width:min(216px,46vw);padding:6px 8px 7px}
+  .ac-mh-val{font-size:25px}
+  .ac-mh-cell b{font-size:11px}
+}
+@media (max-width:560px){
+  .ac-mh{top:206px;right:8px;width:min(200px,54vw)} /* below the mobile timing panel */
+}
 `;
 
 // ---- Fallbacks (used only if the owning team module fails to load) ----
@@ -464,6 +549,10 @@ class Hud {
     this.hintKey = '';
     this.minimap = null; this.minimapKey = undefined; this.MinimapClass = undefined;
     this.apps = null; this.deltaBar = null; this.touch = null; this.touchTried = false;
+    this.quickPit = null;
+    this.modeHudState = {
+      kind: '', ta: null, taFlashUntil: 0, taFlashText: '', taFlashBad: false, lastNow: 0,
+    };
     this.coarse = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
 
     this.styleEl = document.createElement('style');
@@ -506,6 +595,70 @@ class Hud {
       <div class="ac-delta-slot" data-r="deltaSlot"></div>
       <div class="ac-minimap-slot" data-r="minimapSlot"></div>
       <div class="ac-apps-slot" data-r="appsSlot"></div>
+
+      <section class="ac-panel ac-mh" data-r="modeHud" aria-label="Mode status" hidden>
+        <!-- Drift: live score, chain + combo, level, drift clock -->
+        <div class="ac-mh-pane" data-r="mhDrift" hidden>
+          <div class="ac-mh-head">
+            <span class="ac-mh-title">Drift</span>
+            <span class="ac-mh-badge" data-r="mhDriftLevel">LV 1</span>
+            <span class="ac-mh-badge" data-r="mhDriftClock">0:00</span>
+          </div>
+          <div class="ac-mh-main">
+            <div class="ac-mh-col"><span class="ac-mh-sub">Score</span>
+              <span class="ac-mh-val ac-num" data-r="mhDriftScore">0</span></div>
+            <div class="ac-mh-col ac-mh-right"><span class="ac-mh-sub">Chain</span>
+              <span class="ac-mh-val ac-num ac-mh-chain" data-r="mhDriftChain" style="font-size:21px">+0</span>
+              <span class="ac-mh-sub ac-mh-chain" data-r="mhDriftCombo">x—</span></div>
+          </div>
+          <div class="ac-mh-bar" data-r="mhDriftBar"><i data-r="mhDriftProg"></i></div>
+        </div>
+        <!-- Time Attack: clock, points, calibrating badge, checkpoint/penalty indicator -->
+        <div class="ac-mh-pane" data-r="mhTa" hidden>
+          <div class="ac-mh-head">
+            <span class="ac-mh-title">Time Attack</span>
+            <span class="ac-mh-badge ac-mh-cal" data-r="mhTaCal">Calibrating</span>
+            <span class="ac-mh-badge" data-r="mhTaLap">Lap 1</span>
+          </div>
+          <div class="ac-mh-main">
+            <div class="ac-mh-col"><span class="ac-mh-sub">Clock</span>
+              <span class="ac-mh-val ac-num" data-r="mhTaClock">--.-</span></div>
+            <div class="ac-mh-col ac-mh-right"><span class="ac-mh-sub">Points</span>
+              <span class="ac-mh-val ac-num" data-r="mhTaPoints" style="font-size:25px">0</span>
+              <span class="ac-mh-sub ac-mh-neg" data-r="mhTaPen"></span></div>
+          </div>
+          <div class="ac-mh-ind" data-r="mhTaInd" role="status"></div>
+        </div>
+        <!-- Drag: compact christmas tree + distance / RT / ET / trap / series -->
+        <div class="ac-mh-pane" data-r="mhDrag" hidden>
+          <div class="ac-mh-head">
+            <span class="ac-mh-title">Drag</span>
+            <span class="ac-mh-badge" data-r="mhDragBadge">Staging</span>
+          </div>
+          <div class="ac-mh-tree" aria-label="Start tree">
+            <div class="ac-mh-tstage">
+              <span class="ac-mh-bulb ac-mh-pre" data-r="mhDragPre" title="Pre-stage"></span>
+              <span class="ac-mh-bulb ac-mh-stg" data-r="mhDragStg" title="Stage"></span>
+            </div>
+            <div class="ac-mh-tambers">
+              <span class="ac-mh-bulb ac-mh-amber" data-r="mhDragA0"></span>
+              <span class="ac-mh-bulb ac-mh-amber" data-r="mhDragA1"></span>
+              <span class="ac-mh-bulb ac-mh-amber" data-r="mhDragA2"></span>
+            </div>
+            <div class="ac-mh-tbig">
+              <span class="ac-mh-bulb ac-mh-green" data-r="mhDragGreen" title="Green"></span>
+              <span class="ac-mh-bulb ac-mh-red" data-r="mhDragRed" title="Red light"></span>
+            </div>
+          </div>
+          <div class="ac-mh-line"><span>Dist</span><span class="ac-num" data-r="mhDragDist">--</span></div>
+          <div class="ac-mh-grid">
+            <div class="ac-mh-cell"><span>RT (s)</span><b class="ac-num" data-r="mhDragRt">—</b></div>
+            <div class="ac-mh-cell"><span>ET (s)</span><b class="ac-num" data-r="mhDragEt">—</b></div>
+            <div class="ac-mh-cell"><span>Trap km/h</span><b class="ac-num" data-r="mhDragTrap">—</b></div>
+            <div class="ac-mh-cell"><span>Series</span><b class="ac-num" data-r="mhDragSeries">—</b></div>
+          </div>
+        </div>
+      </section>
 
       <section class="ac-speedo" data-r="speedo" aria-label="Speedometer">
         <div class="ac-speedo-back" aria-hidden="true"></div>
@@ -616,6 +769,15 @@ class Hud {
       this.deltaBar = delta?.createDeltaBar ? delta.createDeltaBar() : fallbackDeltaBar();
       if (this.deltaBar?.element) this.r.deltaSlot.appendChild(this.deltaBar.element);
     } catch { this.deltaBar = fallbackDeltaBar(); this.r.deltaSlot.appendChild(this.deltaBar.element); }
+    try {
+      // Quick-pit menu (AC1 clone): fixed-position, appended to the HUD root;
+      // edits/confirms bubble via web-ac:quick-pit-* events to game.js (avoid
+      // passing callbacks too, or each edit/confirm fires twice).
+      this.quickPit = typeof apps?.createQuickPitApp === 'function'
+        ? apps.createQuickPitApp({})
+        : null;
+      if (this.quickPit?.element) this.el.appendChild(this.quickPit.element);
+    } catch { this.quickPit = null; }
     if (this.latest) this.render(this.latest);
   }
 
@@ -711,6 +873,7 @@ class Hud {
     this.renderPosition(lap, standings, playerIndex);
     this.renderCentre(data, lap, state, phase, now);
     this.renderHint(data, settings, mode, now);
+    try { this.renderModeHud(data, state, lap, mode, phase, now); } catch { /* mode overlay is decorative */ }
 
     // Team children — isolated so a faulty app can never kill the HUD.
     try {
@@ -733,9 +896,10 @@ class Hud {
       const yellowSectors = lap.sessionFlag === 'yellow' && has(lap.flagSector)
         ? [Math.round(+lap.flagSector)] : [];
       this.minimap?.update?.(positions,
-        { yellowSectors, sectorCount: has(lap.sectorCount) ? +lap.sectorCount : 3 });
+        { yellowSectors, sectorCount: has(lap.sectorCount) ? +lap.sectorCount : 3, settings: data.settings });
     } catch { /* minimap is decorative */ }
     try { this.apps?.update?.(data); } catch { /* apps are decorative */ }
+    try { this.quickPit?.update?.(data); } catch { /* quick-pit menu is decorative */ }
     try {
       this.deltaBar?.update?.(has(lap.deltaMs) ? +lap.deltaMs : null, {
         invalid: isInvalid(lap, data),
@@ -1119,12 +1283,265 @@ class Hud {
     this.toggle('hintFaded', this.r.hint, 'ac-faded', now - this.hintShownAt > 7000);
   }
 
+  // ---- round 3 compact mode overlays: Drift / Time Attack / Drag ----
+  // Driven by data.modeState / data.tree (falls back to lapInfo.modeState /
+  // lapInfo.tree, which the director already includes). Standard Race /
+  // Practice / Hotlap (timetrial) / Quali hide the overlay completely.
+  renderModeHud(data, state, lap, mode, phase, now) {
+    const ms = (data.modeState && typeof data.modeState === 'object') ? data.modeState
+      : (lap.modeState && typeof lap.modeState === 'object') ? lap.modeState : null;
+    const tree = (data.tree && typeof data.tree === 'object') ? data.tree
+      : (lap.tree && typeof lap.tree === 'object') ? lap.tree : null;
+    const snap = (ms && ms.snapshot && typeof ms.snapshot === 'object') ? ms.snapshot : null;
+    const msModeRaw = normMode(ms && ms.mode);
+    const msMode = (msModeRaw === 'drift' || msModeRaw === 'timeattack' || msModeRaw === 'drag')
+      ? msModeRaw : normMode(snap && snap.mode);
+    const declared = normMode(data.mode || mode);
+    const kind = msMode || ((!ms && (declared === 'drift' || declared === 'timeattack' || declared === 'drag'))
+      ? declared : (!ms && tree) ? 'drag' : '');
+    const show = !!kind && (!!ms || !!tree);
+    const shownKind = show ? kind : '';
+    if (this.cache.mhKind !== shownKind) {
+      this.cache.mhKind = shownKind;
+      this.r.modeHud.hidden = !show;
+      this.r.mhDrift.hidden = shownKind !== 'drift';
+      this.r.mhTa.hidden = shownKind !== 'timeattack';
+      this.r.mhDrag.hidden = shownKind !== 'drag';
+    }
+    if (!show) return;
+    if (this.modeHudState.kind !== kind) {
+      this.modeHudState.kind = kind;
+      this.modeHudState.ta = null;
+      this.modeHudState.taFlashUntil = 0;
+    }
+    const dtSec = clamp((now - (this.modeHudState.lastNow || now)) / 1000, 0, 0.5);
+    this.modeHudState.lastNow = now;
+    const finished = phase === 'finished' || phase === 'results'
+      || ms?.phase === 'finished' || snap?.finished === true
+      || String(snap?.phase || '').toLowerCase() === 'finished';
+    const pIdx = has(data.playerIndex) ? Math.round(+data.playerIndex)
+      : Array.isArray(data.standings) ? data.standings.findIndex((e) => e?.isPlayer) : -1;
+    const standings = Array.isArray(data.standings) ? data.standings : [];
+    const playerRow = standings.find((e) => e?.isPlayer)
+      || (pIdx >= 0 ? standings[pIdx] : null) || {};
+
+    if (kind === 'drift') {
+      const score = firstFinite(ms?.score, snap?.score, snap?.points, ms?.points,
+        data.score, lap.score, data.points);
+      const chain = firstFinite(snap?.chain, ms?.chain, ms?.bonus, snap?.bonus,
+        lap.chain, data.chain) ?? 0;
+      const combo = firstFinite(snap?.combo, ms?.combo, lap.combo, data.combo) ?? 0;
+      const level = firstFinite(snap?.level, ms?.level, lap.level, data.level) ?? 1;
+      let timeLeft = firstFinite(snap?.timeLeftSec, snap?.timeRemainingSec, ms?.clockSec);
+      if (timeLeft === null) {
+        const msLeft = firstFinite(ms?.timeRemainingMs, data.timeRemainingMs,
+          lap.timeRemainingMs, state.timeRemainingMs);
+        if (msLeft !== null) timeLeft = msLeft / 1000;
+      }
+      if (timeLeft === null) timeLeft = firstFinite(lap.timeRemainingSec, data.timeRemainingSec);
+      const overtime = snap?.overtime === true || ms?.overtime === true
+        || (timeLeft !== null && timeLeft <= 0 && chain > 0);
+      this.setText('mhDriftScore', this.r.mhDriftScore, fmtInt(score ?? 0));
+      this.setText('mhDriftChain', this.r.mhDriftChain, `+${fmtInt(Math.max(0, chain))}`);
+      this.setText('mhDriftCombo', this.r.mhDriftCombo, combo > 0 ? `x${Math.round(combo)}` : 'x—');
+      this.setText('mhDriftLevel', this.r.mhDriftLevel, `LV ${Math.max(1, Math.round(level))}`);
+      let clockTxt; let clockCls = 'ac-mh-badge';
+      if (finished) { clockTxt = 'FINISHED'; clockCls += ' ac-mh-ok'; }
+      else if (overtime) { clockTxt = 'OVERTIME'; clockCls += ' ac-mh-danger ac-mh-blink'; }
+      else if (timeLeft === null) clockTxt = 'OPEN';
+      else {
+        clockTxt = fmtDriftClock(timeLeft);
+        if (timeLeft < 5) clockCls += ' ac-mh-danger ac-mh-blink';
+        else if (timeLeft < 10) clockCls += ' ac-mh-amber';
+      }
+      this.setText('mhDriftClock', this.r.mhDriftClock, clockTxt);
+      this.setClass('mhDriftClockCls', this.r.mhDriftClock, clockCls);
+      const prog = firstFinite(snap?.levelProgress, ms?.levelProgress);
+      const progOn = prog !== null;
+      if (this.cache.mhDriftProgOn !== progOn) {
+        this.cache.mhDriftProgOn = progOn;
+        this.r.mhDriftBar.style.display = progOn ? '' : 'none';
+      }
+      if (progOn) {
+        const w = Math.round(clamp(prog, 0, 1) * 100);
+        if (this.cache.mhDriftProgW !== w) {
+          this.cache.mhDriftProgW = w;
+          this.r.mhDriftProg.style.width = `${w}%`;
+        }
+        this.toggle('mhDriftLvl', this.r.mhDriftProg, 'ac-mh-lvl',
+          snap?.bankWouldLevelUp === true || ms?.bankWouldLevelUp === true);
+      }
+      return;
+    }
+
+    if (kind === 'timeattack') {
+      const snapPhase = String(snap?.phase || '').toLowerCase();
+      const calibrating = snapPhase
+        ? snapPhase === 'calibration'
+        : (ms?.calibrated === false || (ms?.calibrated === undefined && !!snap && snap.clockSec === null && !snap.finished));
+      const score = firstFinite(ms?.score, snap?.score, snap?.points, ms?.points,
+        data.score, lap.score);
+      const rawPen = firstFinite(snap?.penaltyPoints, ms?.penaltyPoints,
+        lap.penaltyPoints, data.penaltyPoints);
+      const penAbs = rawPen !== null ? Math.abs(rawPen) : 0;
+      let clockSec = firstFinite(snap?.clockSec, snap?.timeLeftSec, ms?.clockSec);
+      if (clockSec === null) {
+        const msLeft = firstFinite(ms?.timeRemainingMs, data.timeRemainingMs,
+          lap.timeRemainingMs);
+        if (msLeft !== null) clockSec = msLeft / 1000;
+      }
+      if (clockSec === null) clockSec = firstFinite(ms?.timeRemainingSec);
+      const lapNo = firstFinite(snap?.lap, ms?.lap, lap.lap) ?? 1;
+      this.setText('mhTaPoints', this.r.mhTaPoints, fmtInt(score ?? 0));
+      this.setText('mhTaPen', this.r.mhTaPen, penAbs > 0 ? `PEN −${fmtInt(penAbs)} pt` : '');
+      const calShow = calibrating && !finished;
+      if (this.cache.mhTaCalShow !== calShow) {
+        this.cache.mhTaCalShow = calShow;
+        this.r.mhTaCal.hidden = !calShow;
+      }
+      this.setText('mhTaLap', this.r.mhTaLap, `LAP ${Math.max(1, Math.round(lapNo))}`);
+      let clockTxt; let clockCls = 'ac-mh-val ac-num';
+      if (finished) { clockTxt = '0.0'; clockCls += ' ac-mh-danger'; }
+      else if (calibrating) clockTxt = 'CAL';
+      else if (clockSec === null) clockTxt = '--.-';
+      else {
+        clockTxt = fmtTaClock(clockSec);
+        if (clockSec < 5) clockCls += ' ac-mh-danger';
+        else if (clockSec < 10) clockCls += ' ac-mh-warn';
+      }
+      this.setText('mhTaClock', this.r.mhTaClock, clockTxt);
+      this.setClass('mhTaClockCls', this.r.mhTaClock, clockCls);
+
+      // Checkpoint bonus / penalty indicator from score/gate/penalty deltas
+      // (HUD frames carry no event log); lasts 2.4 s.
+      const gatesHit = firstFinite(snap?.gatesHit, ms?.gatesHit);
+      const ptsNow = firstFinite(snap?.points, ms?.points, score);
+      const tState = this.modeHudState.ta
+        || (this.modeHudState.ta = { points: null, gates: null, pen: 0, clock: null });
+      if (tState.points === null) {
+        tState.points = ptsNow; tState.gates = gatesHit; tState.pen = penAbs; tState.clock = clockSec;
+      } else if (penAbs > tState.pen + 0.5) {
+        // Penalty frames can also lower the net score in fallback mode, so
+        // handle penalties before any reset-on-score-drop check.
+        this.modeHudState.taFlashText = `PENALTY −${Math.round(penAbs - tState.pen)} pt`;
+        this.modeHudState.taFlashBad = true;
+        this.modeHudState.taFlashUntil = now + 2400;
+        tState.points = ptsNow; tState.gates = gatesHit; tState.pen = penAbs; tState.clock = clockSec;
+      } else if ((ptsNow !== null && ptsNow < tState.points - 0.5)
+          || penAbs < tState.pen - 0.5
+          || (gatesHit !== null && tState.gates !== null && gatesHit < tState.gates)) {
+        // Session reset / re-arm: re-baseline without flashing.
+        tState.points = ptsNow; tState.gates = gatesHit; tState.pen = penAbs; tState.clock = clockSec;
+      } else {
+        const gateAdvanced = gatesHit !== null && (tState.gates === null || gatesHit > tState.gates);
+        const ptsDelta = ptsNow !== null && tState.points !== null ? ptsNow - tState.points : 0;
+        if (ptsDelta > 0.5 && (gateAdvanced || gatesHit === null)) {
+          let bonusTxt = '';
+          if (clockSec !== null && tState.clock !== null) {
+            const bonus = clockSec - (tState.clock - dtSec);
+            if (bonus > 0.05) bonusTxt = ` · +${bonus.toFixed(1)}s`;
+          }
+          this.modeHudState.taFlashText = `CHECKPOINT +${Math.round(ptsDelta)} pt${bonusTxt}`;
+          this.modeHudState.taFlashBad = false;
+          this.modeHudState.taFlashUntil = now + 2400;
+        }
+        tState.points = ptsNow; tState.gates = gatesHit; tState.pen = penAbs; tState.clock = clockSec;
+      }
+      const flashOn = now < this.modeHudState.taFlashUntil && !calibrating && !finished;
+      this.setText('mhTaInd', this.r.mhTaInd, flashOn ? this.modeHudState.taFlashText : '');
+      this.setClass('mhTaIndCls', this.r.mhTaInd, 'ac-mh-ind' + (flashOn
+        ? ' ac-show ' + (this.modeHudState.taFlashBad ? 'ac-mh-ind-bad' : 'ac-mh-ind-good') : ''));
+      return;
+    }
+
+    // Drag: compact christmas tree + live distance / RT / ET / trap / series.
+    const msTree = (ms && ms.tree && typeof ms.tree === 'object') ? ms.tree : null;
+    const t = tree || msTree || ((snap && snap.tree && typeof snap.tree === 'object') ? snap.tree : null) || {};
+    const drag = (ms && ms.drag && typeof ms.drag === 'object') ? ms.drag : {};
+    const laneSnap = (snap && snap.lanes && (snap.lanes.player || snap.lanes[0])) || {};
+    const oppRow = standings.find((e) => e && e !== playerRow && !e.isPlayer) || null;
+    const treeStage = String(t.stage || '').toLowerCase();
+    const dragPhase = String(drag.phase || snap?.phase || ms?.phase || '').toLowerCase();
+    const laneRtMs = has(laneSnap.reactionSec) ? +laneSnap.reactionSec * 1000 : null;
+    const rtMs = firstFinite(drag.rtMs, playerRow.rtMs, laneRtMs, lap.rtMs);
+    const etMs = firstFinite(drag.etMs, playerRow.etMs, lap.etMs,
+      has(laneSnap.etSec) ? +laneSnap.etSec * 1000 : null);
+    const trapKmh = firstFinite(drag.trapSpeedKmh, playerRow.trapSpeedKmh,
+      laneSnap.trapSpeedKmh, lap.trapSpeedKmh,
+      has(laneSnap.trapSpeedMph) ? +laneSnap.trapSpeedMph * 1.609344 : null);
+    const distM = firstFinite(drag.distanceM, playerRow.dragDistanceM, laneSnap.distanceM);
+    const targetM = firstFinite(drag.targetDistanceM, ms?.dragDistanceM,
+      data.config?.dragDistanceM, 402.336) ?? 402.336;
+    const foul = t.red === true || drag.redLight === true || drag.foul === true
+      || playerRow.redLight === true || playerRow.foul === true
+      || laneSnap.foul === true || laneSnap.redLit === true
+      || (rtMs !== null && rtMs < 0);
+    const green = !foul && (t.green === true || treeStage === 'green'
+      || snap?.greenLit === true || dragPhase === 'green'
+      || (finished && dragPhase === 'finished' && ms?.winnerIndex != null));
+    const ambers = green || foul ? 0
+      : clamp(Math.round(firstFinite(t.ambers, snap?.ambersLit, drag.ambers) ?? 0), 0, 3);
+    const lanePre = laneSnap.preStaged === true || playerRow.preStaged === true
+      || drag.preStaged === true;
+    const laneStaged = laneSnap.staged === true || playerRow.staged === true
+      || drag.staged === true;
+    const treeLive = t.staged === true || treeStage === 'amber' || treeStage === 'green'
+      || treeStage === 'red' || treeStage === 'hold';
+    const preOn = lanePre || laneStaged || treeLive || t.staged === true;
+    const stgOn = laneStaged || treeLive || t.staged === true;
+    this.toggle('mhDragPre', this.r.mhDragPre, 'ac-on', preOn);
+    this.toggle('mhDragStg', this.r.mhDragStg, 'ac-on', stgOn);
+    this.toggle('mhDragA0', this.r.mhDragA0, 'ac-on', ambers >= 1);
+    this.toggle('mhDragA1', this.r.mhDragA1, 'ac-on', ambers >= 2);
+    this.toggle('mhDragA2', this.r.mhDragA2, 'ac-on', ambers >= 3);
+    this.toggle('mhDragGreen', this.r.mhDragGreen, 'ac-on', green);
+    this.toggle('mhDragRed', this.r.mhDragRed, 'ac-on', foul);
+
+    let badgeTxt = 'STAGING'; let badgeCls = 'ac-mh-badge';
+    if (foul) { badgeTxt = 'RED LIGHT'; badgeCls += ' ac-mh-danger ac-mh-blink'; }
+    else if (green) {
+      badgeTxt = finished || dragPhase === 'finished' ? 'FINISHED' : 'GO';
+      badgeCls += ' ac-mh-ok';
+    } else if (treeStage === 'amber' || ambers > 0) { badgeTxt = 'TREE'; badgeCls += ' ac-mh-amber'; }
+    else if (treeStage === 'hold' || dragPhase === 'hold') badgeTxt = 'HOLD';
+    else if (stgOn) badgeTxt = 'STAGED';
+    else if (treeStage === 'tree' || dragPhase === 'tree') { badgeTxt = 'TREE'; badgeCls += ' ac-mh-amber'; }
+    this.setText('mhDragBadge', this.r.mhDragBadge, badgeTxt);
+    this.setClass('mhDragBadgeCls', this.r.mhDragBadge, badgeCls);
+
+    this.setText('mhDragDist', this.r.mhDragDist,
+      distM === null ? `-- / ${Math.round(targetM)} m`
+        : `${Math.round(Math.max(0, distM))} / ${Math.round(targetM)} m`);
+    this.setText('mhDragRt', this.r.mhDragRt, rtMs === null ? '—' : (rtMs / 1000).toFixed(3));
+    this.setClass('mhDragRtCls', this.r.mhDragRt, 'ac-num'
+      + (rtMs !== null && rtMs < 0 ? ' ac-mh-neg' : rtMs !== null && rtMs <= 100 ? ' ac-mh-pos' : ''));
+    this.setText('mhDragEt', this.r.mhDragEt, etMs === null ? '—' : (etMs / 1000).toFixed(3));
+    this.setText('mhDragTrap', this.r.mhDragTrap, trapKmh === null ? '—' : trapKmh.toFixed(1));
+
+    const wins = (ms && ms.wins && typeof ms.wins === 'object') ? ms.wins : null;
+    const safeIdx = pIdx >= 0 ? pIdx : (has(playerRow.index) ? Math.round(+playerRow.index) : -1);
+    const oppIdx = oppRow && has(oppRow.index) ? Math.round(+oppRow.index)
+      : safeIdx === 0 ? 1 : 0;
+    const pW = wins && safeIdx >= 0 ? firstFinite(wins[safeIdx], wins[String(safeIdx)]) : null;
+    const oW = wins && safeIdx >= 0 ? firstFinite(wins[oppIdx], wins[String(oppIdx)]) : null;
+    const bestOf = firstFinite(ms?.rounds, data.config?.bestOf);
+    let seriesTxt = '—';
+    if (pW !== null || oW !== null) {
+      seriesTxt = `${Math.round(pW ?? 0)}–${Math.round(oW ?? 0)}`
+        + (bestOf !== null && bestOf > 1 ? ` / ${Math.round(bestOf)}` : '');
+    } else if (bestOf !== null && bestOf > 1) {
+      seriesTxt = `0–0 / ${Math.round(bestOf)}`;
+    }
+    this.setText('mhDragSeries', this.r.mhDragSeries, seriesTxt);
+  }
+
   unmount() {
     if (this.destroyed) return;
     this.destroyed = true;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.coarse?.removeEventListener?.('change', this.onCoarseChange);
-    for (const child of [this.touch, this.apps, this.deltaBar, this.minimap]) {
+    try { this.quickPit?.unmount?.(); } catch { /* ignore */ }
+    for (const child of [this.touch, this.apps, this.deltaBar, this.minimap, this.quickPit]) {
       try { child?.unmount?.(); } catch { /* ignore */ }
       try { child?.destroy?.(); } catch { /* ignore */ }
     }

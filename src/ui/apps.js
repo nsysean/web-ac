@@ -37,7 +37,9 @@
 export const APP_IDS = ['standings', 'relative', 'tyres', 'damage', 'pedals', 'session', 'gears', 'inputs',
   // Batch 2 (round2 T5-A3): ids deliberately distinct from batch 1's
   // gears/inputs and from the fixed HUD modules (deltaBar/minimap).
-  'laphist', 'deltamini', 'fuelers', 'trackmini', 'chatflags', 'setupinfo', 'raceinfo'];
+  'laphist', 'deltamini', 'fuelers', 'trackmini', 'chatflags', 'setupinfo', 'raceinfo',
+  // Round 3: stock A11 G-Meter (g-force friction circle, peak hold).
+  'gmeter'];
 
 const STYLE_ID = 'web-ac-apps-style';
 const MAX_STANDING_ROWS = 16;
@@ -58,6 +60,7 @@ const APP_META = {
   chatflags: { title: 'Chat & Flags', short: 'MSG', stock: 'Chat' },
   setupinfo: { title: 'Setup', short: 'SET', stock: 'Setup' },
   raceinfo: { title: 'Race Info', short: 'INFO', stock: 'Race Info' },
+  gmeter: { title: 'G-Meter', short: 'G', stock: 'G-Meter' },
 };
 
 // Original line glyphs for the app bar (drawn for WEB-AC, not stock art).
@@ -77,6 +80,7 @@ const APP_ICONS = {
   chatflags: '<path d="M5 4v16M5 5h11l-2.5 3.5L16 12H5"/>',
   setupinfo: '<path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/>',
   raceinfo: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/>',
+  gmeter: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5"/>',
 };
 function appIconSvg(id) {
   return `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" `
@@ -345,6 +349,24 @@ const CSS = `
 @media (max-width:820px){.wa-appbar-wrap,.wa-desktop-toast{display:none}}
 @media (max-width:720px){.wa-apps{width:208px;right:8px;top:64px;font-size:11px}
   .wa-best{display:none}}
+/* ---- G-Meter (stock A11): circular g-force plot, peak hold ---- */
+.wa-gm{display:flex;flex-direction:column;align-items:center;gap:5px}
+.wa-gm-canvas{display:block;width:100%;max-width:196px;aspect-ratio:1/1;border-radius:4px;
+  background:rgba(0,0,0,.35);cursor:default;touch-action:manipulation}
+.wa-gm-read{display:flex;width:100%;gap:4px;font-variant-numeric:tabular-nums}
+.wa-gm-cell{flex:1;min-width:0;text-align:center;padding:2px 1px;border-radius:3px;
+  background:rgba(255,255,255,.07);line-height:1.2}
+.wa-gm-cell span{display:block;font-size:9px;font-weight:800;letter-spacing:.1em;color:${COL.label};text-transform:uppercase}
+.wa-gm-cell b{display:block;font-size:13px;font-weight:800;color:#fff;white-space:nowrap}
+.wa-gm-foot{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px}
+.wa-gm-hint{font-size:9px;letter-spacing:.06em;color:${COL.label};text-transform:uppercase}
+.wa-gm-reset{appearance:none;border:1px solid rgba(255,255,255,.2);border-radius:3px;
+  background:rgba(255,255,255,.08);color:${COL.label};font:inherit;font-size:9px;font-weight:800;
+  letter-spacing:.08em;text-transform:uppercase;padding:1px 6px;cursor:pointer}
+.wa-gm-reset:hover,.wa-gm-reset:focus-visible{color:#fff;background:rgba(255,255,255,.16);outline:none}
+/* 16 registry apps: shrink bar buttons so all apps + desktop dots fit a 720p screen. */
+@media (max-height:800px){.wa-appbar{gap:3px}.wa-appbar-btn{width:32px;height:32px}
+  .wa-appbar-desktops{gap:4px;padding-top:6px}.wa-appbar-desk{width:20px;height:20px}}
 `;
 
 // ---------------------------------------------------------------- helpers
@@ -1067,6 +1089,35 @@ export function createApps(opts = {}) {
   // fuel stay in the Session app).
   const raceBody = makeSection('raceinfo');
   const raceRows = makeKvPool(raceBody, 12);
+
+  // G-Meter (stock A11): dark friction-circle disc (rings 0.5/1.0/1.5/2.0 G,
+  // crosshairs), smoothed live dot from state.gLat/gLong with a red/white
+  // trail, latched peak ring (slow decay + Reset/double-click), numeric
+  // Lat / Long / Peak readout. Missing or NaN g values show "--", never poison
+  // the plot or the latched peak.
+  const gmeterBody = makeSection('gmeter');
+  const gmeterWrap = el('div', 'wa-gm');
+  const gmeterCanvas = el('canvas', 'wa-gm-canvas');
+  gmeterCanvas.width = 360; // 2x backing for the ~180px CSS square
+  gmeterCanvas.height = 360;
+  gmeterCanvas.setAttribute('aria-label', 'G-force meter');
+  const gmeterRead = el('div', 'wa-gm-read');
+  const gmeterVals = {};
+  for (const [key, label] of [['lat', 'Lat'], ['long', 'Long'], ['peak', 'Peak']]) {
+    const cell = el('div', 'wa-gm-cell');
+    const val = el('b', '', '--');
+    cell.append(el('span', '', label), val);
+    gmeterRead.appendChild(cell);
+    gmeterVals[key] = val;
+  }
+  const gmeterFoot = el('div', 'wa-gm-foot');
+  const gmeterHint = el('span', 'wa-gm-hint', 'Double-click resets peak');
+  const gmeterReset = el('button', 'wa-gm-reset', 'Reset');
+  gmeterReset.type = 'button';
+  gmeterReset.title = 'Reset peak G';
+  gmeterFoot.append(gmeterHint, gmeterReset);
+  gmeterWrap.append(gmeterCanvas, gmeterRead, gmeterFoot);
+  gmeterBody.appendChild(gmeterWrap);
 
   // ---- interactions: app bar / desktops / drag ----------------------------
   let toastTimer = 0;
@@ -2682,6 +2733,211 @@ export function createApps(opts = {}) {
     renderKv(raceRows, pairs.slice(0, 12));
   }
 
+  // ---- G-Meter (stock A11) ---------------------------------------------------
+  const GM_RANGE = 2.0; // outer ring = 2.0 G; rings every 0.5 G
+  const gmState = {
+    lat: 0, long: 0, has: false,
+    peak: 0, peakLat: 0, peakLong: 0, peakAt: 0, peakKnown: false,
+    lastT: 0, trail: [],
+  };
+  function gmClock() {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now() : Date.now();
+  }
+  function gmFmt(v, signed) {
+    if (!Number.isFinite(v)) return '--';
+    const sign = v < 0 ? '−' : (signed && v > 0 ? '+' : '');
+    return `${sign}${Math.abs(v).toFixed(2)} G`;
+  }
+  function gmResetPeak() {
+    gmState.peak = gmState.has ? Math.hypot(gmState.lat, gmState.long) : 0;
+    gmState.peakLat = gmState.has ? gmState.lat : 0;
+    gmState.peakLong = gmState.has ? gmState.long : 0;
+    gmState.peakAt = gmClock();
+    gmState.peakKnown = gmState.has;
+    setText(gmeterVals.peak, gmState.peakKnown ? gmFmt(gmState.peak, false) : '--');
+    gmDraw();
+  }
+  function gmDraw() {
+    const ctx = gmeterCanvas.getContext && gmeterCanvas.getContext('2d');
+    if (!ctx) return;
+    const W = gmeterCanvas.width;
+    const H = gmeterCanvas.height;
+    const cx = W / 2;
+    const cy = H / 2;
+    const R = Math.min(W, H) / 2 - 20;
+    const px = (lat) => cx + clamp(lat / GM_RANGE, -1, 1) * R;
+    const py = (lon) => cy - clamp(lon / GM_RANGE, -1, 1) * R; // +gLong = accelerating forward (up)
+    ctx.clearRect(0, 0, W, H);
+    // Dark disc.
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 13, 0, Math.PI * 2);
+    ctx.fillStyle = '#0c0f13';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,.16)';
+    ctx.stroke();
+    // Concentric 0.5G rings + labels (backing-store pixels: ~1.84x CSS).
+    ctx.font = '700 21px "Arial Narrow", Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    for (let g = 0.5; g <= GM_RANGE + 1e-9; g += 0.5) {
+      const r = (g / GM_RANGE) * R;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = g === GM_RANGE ? '#4a535e' : '#3a4149';
+      ctx.lineWidth = g === 1 || g === 2 ? 2.5 : 2;
+      ctx.stroke();
+      const lx = cx + r * Math.SQRT1_2 + 3;
+      const ly = cy - r * Math.SQRT1_2 - 2;
+      ctx.fillStyle = g === GM_RANGE ? '#9aa3ad' : '#6f7b88';
+      ctx.fillText(`${g.toFixed(1)}G`, lx, ly);
+    }
+    // Crosshairs + 0.5G ticks.
+    ctx.strokeStyle = 'rgba(255,255,255,.11)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+    ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
+    ctx.stroke();
+    for (let g = 0.5; g <= GM_RANGE + 1e-9; g += 0.5) {
+      const d = (g / GM_RANGE) * R;
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, cy - d); ctx.lineTo(cx + 4, cy - d);
+      ctx.moveTo(cx - 4, cy + d); ctx.lineTo(cx + 4, cy + d);
+      ctx.moveTo(cx - d, cy - 4); ctx.lineTo(cx - d, cy + 4);
+      ctx.moveTo(cx + d, cy - 4); ctx.lineTo(cx + d, cy + 4);
+      ctx.stroke();
+    }
+    // Latched peak ring (amber) at the peak-hold point.
+    if (gmState.peakKnown && gmState.peak > 0.015) {
+      const kx = px(gmState.peakLat);
+      const ky = py(gmState.peakLong);
+      ctx.beginPath();
+      ctx.arc(kx, ky, 17, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,210,31,.9)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(kx, ky, 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd21f';
+      ctx.fill();
+    }
+    if (!gmState.has) {
+      ctx.fillStyle = '#6f7b88';
+      ctx.font = '700 25px "Arial Narrow", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NO G DATA', cx, cy + R * 0.62);
+      return;
+    }
+    // White -> red fading trail of recent smoothed samples.
+    const trail = gmState.trail;
+    if (trail.length > 1) {
+      for (let i = 1; i < trail.length; i++) {
+        const a = trail[i - 1];
+        const b = trail[i];
+        const f = i / (trail.length - 1);
+        ctx.beginPath();
+        ctx.moveTo(px(a.lat), py(a.long));
+        ctx.lineTo(px(b.lat), py(b.long));
+        ctx.strokeStyle = f > 0.78
+          ? `rgba(225,6,0,${(0.25 + f * 0.65).toFixed(3)})`
+          : `rgba(255,255,255,${(0.12 + f * 0.5).toFixed(3)})`;
+        ctx.lineWidth = 2 + f * 3.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+    }
+    // Live dot: white core with red glow.
+    const dx = px(gmState.lat);
+    const dy = py(gmState.long);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,70,60,.95)';
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 11.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(dx, dy, 5.4, 0, Math.PI * 2);
+    ctx.fillStyle = COL.red;
+    ctx.fill();
+  }
+  function updateGmeter(state) {
+    if (!visible.gmeter || collapsed.gmeter) return;
+    const rawLat = num(pick(state, ['gLat', 'latG', 'gForceLat']));
+    const rawLong = num(pick(state, ['gLong', 'gLon', 'longG', 'lonG', 'gForceLong']));
+    const hasLat = Number.isFinite(rawLat);
+    const hasLong = Number.isFinite(rawLong);
+    const now = gmClock();
+    const dt = gmState.lastT > 0 ? clamp((now - gmState.lastT) / 1000, 0, 0.25) : 1 / 60;
+    gmState.lastT = now;
+    if (!hasLat && !hasLong) {
+      // Missing / NaN telemetry: keep the latched peak, blank the live readout.
+      gmState.has = false;
+      gmState.trail.length = 0;
+      setText(gmeterVals.lat, '--');
+      setText(gmeterVals.long, '--');
+      setText(gmeterVals.peak, gmState.peakKnown ? gmFmt(gmState.peak, false) : '--');
+      gmDraw();
+      return;
+    }
+    const lat = hasLat ? rawLat : 0;
+    const lon = hasLong ? rawLong : 0;
+    // Exponential smoothing (time-based; ~70 ms lag) keeps the dot readable.
+    const alpha = 1 - Math.exp(-dt / 0.07);
+    if (!gmState.has) {
+      gmState.lat = lat; gmState.long = lon;
+    } else {
+      gmState.lat += (lat - gmState.lat) * alpha;
+      gmState.long += (lon - gmState.long) * alpha;
+    }
+    gmState.has = true;
+    gmState.trail.push({ lat: gmState.lat, long: gmState.long });
+    if (gmState.trail.length > 26) gmState.trail.shift();
+    // Peak latch: hold 3 s after the high-water mark, then decay slowly
+    // toward the current magnitude; Reset / double-click clears immediately.
+    const mag = Math.hypot(gmState.lat, gmState.long);
+    if (!gmState.peakKnown || mag >= gmState.peak) {
+      gmState.peak = mag;
+      gmState.peakLat = gmState.lat;
+      gmState.peakLong = gmState.long;
+      gmState.peakAt = now;
+      gmState.peakKnown = true;
+    } else if (now - gmState.peakAt > 3000) {
+      gmState.peak = Math.max(mag, gmState.peak - 0.08 * dt);
+      if (gmState.peak <= mag + 1e-4) {
+        gmState.peak = mag;
+        gmState.peakLat = gmState.lat;
+        gmState.peakLong = gmState.long;
+        gmState.peakAt = now;
+      } else {
+        const pm = Math.hypot(gmState.peakLat, gmState.peakLong);
+        if (pm > 1e-6) {
+          const k = gmState.peak / pm;
+          gmState.peakLat *= k;
+          gmState.peakLong *= k;
+        }
+      }
+    }
+    setText(gmeterVals.lat, gmFmt(gmState.lat, true));
+    setText(gmeterVals.long, gmFmt(gmState.long, true));
+    setText(gmeterVals.peak, gmFmt(gmState.peak, false));
+    gmDraw();
+  }
+  // Reset controls: button + double-click on the plot.
+  gmeterReset.addEventListener('click', (ev) => {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    gmResetPeak();
+  });
+  gmeterCanvas.addEventListener('dblclick', (ev) => {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    gmResetPeak();
+  });
+
   // ---- public API ------------------------------------------------------------
 
   let mounted = true;
@@ -2707,6 +2963,7 @@ export function createApps(opts = {}) {
     updateChatFlags(d, lapInfo);
     updateSetupInfo(d, state, config, settings);
     updateRaceInfo(d, lapInfo, config, settings);
+    updateGmeter(state);
   }
 
   function unmount() {

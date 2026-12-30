@@ -33,11 +33,12 @@
 // the line (playback past bestLapMs -> null) instead of freezing on track.
 //
 // Recorded state shape (subset of the contract vehicle state):
-//   { x, z, heading, vx, vz, speedKmh, gear, rpm, steeringAngle,
+//   { x, y, z, heading, vx, vz, speedKmh, gear, rpm, steeringAngle,
 //     wheelSpin:[fl,fr,rl,rr] }
-// vx/vz/wheelSpin are optional on input (derived from speedKmh+heading when
-// absent) but always present on playback output. Heading convention matches
-// physics/carMesh: 0 = facing -Z, forward = (sin h, -cos h).
+// y is elevation (default 0); vx/vz/wheelSpin are optional on input (derived
+// from speedKmh+heading when absent) but always present on playback output.
+// Heading convention matches physics/carMesh: 0 = facing -Z,
+// forward = (sin h, -cos h).
 
 export const GHOST_SAMPLE_HZ = 20;
 export const GHOST_MAX_LAP_MS = 10 * 60 * 1000; // laps up to 10 minutes
@@ -49,7 +50,7 @@ export const GHOST_FADE_END_M = 4; // fully invisible at/under this distance
 export const GHOST_MIN_PERSISTED_LAP_MS = 3000; // shorter "laps" are glitches, never a PB
 
 const TAU = Math.PI * 2;
-const SERIALIZE_VERSION = 2; // v1 = 8-field samples (no vx/vz/wheelSpin), still readable
+const SERIALIZE_VERSION = 3; // v3 appends y at index 14; v1/v2 still readable (y=0)
 const FIRST_SAMPLE_GRACE_MS = 250; // show the start pose slightly before sample[0]
 const EXTRAPOLATE_MAX_MS = 750; // past the last sample, coast on velocity at most this long
 const COVERAGE_HEAD_MS = 2000; // recording must start within this of the line...
@@ -129,6 +130,7 @@ function sanitizeState(state) {
 
   return {
     x: state.x,
+    y: isFiniteNumber(state.y) ? clamp(state.y, -500, 5000) : 0,
     z: state.z,
     heading,
     vx,
@@ -145,9 +147,10 @@ function sanitizeState(state) {
 
 /**
  * Validate one serialized sample. Accepts the compact array forms written by
- * serialize() — v2 [t,x,z,heading,speedKmh,gear,rpm,steeringAngle,vx,vz,
- * ws0,ws1,ws2,ws3] and v1 (first 8 fields only) — and the object form
- * { t, x, z, ... } for forward compatibility. Returns { t, ...state } | null.
+ * serialize() — v3 [t,x,z,heading,speedKmh,gear,rpm,steeringAngle,vx,vz,
+ * ws0,ws1,ws2,ws3,y], v2 (first 14 fields) and v1 (first 8 fields) — and the
+ * object form { t, x, y, z, ... } for forward compatibility. Returns
+ * { t, ...state } | null.
  */
 function sanitizeSample(raw) {
   let t;
@@ -165,6 +168,7 @@ function sanitizeSample(raw) {
       vx: raw[8],
       vz: raw[9],
       wheelSpin: raw.length > 10 ? [raw[10], raw[11], raw[12], raw[13]] : undefined,
+      y: raw.length > 14 ? raw[14] : 0,
     });
   } else if (raw && typeof raw === 'object') {
     t = raw.t;
@@ -192,6 +196,7 @@ function decimate(samples) {
 function copyState(sample) {
   return {
     x: sample.x,
+    y: sample.y ?? 0,
     z: sample.z,
     heading: sample.heading,
     vx: sample.vx,
@@ -545,6 +550,7 @@ export class Ghost {
 
     return {
       x,
+      y: lerp(a.y ?? 0, b.y ?? 0, f),
       z,
       heading: angleLerp(a.heading, b.heading, f),
       vx: lerp(a.vx, b.vx, f),
@@ -564,7 +570,7 @@ export class Ghost {
 
   /**
    * JSON-safe snapshot of the best lap. Samples are compact arrays
-   * [t,x,z,heading,speedKmh,gear,rpm,steeringAngle,vx,vz,ws0..ws3] with
+   * [t,x,z,heading,speedKmh,gear,rpm,steeringAngle,vx,vz,ws0..ws3,y] with
    * values rounded (mm precision) to keep localStorage size sane: a full
    * 10-minute lap serializes to roughly 0.7 MB worst case, a typical
    * 90-second lap to ~100 KB.
@@ -593,6 +599,7 @@ export class Ghost {
         roundTo(s.wheelSpin[1], 2),
         roundTo(s.wheelSpin[2], 2),
         roundTo(s.wheelSpin[3], 2),
+        roundTo(s.y ?? 0, 3),
       ]),
     };
   }

@@ -16,13 +16,16 @@
 //               Missing progress/lateral are sampled from the track.
 //               Returns standings. dt is seconds (clamped to 0.25).
 //   director.phase          'countdown' | 'running' | 'finished'
-//   director.countdownSec   integer 3..0 during countdown, else 0
+//   director.countdownSec   integer ceil(total)..0 during countdown, else 0
 //   director.startLights    { lit, total, state } dark housing 1.2 s, then
-//                           5 reds at 1.0 s intervals, random hold 0.2-1.5 s,
+//                           5 reds at 1.0 s intervals, random hold 0.2-3.0 s,
 //                           all out together = GO (no green, vanilla AC).
 //                           Explicit countdownSec instead fixes the total
 //                           (reds fill evenly, hold capped inside it).
-//                           state: 'red'|'hold'|'out'|'off'.
+//                           state: 'ready'|'red'|'hold'|'out'|'off'.
+//                           For every transition use dt < min(interval, hold).
+//   countdownTotalSec, countdownElapsedSec, startHoldSec are seconds.
+//   goAtMs and event atMs use the countdown clock, not race time.
 //                           config: startHoldSec (fixed), holdMinSec/
 //                           holdMaxSec, randomHold:false, seed/rng,
 //                           startRule:'driveThrough'(default)|'locked'|
@@ -46,14 +49,14 @@
 //                 wrongWay,progress,totalProgress,lateral,surface,speedKmh,
 //                 completedLaps }   times/gap are null until known.
 //   director.onEvent        assignable callback; receives
-//               {type:'countdown',seconds} {type:'go'} {type:'lap',index,lap,
+//               {type:'countdown',seconds} {type:'go',atMs} {type:'lap',index,lap,
 //               lapTimeMs,bestLapMs,invalid} {type:'sector',index,sector,
 //               sectorTimeMs} {type:'invalid',index,reason,lap}
 //               {type:'penalty',index,seconds,reason}
 //               {type:'wrongWay',index,wrongWay}
 //               {type:'finish',index,position,finishTimeMs}
 //               {type:'sessionEnd',mode,standings}
-//               {type:'lights',lit,total,state} {type:'jumpStart',index}
+//               {type:'lights',lit,total,state,atMs} {type:'jumpStart',index}
 //               {type:'flag',flag,sector,index?} {type:'finalLap',index}
 //               {type:'chequered',index} {type:'fastestLap',index,lapTimeMs}
 //               {type:'penaltyCleared',index} {type:'disqualified',index,reason}
@@ -164,6 +167,7 @@
 
 import { LapTimer } from './timing.js';
 
+const EPS = 1e-9; // seconds, for accumulated countdown subtraction
 const PENALTY_SEC = 5;
 const DEFAULT_LENGTH_M = 4000;
 
@@ -640,7 +644,7 @@ export class RaceDirector {
         finite(this._mc('stageTimeoutSec'), 7));
     }
     this._lightsLit = 0;
-    this._lightsState = this._countdownTotal > 0 && this._lightsTotal > 0 ? 'red' : 'off';
+    this._lightsState = this._countdownTotal > 0 && this._lightsTotal > 0 ? 'ready' : 'off';
     this.phase = this._countdownRemaining > 0 ? 'countdown' : 'running';
     this._lastCountdownEmitted = null;
     this.raceTimeMs = 0;
@@ -673,6 +677,16 @@ export class RaceDirector {
 
   get startLights() {
     return { lit: this._lightsLit, total: this._lightsTotal, state: this._lightsState };
+  }
+
+  get countdownTotalSec() { return this._countdownTotal; }
+  get countdownElapsedSec() {
+    return Math.max(0, this._countdownTotal - Math.max(0, this._countdownRemaining));
+  }
+  get startHoldSec() { return this._holdSec; }
+  get goAtMs() {
+    return this._countdownTotal > 0 && this.phase !== 'countdown'
+      ? this._countdownTotal * 1000 : null;
   }
 
   get lightsLit() { return this._lightsLit; }
@@ -728,6 +742,7 @@ export class RaceDirector {
       calibrated: e?._mode.calibrated ?? false,
       gates: this.gates, targetPoints: this.targetPoints,
       targets: this.targets, medal: this.medal,
+      provisionalMedal: Boolean(this.sessionKind === 'career' && this.mode === 'timeattack' && !this.targets && this.medal),
       championshipPoints: this._championshipPoints(e),
       timeRemainingMs: this.timeRemainingMs,
       career: this.career, special: this.special,
@@ -934,7 +949,10 @@ export class RaceDirector {
             e._mode.gridX = s.x; e._mode.gridZ = s.z;
           }
           if (this.mode === 'drag') this._checkFalseStart(e, s);
-          else if (this.mode === 'race') this._checkJumpStart(e, s);
+          else if (this.mode === 'race' && this._countdownRemaining > dt + EPS) {
+            // The end-of-tick sample may already include a legal launch at GO.
+            this._checkJumpStart(e, s);
+          }
         }
       });
       if (this.mode === 'drag' && this._scorer) {
@@ -957,7 +975,11 @@ export class RaceDirector {
           return this.standings;
         }
       }
-      const shown = Math.ceil(this._countdownRemaining);
+      const remainingBefore = this._countdownRemaining;
+      if (this._lastCountdownEmitted === null && this._lightsState === 'ready') {
+        this._emit({ type: 'lights', ...this.startLights, atMs: 0 });
+      }
+      const shown = Math.ceil(remainingBefore);
       if (shown !== this._lastCountdownEmitted && shown > 0) {
         this._lastCountdownEmitted = shown;
         this._emit({ type: 'countdown', seconds: shown, value: shown });
@@ -965,10 +987,10 @@ export class RaceDirector {
       this._countdownRemaining -= dt;
       this._updateLights();
       this._updateTree();
-      if (this._countdownRemaining <= 0) {
+      if (this._countdownRemaining <= EPS) {
         this._countdownRemaining = 0;
         this.phase = 'running';
-        this.raceTimeMs = 0;
+        this.raceTimeMs = Math.max(0, dt - remainingBefore) * 1000;
         this._lightsLit = 0;
         this._lightsState = 'out';
         for (const e of this.entries) {
@@ -993,11 +1015,11 @@ export class RaceDirector {
           this._emit({ ...this.tree, type: 'tree', treeType: this.treeType });
         }
         this._emit({
-          type: 'lights', lit: 0, total: this._lightsTotal, state: 'out',
+          type: 'lights', lit: 0, total: this._lightsTotal, state: 'out', atMs: this.goAtMs,
         });
         this._emit({ type: 'countdown', seconds: 0, value: 0 });
         this._emit({
-          type: 'go', seconds: 0, holdSec: this._holdSec, mode: this.mode,
+          type: 'go', seconds: 0, atMs: this.goAtMs, holdSec: this._holdSec, mode: this.mode,
         });
         this._ensureModeStarted();
         this._emit({ type: 'flag', flag: 'green', sector: null });
@@ -1760,26 +1782,25 @@ export class RaceDirector {
 
   _updateLights() {
     if (this._lightsTotal <= 0 || this.phase !== 'countdown') return;
-    const elapsed = this._countdownTotal - Math.max(0, this._countdownRemaining);
+    const elapsed = this.countdownElapsedSec;
     let lit, state;
     if (this._lightsReadySec !== null && this._lightsReadySec !== undefined) {
       // AC pacing: housing dark through get-ready, then one red per interval.
-      const t = elapsed - this._lightsReadySec;
+      const t = elapsed + EPS - this._lightsReadySec;
       lit = t < 0 ? 0 : clamp(Math.floor(t / this._lightsIntervalSec) + 1, 1, this._lightsTotal);
-      state = lit >= this._lightsTotal
-        && t >= (this._lightsTotal - 1) * this._lightsIntervalSec ? 'hold' : 'red';
+      state = t < 0 ? 'ready' : lit === this._lightsTotal ? 'hold' : 'red';
     } else {
       const lightsPhase = Math.max(0.01, this._countdownTotal - this._holdSec);
       // Explicit countdownSec: reds fill evenly; all lit through the hold.
       lit = clamp(
-        Math.floor((elapsed / lightsPhase) * this._lightsTotal) + 1,
+        Math.floor(((elapsed + EPS) / lightsPhase) * this._lightsTotal) + 1,
         1, this._lightsTotal);
-      state = elapsed >= lightsPhase ? 'hold' : 'red';
+      state = elapsed + EPS >= lightsPhase ? 'hold' : 'red';
     }
     if (lit !== this._lightsLit || state !== this._lightsState) {
       this._lightsLit = lit;
       this._lightsState = state;
-      this._emit({ type: 'lights', lit, total: this._lightsTotal, state });
+      this._emit({ type: 'lights', lit, total: this._lightsTotal, state, atMs: elapsed * 1000 });
     }
   }
 
@@ -1824,13 +1845,11 @@ export class RaceDirector {
     e.progress = s.progress;
     e.lateral = s.lateral;
     e.surface = s.surface;
+    if (s.x !== null) e.x = s.x;
+    if (s.z !== null) e.z = s.z;
     e.speedKmh = s.speedKmh;
     e.x = s.x; e.z = s.z;
     e.maxSpeedKmh = Math.max(e.maxSpeedKmh, Math.abs(s.speedKmh));
-    if (this.mode === 'race' && e.reactionMs === null
-      && Math.abs(s.speedKmh) > 8) {
-      e.reactionMs = this.raceTimeMs;
-    }
     // Spawn/grid placement: pit detection only (no traversal credit).
     this._updatePit(e, s, 0, true);
     if (!e.seen) {
@@ -1897,6 +1916,10 @@ export class RaceDirector {
   _process(e, state, dt) {
     const s = this._sample(state, e);
     if (!s) return;
+    if (this.mode === 'race' && e.reactionMs === null
+      && Math.abs(s.speedKmh) > 8) {
+      e.reactionMs = this.raceTimeMs;
+    }
     if (!e.seen) {
       this._placeOnGrid(e, s);
       this._feedTimer(e, s.progress);
@@ -1913,6 +1936,8 @@ export class RaceDirector {
 
     e.lateral = s.lateral;
     e.surface = s.surface;
+    if (s.x !== null) e.x = s.x;
+    if (s.z !== null) e.z = s.z;
     e.speedKmh = s.speedKmh;
     e.maxSpeedKmh = Math.max(e.maxSpeedKmh, Math.abs(s.speedKmh));
     // Pit lane / stop machine / limiter / DT-SG serving. Runs before cut
@@ -2242,7 +2267,7 @@ export class RaceDirector {
       }
     }
     if (SCORE_MODES.has(this.mode)) {
-      this._emit({ type: 'go', mode: this.mode, seconds: 0 });
+      this._emit({ type: 'go', mode: this.mode, seconds: 0, atMs: this.countdownElapsedSec * 1000 });
     }
   }
 
@@ -2288,6 +2313,9 @@ export class RaceDirector {
     const relevant = SCORE_MODES.has(this.mode) || this.mode === 'drag';
     if (!relevant && !this._scorer
       && typeof this.config.onScore !== 'function') return;
+    if (this.mode === 'drag' && this.phase === 'running') {
+      this._updateDragDistances(dt, list);
+    }
     let snapshot = null;
     // TA calibration starts at the line: feeding a scorer before the
     // first crossing would bake the run-up into sector 1.
@@ -2381,6 +2409,14 @@ export class RaceDirector {
       if (e.rtMs !== null && e.etMs !== null) e.packageMs = e.rtMs + e.etMs;
     };
     applyTo(player, out);
+    if (this.mode === 'timeattack' && player) {
+      const p = String(out.phase || '').toLowerCase();
+      if (p === 'running' || p === 'finished' || (finite(out.clockSec) !== null && p !== 'calibration')) {
+        player._mode.calibrated = true;
+      } else if (p === 'calibration') {
+        player._mode.calibrated = false;
+      }
+    }
     const rows = pick(out.entries, out.perEntry, out.rows);
     if (Array.isArray(rows)) {
       rows.forEach((row, i) => applyTo(
@@ -2713,20 +2749,10 @@ export class RaceDirector {
     this._emit({ ...this.tree, type: 'tree', treeType: this.treeType });
   }
 
-  // Drag distance / RT / ET / splits / trap. Distance source, in order:
-  // state.distanceM, progress (config.dragUseProgress), displacement
-  // from the beam along the start heading, speed integration.
-  _updateDrag(dt, list) {
-    const splitsM = [18.288, 100.584, 201.168, 304.8, 402.336]
-      .filter((d) => d <= this.dragDistanceM + 0.01);
-    const splitName = {
-      '18.288': '60ft', '100.584': '330ft', '201.168': 'eighth',
-      '304.8': '1000ft', '402.336': 'quarter',
-    };
-    const trapStartM = Math.max(0, this.dragDistanceM - 20.117); // 66 ft
-    const dialMs = finite(this._modeCfg('dialInMs',
-      finite(this._modeCfg('dialInSec')) !== null
-        ? this._modeCfg('dialInSec') * 1000 : null));
+  // Compute live monotonic dragDistanceM before the scorer runs so both
+  // DragScorer and _updateDrag see identical start-relative travel.
+  _updateDragDistances(dt, list) {
+    const useProgCfg = this._modeCfg('dragUseProgress');
     this.entries.forEach((e, i) => {
       const m = e._mode;
       const raw = list?.[i];
@@ -2735,12 +2761,22 @@ export class RaceDirector {
         m.dragStartHeading = finite(raw?.heading);
         m.dragStartProgress = e.totalProgress;
       }
+      if (m.dragStartProgress === null && e.totalProgress !== null) {
+        m.dragStartProgress = e.totalProgress;
+      }
       let dist = finite(pick(raw?.distanceM, raw?.dragDistanceM,
         raw?.longitudinalM, raw?.distance));
-      if (dist === null && this._modeCfg('dragUseProgress')
+      if (dist === null && useProgCfg !== false && this.lengthM > 0
         && m.dragStartProgress !== null) {
-        dist = Math.max(0,
+        const progDist = Math.max(0,
           (e.totalProgress - m.dragStartProgress) * this.lengthM);
+        const movedXY = (e.x !== null && m.dragStartX !== null)
+          ? Math.hypot(e.x - m.dragStartX, e.z - m.dragStartZ) : 0;
+        if (useProgCfg === true
+          || (typeof this.track?.sampleSurface === 'function'
+            && (progDist > 0.05 || movedXY <= 0.5))) {
+          dist = progDist;
+        }
       }
       if (dist === null && e.x !== null && m.dragStartX !== null) {
         const dx = e.x - m.dragStartX;
@@ -2754,14 +2790,32 @@ export class RaceDirector {
         m.dragIntegratedM += Math.abs(e.speedKmh) / 3.6 * dt;
         dist = m.dragIntegratedM;
       }
-      dist = Math.max(e.dragDistanceM, dist, 0);
+      e.dragDistanceM = Math.max(e.dragDistanceM, dist, 0);
+    });
+  }
+
+  // Drag distance / RT / ET / splits / trap. Distance is already updated
+  // by _updateDragDistances() before scorer evaluation this tick.
+  _updateDrag(dt, list) {
+    const splitsM = [18.288, 100.584, 201.168, 304.8, 402.336]
+      .filter((d) => d <= this.dragDistanceM + 0.01);
+    const splitName = {
+      '18.288': '60ft', '100.584': '330ft', '201.168': 'eighth',
+      '304.8': '1000ft', '402.336': 'quarter',
+    };
+    const trapStartM = Math.max(0, this.dragDistanceM - 20.117); // 66 ft
+    const dialMs = finite(this._modeCfg('dialInMs',
+      finite(this._modeCfg('dialInSec')) !== null
+        ? this._modeCfg('dialInSec') * 1000 : null));
+    this.entries.forEach((e) => {
+      const m = e._mode;
+      const dist = e.dragDistanceM;
       const prevDist = m.dragPrevDistM;
       const prevMs = m.dragPrevMs;
       const atDist = (target) => (dist > prevDist
         ? prevMs + (this.raceTimeMs - prevMs)
           * clamp((target - prevDist) / (dist - prevDist), 0, 1)
         : this.raceTimeMs);
-      e.dragDistanceM = dist;
       if (e.beamClearMs === null && dist > 0.3) {
         e.beamClearMs = atDist(0.3);
         if (!e.foul) e.rtMs = e.beamClearMs; // GO is t=0
@@ -2876,6 +2930,7 @@ export class RaceDirector {
     this._modeStarted = false;
     this._scorerStarted = false;
     this._scorerFinished = false;
+    this._scorerWinsApplied = false;
     this.winnerIndex = null;
     this._staged = false;
     this._stageWaitSec = 0;
@@ -2918,12 +2973,22 @@ export class RaceDirector {
   }
 
   _medalFor(e) {
-    if (!e) return null;
+    if (!e || e.disqualified || e.foul || e.redLight) return null;
+    if (this.mode === 'quali' || this.mode === 'practice') return null;
     if (!this.targets) {
-      // Career/special races medal on position even without targets.
-      if (this.sessionKind && this.mode === 'race') {
+      // Career/special races medal on position only once finished.
+      if (this.sessionKind && this.mode === 'race'
+        && (e.finished || this.phase === 'finished')) {
         return e.position === 1 ? 'gold' : e.position === 2 ? 'silver'
           : e.position === 3 ? 'bronze' : null;
+      }
+      // Career Time Attack targets are unverified; award an explicitly
+      // provisional medal after calibration so N1 progression is playable.
+      if (this.sessionKind === 'career' && this.mode === 'timeattack' && e.score > 0) {
+        const snapPhase = String(this._scoreSnapshot?.phase || '').toLowerCase();
+        if (e._mode.calibrated || snapPhase === 'running' || snapPhase === 'finished') {
+          return e.score >= 5000 ? 'gold' : e.score >= 2500 ? 'silver' : 'bronze';
+        }
       }
       return null;
     }
@@ -2940,6 +3005,7 @@ export class RaceDirector {
         : t.silver !== null && value <= t.silver ? 'silver'
           : t.bronze !== null && value <= t.bronze ? 'bronze' : null;
     }
+    if (this.mode !== 'race' || (!e.finished && this.phase !== 'finished')) return null;
     // position targets are finishing positions (gold 1, silver 2, ...)
     return t.gold !== null && e.position <= t.gold ? 'gold'
       : t.silver !== null && e.position <= t.silver ? 'silver'
@@ -2947,12 +3013,14 @@ export class RaceDirector {
   }
 
   _championshipPoints(e) {
-    if (!e || !this.sessionKind) return null;
+    if (!e || e.disqualified || this.sessionKind !== 'career' || this.mode !== 'race') return null;
+    if (!e.finished && this.phase !== 'finished') return null;
+    const isChamp = this.career?.kind === 'championship' || Array.isArray(this.config.pointsTable);
+    if (!isChamp) return null;
     const table = pick(this.config.pointsTable, this.career?.pointsTable,
       this.eventConfig?.pointsTable);
-    const points = Array.isArray(table) && table.length
-      ? table : [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-    return finite(points[e.position - 1], 0);
+    if (!Array.isArray(table) || !table.length) return null;
+    return finite(table[e.position - 1], null);
   }
 
   _refreshStandings() {

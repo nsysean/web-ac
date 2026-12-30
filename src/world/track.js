@@ -785,7 +785,11 @@ export function buildTrack(trackDef, scene, opts = {}) {
   const spline = computeSpline(trackDef);
   const { samples, lengthM, width, halfWidth, spacing, racingLine, pointAt } = spline;
   const n = samples.length;
-  const barrierLateral = halfWidth + 13; // nominal; collision/grass key off this
+  // Nominal barrier lateral: half-width + offset (13 m default; a circuit may
+  // author a tighter/wider trackDef.barrierOffset, e.g. club circuits).
+  const barrierOffset = Number.isFinite(Number(trackDef.barrierOffset))
+    ? clamp(Number(trackDef.barrierOffset), 4, 30) : 13;
+  const barrierLateral = halfWidth + barrierOffset; // collision/grass key off this
   const kerbW = clamp(Number(trackDef.kerbWidth) || KERB_W_DEFAULT, 0.4, 2.5);
   // pitSide data: +1/'right' or -1/'left' (both spellings are in tracks.js).
   const pitSide = (Number(trackDef.pitSide) < 0

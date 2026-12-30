@@ -101,3 +101,48 @@ Coordinator integration patches (cross-module wiring from handoffs + `docs/bugli
 Known remaining integration gaps: countdown clock sync (game/director/HUD), cockpit
 undefined-helper throw (reviewer 9), HUD flags/delta display wiring, grip-preset/assist
 config end-to-end, track mirroring/elevation. Fix queue: `recon/FIDELITY.md` top-30.
+
+## Snapshot push `5e27d8f` (30 Dec 2026)
+
+Round-2 close-out pushed to `main` at `5e27d8f` (Pages redeploy from `main`):
+
+- **25 real `.glb` cars** under `assets/cars/` with `assets/cars/manifest.json`;
+  `src/world/carAssetLoader.js` loads them via Three.js r188 `GLTFLoader` +
+  `DRACOLoader` + `MeshoptDecoder` (`vendor/libs/meshopt_decoder.module.js`), keeping the
+  procedural `carMesh.js` body as fallback.
+- **Audio synth overhaul** across the 5 audio modules (`src/audio/engine.js`, `sfx.js`,
+  `music.js`, `ambient.js`, `audioContext.js`) — still fully synthesized, zero samples.
+- **3D ghost / replay elevation** — ghost samples and replay frames carry `y`
+  elevation (`src/race/ghost.js`, `src/race/replay.js`); older records default to 0.
+- **Review fixes** — P1-A, P2-4 (HUD centre discipline + hint bar) and P2-7 (internal
+  replay buffer capped at 18,000 frames in `src/core/game.js`).
+- **Track geometry** — stray closing-point fixes for `nurburgring-gp` and
+  `laguna-seca` so the closing segment no longer kinks back on the final point.
+
+## Round-3 swarm wiring (30 Dec 2026)
+
+- **Modes & progression** — Drift, Time Attack and Drag scorers (`src/race/modes.js`)
+  and Career / Special Events data (`src/data/career.js`, `src/data/specialEvents.js`)
+  wired through menu, select, game and results.
+- **Vehicle & AI** — vehicle physics and AI controllers consume 3D track elevation
+  grade.
+- **Director** — countdown exactness: car release, start lights, HUD and race clock
+  share the director's countdown.
+- **World** — 3D skidmarks and particles follow the road elevation; pit lanes honour
+  `pitSide` (left/right of travel).
+- **HUD / apps** — Quick-Pit HUD, mode HUDs (Drift / Time Attack / Drag), G-Meter app
+  and heading-up minimap option.
+- **Assists** — `ASSIST_PRESETS` in `src/core/settings.js` is the single source of
+  truth for Gamer / Racer / Pro / Custom, imported by setup and settings instead of
+  per-screen copies.
+- **W6 QA / docs** — `scripts/qa.mjs` adds a `node --check` syntax pass over every
+  `.js` file in `src/` and `tests/` and platform-aware host browser discovery (Chrome,
+  Edge, Chromium under Program Files, Program Files (x86) and LocalAppData on Windows;
+  macOS `/Applications`; Linux system paths), leaving `--no-screenshots` fast and the
+  `/web-ac/` probes, import resolution, pure-module and traversal checks intact.
+  `tests/smoke.test.js` keeps the original 8 tests and adds 2: GLB manifest integrity
+  (every roster car mapped, mapped paths exist under `assets/cars/`, valid `glTF` binary
+  magic/length) and Node pure-data imports of `modes.js`, `career.js` and
+  `specialEvents.js` (10 smoke tests total). `README.md` refreshed for the 24-car /
+  25-model roster, 9 elevated circuits, modes and controls.
+- **W7 cross-model review fixes** — fixed `_checkLapAndFinish()` `ReferenceError: drag is not defined` (`src/core/game.js`); updated live `e.x`/`e.z` and pre-scorer unwrapped circuit drag distance tracking (`src/race/director.js`); routed career `time-attack` to `timeattack` with explicit provisional medals for unverified targets (`src/ui/menu.js`, `src/race/director.js`, `src/core/game.js`); fixed qualifying `Next Session (Race)` handoff (`gridOrder` + player `gridPosition`, removed `.length >= 1` guard) (`src/ui/results.js`, `src/core/game.js`); synced `director.modeState.calibrated` from `TimeAttackScorer` and updated HUD `CAL` gate (`src/race/director.js`, `src/ui/hud.js`); restricted position medals and championship points to finished career championship races using the series scale with per-event deduplication (`src/race/director.js`, `src/core/game.js`, `src/ui/results.js`); restarted stopped engine audio on `resume()`, preserved `{ y, grade }` across all `vehicle.reset()` sites, projected longitudinal slope gravity onto vehicle heading (`src/physics/vehicle.js`), and removed duplicate Quick-Pit callbacks in `src/ui/hud.js`. Verified by `tests/regression.test.js` (224/224 tests pass), `scripts/qa.mjs --no-screenshots` (10 pass, 0 fail), and headless Chrome `/web-ac/` E2E (0 console/page/HTTP errors).

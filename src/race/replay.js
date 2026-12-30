@@ -15,23 +15,25 @@
 //   const { t, states, ended } = player.update(dt); // dt = real seconds
 //   player.seek(42.5); player.setSpeed(0.5); player.pause();
 //
-// AC transport model (recon/modes/replay-photo-dlc.md): 0.1x slow-motion to
-// 5x fast-forward, rewind as negative speed (Ctrl+D/F cycle 2x -> 5x),
-// green lap markers with prev/next-lap jumps (lap start - 2 s lead), and
-// prev/next/player car focus. Recorder is auto-record friendly: opt-in
-// circular buffer overwrites the oldest frames like AC's session replay,
-// otherwise recording truncates at the cap. Either way memory is hard-
-// bounded by duration, frame count, car count AND an estimated byte budget,
-// whichever binds first; the player decimates oversized foreign data to the
-// same budget instead of trusting it.
+// AC transport model (recon/modes/replay-photo-dlc.md): slow-motion to
+// fast-forward, rewind as negative speed; discrete UI transport rates are
+// 0.25, 0.5, 1, 2, 4 (REPLAY_SPEEDS), while setSpeed() also accepts AC's
+// 0.1x slow-motion floor and 5x fast-forward ceiling. Green lap markers with
+// prev/next-lap jumps (lap start - 2 s lead), prev/next/player car focus.
+// Recorder is auto-record friendly: opt-in circular buffer overwrites the
+// oldest frames like AC's session replay, otherwise recording truncates at
+// the cap. Either way memory is hard-bounded by duration, frame count, car
+// count AND an estimated byte budget, whichever binds first; the player
+// decimates oversized foreign data to the same budget instead of trusting it.
 //   recorder.markLap(tSec, carIndex);  // or auto-detected from state.lap
 //   player.seekNextLap(); player.rewind(); player.nextCar();
 //
 // Recorded frame shape (compact plain arrays, JSON-safe):
 //   { t, cars: [ [x, z, heading, speedKmh, gear, rpm,
-//                 steeringAngle, throttle, brake], ... ] }
+//                 steeringAngle, throttle, brake, y], ... ] }
 // Times are seconds relative to the first stored frame (which is t = 0),
 // whatever clock the caller fed record() — race time, performance-based, etc.
+// y is elevation in metres (default 0; older 9-field frames load as y = 0).
 //
 // Input states are contract vehicle states; throttle/brake are read from
 // state.throttle / state.brake, falling back to state.input.* /
@@ -62,7 +64,7 @@ export const REPLAY_MAX_SECONDS = 1800; // 30 minutes
 export const REPLAY_MIN_SPEED = 0.1; // AC slow-motion floor
 export const REPLAY_MAX_SPEED = 5; // AC fast-forward / rewind ceiling
 /** Discrete transport rates for stepSpeed()/UI buttons (sign = direction). */
-export const REPLAY_SPEEDS = Object.freeze([0.1, 0.25, 0.5, 1, 2, 5]);
+export const REPLAY_SPEEDS = Object.freeze([0.25, 0.5, 1, 2, 4]);
 export const REPLAY_MAX_CARS = 64;
 export const REPLAY_MAX_FRAMES = 360000; // 5 h at 20 Hz, before byte budget
 export const REPLAY_MAX_BYTES = 128 * 1024 * 1024; // estimated, see below
@@ -79,7 +81,8 @@ const F_RPM = 5;
 const F_STEERING = 6;
 const F_THROTTLE = 7;
 const F_BRAKE = 8;
-const FIELD_COUNT = 9;
+const F_Y = 9; // elevation (m), appended after the original 9-field layout
+const FIELD_COUNT = 10;
 
 const TYRE_RADIUS_M = 0.33;
 const TAU = Math.PI * 2;
@@ -201,18 +204,22 @@ function sanitizeMarkers(raw, origin, duration) {
 }
 
 /**
- * Coerce one car (contract state object, or an already-compact 9-array) into
- * a compact recorded array. An unusable pose (non-finite x/z/heading) falls
- * back to `prev` (the car's last recorded array) or zeros, so one bad frame
- * never poisons the replay with NaNs; secondary fields default to 0.
+ * Coerce one car (contract state object, or an already-compact 10-array /
+ * legacy 9-array) into a compact recorded array. An unusable pose (non-finite
+ * x/z/heading) falls back to `prev` (the car's last recorded array) or zeros,
+ * so one bad frame never poisons the replay with NaNs; secondary fields
+ * default to 0. y elevation defaults to 0 (or the previous frame's y when a
+ * legacy frame without y is appended to a newer recording).
  */
 function sanitizeCar(raw, prev) {
-  let x, z, heading, speedKmh, gear, rpm, steering, throttle, brake;
+  let x, z, heading, speedKmh, gear, rpm, steering, throttle, brake, y;
   if (Array.isArray(raw)) {
     [x, z, heading, speedKmh, gear, rpm, steering, throttle, brake] = raw;
+    y = raw[F_Y];
   } else if (raw && typeof raw === 'object') {
     x = raw.x;
     z = raw.z;
+    y = raw.y;
     heading = raw.heading;
     speedKmh = raw.speedKmh;
     if (!isFiniteNumber(speedKmh) && isFiniteNumber(raw.vx) && isFiniteNumber(raw.vz)) {
@@ -233,7 +240,9 @@ function sanitizeCar(raw, prev) {
     x = prev[F_X];
     z = prev[F_Z];
     heading = prev[F_HEADING];
+    if (!isFiniteNumber(y)) y = prev[F_Y];
   }
+  if (!isFiniteNumber(y)) y = prev ? prev[F_Y] : 0;
   return [
     roundTo(x, 3),
     roundTo(z, 3),
@@ -244,6 +253,7 @@ function sanitizeCar(raw, prev) {
     isFiniteNumber(steering) ? roundTo(clamp(steering, -TAU, TAU), 4) : 0,
     isFiniteNumber(throttle) ? roundTo(clamp(throttle, 0, 1), 3) : 0,
     isFiniteNumber(brake) ? roundTo(clamp(brake, 0, 1), 3) : 0,
+    roundTo(clamp(y, -500, 5000), 3),
   ];
 }
 
@@ -1064,14 +1074,20 @@ export class ReplayPlayer {
     return this._speed;
   }
 
-  /** Step through REPLAY_SPEEDS (keeping direction); dir >= 0 faster. */
+  /**
+   * Step through REPLAY_SPEEDS (keeping direction); dir >= 0 faster.
+   * Stays inside the discrete transport rates (0.25, 0.5, 1, 2, 4) and
+   * clamps at the ends instead of jumping to an off-list rate.
+   */
   stepSpeed(dir = 1) {
     const mag = Math.abs(this._speed);
     let target;
     if (dir >= 0) {
-      target = REPLAY_SPEEDS.find((s) => s > mag + EPS) ?? REPLAY_MAX_SPEED;
+      target = REPLAY_SPEEDS.find((s) => s > mag + EPS)
+        ?? REPLAY_SPEEDS[REPLAY_SPEEDS.length - 1];
     } else {
-      target = [...REPLAY_SPEEDS].reverse().find((s) => s < mag - EPS) ?? REPLAY_MIN_SPEED;
+      target = [...REPLAY_SPEEDS].reverse().find((s) => s < mag - EPS)
+        ?? REPLAY_SPEEDS[0];
     }
     return this.setSpeed((this._speed < 0 ? -1 : 1) * target);
   }
@@ -1113,8 +1129,8 @@ export class ReplayPlayer {
    *
    * @returns {{ t: number, ended: boolean, playing: boolean, speed: number,
    *   progress: number, focusIndex: number, states: Array<{
-   *   x, z, heading, speedKmh, gear, rpm, steeringAngle, throttle, brake,
-   *   wheelSpin: number[], vx, vz }> }}
+   *   x, y, z, heading, speedKmh, gear, rpm, steeringAngle, throttle, brake,
+   *   wheelSpin: number[], vx, vy, vz }> }}
    */
   update(dt) {
     if (this._playing && isFiniteNumber(dt) && dt > 0) {
@@ -1223,23 +1239,29 @@ export class ReplayPlayer {
       const speedKmh = lerp(ca[F_SPEED_KMH], cb[F_SPEED_KMH], ef);
 
       let x;
+      let y;
       let z;
       let vx;
+      let vy;
       let vz;
       if (seg >= 0 && span > EPS && !teleport) {
         // Hermite with finite-difference tangents from neighbouring frames
         // (falling back to the segment velocity at the ends / teleports).
         const segVx = (cb[F_X] - ca[F_X]) / span;
+        const segVy = (cb[F_Y] - ca[F_Y]) / span;
         const segVz = (cb[F_Z] - ca[F_Z]) / span;
         let mAx = segVx;
+        let mAy = segVy;
         let mAz = segVz;
         let mBx = segVx;
+        let mBy = segVy;
         let mBz = segVz;
         const cp = prevFrame && prevFrame.cars[i];
         if (cp && !isTeleport(cp, ca, a.t - prevFrame.t)) {
           const dt = b.t - prevFrame.t;
           if (dt > EPS) {
             mAx = (cb[F_X] - cp[F_X]) / dt;
+            mAy = (cb[F_Y] - cp[F_Y]) / dt;
             mAz = (cb[F_Z] - cp[F_Z]) / dt;
           }
         }
@@ -1248,14 +1270,18 @@ export class ReplayPlayer {
           const dt = nextFrame.t - a.t;
           if (dt > EPS) {
             mBx = (cn[F_X] - ca[F_X]) / dt;
+            mBy = (cn[F_Y] - ca[F_Y]) / dt;
             mBz = (cn[F_Z] - ca[F_Z]) / dt;
           }
         }
         [x, vx] = hermite(ca[F_X], cb[F_X], limitTangent(mAx, segVx), limitTangent(mBx, segVx), f, span);
+        [y, vy] = hermite(ca[F_Y], cb[F_Y], limitTangent(mAy, segVy), limitTangent(mBy, segVy), f, span);
         [z, vz] = hermite(ca[F_Z], cb[F_Z], limitTangent(mAz, segVz), limitTangent(mBz, segVz), f, span);
       } else {
         x = lerp(ca[F_X], cb[F_X], ef);
+        y = lerp(ca[F_Y], cb[F_Y], ef);
         z = lerp(ca[F_Z], cb[F_Z], ef);
+        vy = 0;
         if (
           !teleport &&
           velSpan > EPS &&
@@ -1265,6 +1291,7 @@ export class ReplayPlayer {
         ) {
           vx = (velB.cars[i][F_X] - velA.cars[i][F_X]) / velSpan;
           vz = (velB.cars[i][F_Z] - velA.cars[i][F_Z]) / velSpan;
+          vy = (velB.cars[i][F_Y] - velA.cars[i][F_Y]) / velSpan;
         } else {
           // Single frame / teleport: velocity from heading + recorded speed.
           const vf = ((gear < 0 ? -1 : 1) * speedKmh) / 3.6;
@@ -1278,6 +1305,7 @@ export class ReplayPlayer {
 
       states[i] = {
         x,
+        y,
         z,
         heading,
         speedKmh,
@@ -1288,6 +1316,7 @@ export class ReplayPlayer {
         brake: lerp(ca[F_BRAKE], cb[F_BRAKE], ef),
         wheelSpin: [spin, spin, spin, spin],
         vx,
+        vy,
         vz,
       };
     }

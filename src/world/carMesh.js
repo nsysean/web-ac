@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import * as parts from './carMeshParts.js';
 import * as cockpitModule from './cockpit.js';
 import * as carModel from './carModel.js';
+import { attachRealCarModel } from './carAssetLoader.js';
 
 // ---------------------------------------------------------------- helpers
 
@@ -913,6 +914,10 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   ud.setCockpitVisible = (v) => { if (ud.cockpit) ud.cockpit.visible = !!v; };
   ud.setHeadlights(!!opts.headlights); // normalise lens emissive from birth
 
+  if (!body.usedModel && !opts.proceduralOnly && !carDef.noModel) {
+    try { attachRealCarModel(root, normDef, colorHex ?? color); } catch { /* procedural fallback stays visible */ }
+  }
+
   return root;
 }
 
@@ -1023,7 +1028,13 @@ export function syncCarMesh(group, state, dt) {
       // Nose -Z: forward roll is rotation.x DECREASING (top of tyre moves
       // toward -Z). Physics wheelSpin is + forwards, hence -=. The old +=
       // rolled every wheel backwards relative to travel.
-      w.rotation.x -= clamp(spin, -450, 450) * step;
+      const dSpin = clamp(spin, -450, 450) * step;
+      w.rotation.x -= dSpin;
+      const gw = Array.isArray(ud.glbWheels) ? ud.glbWheels[i] : null;
+      if (gw && gw !== w) {
+        gw.rotation.x -= dSpin;
+        if (i < 2) gw.rotation.y = -steer;
+      }
     }
   }
 
@@ -1084,6 +1095,7 @@ export function syncCarMesh(group, state, dt) {
 /** Free geometries/materials/textures owned by a built car group. */
 export function disposeCarMesh(group) {
   if (!group) return;
+  if (group.userData) group.userData.disposed = true;
   const blobTextures = new Set(blobCache.values());
   const disposedGeo = new Set();
   const disposedMat = new Set();
@@ -1092,16 +1104,16 @@ export function disposeCarMesh(group) {
     if (!g || disposedGeo.has(g)) return;
     disposedGeo.add(g);
     // Model geometries are clone-shared with the template: never free them.
-    if (g.userData && g.userData.__sharedGeometry) return;
+    if (g.userData && (g.userData.shared || g.userData.__sharedGeometry)) return;
     g.dispose();
   };
   const disposeMat = (m) => {
     if (!m || disposedMat.has(m)) return;
     disposedMat.add(m);
     // Static upgraded materials are cached across every car on the grid.
-    if (m.userData && m.userData.__sharedMaterial) return;
+    if (m.userData && (m.userData.shared || m.userData.__sharedMaterial)) return;
     const map = m.map;
-    if (map && !blobTextures.has(map) && !(map.userData && map.userData.__shared)
+    if (map && !blobTextures.has(map) && !(map.userData && (map.userData.shared || map.userData.__shared))
         && !disposedTex.has(map)) {
       disposedTex.add(map);
       try { map.dispose(); } catch { /* ignore */ }

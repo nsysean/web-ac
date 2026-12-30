@@ -15,12 +15,15 @@
 // 'race') selects an intensity preset; setIntensity(0..1) overrides live.
 //
 // Design: ~112 BPM, 4/4, a four-bar Am9 - Fmaj7 - Cmaj7 - Gadd9 progression
-// (original voicings), soft detuned pad, pulsing bass, plucked arpeggio with a
-// dotted-eighth echo, generated-impulse reverb send, and noise/osc percussion
-// (kick, hats, clap) that only enters as intensity rises. A lookahead
-// scheduler (100 ms timer, notes scheduled ~0.25 s ahead) keeps timing tight
-// without busy-waiting. Start/stop are idempotent; stop fades out, then
-// disconnects the whole graph and stops every tracked voice.
+// (original voicings), soft detuned pad (with a quiet octave shimmer), pulsing
+// bass, plucked arpeggio with a dotted-eighth echo, generated-impulse reverb
+// send, and noise/osc percussion (kick, hats, clap) that only enters as
+// intensity rises. A lookahead scheduler (100 ms timer, notes scheduled
+// ~0.25 s ahead) keeps timing tight without busy-waiting. Start/stop are
+// idempotent; start() fades in linearly from exact zero, stop() holds the
+// current automated value and fades linearly to exact zero before
+// disconnecting the graph and stopping every tracked voice. The in-graph
+// compressor and modest output ceiling keep the mix clip-free.
 
 import { getAudioContext, musicGain, masterGain, unlockAudio } from './audioContext.js';
 
@@ -59,7 +62,8 @@ function resolveAudio() {
   try {
     const ctx = getAudioContext();
     if (!ctx || typeof ctx.createGain !== 'function') return null;
-    const dest = musicGain() || masterGain() || ctx.destination;
+    const bus = musicGain() || masterGain();
+    const dest = bus && (!bus.context || bus.context === ctx) ? bus : ctx.destination;
     return { ctx, dest };
   } catch { return null; }
 }
@@ -67,7 +71,9 @@ function resolveAudio() {
 export class Music {
   constructor(options = {}) {
     this._bpm = Math.min(160, Math.max(60, Number(options?.bpm) || 112));
-    this._volume = options?.volume === undefined ? 0.55 : clamp01(options.volume);
+    // Subsystem trim defaults to 1.0: user music/master levels live on the
+    // shared audioContext buses, so volume is never attenuated twice.
+    this._volume = options?.volume === undefined ? 1.0 : clamp01(options.volume);
     this._intensity = options?.intensity === undefined ? 0.15 : clamp01(options.intensity);
     this._intensityCurrent = this._intensity; // smoothed, drives note density
     this._mode = 'menu';
@@ -111,13 +117,18 @@ export class Music {
     this._ctx = ctx;
     this._generation++; // cancel any pending cleanup from a previous stop()
     if (this._cleanupTimer) { clearTimeout(this._cleanupTimer); this._cleanupTimer = null; }
-    this._teardownGraph(); // in case a fade-out graph is still hanging around
+    // A graph still fading from an earlier stop() is retired smoothly (quick
+    // fade, detached from instance fields) instead of cut off at a non-zero
+    // gain, so a rapid stop()->start() never clicks.
+    this._retireCurrentGraph();
 
     try {
       const now = ctx.currentTime;
       const out = ctx.createGain();          // user volume + fade in/out
-      out.gain.setValueAtTime(0.0001, now);
-      out.gain.exponentialRampToValueAtTime(Math.max(0.0002, this._targetGain()), now + 1.4);
+      // Linear fade from exact zero to the modest ceiling: no click, no
+      // exponential "almost zero" residual when volume is 0.
+      out.gain.setValueAtTime(0, now);
+      out.gain.linearRampToValueAtTime(this._targetGain(), now + 1.2);
       out.connect(dest);
 
       const comp = ctx.createDynamicsCompressor(); // gentle glue, keeps peaks polite
@@ -171,35 +182,52 @@ export class Music {
     }
   }
 
-  // Idempotent. Fades out smoothly, then disconnects everything.
-  stop() {
-    if (!this._playing && !this._nodes) return;
+  /**
+   * Idempotent. Holds the output at its current automated value, fades
+   * linearly to exact zero (default 0.7 s), then disconnects everything.
+   */
+  stop(fadeSeconds = 0.7) {
+    if (!this._playing) return;
     this._playing = false;
     if (this._timer) { clearInterval(this._timer); this._timer = null; }
     const gen = ++this._generation;
     const ctx = this._ctx, nodes = this._nodes;
-    if (ctx && nodes) {
+    const fade = Math.max(0.08, Number.isFinite(fadeSeconds) ? fadeSeconds : 0.7);
+    if (ctx && nodes && nodes.out) {
       try {
+        const g = nodes.out.gain;
         const now = ctx.currentTime;
-        nodes.out.gain.cancelScheduledValues(now);
-        nodes.out.gain.setValueAtTime(Math.max(0.0002, nodes.out.gain.value), now);
-        nodes.out.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+        if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(now);
+        else {
+          const v = g.value;
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(v, now);
+        }
+        g.linearRampToValueAtTime(0, now + fade);
       } catch { /* already gone */ }
     }
     if (this._cleanupTimer) clearTimeout(this._cleanupTimer);
     this._cleanupTimer = setTimeout(() => {
       this._cleanupTimer = null;
       if (gen === this._generation) this._teardownGraph();
-    }, 800);
+    }, fade * 1000 + 100);
   }
 
   setVolume(v) {
-    this._volume = clamp01(v);
+    const next = clamp01(v);
+    if (next === this._volume) return; // never disturb an in-progress fade-in
+    this._volume = next;
     if (this._playing && this._ctx && this._nodes) {
       try {
+        const g = this._nodes.out.gain;
         const now = this._ctx.currentTime;
-        this._nodes.out.gain.cancelScheduledValues(now);
-        this._nodes.out.gain.setTargetAtTime(Math.max(0.0002, this._targetGain()), now, 0.12);
+        if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(now);
+        else {
+          const cur = g.value;
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(cur, now);
+        }
+        g.setTargetAtTime(this._targetGain(), now, 0.12);
       } catch { /* ignore */ }
     }
   }
@@ -228,7 +256,7 @@ export class Music {
 
   // ---- internals -----------------------------------------------------------
 
-  _targetGain() { return Math.pow(this._volume, 1.5) * 0.38; } // modest ceiling
+  _targetGain() { return Math.pow(this._volume, 1.5) * 0.34; } // modest ceiling, clip-safe
   _filterHz() { return 750 * Math.pow(9, this._intensity); }    // ~750 Hz -> ~6.8 kHz
 
   _applyIntensity(now, instant) {
@@ -263,6 +291,46 @@ export class Music {
       }
       this._nodes = null;
     }
+  }
+
+  /**
+   * Detach the current graph and retire it without a click: ramp its output
+   * to zero over ~40 ms, then stop its voices and disconnect its nodes. The
+   * new graph gets fresh `_nodes`/`_voices` containers immediately.
+   */
+  _retireCurrentGraph() {
+    const nodes = this._nodes;
+    const voices = this._voices;
+    this._nodes = null;
+    this._voices = new Set();
+    if (!nodes) {
+      for (const src of voices) { try { src.stop(); } catch { /* done */ } }
+      voices.clear();
+      return;
+    }
+    const cleanup = () => {
+      for (const src of voices) { try { src.stop(); } catch { /* done */ } }
+      voices.clear();
+      for (const node of Object.values(nodes)) { try { node?.disconnect(); } catch { /* ignore */ } }
+    };
+    const ctx = this._ctx;
+    let delay = 0;
+    if (ctx && nodes.out) {
+      try {
+        const g = nodes.out.gain;
+        const now = ctx.currentTime;
+        if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(now);
+        else {
+          const v = g.value;
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(v, now);
+        }
+        g.linearRampToValueAtTime(0, now + 0.04);
+        delay = 70;
+      } catch { delay = 0; }
+    }
+    if (delay > 0 && typeof setTimeout === 'function') setTimeout(cleanup, delay);
+    else cleanup();
   }
 
   _noise(ctx) {
@@ -339,7 +407,7 @@ export class Music {
         osc.frequency.value = midiHz(m);
         osc.detune.value = detune;
         const g = ctx.createGain();
-        const peak = 0.028;
+        const peak = 0.022;
         g.gain.setValueAtTime(0.0001, t);
         g.gain.exponentialRampToValueAtTime(peak, t + Math.min(0.9, barDur * 0.4));
         g.gain.setValueAtTime(peak, t + barDur * 0.75);
@@ -348,6 +416,20 @@ export class Music {
         if (n.reverb) { try { g.connect(n.reverb); } catch { /* ignore */ } }
         osc.start(t); osc.stop(t + barDur + 0.8);
       }
+      // Quiet octave shimmer: a single sine an octave up with a slow swell,
+      // mostly fed to the reverb for a soft atmospheric halo over the pad.
+      const shim = ctx.createOscillator();
+      shim.type = 'sine';
+      shim.frequency.value = midiHz(m + 12);
+      const sg = ctx.createGain();
+      const sPeak = 0.0065;
+      sg.gain.setValueAtTime(0.0001, t);
+      sg.gain.exponentialRampToValueAtTime(sPeak, t + Math.min(1.4, barDur * 0.5));
+      sg.gain.setValueAtTime(sPeak, t + barDur * 0.7);
+      sg.gain.exponentialRampToValueAtTime(0.0001, t + barDur + 0.9);
+      this._voice(shim, sg, n.pad);
+      if (n.reverb) { try { sg.connect(n.reverb); } catch { /* ignore */ } }
+      shim.start(t); shim.stop(t + barDur + 1.0);
     }
   }
 
