@@ -92,3 +92,17 @@ edits only; if a file is hot (mtime <2 min or claimed), wait or fix around it an
 | fast-circuit (11/15) R3 | src/data/tracks.js Monza + src/world/track.js Monza + src/world/scenery.js Monza + qa/reviewers/fast-circuit/* | round3 drive iter2/3, fix top visual mismatches, AI lap verify | 06:51 |
 | loading-countdown R3 (6/15) | src/core/game.js + src/race/director.js + src/ui/hud.js lights + qa/reviewers/loading-countdown/* | round3 iter2/3 verify pin/handbrake launch fwd, loading/grid/lights, fix mismatches | 06:52 |
 | cockpit (9/15) R3 | src/world/cockpit.js + src/core/cameras.js cockpit only | round3 iter2/3/4 per-class eye/dash/wheel/LCD framing vs perf5 bodywork occlusion | 06:51 |
+
+## ROUND 2 (30 Dec 09:57 HKT, Cosmic "Keep going") — coordinator owns git, workers never git
+| Team | Files | Scope |
+|---|---|---|
+| T1 car-identity | src/data/cars.js (dims), src/world/carMesh.js, carMeshParts.js, carModel.js | per-car silhouettes, GLB gating, black-box removal |
+| T2 verification | qa/round2/verify/* + narrow fixes claimed per agent | settings/setup/circuits/showroom-esc/blue-flag/full AI race shots |
+| T3 cockpit | src/world/cockpit.js, src/core/cameras.js (cockpit/glance) | wheel height, dials, mirrors/halo, seat/glance keys |
+| T4 tracks | src/data/tracks.js, src/world/track.js, scenery.js | elevation, widths/kerbs, +new layouts |
+| T5 hud | src/ui/apps.js, hud.js, minimap.js, deltaBar.js | app bar/desktops, missing apps, PB trace, splash |
+| T6 setup-pits | src/ui/setupScreen.js (new), src/physics/setup.js (new), director.js pit/penalty, game.js wiring section | car setup + pit stops |
+| T7 modes | src/race/modes.js (new), src/data/career.js (new), menu.js mode entries, results.js | drift/time-attack/drag/special/career |
+| T8 breadth | src/data/cars.js roster, settingsScreen.js, settings.js schema | more cars, ~110 settings rows |
+| T9 menu-cm | src/ui/menu.js, select.js layout, ui.css | home tiles, Drive strip, 5-col Quick Drive |
+| T10 drive-perf | drivetrain.js/vehicle.js gear, environment.js sky, boot audit | gear-stuck, AI laps, countdown sync, perf |
