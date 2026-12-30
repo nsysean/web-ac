@@ -4,3 +4,19 @@
 [harness] RAM gate: 163MiB available < 200MiB, waiting…
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
 [0s] booted true errors []
+[18s] quality set to low
+[18s] startRace SPA-CLEAR {"mode":"race","trackId":"spa-francorchamps","opponents":5,"timeOfDay":"noon","weather":"clear","weatherPreset":"clear","timeClock":13}
+[52s] SPA-CLEAR-DUMP {"track":"spa-francorchamps","lengthM":7005,"width":12,"state":"countdown","phase":"countdown","entries":6,"quality":"low","config":{"mode":"race","timeOfDay":"noon","weather":"clear","weatherPreset":"clear","timeClock":13},"env":{"preset":"clear","coarse":"clear","clock":13,"fog":0.0006,"rain":0,"grip":"0.980","headlightsNeeded":false,"hlFactor":0,"sunEl":62,"isNight":false},"headlightsOn":false,"spotI":[0,0],"player":{"kmh":0,"x":248,"z":-699},"scenery":{"theme":"forest","profile":"spa","qualityScale":0.16,"corners":8,"pitBuilding":true,"mainGrandstand":true,"crowd":711,"cornerGrandstands":2,"billboards":8,"adBoards":6,"marshalPosts":13,"floodlights":2,"tyreStackTyres":380,"spectatorBanks":3,"footbridges":0,"bankCrowd":122,"forestWallTrees":271,"mistBands":3,"stream":0,"houses":0,"pond":0,"trees":211,"bushes":44,"hedges":37,"tufts":67,"flowers":24,"rocks":27,"hills":18,"mountains":0,"treeline":61,"blimp":0,"grass":3000},"corners":["La Source@0.043:R130deg","Eau Rouge-Raidillon@0.12:R21deg","Kemmel Straight@0.22:R3deg","Les Combes@0.307:L84deg","Bruxelles@0.405:R46deg","Pouhon@0.541:L40deg","Fagnes@0.625:L43deg","Campus@0.698:R25deg","Blanchimont@0.816:L21deg","Bus Stop@0.921:L85deg"]}
+[112s] shot FAILED spa-grid Error: shot cap 60s
+[112s] stop spa-pit-straight progress=0.995 {"x":247,"z":-702,"heading":1.57,"curvature":0}
+[150s] shot ok spa-pit-straight
+[150s] stop spa-la-source-approach progress=0.028 {"x":478,"z":-703,"heading":1.55,"curvature":-0.0001}
+[177s] shot ok spa-la-source-approach
+[177s] stop spa-la-source progress=0.043 {"x":574,"z":-677,"heading":2.67,"curvature":0.0214}
+[208s] shot ok spa-la-source
+[208s] stop spa-eau-rouge progress=0.1 {"x":666,"z":-387,"heading":1.8,"curvature":0.001}
+[234s] shot ok spa-eau-rouge
+[234s] stop spa-raidillon-kemmel progress=0.125 {"x":835,"z":-342,"heading":2.02,"curvature":0.0029}
+[261s] shot ok spa-raidillon-kemmel
+[261s] startRace BRANDS-CLEAR {"mode":"race","trackId":"brands-hatch-indy","opponents":5,"timeOfDay":"noon","weather":"clear","weatherPreset":"clear","timeClock":13}
+[281s] BRANDS-CLEAR-DUMP {"track":"brands-hatch-indy","lengthM":1929,"width":11,"state":"countdown","phase":"countdown","entries":6,"quality":"low","config":{"mode":"race","timeOfDay":"noon","weather":"clear","weatherPreset":"clear","timeClock":13},"env":{"preset":"clear","coarse":"clear","clock":13,"fog":0.0006,"rain":0,"grip":"0.980","headlightsNeeded":false,"hlFactor":0,"sunEl":62,"isNight":false},"headlightsOn":false,"spotI":[0,0],"player":{"kmh":0,"x":-64,"z":-196},"scenery":{"theme":"parkland","profile":"brands","qualityScale":0.16,"corners":8,"pitBuilding":true,"mainGrandstand":true,"crowd":340,"cornerGrandstands":1,"billboards":9,"adBoards":6,"marshalPosts":5,"floodlights":1,"tyreStackTyres":220,"spectatorBanks":4,"footbridges":0,"bankCrowd":121,"houses":0,"pond":0,"trees":103,"bushes":63,"hedges":30,"tufts":96,"flowers":24,"rocks":27,"hills":18,"mountains":0,"treeline":40,"blimp":0,"grass":3000},"corners":["Paddock Hill Bend@0.16:R51deg","Druids@0.42:R70deg","Graham Hill Bend@0.51:L7deg","Cooper Straight@0.57:R17deg","Surtees@0.617:L1deg","Clearways@0.72:R68deg","Clark Curve@0.91:R40deg"]}

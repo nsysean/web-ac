@@ -1,5 +1,164 @@
-[harness] RAM gate: 186MiB available < 200MiB, waiting…
-[harness] RAM gate: 186MiB available < 200MiB, waiting…
-[harness] RAM gate: 192MiB available < 200MiB, waiting…
-[harness] RAM gate: 163MiB available < 200MiB, waiting…
-[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+shot qa/round2/verify/race-setup/01-menu.png
+click Quick -> null
+BEFORE {
+ "panel": null,
+ "scroll": null,
+ "labels": [],
+ "controls": [],
+ "penalties": null,
+ "go": null,
+ "summary": null
+}
+scroll0 null
+shot qa/round2/verify/race-setup/02-setup-top.png
+scrollMid null
+shot retry qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot retry qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot retry qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot FAILED qa/round2/verify/race-setup/03-setup-mid.png
+scrollBot null
+shot retry qa/round2/verify/race-setup/04-setup-bottom.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot retry qa/round2/verify/race-setup/04-setup-bottom.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot retry qa/round2/verify/race-setup/04-setup-bottom.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot FAILED qa/round2/verify/race-setup/04-setup-bottom.png
+STEPS [
+ {
+  "role": "ai-strength",
+  "missing": true
+ },
+ {
+  "role": "ai-variation",
+  "missing": true
+ },
+ {
+  "role": "ai-aggression",
+  "missing": true
+ },
+ {
+  "role": "ai-aggression-variation",
+  "missing": true
+ },
+ {
+  "role": "grid-type",
+  "missing": true,
+  "info": null
+ },
+ {
+  "role": "grip",
+  "missing": true,
+  "info": null
+ },
+ {
+  "role": "air-temp",
+  "missing": true
+ },
+ {
+  "role": "wind",
+  "missing": true
+ },
+ {
+  "role": "wind-dir",
+  "missing": true,
+  "info": null
+ }
+]
+AFTER {
+ "panel": null,
+ "scroll": null,
+ "labels": [],
+ "controls": [],
+ "penalties": null,
+ "go": null,
+ "summary": null
+}
+scroll0b null
+shot retry qa/round2/verify/race-setup/05-setup-changed-top.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot qa/round2/verify/race-setup/05-setup-changed-top.png
+scrollBotb null
+shot qa/round2/verify/race-setup/06-setup-changed-bottom.png
+click Go -> null
+poll 0 {"state":"menu","phase":null,"entries":0}
+poll 1 {"state":"menu","phase":null,"entries":0}
+poll 2 {"state":"menu","phase":null,"entries":0}
+poll 3 {"state":"menu","phase":null,"entries":0}
+poll 4 {"state":"menu","phase":null,"entries":0}
+poll 5 {"state":"menu","phase":null,"entries":0}
+poll 6 {"state":"menu","phase":null,"entries":0}
+poll 7 {"state":"menu","phase":null,"entries":0}
+poll 8 {"state":"menu","phase":null,"entries":0}
+poll 9 {"state":"menu","phase":null,"entries":0}
+poll 10 {"state":"menu","phase":null,"entries":0}
+poll 11 {"state":"menu","phase":null,"entries":0}
+poll 12 {"state":"menu","phase":null,"entries":0}
+poll 13 {"state":"menu","phase":null,"entries":0}
+poll 14 {"state":"menu","phase":null,"entries":0}
+poll 15 {"state":"menu","phase":null,"entries":0}
+poll 16 {"state":"menu","phase":null,"entries":0}
+poll 17 {"state":"menu","phase":null,"entries":0}
+poll 18 {"state":"menu","phase":null,"entries":0}
+poll 19 {"state":"menu","phase":null,"entries":0}
+poll 20 {"state":"menu","phase":null,"entries":0}
+poll 21 {"state":"menu","phase":null,"entries":0}
+poll 22 {"state":"menu","phase":null,"entries":0}
+poll 23 {"state":"menu","phase":null,"entries":0}
+poll 24 {"state":"menu","phase":null,"entries":0}
+poll 25 {"state":"menu","phase":null,"entries":0}
+poll 26 {"state":"menu","phase":null,"entries":0}
+poll 27 {"state":"menu","phase":null,"entries":0}
+poll 28 {"state":"menu","phase":null,"entries":0}
+poll 29 {"state":"menu","phase":null,"entries":0}
+shot qa/round2/verify/race-setup/07-grid.png
+shot qa/round2/verify/race-setup/08-grid-later.png
+RACE {
+ "state": "menu",
+ "phase": null,
+ "config": null,
+ "env": {
+  "clockHour": 19.5,
+  "weatherPreset": "clear",
+  "weather": "clear",
+  "gripPreset": "optimum",
+  "gripPercent": 100,
+  "ambientC": 26,
+  "windMs": 6,
+  "windDirDeg": 225
+ },
+ "entryCount": 0,
+ "entryCarIds": [],
+ "entries": [],
+ "skillRange": null,
+ "aggressionRange": null,
+ "directorPenalties": null,
+ "startRule": null,
+ "lastConfig": {
+  "mode": "race",
+  "carId": null,
+  "trackId": null,
+  "color": null,
+  "opponents": 11,
+  "laps": 5,
+  "timeOfDay": "noon",
+  "weather": "clear",
+  "timeClock": 14,
+  "weatherPreset": "midClear",
+  "startPos": "last",
+  "aiStrength": 90,
+  "aiVariation": 5,
+  "aiAggression": 50,
+  "aiAggressionVariation": 10,
+  "startRule": "driveThrough",
+  "windKmh": 16,
+  "windDirDeg": 225,
+  "gridType": "sameCar",
+  "penalties": "casual",
+  "qualiMinutes": 10,
+  "gripPreset": "fast",
+  "ambientC": 22
+ }
+}
+ERRORS []
+WARNINGS []
+RESULT_JSON {"steps":[{"role":"ai-strength","missing":true},{"role":"ai-variation","missing":true},{"role":"ai-aggression","missing":true},{"role":"ai-aggression-variation","missing":true},{"role":"grid-type","missing":true,"info":null},{"role":"grip","missing":true,"info":null},{"role":"air-temp","missing":true},{"role":"wind","missing":true},{"role":"wind-dir","missing":true,"info":null}],"errors":[],"booted":true,"clickQuick":null,"before":{"panel":null,"scroll":null,"labels":[],"controls":[],"penalties":null,"go":null,"summary":null},"penaltiesClick":null,"after":{"panel":null,"scroll":null,"labels":[],"controls":[],"penalties":null,"go":null,"summary":null},"clickGo":null,"stateAfterGo":{"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null},"race":{"state":"menu","phase":null,"config":null,"env":{"clockHour":19.5,"weatherPreset":"clear","weather":"clear","gripPreset":"optimum","gripPercent":100,"ambientC":26,"windMs":6,"windDirDeg":225},"entryCount":0,"entryCarIds":[],"entries":[],"skillRange":null,"aggressionRange":null,"directorPenalties":null,"startRule":null,"lastConfig":{"mode":"race","carId":null,"trackId":null,"color":null,"opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","timeClock":14,"weatherPreset":"midClear","startPos":"last","aiStrength":90,"aiVariation":5,"aiAggression":50,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gridType":"sameCar","penalties":"casual","qualiMinutes":10,"gripPreset":"fast","ambientC":22}},"warnings":[]}
+closed, lock released
+EXIT:0

@@ -53,8 +53,14 @@ async function setSelect(page, role, value) {
   return { role, want: value, before: info.before, after, options: info.options };
 }
 
+async function visibleButtons(page) {
+  return page.evaluate(() => [...document.querySelectorAll('button, [role="button"], a')]
+    .filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden')
+    .map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean));
+}
+
 async function safeShot(page, path) {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     try { await shot(page, path); console.log('shot', path); return true; }
     catch (e) { console.log('shot retry', path, String(e.message).slice(0, 80)); await sleep(2000); }
   }
@@ -97,9 +103,36 @@ try {
   out.booted = s.booted;
   console.log('booted', s.booted);
   await safeShot(s.page, `${dir}/01-menu.png`);
-  out.clickQuick = await realClickText(s.page, 'Quick Race') || await realClickText(s.page, 'Quick Drive');
-  console.log('click Quick ->', out.clickQuick);
-  await sleep(1500);
+  // T9 menu: start screen 2x2 -> Main Menu -> home -> Drive -> strip
+  // (Quick Race preselected) -> GO -> select/Quick Drive setup.
+  out.nav = [];
+  out.nav.push(['buttons@start', await visibleButtons(s.page)]);
+  out.nav.push(['Main Menu', await realClickText(s.page, 'Main Menu')]);
+  await sleep(1200);
+  out.nav.push(['buttons@home', await visibleButtons(s.page)]);
+  await safeShot(s.page, `${dir}/01b-home.png`);
+  out.nav.push(['Drive', await realClickText(s.page, 'Drive')]);
+  await sleep(1200);
+  out.nav.push(['buttons@drive', await visibleButtons(s.page)]);
+  await safeShot(s.page, `${dir}/01c-drive-strip.png`);
+  out.nav.push(['Quick Race strip', await realClickText(s.page, 'Quick Race')]);
+  await sleep(600);
+  out.nav.push(['GO', await realClickText(s.page, 'GO')]);
+  await sleep(2000);
+  console.log('NAV', JSON.stringify(out.nav, null, 1));
+  const hasPanel = await s.page.evaluate(() => Boolean(document.querySelector('.sel-setup')));
+  console.log('hasPanel', hasPanel);
+  if (!hasPanel) {
+    out.navFailButtons = await visibleButtons(s.page);
+    console.log('NAVFAIL buttons', JSON.stringify(out.navFailButtons));
+    await safeShot(s.page, `${dir}/01d-nav-fail.png`);
+    out.errors = s.errors; out.warnings = s.warnings?.slice(0, 20);
+    console.log('ERRORS', JSON.stringify(out.errors));
+    console.log('RESULT_JSON', JSON.stringify(out));
+    await s.close();
+    console.log('closed early (nav fail), lock released');
+    process.exit(0);
+  }
 
   out.before = await panelState(s.page);
   console.log('BEFORE', JSON.stringify(out.before, null, 1));
