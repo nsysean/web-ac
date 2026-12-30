@@ -1493,8 +1493,11 @@ function trackSvg(pts, orient) {
   // geometry is not consistently north-up (Monza z=south, Brands mirrored,
   // Spa long axis north-south), so orient the chip to the real circuit map
   // (Monza pit straight bottom, Spa La Source right, Brands Druids top-right).
+  const rad = typeof orient === 'number' ? orient * Math.PI / 180 : 0;
   const map = pts.map(([x, z]) =>
-    orient === 'flipZ' ? [x, -z] : orient === 'rot' ? [-z, x] : [x, z]);
+    orient === 'flipZ' ? [x, -z] : orient === 'rot' ? [-z, x]
+    : rad ? [x * Math.cos(rad) - z * Math.sin(rad), x * Math.sin(rad) + z * Math.cos(rad)]
+    : [x, z]);
   const xs = map.map((p) => p[0]); const zs = map.map((p) => p[1]);
   const minX = Math.min(...xs); const maxX = Math.max(...xs);
   const minZ = Math.min(...zs); const maxZ = Math.max(...zs);
@@ -1516,7 +1519,7 @@ function trackSvg(pts, orient) {
   d += ' Z';
   return `<svg viewBox="0 0 ${W} ${H}" class="sel-track-svg" aria-hidden="true" focusable="false">
     <path d="${d}" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>
-    <circle cx="${P[0][0].toFixed(1)}" cy="${P[0][1].toFixed(1)}" r="4.5"
+    <circle cx="${P[0][0].toFixed(1)}" cy="${P[0][1].toFixed(1)}" r="6.5"
       fill="#f83150" stroke="#101014" stroke-width="1"/>
   </svg>`;
 }
@@ -1735,22 +1738,22 @@ const CSS = `
 .sel-track-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
   gap:10px;align-content:start;min-height:170px}
 .sel-track{background:#1b1b20;border:3px solid transparent;border-radius:15px;
-  padding:12px;cursor:pointer}
+  padding:10px;cursor:pointer}
 .sel-track:hover{background:#202125}
 .sel-track.is-selected{border:3px solid #f83150;box-shadow:0 0 16px rgba(248,49,80,.4)}
-.sel-track-preview{position:relative;aspect-ratio:2/1;overflow:hidden;border-radius:12px;
+.sel-track-preview{position:relative;aspect-ratio:2.15/1;overflow:hidden;border-radius:12px;
   background:#17181c}
 .sel-preview-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sel-layout-badge{position:absolute;top:6px;left:6px;background:rgba(10,10,12,.72);
-  color:#fff;font-size:12.5px;padding:4px 10px;border-radius:999px}
+  color:#fff;font-size:11px;padding:3px 8px;border-radius:999px}
 .sel-outline-chip{position:absolute;right:6px;bottom:6px;width:48px;height:48px;
   background:rgba(12,12,14,.78);border-radius:10px;padding:5px}
 .sel-track-svg{width:100%;height:100%;display:block}
-.sel-track-name{font-size:16px;font-weight:600;color:#f2f2f5;margin-top:10px;
+.sel-track-name{font-size:14.5px;font-weight:600;color:#f2f2f5;margin-top:7px;letter-spacing:-.01em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sel-track-meta{font-size:13px;color:#9a9da5;margin-top:2px;
+.sel-track-meta{font-size:12px;color:#9a9da5;margin-top:2px;
   font-variant-numeric:tabular-nums}
-.sel-track-detail{flex:none;max-height:40%;overflow-y:auto;margin-top:10px;
+.sel-track-detail{flex:none;max-height:37%;overflow-y:auto;margin-top:10px;
   background:#17181c;border-radius:14px;padding:10px 12px;scrollbar-width:thin;
   scrollbar-color:#444 transparent}
 .sel-detail-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
@@ -1761,7 +1764,7 @@ const CSS = `
 .sel-stat-box{flex:1 1 40%;background:#101114;border-radius:10px;padding:8px 10px}
 .sel-stat-box span{display:block;font-size:11px;letter-spacing:.09em;
   text-transform:uppercase;color:#9a9da5}
-.sel-stat-box strong{font-size:22px;font-weight:600;color:#f2f2f5;
+.sel-stat-box strong{font-size:20px;font-weight:600;color:#f2f2f5;
   font-variant-numeric:tabular-nums}
 .sel-detail-section{font-size:11px;letter-spacing:.09em;text-transform:uppercase;
   color:#9a9da5;margin:14px 0 6px}

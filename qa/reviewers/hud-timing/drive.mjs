@@ -3,7 +3,9 @@
 import { launchGame, clickText, shot as rawShot, sleep, holdKeys, gameState } from '../harness.mjs';
 // Screenshot can protocol-timeout under SwiftShader load; retry once, never kill the session.
 const shot = async (page, path) => { try { return await rawShot(page, path); }
-  catch (e) { console.log('shot retry', path, String(e).slice(0, 80)); await sleep(2000); return rawShot(page, path); } };
+  catch (e) { console.log('shot retry', path, String(e).slice(0, 80)); await sleep(2000);
+    try { return await rawShot(page, path); }
+    catch (e2) { console.log('shot FAILED (continuing)', path, String(e2).slice(0, 80)); return null; } } };
 const iter = process.argv[2] || '1';
 const s = await launchGame();
 const probe = async (tag) => {
@@ -56,11 +58,11 @@ try {
   await s.page.keyboard.down('KeyW');
   await sleep(4000);
   await probe('early-lap');
-  await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-early.png`);
+  if (iter === '1') await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-early.png`);
   // gentle steering wiggle to stay roughly on track
   for (const k of ['KeyA', 'KeyD']) { await s.page.keyboard.down(k); await sleep(500); await s.page.keyboard.up(k); await sleep(3000); }
   await probe('driving');
-  await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-driving.png`);
+  if (iter === '1') await shot(s.page, `qa/reviewers/hud-timing/iter${iter}-driving.png`);
   await s.page.keyboard.up('KeyW');
   // --- seeded display-channel verification (labelled): best lap + elapsed => delta must show
   await s.page.evaluate(() => {

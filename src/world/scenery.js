@@ -162,14 +162,17 @@ const PROFILES = {
     flood: 0.12, billboards: 0.5, adBoards: 0.55, marshalM: 480, ground: 0.9,
     blimp: false,
     pitLen: 152, mainStand: 94, crowdAccent: 0.45, avenues: true, banking: true,
+    // Ordered by visual importance: quality tiers keep only the head of
+    // this list (medium/default qScale 0.35 keeps 2, high keeps 3), so
+    // Parabolica + Lesmo 1 must come first or they never render.
     stands: [
-      { match: 'rettifilo', width: 64, rows: 9, label: 'WEB-AC  •  FIRST CHICANE' },
-      { match: 'roggia', width: 52, rows: 8, label: 'WEB-AC  •  CANAL CHICANE' },
-      { match: 'ascari', width: 60, rows: 9, label: 'WEB-AC  •  ESSE COMPLEX' },
       { match: 'parabolica', width: 66, rows: 9, label: 'WEB-AC  •  PARABOLIC CURVE' },
       // Lesmo stands (recon deep): 34 outside Lesmo 1, 10-bis INSIDE Lesmo 2.
       { match: 'lesmo 1', width: 48, rows: 8, label: 'WEB-AC  •  LESMO' },
+      { match: 'rettifilo', width: 64, rows: 9, label: 'WEB-AC  •  FIRST CHICANE' },
+      { match: 'ascari', width: 60, rows: 9, label: 'WEB-AC  •  ESSE COMPLEX' },
       { match: 'lesmo 2', width: 40, rows: 7, label: 'WEB-AC  •  LESMO INTERNO', inside: true },
+      { match: 'roggia', width: 52, rows: 8, label: 'WEB-AC  •  CANAL CHICANE' },
     ],
     // No spectator bank at Curva Grande (no bowl there, recon deep T3);
     // grass bank only at Lesmo 1.

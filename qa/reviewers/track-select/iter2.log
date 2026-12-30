@@ -118,3 +118,33 @@ detail after Spa: Track Spa-Francorchamps Francorchamps, Belgium 7004 m · 24 pi
 click search field @ 842,71 ""
 shot retry qa/reviewers/track-select/iter2-search.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
 shot retry qa/reviewers/track-select/iter2-search.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+shot retry qa/reviewers/track-select/iter2-search.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+SHOT FAILED qa/reviewers/track-select/iter2-search.png
+after search brands, cards: brands-hatch-indy
+click sort btn @ 803,108 "Sort: Name ↑"
+after sort, order: spa-francorchamps,monza,brands-hatch-indy Sort: Length ↓
+shot retry qa/reviewers/track-select/iter2-sort.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+shot retry qa/reviewers/track-select/iter2-sort.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+shot retry qa/reviewers/track-select/iter2-sort.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+SHOT FAILED qa/reviewers/track-select/iter2-sort.png
+click Brands card @ 724,356 "2 layouts
+        
+    
+    
+  
+      
+      Brands Hatch In"
+shot retry qa/reviewers/track-select/iter2-brands-selected.png Protocol error (Page.captureScreenshot): Target closed
+shot retry qa/reviewers/track-select/iter2-brands-selected.png Protocol error (Page.captureScreenshot): Session closed. Most likely the page has been closed.
+shot retry qa/reviewers/track-select/iter2-brands-selected.png Protocol error (Page.captureScreenshot): Session closed. Most likely the page has been closed.
+SHOT FAILED qa/reviewers/track-select/iter2-brands-selected.png
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99
+                throw new Error(message(this));
+                      ^
+
+Error: Attempted to use detached Frame '9C16D36BE18B2D6640C30A3D8ABD66E1'.
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:99:23)
+    at CdpPage.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:809:39)
+    at file:///home/hatch/workspace/web-ac/qa/reviewers/track-select/drive.mjs:92:52
+
+Node.js v24.22.1

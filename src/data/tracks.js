@@ -34,7 +34,7 @@ export const TRACKS = [
     shortName: 'Monza', venue: 'Autodromo Nazionale Monza',
     country: 'Italy', city: 'Monza', folder: 'monza',
     lengthM: 5793, pitBoxes: 26, run: 'clockwise', layoutCount: 1,
-    tags: ['circuit', 'original', 'Italy'], outlineOrient: 'none',
+    tags: ['circuit', 'original', 'Italy'], outlineOrient: -35, // chip: pit straight bottom (rev11 geometry heads NW)
     lengthKm: 5.793,
     width: 12,
     startProgress: 0,

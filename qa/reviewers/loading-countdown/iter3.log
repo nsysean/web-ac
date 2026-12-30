@@ -1,1 +1,20 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[81.64s] booted=true state={"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+[83.99s] click Quick Race -> Quick RaceGrid start against AI
+[89.49s] select probe {"state":"select","countdownT":0,"dirLights":null,"hold":null,"speedKmh":null,"signedKmh":null,"x":null,"z":null,"jump":null,"aiSigned":[],"rpm":null,"entries":0,"loading":false,"housingShown":null,"hudLights":[],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":null}
+[149.61s] shot loading ERR attempt=1 shot timeout 60s
+[210.69s] shot loading ERR attempt=2 shot timeout 60s
+[211.70s] loading probe {"state":"countdown","countdownT":2.74,"phase":"countdown","dirLights":{"lit":4,"total":5,"state":"red"},"hold":2.09,"speedKmh":0,"signedKmh":0,"x":49.2,"z":30.9,"thr":0,"brk":0,"hb":true,"jump":false,"aiSigned":[0,0,0],"gear":1,"rpm":900,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","ac-red","ac-red","ac-red","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","ff2213","ff2213","ff2213","000000"],"flagBanner":"ac-flag-banner"}
+[211.70s] click Go! -> Go!
+[271.82s] shot grid ERR attempt=1 shot timeout 60s
+[332.89s] shot grid ERR attempt=2 shot timeout 60s
+[333.89s] grid {"state":"countdown","countdownT":2.74,"phase":"countdown","dirLights":{"lit":4,"total":5,"state":"red"},"hold":2.09,"speedKmh":0,"signedKmh":0,"x":49.2,"z":30.9,"thr":0,"brk":0,"hb":true,"jump":false,"aiSigned":[0,0,0],"gear":1,"rpm":900,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","ac-red","ac-red","ac-red","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","ff2213","ff2213","ff2213","000000"],"flagBanner":"ac-flag-banner"}
+[333.89s] lights red=4 green=0 {"state":"countdown","countdownT":2.74,"phase":"countdown","dirLights":{"lit":4,"total":5,"state":"red"},"hold":2.09,"speedKmh":0,"signedKmh":0,"x":49.2,"z":30.9,"thr":0,"brk":0,"hb":true,"jump":false,"aiSigned":[0,0,0],"gear":1,"rpm":900,"entries":12,"loading":false,"housingShown":true,"hudLights":["ac-red","ac-red","ac-red","ac-red","off"],"goShown":false,"msg":"","loadText":null,"gantry":["ff2213","ff2213","ff2213","ff2213","000000"],"flagBanner":"ac-flag-banner"}
+[389.30s] shot lights ok attempt=1
+[389.49s] GO/race {"state":"race","countdownT":0,"phase":"running","dirLights":{"lit":0,"total":5,"state":"out"},"hold":2.09,"speedKmh":69,"signedKmh":68.7,"x":-10.6,"z":-11.8,"thr":1,"brk":0,"hb":false,"jump":false,"aiSigned":[87.3,78.4,71.8],"gear":1,"rpm":6392,"entries":12,"loading":false,"housingShown":false,"hudLights":["off","off","off","off","off"],"goShown":false,"msg":"","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"} maxPreGoSpeed=0 minSignedPreGo=0 maxPreGoRpm=900 gridPos=[49.2,30.9] dispM=73.48
+[449.52s] shot go ERR attempt=1 shot timeout 60s
+[503.02s] shot go ok attempt=2
+[506.13s] launch+2.5s {"state":"race","countdownT":0,"phase":"running","dirLights":{"lit":0,"total":5,"state":"out"},"hold":2.09,"speedKmh":67,"signedKmh":67.3,"x":-101.3,"z":-79.9,"thr":1,"brk":0,"hb":false,"jump":false,"aiSigned":[151.4,136.8,126.7],"gear":1,"rpm":6254,"entries":12,"loading":false,"housingShown":false,"hudLights":["off","off","off","off","off"],"goShown":false,"msg":"Track limits — slow down (4s)","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[557.93s] shot launch ok attempt=1
+[558.53s] final {"state":"race","countdownT":0,"phase":"running","dirLights":{"lit":0,"total":5,"state":"out"},"hold":2.09,"speedKmh":68,"signedKmh":68.5,"x":-143,"z":-112.4,"thr":1,"brk":0,"hb":false,"jump":false,"aiSigned":[169.9,159.5,136],"gear":1,"rpm":6362,"entries":12,"loading":false,"housingShown":false,"hudLights":["off","off","off","off","off"],"goShown":false,"msg":"Track limits — slow down (1s)","loadText":null,"gantry":["000000","000000","000000","000000","000000"],"flagBanner":"ac-flag-banner"}
+[558.53s] errors: none

@@ -1,0 +1,3 @@
+track lengthM 5791.6 samples 1448 car abarth-500-assetto-corse
+skill=0.9 lapTime=187.0s totalProgress=1.000 maxLat=66.5m offTrackSteps=5383 worst={"prog":0.71,"lat":66.5,"kmh":57,"t":138.4}
+skill=0.98 lapTime=191.6s totalProgress=1.000 maxLat=53.2m offTrackSteps=5207 worst={"prog":0.709,"lat":53.2,"kmh":57,"t":140.2}
