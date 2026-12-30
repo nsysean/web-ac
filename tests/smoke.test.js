@@ -244,6 +244,37 @@ test('cars: gearing is monotonic and reaches near topSpeed at redline', () => {
   }
 });
 
+test('cars: expanded 48-car fleet has engine, rev-range and gearbox integrity', () => {
+  assert.ok(Array.isArray(CARS), 'CARS must be an array');
+  assert.ok(CARS.length >= 40,
+    `expected >=40 cars in the expanded fleet, got ${CARS.length}`);
+
+  for (const car of CARS) {
+    const tag = `car ${car.id || '(no id)'}`;
+    assert.ok(typeof car.engine === 'string' && car.engine.trim().length > 0,
+      `${tag}: engine must be a non-empty profile key, got ${JSON.stringify(car.engine)}`);
+    assert.ok(finite(car.redlineRpm) && car.redlineRpm > 0,
+      `${tag}: redlineRpm must be finite and positive, got ${car.redlineRpm}`);
+    assert.ok(finite(car.idleRpm) && car.idleRpm >= 400 && car.idleRpm <= 3000,
+      `${tag}: idleRpm ${car.idleRpm} must be within [400, 3000]`);
+    assert.ok(car.redlineRpm > car.idleRpm,
+      `${tag}: redlineRpm ${car.redlineRpm} must exceed idleRpm ${car.idleRpm}`);
+    assert.ok(Array.isArray(car.gears) && car.gears.length > 0,
+      `${tag}: gears must be a non-empty array, got ${JSON.stringify(car.gears)}`);
+    for (let i = 0; i < car.gears.length; i++) {
+      const g = car.gears[i];
+      assert.ok(finite(g) && g > 0,
+        `${tag}: gears[${i}] = ${g} must be finite and positive`);
+      if (i > 0) {
+        assert.ok(g < car.gears[i - 1],
+          `${tag}: gears must strictly descend, got ${JSON.stringify(car.gears)}`);
+      }
+    }
+    assert.ok(finite(car.finalDrive) && car.finalDrive > 0,
+      `${tag}: finalDrive must be finite and positive, got ${car.finalDrive}`);
+  }
+});
+
 // ------------------------------------------------------------------- tracks
 
 test('tracks: >=3 circuits, sane width/length, non-degenerate loops', () => {
@@ -729,11 +760,113 @@ test('assets: GLB manifest maps every car to a real, valid glTF-binary model', (
   // Every .glb file in assets/cars/ carries a valid glTF-binary header,
   // including models not currently mapped to a roster car.
   const glbFiles = readdirSync(carsDir).filter((f) => /\.glb$/i.test(f)).sort();
-  assert.ok(glbFiles.length >= CARS.length,
-    `expected >= ${CARS.length} .glb files under assets/cars/, found ${glbFiles.length}`);
+  const uniqueMappedFiles = new Set(CARS.map((c) => manifest.cars[c.id].path.split('/').pop()));
+  assert.ok(glbFiles.length >= uniqueMappedFiles.size && glbFiles.length >= 40,
+    `expected >= ${Math.max(40, uniqueMappedFiles.size)} .glb files under assets/cars/, found ${glbFiles.length}`);
   for (const file of glbFiles) {
     assert.ok(manifest.models[file], `${file}: present on disk but missing from manifest.models`);
     assertGlbHeader(join(carsDir, file), file);
+  }
+});
+
+test('assets: manifest paths, model references and all GLB headers are valid', () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const carsDir = join(repoRoot, 'assets', 'cars');
+  const manifest = JSON.parse(readFileSync(join(carsDir, 'manifest.json'), 'utf8'));
+  assert.ok(manifest && typeof manifest === 'object', 'manifest.json must parse to an object');
+  assert.ok(manifest.cars && typeof manifest.cars === 'object' && !Array.isArray(manifest.cars),
+    'manifest.cars must be an object keyed by roster car id');
+  assert.ok(manifest.models && typeof manifest.models === 'object' && !Array.isArray(manifest.models),
+    'manifest.models must be an object keyed by .glb filename');
+
+  const underCarsDir = (absPath) => {
+    const rel = relative(carsDir, absPath);
+    return rel.length > 0 && !rel.startsWith('..') && !isAbsolute(rel);
+  };
+  const assertValidRelPath = (value, tag) => {
+    assert.ok(typeof value === 'string' && value.trim().length > 0,
+      `${tag}: expected a non-empty relative model path, got ${JSON.stringify(value)}`);
+    assert.ok(value.startsWith('./assets/cars/'),
+      `${tag}: path ${JSON.stringify(value)} must start with './assets/cars/'`);
+    assert.ok(!value.includes('\\'),
+      `${tag}: path ${JSON.stringify(value)} must use forward slashes`);
+    assert.ok(!value.split('/').includes('..'),
+      `${tag}: path ${JSON.stringify(value)} must not contain '..' segments`);
+    assert.match(value, /\.glb$/i, `${tag}: path ${JSON.stringify(value)} must end in .glb`);
+    const abs = resolve(repoRoot, value);
+    assert.ok(underCarsDir(abs),
+      `${tag}: path ${JSON.stringify(value)} resolves outside assets/cars/`);
+    return abs;
+  };
+  const glbCache = new Map();
+  const assertValidGlb = (absPath, tag) => {
+    if (glbCache.has(absPath)) return;
+    const st = statSync(absPath, { throwIfNoEntry: false });
+    assert.ok(st && st.isFile(),
+      `${tag}: expected a real .glb file under assets/cars/`);
+    const size = st.size;
+    assert.ok(size >= 12,
+      `${tag}: file is ${size} bytes, need >= 12 for a GLB header`);
+    const header = Buffer.alloc(12);
+    const fd = openSync(absPath, 'r');
+    try { readSync(fd, header, 0, 12, 0); } finally { closeSync(fd); }
+    assert.equal(header.toString('latin1', 0, 4), 'glTF',
+      `${tag}: bytes 0-3 must be ASCII 'glTF'`);
+    assert.equal(header.readUInt32LE(0), 0x46546c67,
+      `${tag}: bad GLB magic 0x${header.readUInt32LE(0).toString(16)}`);
+    assert.equal(header.readUInt32LE(4), 2,
+      `${tag}: glTF binary version must be 2, got ${header.readUInt32LE(4)}`);
+    const declaredLength = header.readUInt32LE(8);
+    assert.ok(declaredLength > 0 && declaredLength >= 12,
+      `${tag}: declared GLB byte length must be non-zero and >= 12, got ${declaredLength}`);
+    assert.ok(Math.abs(declaredLength - size) <= 64,
+      `${tag}: declared GLB byte length ${declaredLength} does not match file size ${size}`);
+    glbCache.set(absPath, true);
+  };
+
+  // Roster coverage: every car id maps to a ./assets/cars/*.glb file, a
+  // finite yawOffset and matching manifest.models metadata.
+  for (const car of CARS) {
+    const tag = `car ${car.id}`;
+    const entry = manifest.cars[car.id];
+    assert.ok(entry && typeof entry === 'object',
+      `${tag}: missing from manifest.cars`);
+    const abs = assertValidRelPath(entry.path, tag);
+    assert.ok(Number.isFinite(entry.yawOffset),
+      `${tag}: yawOffset must be finite, got ${entry.yawOffset}`);
+    const fileName = entry.path.split('/').pop();
+    const meta = manifest.models[fileName];
+    assert.ok(meta && typeof meta === 'object',
+      `${tag}: manifest.models["${fileName}"] must exist and be an object`);
+    if (meta.yawOffset !== undefined) {
+      assert.ok(Number.isFinite(meta.yawOffset),
+        `${tag}: manifest.models["${fileName}"].yawOffset must be finite`);
+    }
+    assertValidGlb(abs, tag);
+  }
+
+  // Every manifest.cars entry (including non-roster rows) references a real,
+  // valid GLB under assets/cars/ and has matching model metadata.
+  for (const [carId, entry] of Object.entries(manifest.cars)) {
+    const tag = `manifest.cars["${carId}"]`;
+    assert.ok(entry && typeof entry === 'object', `${tag}: must be an object`);
+    const abs = assertValidRelPath(entry.path, tag);
+    assert.ok(Number.isFinite(entry.yawOffset),
+      `${tag}: yawOffset must be finite, got ${entry.yawOffset}`);
+    const fileName = entry.path.split('/').pop();
+    assert.ok(manifest.models[fileName] && typeof manifest.models[fileName] === 'object',
+      `${tag}: ${fileName} missing from manifest.models`);
+    assertValidGlb(abs, tag);
+  }
+
+  // Every manifest.models key is a bare .glb filename backed by a real file
+  // on disk with a valid glTF 2.0 binary header (no dead metadata rows).
+  for (const [file, meta] of Object.entries(manifest.models)) {
+    const tag = `manifest.models["${file}"]`;
+    assert.ok(/^[^/\\]+\.glb$/i.test(file),
+      `${tag}: key must be a bare .glb filename`);
+    assert.ok(meta && typeof meta === 'object', `${tag}: must be an object`);
+    assertValidGlb(join(carsDir, file), tag);
   }
 });
 

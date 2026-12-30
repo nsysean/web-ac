@@ -605,6 +605,7 @@ function makeBlobShadow(dims, trackF, trackR) {
   m.position.y = 0.012;
   m.renderOrder = 1;
   m.userData.noShadow = true;
+  m.userData.isBlobShadow = true;
   return m;
 }
 
@@ -724,6 +725,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
       cockpit.group.position.set(carDef.class === 'formula' ? 0 : -0.36, eyeY, 0.1);
     }
     sprung.add(cockpit.group);
+    cockpit.group.visible = opts.cockpitVisible === true;
     steeringWheel = cockpit.steeringWheel || null;
     display = cockpit.display || null;
   }
@@ -1017,10 +1019,14 @@ export function syncCarMesh(group, state, dt, opts) {
 
   const r = ud.dims?.wheelRadius || 0.34;
   let fallbackSpin = null; // rad/s, + = rolling forwards (physics sign)
-  if (ud.wheels) {
-    for (let i = 0; i < ud.wheels.length; i++) {
-      const w = ud.wheels[i];
-      if (!w) continue;
+  const wheels = Array.isArray(ud.wheels) ? ud.wheels : [];
+  const glbWheels = Array.isArray(ud.glbWheels) ? ud.glbWheels : [];
+  const wheelSlots = Math.max(wheels.length, glbWheels.length);
+  if (wheelSlots > 0) {
+    for (let i = 0; i < wheelSlots; i++) {
+      const w = wheels[i] || null;
+      const gw = glbWheels[i] || null;
+      if (!w && !gw) continue;
       let spin = Array.isArray(state.wheelSpin) ? state.wheelSpin[i] : undefined;
       if (!Number.isFinite(spin)) {
         if (fallbackSpin === null) {
@@ -1030,19 +1036,25 @@ export function syncCarMesh(group, state, dt, opts) {
             ? state.vx * Math.sin(h) - state.vz * Math.cos(h)
             : Number.isFinite(state.speedMs) ? state.speedMs
             : (num(state.speedKmh, 0) / 3.6) * (state.gear === -1 ? -1 : 1);
-          fallbackSpin = vFwd / r;
+          fallbackSpin = vFwd / (Number.isFinite(r) && r > 0.05 ? r : 0.34);
         }
         spin = fallbackSpin;
       }
       // Nose -Z: forward roll is rotation.x DECREASING (top of tyre moves
       // toward -Z). Physics wheelSpin is + forwards, hence -=. The old +=
       // rolled every wheel backwards relative to travel.
-      const dSpin = clamp(spin, -450, 450) * spinStep;
-      w.rotation.x -= dSpin;
-      const gw = Array.isArray(ud.glbWheels) ? ud.glbWheels[i] : null;
-      if (gw && gw !== w) {
-        gw.rotation.x -= dSpin;
-        if (i < 2) gw.rotation.y = -steer;
+      const dSpin = Number.isFinite(spin) ? clamp(spin, -450, 450) * spinStep : 0;
+      if (w) w.rotation.x -= dSpin;
+      const gwTarget = gw
+        ? (gw.userData?.isGLBSpinPivot ? gw
+          : (gw.userData?.glbSpinPivot
+            || (gw.parent?.userData?.isGLBSpinPivot ? gw.parent : gw)))
+        : null;
+      if (gwTarget && gwTarget !== w) {
+        // GLB wheels are hub-centred spin pivots whose child carries the
+        // authored wheel transform/scale; only rotation.x is driven so
+        // steering stays owned by ud.steerPivots and scale is untouched.
+        gwTarget.rotation.x -= dSpin;
       }
     }
   }

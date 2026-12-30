@@ -56,6 +56,24 @@ function bladeBudget(q) {
 // Palette matched to the PBR grass albedo: per-instance tint varies around it,
 // and the fragment shader darkens the base towards the root.
 const BLADE_PALETTE = [0x4f7e32, 0x5c8b3a, 0x699a43, 0x456f2c, 0x7aa64e, 0x86984a];
+// Biome-aware palettes keep the same blade geometry, shader and instance
+// budget; only the per-instance tint shifts: dry golden-olive at Laguna Seca,
+// muted coastal sage at Zandvoort, deep lush green on the forest/alpine GP
+// circuits, balanced park green everywhere else.
+const BIOME_PALETTES = {
+  dry: [0x8c8843, 0x9a924c, 0xa69d57, 0x7c7b3c, 0xb2a45e, 0x8e9448],
+  coastal: [0x6d8a5b, 0x7b9665, 0x648256, 0x88a171, 0x5d7c53, 0x93a87a],
+  lush: [0x2f6b2a, 0x3a7b31, 0x468a39, 0x286024, 0x509540, 0x3d7d35],
+};
+function paletteForTrack(trackDef) {
+  const id = String(trackDef?.id ?? trackDef?.name ?? '').toLowerCase();
+  if (id.includes('laguna')) return BIOME_PALETTES.dry;
+  if (id.includes('zandvoort')) return BIOME_PALETTES.coastal;
+  if (id.includes('spa') || id.includes('nurburgring') || id.includes('red-bull')) {
+    return BIOME_PALETTES.lush;
+  }
+  return BLADE_PALETTE;
+}
 
 // Two crossed, tapered, 3-segment curved blades. Unit height 1 (y 0..1),
 // unit width 1 (x -0.5..0.5), curved forward along z.
@@ -253,6 +271,19 @@ export function buildGrass(trackDef = {}, trackObj = null, scene = null, opts = 
   if (target === 0) return { group, update, dispose, count: 0 };
 
   const rng = makeRng(opts.seed ?? trackDef?.id ?? trackDef?.name ?? 'web-ac');
+  const palette = paletteForTrack(trackDef);
+
+  // Seat a blade on the local terrain: use trackObj.sampleTerrainHeight when
+  // the track exposes it (guarded against absence / throws / non-finite), else
+  // fall back to the nearest-centreline elevation stored on the blade item.
+  function seatY(x, z, fallback) {
+    let gy = NaN;
+    if (trackObj && typeof trackObj.sampleTerrainHeight === 'function') {
+      try { gy = trackObj.sampleTerrainHeight(x, z); } catch { gy = NaN; }
+    }
+    if (Number.isFinite(gy)) return gy;
+    return Number.isFinite(fallback) ? fallback : 0;
+  }
 
   // Grass band: from just off the asphalt edge out to ~50 m lateral (capped
   // so the strip beyond the barrier tops out around 35 m). sampleSurface
@@ -289,7 +320,12 @@ export function buildGrass(trackDef = {}, trackObj = null, scene = null, opts = 
     const lateral = side * (latLo + Math.pow(rng(), 2) * (latHi - latLo));
     const p = pointAt(progress, lateral);
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-    if (!isGrassSpot(p.x, p.z)) continue;
+    const spot = isGrassSpot(p.x, p.z);
+    if (!spot) continue;
+    // Fallback elevation from the nearest track sample (sampleSurface y, else
+    // pointAt y) so elevated circuits never plant grass at world y = 0.
+    const baseY = Number.isFinite(spot.y) ? spot.y
+      : (Number.isFinite(p.y) ? p.y : 0);
 
     const inClump = Math.min(target - total, 1 + Math.floor(rng() * 4));
     for (let k = 0; k < inClump; k++) {
@@ -299,11 +335,13 @@ export function buildGrass(trackDef = {}, trackObj = null, scene = null, opts = 
       const w = rng.range(0.02, 0.05) * (0.75 + h * 0.7);
       const shade = 0.78 + rng() * 0.42;
       const item = {
-        x, z, h, w, shade,
+        x, z, y: baseY, h, w, shade,
+        hue: (rng() - 0.5) * 0.022,
+        sat: (rng() - 0.5) * 0.1,
         ry: rng() * TAU,
         rx: (rng() - 0.5) * 0.24,
         rz: (rng() - 0.5) * 0.24,
-        ci: Math.floor(rng() * BLADE_PALETTE.length) % BLADE_PALETTE.length,
+        ci: Math.floor(rng() * palette.length) % palette.length,
       };
       const key = `${Math.floor(x / CELL)}|${Math.floor(z / CELL)}`;
       let bucket = cells.get(key);
@@ -326,12 +364,13 @@ export function buildGrass(trackDef = {}, trackObj = null, scene = null, opts = 
     const mesh = new THREE.InstancedMesh(geometry, material, bucket.length);
     for (let i = 0; i < bucket.length; i++) {
       const it = bucket[i];
-      dummy.position.set(it.x, 0, it.z);
+      const gy = seatY(it.x, it.z, it.y);
+      dummy.position.set(it.x, Number.isFinite(gy) ? gy : (it.y ?? 0), it.z);
       dummy.rotation.set(it.rx, it.ry, it.rz);
       dummy.scale.set(it.w, it.h, it.w);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      tmpColor.setHex(BLADE_PALETTE[it.ci]).multiplyScalar(it.shade);
+      tmpColor.setHex(palette[it.ci]).offsetHSL(it.hue, it.sat, 0).multiplyScalar(it.shade);
       mesh.setColorAt(i, tmpColor);
     }
     mesh.instanceMatrix.needsUpdate = true;
