@@ -102,7 +102,6 @@ const s = await launchGame();
 try {
   out.booted = s.booted;
   console.log('booted', s.booted);
-  await safeShot(s.page, `${dir}/01-menu.png`);
   // T9 menu: start screen 2x2 -> Main Menu -> home -> Drive -> strip
   // (Quick Race preselected) -> GO -> select/Quick Drive setup.
   out.nav = [];
@@ -110,11 +109,9 @@ try {
   out.nav.push(['Main Menu', await realClickText(s.page, 'Main Menu')]);
   await sleep(1200);
   out.nav.push(['buttons@home', await visibleButtons(s.page)]);
-  await safeShot(s.page, `${dir}/01b-home.png`);
   out.nav.push(['Drive', await realClickText(s.page, 'Drive')]);
   await sleep(1200);
   out.nav.push(['buttons@drive', await visibleButtons(s.page)]);
-  await safeShot(s.page, `${dir}/01c-drive-strip.png`);
   out.nav.push(['Quick Race strip', await realClickText(s.page, 'Quick Race')]);
   await sleep(600);
   out.nav.push(['GO', await realClickText(s.page, 'GO')]);
@@ -180,8 +177,6 @@ try {
   }
   out.stateAfterGo = st;
   await safeShot(s.page, `${dir}/07-grid.png`);
-  await sleep(2500);
-  await safeShot(s.page, `${dir}/08-grid-later.png`);
 
   out.race = await s.page.evaluate(() => {
     const g = window.__webac; const e = g?.environment;

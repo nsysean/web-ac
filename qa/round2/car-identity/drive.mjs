@@ -41,7 +41,7 @@ async function safeShot(page, rel) {
   try {
     await Promise.race([
       shot(page, rel),
-      sleep(150000).then(() => { throw new Error('screenshot timeout 150s'); }),
+      sleep(60000).then(() => { throw new Error('screenshot timeout 60s'); }),
     ]);
     console.log('shot ok', rel, `${Date.now() - t0}ms`);
     return true;
@@ -69,6 +69,17 @@ const probeMesh = (page, which) => page.evaluate((w) => {
     topNames: Object.entries(names).sort((a, b) => b[1] - a[1]).slice(0, 12),
   };
 }, which).catch((e) => ({ err: String(e).slice(0, 160) }));
+
+// Freeze the main game loop before capture: SwiftShader main-scene postfx
+// behind the opaque select screen pegs the GPU and CDP capture times out
+// (66s for shot 1, wedge on shot 2, run3). Hero stage has its own rAF loop
+// and stays live; main canvas hidden only for hero (select root is opaque).
+const freezeMain = (page, hideCanvas) => page.evaluate((hide) => {
+  const g = window.__webac;
+  try { cancelAnimationFrame(g._raf); } catch {}
+  if (hide && g?.renderer?.domElement) g.renderer.domElement.style.display = 'none';
+  return true;
+}, hideCanvas).catch(() => false);
 
 const s = await launchGame();
 let aborted = false;
@@ -108,8 +119,9 @@ try {
       }).catch((e) => ({ err: String(e).slice(0, 120) }));
       const probe = await probeMesh(s.page, 'menu');
       console.log('hero', id, 'clicked=', clicked, JSON.stringify(ui), JSON.stringify(probe));
+      await freezeMain(s.page, true); await sleep(400);
       let ok = await safeShot(s.page, `${OUT}/hero-${id}.png`);
-      if (!ok && !existsSync(join(HERE, `hero-${id}.png`))) { await sleep(5000); ok = await safeShot(s.page, `${OUT}/hero-${id}.png`); }
+      if (!ok) { await sleep(5000); ok = await safeShot(s.page, `${OUT}/hero-${id}.png`); }
       run.shots.push({ file: `hero-${id}.png`, ok, clicked, ui, probe });
       save();
       if (!ok) { aborted = true; break; }
@@ -117,8 +129,15 @@ try {
   }
 
   if (mode !== 'hero' && !aborted) {
+    let chaseFirst = mode === 'chase'; // hero freeze hid main canvas: reload first
     for (const id of targets) {
       if (!want('chase', id)) { console.log('skip existing chase', id); continue; }
+      if (!chaseFirst) { // fresh page per car: main loop was frozen for capture
+        await s.page.goto(s.baseUrl, { waitUntil: 'load', timeout: 45000 }).catch(() => {});
+        await s.page.waitForFunction(() => Boolean(window.__webac), { timeout: 30000 }).catch(() => {});
+        await sleep(1500);
+      }
+      chaseFirst = false;
       const started = await s.page.evaluate((cid) =>
         window.__webac.startRace({ carId: cid, mode: 'practice', opponents: 0, trackId: 'monza' })
           .then(() => 'ok').catch((e) => 'err:' + String(e).slice(0, 120)), id)
@@ -136,8 +155,9 @@ try {
       console.log('chase', id, 'start=', started, 'state=', state,
         'cam=', await s.page.evaluate(() => window.__webac.cameraMode).catch(() => null),
         JSON.stringify(probe), JSON.stringify(gs));
+      await freezeMain(s.page, false); await sleep(400);
       let ok = await safeShot(s.page, `${OUT}/chase-${id}.png`);
-      if (!ok && !existsSync(join(HERE, `chase-${id}.png`))) { await sleep(5000); ok = await safeShot(s.page, `${OUT}/chase-${id}.png`); }
+      if (!ok) { await sleep(5000); ok = await safeShot(s.page, `${OUT}/chase-${id}.png`); }
       run.shots.push({ file: `chase-${id}.png`, ok, started, state, probe, gameState: gs });
       save();
       if (!ok) { aborted = true; break; }

@@ -1,0 +1,69 @@
+[harness] RAM gate: 126MiB available < 200MiB, waiting…
+[harness] RAM gate: 128MiB available < 200MiB, waiting…
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+quick-race Quick RaceGrid start against AI pt {"x":545.2000122070312,"y":289.5642852783203,"label":"Quick RaceGrid start against AI"}
+select poll 0 {"state":"menu","selRoot":false,"btn":null}
+select poll 1 {"state":"menu","selRoot":false,"btn":null}
+select poll 2 {"state":"menu","selRoot":false,"btn":null}
+select poll 3 {"state":"menu","selRoot":false,"btn":null}
+select poll 4 {"state":"menu","selRoot":false,"btn":null}
+select poll 5 {"state":"menu","selRoot":false,"btn":null}
+select poll 6 {"state":"menu","selRoot":false,"btn":null}
+select poll 7 {"state":"menu","selRoot":false,"btn":null}
+select poll 8 {"state":"menu","selRoot":false,"btn":null}
+select poll 9 {"state":"menu","selRoot":false,"btn":null}
+still menu: element-click fallback on Quick Race
+select poll 10 {"state":"select","selRoot":true,"btn":{"x":479.796875,"y":301.1875}}
+showroom-open pt {"x":479.796875,"y":301.1875}
+showroom open (DOM): {"exists":true,"hidden":false,"crumb":"Showroom / Standard showroom","bar":"Environment Lights Colour Camera Confirm"}
+after real Escape (DOM): {"showroomHidden":true,"heroCanvasBack":true,"selectVisible":true,"showroomBtnVisible":true}
+shot attempt 1 FAIL qa/round2/verify/esc-blueflag/after-esc.png Error: shot 60s race timeout
+shot attempt 2 FAIL qa/round2/verify/esc-blueflag/after-esc.png Error: shot 60s race timeout
+race phase: countdown
+blue poll 0 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 1 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 2 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 3 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 4 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 5 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 6 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 7 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 8 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 9 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 10 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 11 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 12 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 13 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 14 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 15 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 16 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 17 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 18 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 19 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 20 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 21 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 22 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 23 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 24 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 25 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 26 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 27 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 28 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 29 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 30 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 31 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 32 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 33 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 34 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 35 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 36 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 37 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 38 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 39 {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+shot ok qa/round2/verify/esc-blueflag/blue-flag.png
+blue final (DOM): {"flag":null,"sessionFlag":null,"phase":"countdown","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+errors none
+warnings none
+closed, lock released
+EXIT:0

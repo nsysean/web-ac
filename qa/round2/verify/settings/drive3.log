@@ -1,0 +1,34 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[settings-r2c] booted true
+[settings-r2c] click Settings -> SettingsAssists, camera, controls
+[settings-r2c] first attempt 1 open? false
+[settings-r2c] click Main Menu -> Main Menu
+[settings-r2c] click Settings -> SettingsAssists, camera, controls
+[settings-r2c] first attempt 2 open? true
+[settings-r2c] click Video -> Video
+[settings-r2c] click View -> View
+[settings-r2c] slider before Field of view { x: 479.421875, y: 96.90625, w: 113.265625, h: 7, val: '56' }
+[settings-r2c] slider after Field of view 36
+[settings-r2c] click Audio -> Audio
+[settings-r2c] slider before Master volume { x: 527.421875, y: 95.40625, w: 113.265625, h: 7, val: '1' }
+[settings-r2c] slider after Master volume 0.3
+[settings-r2c] click Profile -> Profile
+[settings-r2c] click Realism -> Realism
+[settings-r2c] slider before ABS { x: 817.59375, y: 215.921875, w: 90, h: 7, val: '1' }
+[settings-r2c] slider after ABS 0
+[settings-r2c] BEFORE {"fov":{"before":"56","after":"36"},"vol":{"before":"1","after":"0.3"},"abs":{"before":"1","after":"0"},"fovS":36,"volS":0.3,"assists":{"abs":false,"tc":true,"absMode":"off","tcMode":"factory","autoGear":false,"autoClutch":true,"autoBlip":true,"idealLine":false,"stability":0.5,"damage":0.5,"fuelConsumption":true,"tyreWear":1,"tyreBlankets":true,"slipstream":1,"penalties":true,"preset":"racer","damageMultiplier":1,"fuelMultiplier":1,"tyreWearMultiplier":1},"profile":{"name":"CosmicR2","nationality":"","team":""}}
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 30000 ms exceeded
+    at new Deferred (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/LifecycleWatcher.js:68:46)
+    at CdpFrame.waitForNavigation (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Frame.js:207:29)
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:101:27)
+    at CdpPage.waitForNavigation (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:590:39)
+    at CdpPage.reload (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Page.js:975:18)
+    at file:///home/hatch/workspace/web-ac/qa/round2/verify/settings/drive3.mjs:142:14
+
+Node.js v24.22.1

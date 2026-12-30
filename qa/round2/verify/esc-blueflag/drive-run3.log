@@ -1,0 +1,39 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+quality low
+quick-race {"x":545.2000122070312,"y":289.5642852783203,"label":"Quick RaceGrid start against AI","cls":"acm-item"}
+select poll 0 {"state":"menu","selRoot":false,"btn":null}
+select poll 1 {"state":"menu","selRoot":false,"btn":null}
+select poll 2 {"state":"menu","selRoot":false,"btn":null}
+select poll 3 {"state":"menu","selRoot":false,"btn":null}
+select poll 4 {"state":"menu","selRoot":false,"btn":null}
+still menu: element-click fallback {"cls":"acm-item","label":"Quick RaceGrid start against AI"}
+select poll 5 {"state":"select","selRoot":true,"btn":{"x":479.796875,"y":301.1875}}
+showroom open (DOM): {"exists":true,"hidden":false,"crumb":"Showroom / Standard showroom","bar":"Environment Lights Colour Camera Confirm"}
+esc press FAIL Error: esc-press cap 30000ms -> dispatched KeyboardEvent fallback
+esc-dispatch attempt 1 FAIL Error: esc-dispatch cap 45000ms
+esc-dispatch attempt 2 FAIL Error: esc-dispatch cap 45000ms
+esc-dispatch attempt 3 FAIL Error: esc-dispatch cap 45000ms
+after-esc-probe attempt 1 FAIL Error: after-esc-probe cap 45000ms
+after Escape via dispatched KeyboardEvent (CDP press capped) (DOM): {"heroCanvasBack":false,"selectVisible":false,"showroomBtnVisible":false}
+shot ok qa/round2/verify/esc-blueflag/after-esc.png
+phase poll 0 countdown
+phase poll 15 countdown
+phase poll 30 countdown
+phase poll 45 countdown
+phase poll 60 countdown
+phase poll 75 countdown
+phase poll 90 countdown
+phase poll 105 countdown
+phase poll 120 countdown
+race phase: running
+blue poll 0 {"flag":"blue","sessionFlag":"green","phase":"running","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 1 {"flag":"blue","sessionFlag":"green","phase":"running","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 2 {"flag":"blue","sessionFlag":"green","phase":"running","bannerCls":"ac-flag-banner","bannerText":"","display":"none","bg":"rgba(0, 0, 0, 0)","rect":{"x":0,"y":0,"w":0,"h":0}}
+blue poll 3 {"flag":"blue","sessionFlag":"green","phase":"running","bannerCls":"ac-flag-banner ac-show ac-flag-blue","bannerText":"Blue Flag","display":"flex","bg":"rgb(46, 124, 246)","rect":{"x":557,"y":102,"w":166,"h":37}}
+shot ok qa/round2/verify/esc-blueflag/blue-flag.png
+blue final (DOM): {"flag":"blue","sessionFlag":"green","phase":"running","bannerCls":"ac-flag-banner ac-show ac-flag-blue","bannerText":"Blue Flag","display":"flex","bg":"rgb(46, 124, 246)","rect":{"x":557,"y":102,"w":166,"h":37}}
+errors none
+warnings none
+closed, lock released
+EXIT:0

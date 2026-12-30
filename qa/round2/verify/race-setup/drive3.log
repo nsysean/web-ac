@@ -1,0 +1,218 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+shot qa/round2/verify/race-setup/01-menu.png
+shot qa/round2/verify/race-setup/01b-home.png
+shot retry qa/round2/verify/race-setup/01c-drive-strip.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot retry qa/round2/verify/race-setup/01c-drive-strip.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot FAILED qa/round2/verify/race-setup/01c-drive-strip.png
+NAV [
+ [
+  "buttons@start",
+  [
+   "Main Menu",
+   "Career",
+   "Special Events",
+   "Custom Championships"
+  ]
+ ],
+ [
+  "Main Menu",
+  "Main Menu"
+ ],
+ [
+  "buttons@home",
+  [
+   "DriveChoose a session type",
+   "Quick RaceGrid start against AI",
+   "Time TrialHotlap against the clock",
+   "PracticeFree running, no pressure",
+   "Race WeekendQualifying, then the race",
+   "CareerSeries ladder · medals & points",
+   "SettingsAssists, camera, controls",
+   "How to PlayControls and driving basics",
+   "DriverWEB-AC v1.0",
+   "›",
+   "Credits"
+  ]
+ ],
+ [
+  "Drive",
+  "DriveChoose a session type"
+ ],
+ [
+  "buttons@drive",
+  [
+   "GO",
+   "Practice",
+   "Hotlap",
+   "Time Attack",
+   "Drift",
+   "Drag",
+   "Quick Race",
+   "Race Weekend",
+   "Championship",
+   "Online (unavailable)",
+   "Special Events",
+   "‹ Back",
+   "DriverWEB-AC v1.0",
+   "›",
+   "Credits"
+  ]
+ ],
+ [
+  "Quick Race strip",
+  "Quick Race"
+ ],
+ [
+  "GO",
+  "GO"
+ ]
+]
+hasPanel true
+BEFORE {
+ "panel": {
+  "x": 864,
+  "y": 43,
+  "w": 250,
+  "h": 677
+ },
+ "scroll": {
+  "scrollTop": 0,
+  "scrollHeight": 1107,
+  "clientHeight": 532
+ },
+ "labels": [
+  "Race duration: 5 laps",
+  "Qualifying duration: 10 min",
+  "Opponents strength: 90.0±5.0%",
+  "Strength variation: ±5.0%",
+  "11 opponents (max 11 · 26 pit boxes)",
+  "Opponents aggression: 50±10%",
+  "Aggression variation: ±10%",
+  "Grid type:",
+  "Starting position:",
+  "Penalty for jump start",
+  "Time: 14:00",
+  "Weather:",
+  "Track:",
+  "Temperature: 22.0 °C",
+  "Wind: 16.0 km/h SW",
+  "Wind direction:",
+  "Preset:",
+  "Stability control: 50%"
+ ],
+ "controls": [
+  {
+   "role": "laps",
+   "value": "5",
+   "min": "1",
+   "max": "50"
+  },
+  {
+   "role": "quali-minutes",
+   "value": "10",
+   "min": "1",
+   "max": "60"
+  },
+  {
+   "role": "ai-strength",
+   "value": "90",
+   "min": "80",
+   "max": "100"
+  },
+  {
+   "role": "ai-variation",
+   "value": "5",
+   "min": "0",
+   "max": "15"
+  },
+  {
+   "role": "opp",
+   "value": "11",
+   "min": "0",
+   "max": "11"
+  },
+  {
+   "role": "ai-aggression",
+   "value": "50",
+   "min": "0",
+   "max": "100"
+  },
+  {
+   "role": "ai-aggression-variation",
+   "value": "10",
+   "min": "0",
+   "max": "25"
+  },
+  {
+   "role": "grid-type",
+   "value": "sameCar"
+  },
+  {
+   "role": "startpos",
+   "value": "last"
+  },
+  {
+   "role": "jump-start",
+   "value": "driveThrough"
+  },
+  {
+   "role": "time",
+   "value": "14",
+   "min": "8",
+   "max": "18"
+  },
+  {
+   "role": "weather",
+   "value": "midClear"
+  },
+  {
+   "role": "grip",
+   "value": "fast"
+  },
+  {
+   "role": "air-temp",
+   "value": "22",
+   "min": "10",
+   "max": "36"
+  },
+  {
+   "role": "wind",
+   "value": "16",
+   "min": "0",
+   "max": "40"
+  },
+  {
+   "role": "wind-dir",
+   "value": "225"
+  },
+  {
+   "role": "assist-preset",
+   "value": "custom"
+  },
+  {
+   "role": "stability",
+   "value": "50",
+   "min": "0",
+   "max": "100"
+  }
+ ],
+ "penalties": {
+  "pressed": "true",
+  "cls": "sel-toggle is-on"
+ },
+ "go": {
+  "text": "Go!",
+  "color": "rgb(232, 232, 230)",
+  "disabled": false
+ },
+ "summary": "Abarth 500 Assetto Corse/Monza/Race · 5 laps · 12 cars · AI 90% · 14:00 · Mid Clear · Fast · 22°C"
+}
+scroll0 { scrollTop: 0, scrollHeight: 1107, clientHeight: 532 }
+shot retry qa/round2/verify/race-setup/02-setup-top.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot qa/round2/verify/race-setup/02-setup-top.png
+scrollMid { scrollTop: 288, scrollHeight: 1107, clientHeight: 532 }
+shot retry qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot retry qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot FAILED qa/round2/verify/race-setup/03-setup-mid.png
+scrollBot { scrollTop: 575, scrollHeight: 1107, clientHeight: 532 }

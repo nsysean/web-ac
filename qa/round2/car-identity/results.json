@@ -210,6 +210,3139 @@
         }
       ],
       "warnings": []
+    },
+    {
+      "at": "2026-12-30T02:50:22.914Z",
+      "mode": "all",
+      "targets": [
+        "abarth-500-assetto-corse",
+        "bmw-m3-e92",
+        "ferrari-458-italia",
+        "nissan-gt-r-nismo",
+        "bmw-z4-gt3",
+        "mclaren-mp4-12c-gt3",
+        "mercedes-benz-sls-amg-gt3",
+        "ferrari-sf15-t",
+        "ferrari-312t",
+        "bmw-m3-e30-drift",
+        "lotus-elise-sc",
+        "ktm-x-bow-r"
+      ],
+      "shots": [
+        {
+          "file": "hero-abarth-500-assetto-corse.png",
+          "ok": true,
+          "clicked": "Abarth 500 Assetto Corse",
+          "ui": {
+            "heroText": "A Abarth 500 Assetto Corse #Streetfwditaly Rating: ★ ★ ★ ★ ★ Brand:AbarthCountry:Italy Class:streetYear:2014 Parent:NoneAuthor:WEB-AC Specs:195bhp, 300Nm, 930kg",
+            "selected": "abarth-500-assetto-corse",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:abarth-500-assetto-corse",
+            "meshes": 138,
+            "dims": {
+              "lengthM": 3.66,
+              "widthM": 1.7,
+              "wheelbaseM": 2.3,
+              "wheelRadius": 0.31
+            },
+            "carDef": "abarth-500-assetto-corse",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "roofSpoilerEndplate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "qa/round2/car-identity/hero-bmw-m3-e92.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 150s"
+        },
+        {
+          "file": "qa/round2/car-identity/hero-bmw-m3-e92.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 150s"
+        },
+        {
+          "file": "hero-bmw-m3-e92.png",
+          "ok": false,
+          "clicked": "BMW M3 E92",
+          "ui": {
+            "heroText": "B BMW M3 E92 #Streetrwdgermany Rating: ★ ★ ★ ★ ★ Brand:BMWCountry:Germany Class:streetYear:2011 Parent:NoneAuthor:WEB-AC Specs:414bhp, 400Nm, 1605kg, 0.26 hp/kg",
+            "selected": "bmw-m3-e92",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:bmw-m3-e92",
+            "meshes": 135,
+            "dims": {
+              "lengthM": 4.62,
+              "widthM": 1.8,
+              "wheelbaseM": 2.76,
+              "wheelRadius": 0.34
+            },
+            "carDef": "bmw-m3-e92",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "mirrorGlass"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "sideStripe",
+                6
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "angelEye",
+                4
+              ],
+              [
+                "exhaust",
+                4
+              ],
+              [
+                "exhaustBore",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ]
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "rows": [
+        {
+          "id": "abarth-500-assetto-corse",
+          "name": "Abarth 500 Assetto Corse"
+        },
+        {
+          "id": "audi-sport-quattro",
+          "name": "Audi Sport quattro"
+        },
+        {
+          "id": "bmw-1m-coupe",
+          "name": "BMW 1M Coupé"
+        },
+        {
+          "id": "bmw-m3-e30",
+          "name": "BMW M3 E30"
+        },
+        {
+          "id": "bmw-m3-e92",
+          "name": "BMW M3 E92"
+        },
+        {
+          "id": "ferrari-458-italia",
+          "name": "Ferrari 458 Italia"
+        },
+        {
+          "id": "ktm-x-bow-r",
+          "name": "KTM X-Bow R"
+        },
+        {
+          "id": "lotus-elise-sc",
+          "name": "Lotus Elise SC"
+        },
+        {
+          "id": "lotus-exige-s-v6",
+          "name": "Lotus Exige S V6"
+        },
+        {
+          "id": "mazda-mx-5-na",
+          "name": "Mazda MX-5 NA"
+        },
+        {
+          "id": "nissan-gt-r-nismo",
+          "name": "Nissan GT-R Nismo"
+        },
+        {
+          "id": "toyota-gt86",
+          "name": "Toyota GT86"
+        },
+        {
+          "id": "audi-r8-lms",
+          "name": "Audi R8 LMS"
+        },
+        {
+          "id": "bmw-z4-gt3",
+          "name": "BMW Z4 GT3"
+        },
+        {
+          "id": "ferrari-488-gt3",
+          "name": "Ferrari 488 GT3"
+        },
+        {
+          "id": "lamborghini-huracan-gt3",
+          "name": "Lamborghini Huracan GT3"
+        },
+        {
+          "id": "mclaren-mp4-12c-gt3",
+          "name": "McLaren MP4-12C GT3"
+        },
+        {
+          "id": "mercedes-benz-sls-amg-gt3",
+          "name": "Mercedes-Benz SLS AMG GT3"
+        },
+        {
+          "id": "porsche-911-gt3-r",
+          "name": "Porsche 911 GT3 R"
+        },
+        {
+          "id": "ferrari-sf15-t",
+          "name": "Ferrari SF15-T"
+        },
+        {
+          "id": "ferrari-312t",
+          "name": "Ferrari 312T"
+        },
+        {
+          "id": "lotus-49",
+          "name": "Lotus Type 49"
+        },
+        {
+          "id": "mazda-787b",
+          "name": "Mazda 787B"
+        },
+        {
+          "id": "bmw-m3-e30-drift",
+          "name": "BMW M3 E30 Drift"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "at": "2026-12-30T03:58:26.767Z",
+      "mode": "all",
+      "targets": [
+        "abarth-500-assetto-corse",
+        "bmw-m3-e92",
+        "ferrari-458-italia",
+        "nissan-gt-r-nismo",
+        "bmw-z4-gt3",
+        "mclaren-mp4-12c-gt3",
+        "mercedes-benz-sls-amg-gt3",
+        "ferrari-sf15-t",
+        "ferrari-312t",
+        "bmw-m3-e30-drift",
+        "lotus-elise-sc",
+        "ktm-x-bow-r"
+      ],
+      "shots": [
+        {
+          "file": "qa/round2/car-identity/hero-bmw-m3-e92.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 60s"
+        },
+        {
+          "file": "hero-bmw-m3-e92.png",
+          "ok": true,
+          "clicked": "BMW M3 E92",
+          "ui": {
+            "heroText": "B BMW M3 E92 #Streetrwdgermany Rating: ★ ★ ★ ★ ★ Brand:BMWCountry:Germany Class:streetYear:2011 Parent:NoneAuthor:WEB-AC Specs:414bhp, 400Nm, 1605kg, 0.26 hp/kg",
+            "selected": "bmw-m3-e92",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:bmw-m3-e92",
+            "meshes": 135,
+            "dims": {
+              "lengthM": 4.62,
+              "widthM": 1.8,
+              "wheelbaseM": 2.76,
+              "wheelRadius": 0.34
+            },
+            "carDef": "bmw-m3-e92",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "mirrorGlass"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "sideStripe",
+                6
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "angelEye",
+                4
+              ],
+              [
+                "exhaust",
+                4
+              ],
+              [
+                "exhaustBore",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-ferrari-458-italia.png",
+          "ok": true,
+          "clicked": "Ferrari 458 Italia",
+          "ui": {
+            "heroText": "F Ferrari 458 Italia #Streetrwditaly Rating: ★ ★ ★ ★ ★ Brand:FerrariCountry:Italy Class:streetYear:2010 Parent:NoneAuthor:WEB-AC Specs:570bhp, 540Nm, 1573kg, 0.",
+            "selected": "ferrari-458-italia",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:ferrari-458-italia",
+            "meshes": 130,
+            "dims": {
+              "lengthM": 4.53,
+              "widthM": 1.94,
+              "wheelbaseM": 2.65,
+              "wheelRadius": 0.35
+            },
+            "carDef": "ferrari-458-italia",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "engineCoverGlass",
+              "frontWinglet",
+              "numberPlate",
+              "rearBrandPlate",
+              "mirrorGlass"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ],
+              [
+                "centreNut",
+                4
+              ],
+              [
+                "brakeCaliper",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-nissan-gt-r-nismo.png",
+          "ok": true,
+          "clicked": "Nissan GT-R Nismo",
+          "ui": {
+            "heroText": "N Nissan GT-R Nismo #Streetawdjapan Rating: ★ ★ ★ ★ ★ Brand:NissanCountry:Japan Class:streetYear:2015 Parent:NoneAuthor:WEB-AC Specs:592bhp, 652Nm, 1750kg, 0.34",
+            "selected": "nissan-gt-r-nismo",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:nissan-gt-r-nismo",
+            "meshes": 142,
+            "dims": {
+              "lengthM": 4.67,
+              "widthM": 1.9,
+              "wheelbaseM": 2.78,
+              "wheelRadius": 0.35
+            },
+            "carDef": "nissan-gt-r-nismo",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "mirrorGlass"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "tailBucket",
+                4
+              ],
+              [
+                "brakeLight",
+                4
+              ],
+              [
+                "exhaust",
+                4
+              ],
+              [
+                "exhaustBore",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-bmw-z4-gt3.png",
+          "ok": true,
+          "clicked": "BMW Z4 GT3",
+          "ui": {
+            "heroText": "B BMW Z4 GT3 #GT3rwdracegermany Rating: ★ ★ ★ ★ ★ Brand:BMWCountry:Germany Class:gt3Year:2013 Parent:NoneAuthor:WEB-AC Specs:530bhp, 520Nm, 1265kg, 0.42 hp/kg, ",
+            "selected": "bmw-z4-gt3",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:bmw-z4-gt3",
+            "meshes": 157,
+            "dims": {
+              "lengthM": 4.51,
+              "widthM": 2.01,
+              "wheelbaseM": 2.51,
+              "wheelRadius": 0.35
+            },
+            "carDef": "bmw-z4-gt3",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "sideStripe",
+                6
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "widebodyHaunch",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-mclaren-mp4-12c-gt3.png",
+          "ok": true,
+          "clicked": "McLaren MP4-12C GT3",
+          "ui": {
+            "heroText": "M McLaren MP4-12C GT3 #GT3rwdraceuk Rating: ★ ★ ★ ★ ★ Brand:McLarenCountry:United Kingdom Class:gt3Year:2013 Parent:NoneAuthor:WEB-AC Specs:500bhp, 500Nm, 1245k",
+            "selected": "mclaren-mp4-12c-gt3",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:mclaren-mp4-12c-gt3",
+            "meshes": 157,
+            "dims": {
+              "lengthM": 4.51,
+              "widthM": 2,
+              "wheelbaseM": 2.67,
+              "wheelRadius": 0.35
+            },
+            "carDef": "mclaren-mp4-12c-gt3",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "engineCoverGlass",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "widebodyHaunch",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-mercedes-benz-sls-amg-gt3.png",
+          "ok": true,
+          "clicked": "Mercedes-Benz SLS AMG GT3",
+          "ui": {
+            "heroText": "M Mercedes-Benz SLS AMG GT3 #GT3rwdracegermany Rating: ★ ★ ★ ★ ★ Brand:Mercedes-BenzCountry:Germany Class:gt3Year:2011 Parent:NoneAuthor:WEB-AC Specs:520bhp, 60",
+            "selected": "mercedes-benz-sls-amg-gt3",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:mercedes-benz-sls-amg-gt3",
+            "meshes": 157,
+            "dims": {
+              "lengthM": 4.71,
+              "widthM": 1.99,
+              "wheelbaseM": 2.68,
+              "wheelRadius": 0.35
+            },
+            "carDef": "mercedes-benz-sls-amg-gt3",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "gullwingShutLine",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "widebodyHaunch",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-ferrari-sf15-t.png",
+          "ok": true,
+          "clicked": "Ferrari SF15-T",
+          "ui": {
+            "heroText": "F Ferrari SF15-T #Formularwdraceitaly Rating: ★ ★ ★ ★ ★ Brand:FerrariCountry:Italy Class:formulaYear:2015 Parent:NoneAuthor:WEB-AC Specs:840bhp, 720Nm, 702kg, 1",
+            "selected": "ferrari-sf15-t",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:ferrari-sf15-t",
+            "meshes": 120,
+            "dims": {
+              "lengthM": 4.99,
+              "widthM": 1.8,
+              "wheelbaseM": 3.3,
+              "wheelRadius": 0.33
+            },
+            "carDef": "ferrari-sf15-t",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "sidepodWinglet",
+              "cockpitOpening",
+              "frontWingMain",
+              "frontWingFlap",
+              "frontWingFlap2",
+              "frontWingEndplate",
+              "cascadeWinglet",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "beamWing",
+              "sidepodRoundel",
+              "airboxRoundel",
+              "noseRoundel"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "brakeDuct",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ],
+              [
+                "centreNut",
+                4
+              ],
+              [
+                "brakeCaliper",
+                4
+              ],
+              [
+                "exhaust",
+                3
+              ],
+              [
+                "exhaustBore",
+                3
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-ferrari-312t.png",
+          "ok": true,
+          "clicked": "Ferrari 312T",
+          "ui": {
+            "heroText": "F Ferrari 312T #Classicrwdraceitalyvintage Rating: ★ ★ ★ ★ ★ Brand:FerrariCountry:Italy Class:classicYear:1975 Parent:NoneAuthor:WEB-AC Specs:495bhp, 308Nm, 606",
+            "selected": "ferrari-312t",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:ferrari-312t",
+            "meshes": 90,
+            "dims": {
+              "lengthM": 4.14,
+              "widthM": 2.03,
+              "wheelbaseM": 2.52,
+              "wheelRadius": 0.34
+            },
+            "carDef": "ferrari-312t",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "sidepodRoundel",
+              "noseRoundel",
+              "cockpitOpening",
+              "frontWing",
+              "frontWingStripe",
+              "frontWingEndplate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "exhaust",
+                4
+              ],
+              [
+                "exhaustBore",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ],
+              [
+                "centreNut",
+                4
+              ],
+              [
+                "brakeCaliper",
+                4
+              ],
+              [
+                "radiatorInlet",
+                2
+              ],
+              [
+                "heritageBand",
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-bmw-m3-e30-drift.png",
+          "ok": true,
+          "clicked": "BMW M3 E30 Drift",
+          "ui": {
+            "heroText": "B BMW M3 E30 Drift #Driftrwdgermany Rating: ★ ★ ★ ★ ★ Brand:BMWCountry:Germany Class:driftYear:1990 Parent:NoneAuthor:WEB-AC Specs:343bhp, 365Nm, 1150kg, 0.30 h",
+            "selected": "bmw-m3-e30-drift",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:bmw-m3-e30-drift",
+            "meshes": 175,
+            "dims": {
+              "lengthM": 4.35,
+              "widthM": 1.68,
+              "wheelbaseM": 2.57,
+              "wheelRadius": 0.32
+            },
+            "carDef": "bmw-m3-e30-drift",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "sideStripe",
+                6
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "flareRivets",
+                4
+              ],
+              [
+                "boxFlare",
+                4
+              ],
+              [
+                "boxFlareFront",
+                4
+              ],
+              [
+                "boxFlareRear",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-lotus-elise-sc.png",
+          "ok": true,
+          "clicked": "Lotus Elise SC",
+          "ui": {
+            "heroText": "L Lotus Elise SC #Streetrwduk Rating: ★ ★ ★ ★ ★ Brand:LotusCountry:United Kingdom Class:streetYear:2008 Parent:NoneAuthor:WEB-AC Specs:217bhp, 242Nm, 929kg, 0.2",
+            "selected": "lotus-elise-sc",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:lotus-elise-sc",
+            "meshes": 136,
+            "dims": {
+              "lengthM": 3.79,
+              "widthM": 1.72,
+              "wheelbaseM": 2.3,
+              "wheelRadius": 0.31
+            },
+            "carDef": "lotus-elise-sc",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "mirrorGlass"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "tailBucket",
+                4
+              ],
+              [
+                "brakeLight",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "hero-ktm-x-bow-r.png",
+          "ok": true,
+          "clicked": "KTM X-Bow R",
+          "ui": {
+            "heroText": "K KTM X-Bow R #Streetrwdaustria Rating: ★ ★ ★ ★ ★ Brand:KTMCountry:Austria Class:streetYear:2011 Parent:NoneAuthor:WEB-AC Specs:300bhp, 400Nm, 795kg, 0.38 hp/kg",
+            "selected": "ktm-x-bow-r",
+            "canvas": "314x187",
+            "svgVisible": false
+          },
+          "probe": {
+            "mesh": "car:ktm-x-bow-r",
+            "meshes": 123,
+            "dims": {
+              "lengthM": 3.74,
+              "widthM": 1.92,
+              "wheelbaseM": 2.43,
+              "wheelRadius": 0.33
+            },
+            "carDef": "ktm-x-bow-r",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "doorRoundel",
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "rearBrandPlate"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "headlightPod",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          }
+        },
+        {
+          "file": "chase-abarth-500-assetto-corse.png",
+          "ok": true,
+          "started": "ok",
+          "state": "countdown",
+          "probe": {
+            "mesh": "car:abarth-500-assetto-corse",
+            "meshes": 322,
+            "dims": {
+              "lengthM": 3.66,
+              "widthM": 1.7,
+              "wheelbaseM": 2.3,
+              "wheelRadius": 0.31
+            },
+            "carDef": "abarth-500-assetto-corse",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "roofSpoilerEndplate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "countdown",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 900,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "abarth-500-assetto-corse",
+              "trackId": "monza",
+              "color": "#f2f2f2",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "qa/round2/car-identity/chase-bmw-m3-e92.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 60s"
+        },
+        {
+          "file": "chase-bmw-m3-e92.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:bmw-m3-e92",
+            "meshes": 319,
+            "dims": {
+              "lengthM": 4.62,
+              "widthM": 1.8,
+              "wheelbaseM": 2.76,
+              "wheelRadius": 0.34
+            },
+            "carDef": "bmw-m3-e92",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "mirrorGlass",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "sideStripe",
+                6
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "angelEye",
+                4
+              ],
+              [
+                "exhaust",
+                4
+              ],
+              [
+                "exhaustBore",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 800,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "bmw-m3-e92",
+              "trackId": "monza",
+              "color": "#f4f6f8",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-ferrari-458-italia.png",
+          "ok": true,
+          "started": "ok",
+          "state": "countdown",
+          "probe": {
+            "mesh": "car:ferrari-458-italia",
+            "meshes": 314,
+            "dims": {
+              "lengthM": 4.53,
+              "widthM": 1.94,
+              "wheelbaseM": 2.65,
+              "wheelRadius": 0.35
+            },
+            "carDef": "ferrari-458-italia",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "engineCoverGlass",
+              "frontWinglet",
+              "numberPlate",
+              "rearBrandPlate",
+              "mirrorGlass",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ],
+              [
+                "centreNut",
+                4
+              ],
+              [
+                "brakeCaliper",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 1000,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "ferrari-458-italia",
+              "trackId": "monza",
+              "color": "#d40000",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-nissan-gt-r-nismo.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:nissan-gt-r-nismo",
+            "meshes": 326,
+            "dims": {
+              "lengthM": 4.67,
+              "widthM": 1.9,
+              "wheelbaseM": 2.78,
+              "wheelRadius": 0.35
+            },
+            "carDef": "nissan-gt-r-nismo",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "mirrorGlass",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "tailBucket",
+                4
+              ],
+              [
+                "brakeLight",
+                4
+              ],
+              [
+                "exhaust",
+                4
+              ],
+              [
+                "exhaustBore",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 900,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "nissan-gt-r-nismo",
+              "trackId": "monza",
+              "color": "#f4f6f8",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-bmw-z4-gt3.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:bmw-z4-gt3",
+            "meshes": 321,
+            "dims": {
+              "lengthM": 4.51,
+              "widthM": 2.01,
+              "wheelbaseM": 2.51,
+              "wheelRadius": 0.35
+            },
+            "carDef": "bmw-z4-gt3",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "sideStripe",
+                6
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "widebodyHaunch",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 1200,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "bmw-z4-gt3",
+              "trackId": "monza",
+              "color": "#f4f6f8",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-mclaren-mp4-12c-gt3.png",
+          "ok": true,
+          "started": "ok",
+          "state": "countdown",
+          "probe": {
+            "mesh": "car:mclaren-mp4-12c-gt3",
+            "meshes": 321,
+            "dims": {
+              "lengthM": 4.51,
+              "widthM": 2,
+              "wheelbaseM": 2.67,
+              "wheelRadius": 0.35
+            },
+            "carDef": "mclaren-mp4-12c-gt3",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "engineCoverGlass",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "widebodyHaunch",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 1200,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "mclaren-mp4-12c-gt3",
+              "trackId": "monza",
+              "color": "#ff8000",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-mercedes-benz-sls-amg-gt3.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:mercedes-benz-sls-amg-gt3",
+            "meshes": 321,
+            "dims": {
+              "lengthM": 4.71,
+              "widthM": 1.99,
+              "wheelbaseM": 2.68,
+              "wheelRadius": 0.35
+            },
+            "carDef": "mercedes-benz-sls-amg-gt3",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "gullwingShutLine",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "widebodyHaunch",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 1100,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "mercedes-benz-sls-amg-gt3",
+              "trackId": "monza",
+              "color": "#c0c4cc",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "qa/round2/car-identity/chase-ferrari-sf15-t.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 60s"
+        },
+        {
+          "file": "chase-ferrari-sf15-t.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:ferrari-sf15-t",
+            "meshes": 259,
+            "dims": {
+              "lengthM": 4.99,
+              "widthM": 1.8,
+              "wheelbaseM": 3.3,
+              "wheelRadius": 0.33
+            },
+            "carDef": "ferrari-sf15-t",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "sidepodWinglet",
+              "cockpitOpening",
+              "frontWingMain",
+              "frontWingFlap",
+              "frontWingFlap2",
+              "frontWingEndplate",
+              "cascadeWinglet",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "beamWing",
+              "sidepodRoundel",
+              "airboxRoundel",
+              "noseRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "brakeDuct",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ],
+              [
+                "centreNut",
+                4
+              ],
+              [
+                "brakeCaliper",
+                4
+              ],
+              [
+                "exhaust",
+                3
+              ],
+              [
+                "exhaustBore",
+                3
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 2000,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "ferrari-sf15-t",
+              "trackId": "monza",
+              "color": "#d40000",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-ferrari-312t.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:ferrari-312t",
+            "meshes": 236,
+            "dims": {
+              "lengthM": 4.14,
+              "widthM": 2.03,
+              "wheelbaseM": 2.52,
+              "wheelRadius": 0.34
+            },
+            "carDef": "ferrari-312t",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "sidepodRoundel",
+              "noseRoundel",
+              "cockpitOpening",
+              "frontWing",
+              "frontWingStripe",
+              "frontWingEndplate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "exhaust",
+                4
+              ],
+              [
+                "exhaustBore",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ],
+              [
+                "centreNut",
+                4
+              ],
+              [
+                "brakeCaliper",
+                4
+              ],
+              [
+                "radiatorInlet",
+                2
+              ],
+              [
+                "heritageBand",
+                2
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 2000,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "ferrari-312t",
+              "trackId": "monza",
+              "color": "#d40000",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-bmw-m3-e30-drift.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:bmw-m3-e30-drift",
+            "meshes": 378,
+            "dims": {
+              "lengthM": 4.35,
+              "widthM": 1.68,
+              "wheelbaseM": 2.57,
+              "wheelRadius": 0.32
+            },
+            "carDef": "bmw-m3-e30-drift",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "mirrorGlass",
+              "doorRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "sideStripe",
+                6
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "flareRivets",
+                4
+              ],
+              [
+                "boxFlare",
+                4
+              ],
+              [
+                "boxFlareFront",
+                4
+              ],
+              [
+                "boxFlareRear",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 1000,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "bmw-m3-e30-drift",
+              "trackId": "monza",
+              "color": "#f2f3f0",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-lotus-elise-sc.png",
+          "ok": true,
+          "started": "ok",
+          "state": "countdown",
+          "probe": {
+            "mesh": "car:lotus-elise-sc",
+            "meshes": 320,
+            "dims": {
+              "lengthM": 3.79,
+              "widthM": 1.72,
+              "wheelbaseM": 2.3,
+              "wheelRadius": 0.31
+            },
+            "carDef": "lotus-elise-sc",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "mirrorGlass",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "tailBucket",
+                4
+              ],
+              [
+                "brakeLight",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 900,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "lotus-elise-sc",
+              "trackId": "monza",
+              "color": "#f2c200",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        },
+        {
+          "file": "chase-ktm-x-bow-r.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:ktm-x-bow-r",
+            "meshes": 307,
+            "dims": {
+              "lengthM": 3.74,
+              "widthM": 1.92,
+              "wheelbaseM": 2.43,
+              "wheelRadius": 0.33
+            },
+            "carDef": "ktm-x-bow-r",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "doorRoundel",
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "wingMain",
+              "wingFlap",
+              "wingEndplate",
+              "wingPylon",
+              "wingBrandPlate",
+              "rearBrandPlate",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "headlightPod",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "canard",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 900,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "ktm-x-bow-r",
+              "trackId": "monza",
+              "color": "#ff6600",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        }
+      ],
+      "errors": [],
+      "rows": [
+        {
+          "id": "abarth-500-assetto-corse",
+          "name": "Abarth 500 Assetto Corse"
+        },
+        {
+          "id": "audi-sport-quattro",
+          "name": "Audi Sport quattro"
+        },
+        {
+          "id": "bmw-1m-coupe",
+          "name": "BMW 1M Coupé"
+        },
+        {
+          "id": "bmw-m3-e30",
+          "name": "BMW M3 E30"
+        },
+        {
+          "id": "bmw-m3-e92",
+          "name": "BMW M3 E92"
+        },
+        {
+          "id": "ferrari-458-italia",
+          "name": "Ferrari 458 Italia"
+        },
+        {
+          "id": "ktm-x-bow-r",
+          "name": "KTM X-Bow R"
+        },
+        {
+          "id": "lotus-elise-sc",
+          "name": "Lotus Elise SC"
+        },
+        {
+          "id": "lotus-exige-s-v6",
+          "name": "Lotus Exige S V6"
+        },
+        {
+          "id": "mazda-mx-5-na",
+          "name": "Mazda MX-5 NA"
+        },
+        {
+          "id": "nissan-gt-r-nismo",
+          "name": "Nissan GT-R Nismo"
+        },
+        {
+          "id": "toyota-gt86",
+          "name": "Toyota GT86"
+        },
+        {
+          "id": "audi-r8-lms",
+          "name": "Audi R8 LMS"
+        },
+        {
+          "id": "bmw-z4-gt3",
+          "name": "BMW Z4 GT3"
+        },
+        {
+          "id": "ferrari-488-gt3",
+          "name": "Ferrari 488 GT3"
+        },
+        {
+          "id": "lamborghini-huracan-gt3",
+          "name": "Lamborghini Huracan GT3"
+        },
+        {
+          "id": "mclaren-mp4-12c-gt3",
+          "name": "McLaren MP4-12C GT3"
+        },
+        {
+          "id": "mercedes-benz-sls-amg-gt3",
+          "name": "Mercedes-Benz SLS AMG GT3"
+        },
+        {
+          "id": "porsche-911-gt3-r",
+          "name": "Porsche 911 GT3 R"
+        },
+        {
+          "id": "ferrari-sf15-t",
+          "name": "Ferrari SF15-T"
+        },
+        {
+          "id": "ferrari-312t",
+          "name": "Ferrari 312T"
+        },
+        {
+          "id": "lotus-49",
+          "name": "Lotus Type 49"
+        },
+        {
+          "id": "mazda-787b",
+          "name": "Mazda 787B"
+        },
+        {
+          "id": "bmw-m3-e30-drift",
+          "name": "BMW M3 E30 Drift"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "at": "2026-12-30T04:23:05.900Z",
+      "mode": "chase",
+      "targets": [
+        "abarth-500-assetto-corse"
+      ],
+      "shots": [
+        {
+          "file": "qa/round2/car-identity/chase-abarth-500-assetto-corse.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 60s"
+        },
+        {
+          "file": "chase-abarth-500-assetto-corse.png",
+          "ok": false,
+          "started": "ok",
+          "state": "countdown",
+          "probe": {
+            "mesh": "car:abarth-500-assetto-corse",
+            "meshes": 322,
+            "dims": {
+              "lengthM": 3.66,
+              "widthM": 1.7,
+              "wheelbaseM": 2.3,
+              "wheelRadius": 0.31
+            },
+            "carDef": "abarth-500-assetto-corse",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "roofSpoilerEndplate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 900,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "abarth-500-assetto-corse",
+              "trackId": "monza",
+              "color": "#f2f2f2",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        }
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "at": "2026-12-30T05:17:01.651Z",
+      "mode": "chase",
+      "targets": [
+        "abarth-500-assetto-corse"
+      ],
+      "shots": [
+        {
+          "file": "qa/round2/car-identity/chase-abarth-500-assetto-corse.png",
+          "ok": false,
+          "error": "Error: screenshot timeout 60s"
+        },
+        {
+          "file": "chase-abarth-500-assetto-corse.png",
+          "ok": true,
+          "started": "ok",
+          "state": "race",
+          "probe": {
+            "mesh": "car:abarth-500-assetto-corse",
+            "meshes": 322,
+            "dims": {
+              "lengthM": 3.66,
+              "widthM": 1.7,
+              "wheelbaseM": 2.3,
+              "wheelRadius": 0.31
+            },
+            "carDef": "abarth-500-assetto-corse",
+            "usedModel": false,
+            "bodySource": "parts",
+            "parts": [
+              "dashboard",
+              "seatBack",
+              "seatInsert",
+              "seatBolster",
+              "seatBase",
+              "numberPlate",
+              "rearBrandPlate",
+              "roofSpoilerEndplate",
+              "mirrorGlass",
+              "doorRoundel",
+              "hoodRoundel",
+              "cockpit",
+              "cockpitCarSpace"
+            ],
+            "topNames": [
+              [
+                "tyreShoulder",
+                8
+              ],
+              [
+                "sidewallRing",
+                8
+              ],
+              [
+                "seatBolster",
+                4
+              ],
+              [
+                "archCavity",
+                4
+              ],
+              [
+                "archFlare",
+                4
+              ],
+              [
+                "headlightBucket",
+                4
+              ],
+              [
+                "headlight",
+                4
+              ],
+              [
+                "tyre",
+                4
+              ],
+              [
+                "rimBarrel",
+                4
+              ],
+              [
+                "brakeDisc",
+                4
+              ],
+              [
+                "rimSpokes",
+                4
+              ],
+              [
+                "hub",
+                4
+              ]
+            ]
+          },
+          "gameState": {
+            "booted": true,
+            "state": "race",
+            "phase": "running",
+            "entries": 1,
+            "player": {
+              "speedKmh": 0,
+              "gear": 1,
+              "rpm": 900,
+              "x": 10,
+              "z": 10
+            },
+            "config": {
+              "aiStrength": 94,
+              "aiAggression": 50,
+              "aiVariation": 5,
+              "aiAggressionVariation": 10,
+              "startRule": "driveThrough",
+              "windKmh": 16,
+              "windDirDeg": 225,
+              "gripPreset": "fast",
+              "ambientC": 22,
+              "penalties": "casual",
+              "gridType": "sameCar",
+              "qualiMinutes": 10,
+              "mode": "practice",
+              "carId": "abarth-500-assetto-corse",
+              "trackId": "monza",
+              "color": "#f2f2f2",
+              "opponents": 0,
+              "laps": 999,
+              "timeOfDay": "noon",
+              "weather": "clear",
+              "playerName": "You"
+            }
+          }
+        }
+      ],
+      "errors": [],
+      "warnings": []
     }
   ]
 }

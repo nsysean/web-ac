@@ -1,0 +1,31 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+quality low
+quick-race Quick RaceGrid start against AI pt {"x":545.2000122070312,"y":289.5642852783203,"label":"Quick RaceGrid start against AI"}
+select poll 0 {"state":"menu","selRoot":false,"btn":null}
+select poll 1 {"state":"menu","selRoot":false,"btn":null}
+select poll 2 {"state":"menu","selRoot":false,"btn":null}
+select poll 3 {"state":"menu","selRoot":false,"btn":null}
+select poll 4 {"state":"menu","selRoot":false,"btn":null}
+still menu: element-click fallback on Quick Race
+select poll 5 {"state":"select","selRoot":true,"btn":{"x":479.796875,"y":301.1875}}
+showroom-open pt {"x":479.796875,"y":301.1875}
+showroom open (DOM): {"exists":true,"hidden":false,"crumb":"Showroom / Standard showroom","bar":"Environment Lights Colour Camera Confirm"}
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108
+    #error = new ProtocolError();
+             ^
+
+ProtocolError: Runtime.callFunctionOn timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+    at <instance_members_initializer> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+    at new Callback (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+    at CallbackRegistry.create (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+    at Connection._rawSend (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+    at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:72:14)
+    at #evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:388:50)
+    at ExecutionContext.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:302:36)
+    at IsolatedWorld.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/IsolatedWorld.js:103:30)
+    at CdpFrame.evaluate (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:364:43)
+    at CdpFrame.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:101:27)
+
+Node.js v24.22.1
+EXIT:1

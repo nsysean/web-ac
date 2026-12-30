@@ -26,10 +26,15 @@ async function safeShot(name) {
 
 async function realClick(sel, text) {
   const box = await page.evaluate((sel, text) => {
-    const els = [...document.querySelectorAll(sel)];
+    const els = [...document.querySelectorAll(sel)].sort((a,b)=>{const ra=a.getBoundingClientRect(),rb=b.getBoundingClientRect();return ra.width*ra.height-rb.width*rb.height;});
     const hit = text == null ? els[0]
-      : els.find((e) => e.textContent.trim().toLowerCase().includes(text.toLowerCase())
-          && e.getClientRects().length);
+      : els.find((e) => {
+          if (!e.textContent.trim().toLowerCase().includes(text.toLowerCase())) return false;
+          const r0 = e.getBoundingClientRect();
+          if (!r0.width || r0.bottom < 0 || r0.top > innerHeight) return false;
+          const top = document.elementFromPoint(r0.x + r0.width / 2, r0.y + r0.height / 2);
+          return top && (top === e || e.contains(top) || top.contains(e));
+        });
     if (!hit) return null;
     hit.scrollIntoView({ block: 'center' });
     const r = hit.getBoundingClientRect();
@@ -89,13 +94,27 @@ async function sliderClick(label, frac) {
 }
 
 async function openSettings(tag) {
-  // real mouse click on menu Settings/Options entry
-  let hit = await realClick('button, [role="button"], a, .ac-btn, [data-action]', 'Settings');
-  if (!hit) hit = await realClick('button, [role="button"], a, .ac-btn, [data-action]', 'Options');
-  await sleep(700);
-  const open = await page.evaluate(() => !!document.querySelector('.ac-set'));
-  log(tag, 'settings open?', open);
-  return open;
+  const dump = await page.evaluate(() =>
+    [...document.querySelectorAll('button, [role="button"], a, .ac-btn, [data-action]')]
+      .filter((e) => e.getClientRects().length)
+      .map((e) => { const r = e.getBoundingClientRect();
+        return `${e.textContent.trim().slice(0, 40)}@${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}x${Math.round(r.height)}`; })
+      .slice(0, 40));
+  log(tag, 'menu clickables', JSON.stringify(dump));
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    if (await page.evaluate(() => !!document.querySelector('.ac-set'))) return true;
+    let hit = await realClick('button, [role="button"], a, .ac-btn, [data-action]', 'Settings');
+    if (!hit) hit = await realClick('button, [role="button"], a, .ac-btn, [data-action]', 'Options');
+    const open = await page.waitForFunction(
+      () => !!document.querySelector('.ac-set'), { timeout: 4000 }).then(() => true).catch(() => false);
+    log(tag, 'attempt', attempt, 'settings open?', open);
+    if (open) return true;
+    // CM-style home: enter Main Menu tile first, then Settings appears
+    await realClick('button, [role="button"], a, .ac-btn, [data-action], div', 'Main Menu');
+    await sleep(900);
+    await safeShot(`00b-menu-attempt${attempt}.png`);
+  }
+  return page.evaluate(() => !!document.querySelector('.ac-set'));
 }
 
 try {

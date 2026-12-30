@@ -1,0 +1,34 @@
+[harness] RAM gate: 169MiB available < 200MiB, waiting…
+[harness] RAM gate: 143MiB available < 200MiB, waiting…
+[harness] RAM gate: 106MiB available < 200MiB, waiting…
+[harness] RAM gate: 131MiB available < 200MiB, waiting…
+[harness] RAM gate: 166MiB available < 200MiB, waiting…
+[harness] RAM gate: 101MiB available < 200MiB, waiting…
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+select poll 0 {"state":"menu","btn":null}
+select poll 1 {"state":"menu","btn":null}
+select poll 2 {"state":"menu","btn":null}
+select poll 3 {"state":"menu","btn":null}
+select poll 4 {"state":"menu","btn":null}
+element-click fallback
+select poll 5 {"state":"select","btn":{"x":479.796875,"y":301.1875}}
+showroom open (DOM): {"hidden":false,"crumb":"Showroom / Standard showroom"}
+after ONE real Escape (DOM): {"state":"select","showroomHidden":true,"heroCanvasBack":true,"selectVisible":true}
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108
+    #error = new ProtocolError();
+             ^
+
+ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+    at <instance_members_initializer> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+    at new Callback (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+    at CallbackRegistry.create (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+    at Connection._rawSend (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:131:26)
+    at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:72:14)
+    at CdpPage._screenshot (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Page.js:1091:62)
+    at CdpPage.screenshot (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:1154:37)
+    at async shot (file:///home/hatch/workspace/web-ac/qa/reviewers/harness.mjs:178:3)
+    at async file:///home/hatch/workspace/web-ac/qa/round2/verify/esc-blueflag/drive-esc-only.mjs:48:3
+
+Node.js v24.22.1
+EXIT:1

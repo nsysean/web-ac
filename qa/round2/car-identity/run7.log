@@ -1,0 +1,7 @@
+booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+chase abarth-500-assetto-corse start= ok state= race cam= chase {"mesh":"car:abarth-500-assetto-corse","meshes":322,"dims":{"lengthM":3.66,"widthM":1.7,"wheelbaseM":2.3,"wheelRadius":0.31},"carDef":"abarth-500-assetto-corse","usedModel":false,"bodySource":"parts","parts":["dashboard","seatBack","seatInsert","seatBolster","seatBase","numberPlate","rearBrandPlate","roofSpoilerEndplate","mirrorGlass","doorRoundel","hoodRoundel","cockpit","cockpitCarSpace"],"topNames":[["tyreShoulder",8],["sidewallRing",8],["seatBolster",4],["archCavity",4],["archFlare",4],["headlightBucket",4],["headlight",4],["tyre",4],["rimBarrel",4],["brakeDisc",4],["rimSpokes",4],["hub",4]]} {"booted":true,"state":"race","phase":"running","entries":1,"player":{"speedKmh":0,"gear":1,"rpm":900,"x":10,"z":10},"config":{"aiStrength":94,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"mode":"practice","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":0,"laps":999,"timeOfDay":"noon","weather":"clear","playerName":"You"}}
+SHOT FAIL qa/round2/car-identity/chase-abarth-500-assetto-corse.png Error: screenshot timeout 60s
+shot ok qa/round2/car-identity/chase-abarth-500-assetto-corse.png 393ms
+errors none
+warnings none
+closed, aborted= false

@@ -212,7 +212,7 @@ const CSS = `
   font-size:11px;white-space:nowrap}
 .ac-set-logo b{display:block;font-size:2.6vw;color:#c00000;letter-spacing:-.04em;
   text-shadow:2px 0 0 rgba(255,255,255,.85)}
-.ac-set-rail{position:absolute;right:6.5vw;top:16vh;display:flex;flex-direction:column;gap:2px}
+.ac-set-rail{position:absolute;right:6.5vw;top:16vh;display:flex;flex-direction:column;gap:2.375vh}
 .ac-set-tile{width:7.5vw;height:12.5vh;background:#c00000;
   display:flex;align-items:center;justify-content:center;position:relative}
 .ac-set-tile svg{width:52%;height:52%;fill:none;stroke:#5a0d10;stroke-width:1.5;
@@ -267,25 +267,27 @@ const CSS = `
 .ac-set-ctl{display:flex;align-items:center;gap:14px;min-width:0}
 .ac-set-ctl.right{justify-content:flex-end}
 /* red dropdown */
-.ac-set-select{appearance:none;width:100%;height:3.7vh;min-height:30px;background-color:#c00000;color:#fff;border:0;
+#ui-root .ac-set .ac-set-select{appearance:none;width:100%;height:3.7vh;min-height:30px;background-color:#c00000;color:#fff;border:0;
   font:inherit;font-size:clamp(13px,1.04vw,20px);padding:0 34px 0 12px;cursor:pointer;
   background-image:linear-gradient(45deg,transparent 50%,#fff 50%),
                    linear-gradient(135deg,#fff 50%,transparent 50%);
   background-position:calc(100% - 19px) 55%,calc(100% - 13px) 55%;
   background-size:6px 6px;background-repeat:no-repeat}
-.ac-set-select option{background:#1d2226;color:#fff}
+#ui-root .ac-set .ac-set-select option{background:#1d2226;color:#fff}
 /* red checkbox: filled both states, white tick only when on */
-.ac-set-check{flex:none;width:30px;height:30px;background:#c00000;color:#fff;
+#ui-root .ac-set .ac-set-check{flex:none;width:30px;height:30px;background:#c00000;color:#fff;
   font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center;
   margin-left:auto}
-.ac-set-check:hover{filter:brightness(1.2)}
+#ui-root .ac-set .ac-set-check:hover{filter:brightness(1.2)}
 /* red-fill slider, white bar thumb, value right of track */
-.ac-set-slider{-webkit-appearance:none;appearance:none;flex:none;width:8.85vw;min-width:90px;height:7px;
+#ui-root .ac-set .ac-set-slider{-webkit-appearance:none;appearance:none;flex:none;width:8.85vw;min-width:90px;height:7px;
   cursor:pointer;background:linear-gradient(90deg,#bd0000 var(--fill,50%),#000 var(--fill,50%))}
-.ac-set-slider::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:23px;
+#ui-root .ac-set .ac-set-slider::-webkit-slider-runnable-track{height:7px;
+  background:linear-gradient(90deg,#bd0000 var(--fill,50%),#000 var(--fill,50%))}
+#ui-root .ac-set .ac-set-slider::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:23px;
   background:#fff;cursor:grab}
-.ac-set-slider::-moz-range-thumb{width:6px;height:23px;border:0;background:#fff;cursor:grab}
-.ac-set-slider::-moz-range-track{height:7px;background:transparent}
+#ui-root .ac-set .ac-set-slider::-moz-range-thumb{width:6px;height:23px;border:0;background:#fff;cursor:grab}
+#ui-root .ac-set .ac-set-slider::-moz-range-track{height:7px;background:transparent}
 .ac-set-val{flex:none;min-width:2.7vw;text-align:right;font-size:clamp(13px,1vw,19px);
   font-variant-numeric:tabular-nums}
 .ac-set-iconcirc{flex:none;width:2.5vw;height:2.5vw;min-width:34px;min-height:34px;border:2px solid #fff;border-radius:50%;
@@ -298,35 +300,35 @@ const CSS = `
   font-size:11.5px;margin-bottom:2px}
 .ac-set-inputmethod button{padding:9px 18px;font-size:13px;background:rgba(255,255,255,.06);
   color:rgba(255,255,255,.75)}
-.ac-set-inputmethod button[aria-pressed="true"]{background:#c00000;color:#fff}
+#ui-root .ac-set .ac-set-inputmethod button[aria-pressed="true"]{background:#c00000;color:#fff}
 .ac-set-inputmethod button:disabled{cursor:default;opacity:.55}
 .ac-set-pillrow{display:flex;gap:22px;border-bottom:1px solid rgba(255,255,255,.2);
   padding-bottom:10px;margin-bottom:6px;flex-wrap:wrap}
 .ac-set-pillrow button{font-size:clamp(13px,1vw,19px);padding:5px 14px;color:rgba(255,255,255,.8)}
-.ac-set-pillrow button.on{background:#c00000;color:#fff}
-.ac-set-key{width:100%;padding:8px 12px;text-align:left;font-size:14.5px;background:#222528;
+#ui-root .ac-set .ac-set-pillrow button.on{background:#c00000;color:#fff}
+#ui-root .ac-set .ac-set-key{width:100%;padding:8px 12px;text-align:left;font-size:14.5px;background:#222528;
   border:1px solid rgba(255,255,255,.18);color:#fff}
-.ac-set-key:hover{border-color:#c00000}
-.ac-set-key.listening{background:#c00000;border-color:transparent;
+#ui-root .ac-set .ac-set-key:hover{border-color:#c00000}
+#ui-root .ac-set .ac-set-key.listening{background:#c00000;border-color:transparent;
   animation:ac-set-pulse .8s ease-in-out infinite alternate}
 @keyframes ac-set-pulse{from{filter:brightness(.85)}to{filter:brightness(1.25)}}
 .ac-set-cols{display:grid;grid-template-columns:1fr 1fr;column-gap:44px}
 .ac-set-cols .ac-set-row{grid-template-columns:minmax(0,1fr) 1fr;column-gap:18px}
-.ac-set-cols .ac-set-slider{flex:1;width:auto}
+#ui-root .ac-set .ac-set-cols .ac-set-slider{flex:1;width:auto}
 .ac-set-cols .ac-set-row{min-height:4.8vh;padding:.4vh 2px}
 /* realism presets */
 .ac-set-presets{display:flex;gap:2px;margin-bottom:8px;flex-wrap:wrap}
 .ac-set-presets button{font-size:clamp(14px,1.25vw,24px);font-weight:300;padding:8px 22px;
   background:rgba(255,255,255,.07);color:rgba(255,255,255,.85)}
-.ac-set-presets button[aria-pressed="true"]{background:#c00000;color:#fff}
+#ui-root .ac-set .ac-set-presets button[aria-pressed="true"]{background:#c00000;color:#fff}
 .ac-set-presets button:hover{color:#fff}
 .ac-set-note{font-size:12.5px;color:rgba(255,255,255,.6);line-height:1.55;margin:16px 2px 0}
 .ac-set-note b{color:#fff;font-weight:600}
-.ac-set-redbtn{background:#c00000;color:#fff;font-size:clamp(13px,1vw,19px);padding:9px 18px;width:100%}
-.ac-set-text{width:100%;height:3.7vh;min-height:30px;background:#222528;color:#fff;
+#ui-root .ac-set .ac-set-redbtn{background:#c00000;color:#fff;font-size:clamp(13px,1vw,19px);padding:9px 18px;width:100%}
+#ui-root .ac-set .ac-set-text{width:100%;height:3.7vh;min-height:30px;background:#222528;color:#fff;
   border:1px solid rgba(255,255,255,.18);font:inherit;font-size:clamp(13px,1.04vw,20px);padding:0 12px}
-.ac-set-redbtn:hover{filter:brightness(1.2)}
-.ac-set-redbtn.armed{background:#fff;color:#c00000;font-weight:700}
+#ui-root .ac-set .ac-set-redbtn:hover{filter:brightness(1.2)}
+#ui-root .ac-set .ac-set-redbtn.armed{background:#fff;color:#c00000;font-weight:700}
 .ac-set-foot{flex:none;display:flex;justify-content:space-between;gap:16px;
   padding:12px 4px 0;font-size:12px;color:rgba(255,255,255,.6)}
 .ac-set-foot kbd{font:inherit;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.35);
@@ -336,7 +338,7 @@ const CSS = `
   .ac-set{flex-direction:column;padding:14px}
   .ac-set-panelwrap{position:static;width:auto;height:auto;flex:1;min-height:0}
   .ac-set-subtab{height:auto}
-  .ac-set-slider{flex:1;width:auto}
+  #ui-root .ac-set .ac-set-slider{flex:1;width:auto}
   .ac-set-left{width:auto;height:64px}
   .ac-set-rail,.ac-set-logo{display:none}
   .ac-set-opts{top:0}.ac-set-opts h1{font-size:34px}
@@ -345,7 +347,7 @@ const CSS = `
     justify-content:flex-start}
   .ac-set-subtab svg{width:24px;height:24px}
   .ac-set-row{grid-template-columns:1fr;row-gap:7px}
-  .ac-set-check{margin-left:0}
+  #ui-root .ac-set .ac-set-check{margin-left:0}
   .ac-set-foot{display:none}
 }
 `;

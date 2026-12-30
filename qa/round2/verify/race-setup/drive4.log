@@ -1,0 +1,45 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted false
+NAV [
+ [
+  "buttons@start",
+  [
+   "Reload"
+  ]
+ ],
+ [
+  "Main Menu",
+  null
+ ],
+ [
+  "buttons@home",
+  [
+   "Reload"
+  ]
+ ],
+ [
+  "Drive",
+  null
+ ],
+ [
+  "buttons@drive",
+  [
+   "Reload"
+  ]
+ ],
+ [
+  "Quick Race strip",
+  null
+ ],
+ [
+  "GO",
+  null
+ ]
+]
+hasPanel false
+NAVFAIL buttons ["Reload"]
+shot qa/round2/verify/race-setup/01d-nav-fail.png
+ERRORS ["console: [web-ac] failed to start: SyntaxError: Unexpected identifier '#ui'","boot: window.__webac not exposed within 30s"]
+RESULT_JSON {"steps":[],"errors":["console: [web-ac] failed to start: SyntaxError: Unexpected identifier '#ui'","boot: window.__webac not exposed within 30s"],"booted":false,"nav":[["buttons@start",["Reload"]],["Main Menu",null],["buttons@home",["Reload"]],["Drive",null],["buttons@drive",["Reload"]],["Quick Race strip",null],["GO",null]],"navFailButtons":["Reload"],"warnings":[]}
+closed early (nav fail), lock released
+EXIT:0

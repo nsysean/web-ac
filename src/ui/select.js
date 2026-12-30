@@ -2024,10 +2024,12 @@ const CSS = `
 .sel-keys{display:flex;align-items:center;font-size:11.5px;color:#9a9a96;white-space:nowrap}
 .sel-keys kbd{background:#252525;border:1px solid #3a3a3a;border-bottom-width:2px;
   border-radius:4px;padding:1px 6px;font-family:inherit;font-size:11px;color:#e8e8e6}
-.sel-root .sel-go{flex:none;margin-left:auto;background:#2a2a2a;border:1px solid #3a3a3a;
+/* #ui-root prefix: ui.css #ui-root button color:inherit (1,0,1) otherwise
+   beats .sel-root .sel-go and Go! renders white, not CM green (T2-A2 verify) */
+#ui-root .sel-root .sel-go{flex:none;margin-left:auto;background:#2a2a2a;border:1px solid #3a3a3a;
   cursor:pointer;color:#8bc34a;font-size:21px;font-weight:800;letter-spacing:.02em;
   padding:10px 58px}
-.sel-root .sel-go:hover:not(:disabled){background:#333331;color:#a4c639}
+#ui-root .sel-root .sel-go:hover:not(:disabled){background:#333331;color:#a4c639}
 .sel-go:disabled{opacity:.4;cursor:not-allowed}
 
 /* 5-column Quick Drive layout (round2 T9-A3, layout-only): full-viewport

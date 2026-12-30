@@ -1,0 +1,20 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[settings-r2d] booted true
+[settings-r2d] click Settings -> SettingsAssists, camera, controls
+[settings-r2d] first attempt 1 open? false
+[settings-r2d] click Main Menu -> Main Menu
+[settings-r2d] click Settings -> SettingsAssists, camera, controls
+[settings-r2d] first attempt 2 open? true
+[settings-r2d] click Video -> Video
+[settings-r2d] click View -> View
+[settings-r2d] slider before Field of view { x: 479.421875, y: 96.90625, w: 113.265625, h: 7, val: '56' }
+[settings-r2d] slider after Field of view 36
+[settings-r2d] click Audio -> Audio
+[settings-r2d] slider before Master volume { x: 527.421875, y: 95.40625, w: 113.265625, h: 7, val: '1' }
+[settings-r2d] slider after Master volume 0.3
+[settings-r2d] click Profile -> Profile
+[settings-r2d] click Realism -> Realism
+[settings-r2d] slider before ABS { x: 817.59375, y: 215.921875, w: 90, h: 7, val: '1' }
+[settings-r2d] slider after ABS 0
+[settings-r2d] BEFORE {"fov":{"before":"56","after":"36"},"vol":{"before":"1","after":"0.3"},"abs":{"before":"1","after":"0"},"fovS":36,"volS":0.3,"assists":{"abs":false,"tc":true,"absMode":"off","tcMode":"factory","autoGear":false,"autoClutch":true,"autoBlip":true,"idealLine":false,"stability":0.5,"damage":0.5,"fuelConsumption":true,"tyreWear":1,"tyreBlankets":true,"slipstream":1,"penalties":true,"preset":"racer","damageMultiplier":1,"fuelMultiplier":1,"tyreWearMultiplier":1},"profile":{"name":"CosmicR2","nationality":"","team":""}}
+[settings-r2d] reload slow TimeoutError: Navigation timeout of 120000 ms exceeded
