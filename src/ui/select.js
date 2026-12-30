@@ -1055,7 +1055,9 @@ export function mount(rootEl, game, opts = {}) {
     state.color = validColor(c, color ?? (changed ? null : state.color));
     renderHero(); renderCars(); renderSetup(); persist(); previewCar();
     if (focus) {
-      const el = carList.querySelector(`[data-car-card="${CSS.escape(id)}"]`);
+      // NB: bare CSS here is the stylesheet string, not window.CSS.
+      const el = [...carList.querySelectorAll('[data-car-card]')]
+        .find((e) => e.dataset.carCard === id);
       el?.focus({ preventScroll: true });
       el?.scrollIntoView({ block: 'nearest' });
     }
