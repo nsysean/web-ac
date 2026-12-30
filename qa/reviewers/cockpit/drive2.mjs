@@ -12,7 +12,10 @@ async function safeShot(page, p) {
 const s = await launchGame(); const log = [];
 try {
   for (const [cls, carId] of cars) {
-    await s.page.evaluate((id) => window.__webac.startRace({ carId: id, mode: 'practice', opponents: 0, trackId: 'monza' }), carId);
+    // VM auto-detects quality=low (cores<=4) and carMesh then skips the
+    // cockpit build entirely (ckInfo null, iter5); force the shipped
+    // default medium so the interior under review actually exists.
+    await s.page.evaluate((id) => { window.__webac.settings.quality = 'medium'; window.__webac.startRace({ carId: id, mode: 'practice', opponents: 0, trackId: 'monza' }); }, carId);
     await sleep(3500);
     for (let i = 0; i < 6; i++) {
       const m = await s.page.evaluate(() => window.__webac?.cameraRig?.mode);

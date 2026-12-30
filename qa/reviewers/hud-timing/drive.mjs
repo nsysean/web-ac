@@ -68,7 +68,9 @@ try {
   await s.page.evaluate(() => {
     const g = window.__webac, d = g.director, e = d.entries[g.playerIndex];
     e.bestLapMs = 60000; e.lastLapMs = 61500;
-    if (e.lapStartMs === null) e.lapStartMs = Math.max(0, d.raceTimeMs - 20000);
+    // Consistent seed: elapsed = best*progress - 350ms => delta -0.350s.
+    const frac = ((e.progress % 1) + 1) % 1;
+    e.lapStartMs = d.raceTimeMs - (60000 * frac - 350);
     e.completedLaps = Math.max(1, e.completedLaps);
   });
   await sleep(3000);
@@ -86,7 +88,7 @@ try {
        window.__flagSeed = setInterval(() => {
          lapper.totalProgress = me.totalProgress + 1.0;
          lapper.progress = ((me.progress - 0.01) % 1 + 1) % 1;
-       }, 50); }],
+       }, 16); }],
     ['chequered', () => { const g = window.__webac, d = g.director;
        clearInterval(window.__flagSeed);
        d._leaderFinishMs = d.raceTimeMs; }],
