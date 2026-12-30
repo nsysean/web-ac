@@ -5,3 +5,5 @@ qa/*
 !qa/reviewers/
 !qa/reviewers/**
 __pycache__/
+!qa/round2/
+!qa/round2/**
