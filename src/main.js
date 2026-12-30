@@ -219,7 +219,7 @@ async function boot() {
     try {
       const { preloadAssets } = await import('./world/assetLoader.js');
       setBootStatus('Loading sky, textures & car model…');
-      await preloadAssets((frac, label) => {
+      preloadAssets((frac, label) => { // lazy: menu first, assets stream in behind it (HDRI swaps in; report: qa/round2/drive/REPORT-boot.md)
         setBootStatus(label || `Loading assets… ${Math.round(frac * 100)}%`);
       });
     } catch (err) {

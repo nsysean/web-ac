@@ -374,6 +374,24 @@ const RACE_MODE_ALIASES = {
   weekend: 'quali', raceweekend: 'quali',
 };
 
+// Round-2 breadth input rows (settingsScreen Advanced panel). Ranges are
+// the UI slider ranges; a future row is one line here + a default above.
+const INPUT_BREADTH_NUMERIC = [
+  ['steerDeadzone', 0, 0.5], ['throttleDeadzone', 0, 0.5],
+  ['brakeDeadzone', 0, 0.5], ['triggerDeadzone', 0, 0.4],
+  ['triggerSaturation', 0.5, 1], ['speedSensitivity', 0, 1],
+  ['steerFilter', 0, 1], ['brakeGamma', 0.2, 3], ['throttleGamma', 0.2, 3],
+  ['pedalRate', 0.5, 2], ['oppositeLockSpeed', 0.5, 5],
+  ['steerReturnRate', 0.5, 4], ['wheelRotation', 180, 1080],
+  ['ffbGain', 0, 150], ['ffbFilter', 0, 100], ['ffbDamper', 0, 100],
+  ['ffbMinForce', 0, 100], ['ffbKerb', 0, 100], ['ffbRoad', 0, 100],
+  ['ffbSlip', 0, 100], ['ffbAbs', 0, 100],
+];
+const INPUT_BREADTH_BOOLEAN = [
+  'ffbInvert', 'ffbEnhancedUndersteer', 'ffbHalfRate',
+  'combineKeyboard', 'mousePedals',
+];
+
 // lastConfig extras derived from engine enums (mirrors src/ui/select.js).
 const PRESET_BY_WEATHER = {
   clear: 'midClear', cloudy: 'midClouds', overcast: 'heavyClouds',
@@ -448,11 +466,102 @@ function bindingOr(v, fallback) {
   return KEY_CODE_RE.test(code) ? code : fallback;
 }
 
+// ---------------------------------------------------------------------------
+// Defensive merge for rows the schema does not know yet (round-2 T8-A5).
+//
+// audit-settings P2-9: validateSettings used to DROP unknown keys, so any
+// UI row added without a schema field silently failed to persist (the
+// round-2 breadth rows needed a localStorage sidecar for exactly this).
+// Now unknown keys are preserved — but only JSON-safe, bounded data:
+// primitives, short strings, small arrays/plain objects to depth 4, at
+// most 128 unknown keys total, no __proto__/constructor/prototype, no
+// functions/cycles. Known keys are always validated above and can never
+// be overwritten by this pass. When a row graduates into the schema, its
+// key becomes known and validation/clamping takes over automatically.
+// ---------------------------------------------------------------------------
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const UNKNOWN_KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+// Alias keys folded into canonical fields during validation; never stored.
+const CONSUMED_ALIASES = new Set([
+  'hud', 'minimapSize', 'minimapOpacity', 'minimapRotationMode',
+]);
+
+function sanitizeUnknown(v, depth, seen, budget) {
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'string') return v.slice(0, 512);
+  if (depth >= 4 || seen.has(v)) return undefined;
+  if (Array.isArray(v)) {
+    seen.add(v);
+    const arr = [];
+    for (const item of v.slice(0, 64)) {
+      const clean = sanitizeUnknown(item, depth + 1, seen, budget);
+      if (clean !== undefined) arr.push(clean);
+    }
+    seen.delete(v);
+    return arr;
+  }
+  if (isPlainObject(v)) {
+    seen.add(v);
+    const obj = {};
+    for (const key of Object.keys(v)) {
+      if (budget.keys <= 0) break;
+      if (UNSAFE_KEYS.has(key) || !UNKNOWN_KEY_RE.test(key)) continue;
+      budget.keys -= 1;
+      const clean = sanitizeUnknown(v[key], depth + 1, seen, budget);
+      if (clean !== undefined) obj[key] = clean;
+    }
+    seen.delete(v);
+    return obj;
+  }
+  return undefined; // functions, symbols, bigint, undefined, class instances
+}
+
+function preserveUnknownKeys(out, input) {
+  const budget = { keys: 128 };
+  const seen = new Set();
+  const take = (target, source, known) => {
+    for (const key of Object.keys(source)) {
+      if (budget.keys <= 0) return;
+      if (UNSAFE_KEYS.has(key) || !UNKNOWN_KEY_RE.test(key)) continue;
+      if (Object.prototype.hasOwnProperty.call(known, key)) continue;
+      budget.keys -= 1;
+      const clean = sanitizeUnknown(source[key], 0, seen, budget);
+      if (clean !== undefined) target[key] = clean;
+    }
+  };
+  // Top level (minus folded aliases).
+  const topSource = { ...input };
+  for (const alias of CONSUMED_ALIASES) delete topSource[alias];
+  take(out, topSource, DEFAULT_SETTINGS);
+  // Inside known nested objects.
+  for (const nest of ['assists', 'video', 'profile', 'general', 'input', 'minimap', 'lastConfig']) {
+    if (isPlainObject(input[nest])) take(out[nest], input[nest], DEFAULT_SETTINGS[nest]);
+  }
+  // Unknown binding actions: keep only a valid, still-unused key code so
+  // the one-key-per-action invariant survives a future rebind row.
+  if (isPlainObject(input.bindings)) {
+    const used = new Set(Object.values(out.bindings));
+    for (const action of Object.keys(input.bindings)) {
+      if (budget.keys <= 0) break;
+      if (Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS.bindings, action)) continue;
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(action)) continue;
+      const code = bindingOr(input.bindings[action], null);
+      if (code === null || used.has(code)) continue;
+      budget.keys -= 1;
+      used.add(code);
+      out.bindings[action] = code;
+    }
+  }
+}
+
 /**
  * Validate an arbitrary value into a complete, clean settings object.
  * Deep-merges over DEFAULT_SETTINGS: partial nested objects (assists,
  * bindings, lastConfig) keep defaults for the fields they omit, every
- * field is type-checked and clamped, and unknown keys are dropped.
+ * known field is type-checked and clamped, and unknown keys are
+ * preserved in bounded JSON-safe form (see preserveUnknownKeys) so a
+ * UI row added ahead of its schema field still persists.
  * Never throws; non-object input yields a fresh copy of the defaults.
  */
 export function validateSettings(input) {
@@ -510,7 +619,8 @@ export function validateSettings(input) {
     }
 
     out.camera = enumOr(input.camera, CAMERA_MODES, d.camera);
-    out.fov = clampNumber(input.fov, 10, 120, d.fov);
+    // Vertical FOV degrees (AC View tab): default 56, slider 10-120 step 1.
+    out.fov = clampInt(input.fov, 10, 120, d.fov);
     out.volume = clampNumber(input.volume, 0, 1, d.volume);
     out.musicVolume = clampNumber(input.musicVolume, 0, 1, d.musicVolume);
     out.engineVolume = clampNumber(input.engineVolume, 0, 1, d.engineVolume);
@@ -520,6 +630,34 @@ export function validateSettings(input) {
     out.opponentsVolume = clampNumber(input.opponentsVolume, 0, 1, d.opponentsVolume);
     out.uiVolume = clampNumber(input.uiVolume, 0, 1, d.uiVolume);
     out.tyreSkidOnset = clampNumber(input.tyreSkidOnset, 0, 200, d.tyreSkidOnset);
+    out.muted = boolOr(input.muted, d.muted);
+    out.shadows = boolOr(input.shadows, d.shadows);
+    // Photo mode: photoFov stays null when unset/invalid (fall back to
+    // driving fov); ranges mirror photoMode.js clamps (FOV 15-110).
+    out.photoFov = (input.photoFov === null || input.photoFov === undefined)
+      ? null : clampNumber(input.photoFov, 15, 110, null);
+    out.photoRoll = clampNumber(input.photoRoll, -60, 60, d.photoRoll);
+    out.photoGrid = boolOr(input.photoGrid, d.photoGrid);
+    out.photoLetterbox = boolOr(input.photoLetterbox, d.photoLetterbox);
+    out.photoCaptureScale = input.photoCaptureScale === 2 ? 2 : 1;
+    out.photoFlySpeed = clampNumber(input.photoFlySpeed, 1, 80, d.photoFlySpeed);
+    if (isPlainObject(input.minimap) || input.minimapSize !== undefined
+      || input.minimapOpacity !== undefined || input.minimapRotationMode !== undefined) {
+      // Nested minimap{...} is canonical; flat minimap* aliases (which
+      // minimap.js also accepts) fold into it and are not persisted.
+      const m = isPlainObject(input.minimap) ? input.minimap : {};
+      const dm = d.minimap;
+      const size = toFiniteNumber(m.size ?? input.minimapSize);
+      // size <= 3 is a multiplier of the 180px base (minimap.js rule).
+      out.minimap.size = size === null ? dm.size
+        : Math.min(1024, Math.max(48, size <= 3 ? size * 180 : size));
+      out.minimap.opacity = clampNumber(
+        m.opacity ?? input.minimapOpacity, 0.15, 1, dm.opacity);
+      out.minimap.rotationMode = enumOr(
+        m.rotationMode ?? m.mode ?? input.minimapRotationMode,
+        ['north', 'heading'], dm.rotationMode);
+      out.minimap.sectorColors = boolOr(m.sectorColors, dm.sectorColors);
+    }
 
     if (isPlainObject(input.video)) {
       const v = input.video; const dv = d.video; const ov = out.video;
@@ -621,12 +759,29 @@ export function validateSettings(input) {
       out.input.rumble = clampNumber(i.rumble, 0, 1, di.rumble);
       out.input.mouseSteering = boolOr(i.mouseSteering, di.mouseSteering);
       out.input.mouseSpeed = clampNumber(i.mouseSpeed, 0.01, 1, di.mouseSpeed);
+      // Round-2 breadth Advanced rows: [key, min, max] = UI slider ranges
+      // (settingsScreen BREADTH_SPEC). Defaults come from DEFAULT_SETTINGS.
+      for (const [key, lo, hi] of INPUT_BREADTH_NUMERIC) {
+        out.input[key] = clampNumber(i[key], lo, hi, di[key]);
+      }
+      for (const key of INPUT_BREADTH_BOOLEAN) {
+        out.input[key] = boolOr(i[key], di[key]);
+      }
     }
-    out.quality = enumOr(input.quality, QUALITY_LEVELS, d.quality, QUALITY_ALIASES);
+    // Quality default 'medium' (perf; high is opt-in). If quality is
+    // absent/invalid but the World detail row was set, derive the tier
+    // from it (settingsScreen QUALITY_BY_WORLD) instead of resetting.
+    out.quality = enumOr(input.quality, QUALITY_LEVELS, null, QUALITY_ALIASES)
+      ?? (isPlainObject(input.video)
+        ? { minimum: 'low', low: 'low', medium: 'medium', high: 'high', maximum: 'ultra' }[out.video.worldDetail]
+        : undefined)
+      ?? d.quality;
     out.timeOfDay = enumOr(input.timeOfDay, TIMES_OF_DAY, d.timeOfDay);
     out.weather = enumOr(input.weather, WEATHERS, d.weather);
     out.units = enumOr(input.units, UNITS, d.units, UNITS_ALIASES);
-    out.showHud = boolOr(input.showHud, d.showHud);
+    // hud.js honours `settings.hud !== false` as a second gate; fold that
+    // alias into showHud (AND semantics) instead of persisting both.
+    out.showHud = boolOr(input.showHud, d.showHud) && input.hud !== false;
 
     if (isPlainObject(input.bindings)) {
       // One key per action (the rebind UI swaps to preserve this): the
@@ -698,6 +853,9 @@ export function validateSettings(input) {
       out.lastConfig.gripPreset = enumOr(c.gripPreset, GRIP_PRESETS, dc.gripPreset);
       out.lastConfig.ambientC = clampNumber(c.ambientC, 10, 36, dc.ambientC);
     }
+
+    // Last: bounded preservation of keys the schema does not know yet.
+    preserveUnknownKeys(out, input);
   } catch {
     return cloneDefaults();
   }

@@ -89,6 +89,9 @@ const DRIVE_MODES = [
   { id: 'special-events', label: 'Special Events', icon: 'star', mode: 'race', note: 'Opens a quick race \u2014 curated special events are not built yet.' },
 ];
 
+/* Original driving tips (written for WEB-AC, not copied from any game).
+   The footer shows the tip of the day first, then rotates through the
+   list; the channel caption mirrors the same tip. */
 const TIPS = [
   'Brake in a straight line, then ease off as you turn in.',
   'Apex late on fast corners: a slower entry means a faster exit.',
@@ -98,7 +101,21 @@ const TIPS = [
   'Short-shift out of slow corners if the rear steps out.',
   'Time Trial keeps your best ghost — race yourself.',
   'Rain rewards patience: earlier braking, gentler throttle.',
+  'Look where you want to go, not at the wall you fear.',
+  'One smooth steering input beats three corrections.',
+  'If you miss the apex, do not chase it — open the wheel and live.',
+  'Downforce is speed you can spend: commit harder in fast corners.',
+  'A tidy out-lap buys a brave flying lap.',
+  'Trail-brake to the apex, then let the throttle unwind the wheel.',
+  'Race the corner in front of you, not the car in your mirrors.',
+  'Career medals are P1, P2, P3 — a clean podium beats a heroic DNF.',
 ];
+
+function tipOfDayIndex(date = new Date()) {
+  const start = new Date(date.getFullYear(), 0, 0);
+  const day = Math.floor((date - start) / 86400000);
+  return ((day % TIPS.length) + TIPS.length) % TIPS.length;
+}
 
 const CONTROLS = [
   ['W / \u2191', 'Throttle'],
@@ -232,14 +249,81 @@ const CSS = `
 .acm-media-caption.is-fading{opacity:0}
 .acm-media-caption b{font-weight:400;color:#fff}
 
-/* ---- footer ---- */
-.acm-footer{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;
-  width:816px;max-width:94vw;display:flex;justify-content:space-between;gap:16px;
+/* ---- footer bar (T9-A2): console-style band rgba(8,10,14,.75),
+   version bottom-left (deep S4); hidden on the start screen ---- */
+.acm-footer{position:absolute;left:0;right:0;bottom:0;height:44px;z-index:4;
+  display:flex;align-items:center;gap:18px;padding:0 18px;
+  background:rgba(8,10,14,.75);border-top:1px solid var(--acm-line);
   font-size:11px;color:var(--acm-muted)}
-.acm-footer button{background:none;border:0;padding:0;font:inherit;color:var(--acm-text);
+.acm-profile-chip{display:flex;align-items:center;gap:8px;flex:none;cursor:pointer;
+  background:var(--acm-panel);border:0;border-left:4px solid var(--acm-red);
+  padding:6px 12px 6px 9px;font:inherit;color:#fff}
+.acm-profile-chip:hover{background:var(--acm-row-hi)}
+.acm-profile-chip:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-profile-chip .acm-icon{color:var(--acm-muted)}
+.acm-chip-name{font-size:12.5px;font-weight:400;white-space:nowrap}
+.acm-chip-version{color:var(--acm-muted);white-space:nowrap}
+.acm-chip-version::before{content:"·";margin-right:8px;color:var(--acm-red-bright)}
+.acm-tip{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.acm-tip-label{flex:none;font-size:10px;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--acm-red-bright)}
+.acm-tip-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--acm-text);transition:opacity .2s ease}
+.acm-tip-text.is-fading{opacity:0}
+.acm-tip-next{flex:none;background:none;border:1px solid rgba(255,255,255,.28);
+  width:22px;height:22px;padding:0;font:inherit;font-size:14px;line-height:1;
+  color:var(--acm-text);cursor:pointer}
+.acm-tip-next:hover{border-color:#fff;color:#fff}
+.acm-tip-next:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-footer-right{display:flex;align-items:center;gap:16px;flex:none}
+.acm-footer-prompts{white-space:nowrap}
+.acm-footer-link{background:none;border:0;padding:0;font:inherit;color:var(--acm-text);
   cursor:pointer;text-decoration:underline;text-underline-offset:3px;
   text-decoration-color:var(--acm-red)}
-.acm-footer button:hover,.acm-footer button:focus-visible{color:#fff;outline:none}
+.acm-footer-link:hover,.acm-footer-link:focus-visible{color:#fff;outline:none}
+@media (max-width:860px){.acm-footer-prompts{display:none}}
+@media (max-width:620px){.acm-tip-label,.acm-chip-version{display:none}}
+
+/* ---- career sheet (T9-A2): series ladder from src/data/career.js ---- */
+.acm-sheet.is-wide{width:min(760px,96vw)}
+.acm-career-summary{display:flex;justify-content:space-between;gap:16px;
+  font-size:12px;color:var(--acm-muted);margin-bottom:8px}
+.acm-career-summary b{font-weight:400;color:#fff}
+.acm-career-progress{height:6px;background:var(--acm-row);margin:0 0 14px}
+.acm-career-progress>div{height:100%;background:var(--acm-red)}
+.acm-career-series{margin-top:3px;background:var(--acm-panel);
+  border-top:1px solid var(--acm-line)}
+.acm-career-head{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  background:none;border:0;border-left:4px solid transparent;padding:8px 12px;
+  font:inherit;color:var(--acm-text);cursor:pointer}
+.acm-career-head:hover{background:var(--acm-row)}
+.acm-career-head:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-career-series.is-next .acm-career-head{border-left-color:var(--acm-red-bright)}
+.acm-career-series.is-locked{opacity:.45}
+.acm-career-series.is-locked .acm-career-head{cursor:default}
+.acm-career-series.is-locked .acm-career-head:hover{background:none}
+.acm-career-code{flex:none;min-width:44px;text-align:center;padding:3px 0;
+  background:var(--acm-red);color:#fff;font-size:12px;font-weight:400}
+.acm-career-series.is-locked .acm-career-code{background:var(--acm-row-hi)}
+.acm-career-main{flex:1;min-width:0}
+.acm-career-name{display:block;font-size:14px;font-weight:400;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-career-meta{display:block;margin-top:1px;font-size:11.5px;color:var(--acm-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acm-career-state{flex:none;font-size:11px;color:var(--acm-muted);white-space:nowrap}
+.acm-career-events{padding:2px 12px 10px 68px}
+.acm-career-events[hidden]{display:none}
+.acm-career-event{display:flex;align-items:center;gap:12px;padding:6px 0;
+  border-top:1px solid var(--acm-line);font-size:12.5px}
+.acm-career-event-main{flex:1;min-width:0;color:var(--acm-text)}
+.acm-career-event-sub{display:block;margin-top:1px;font-size:11px;color:var(--acm-muted)}
+.acm-career-medal{flex:none;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.acm-career-medal--gold{color:#E8B33C}.acm-career-medal--silver{color:#C8CED1}
+.acm-career-medal--bronze{color:#C47B4A}
+.acm-career-drive{flex:none;background:var(--acm-red);border:0;color:#fff;font:inherit;
+  font-size:12px;padding:6px 16px;cursor:pointer}
+.acm-career-drive:hover,.acm-career-drive:focus-visible{background:var(--acm-red-bright);outline:none}
+.acm-career-note{font-size:11.5px;line-height:1.55;color:var(--acm-muted);margin-top:12px}
 
 /* ---- overlay sheet (how to play / credits) ---- */
 .acm-overlay{position:absolute;inset:0;display:grid;place-items:center;padding:20px;
@@ -530,7 +614,7 @@ export function mount(rootEl, game = {}) {
   start.setAttribute('aria-label', 'Start');
   const TILES = [
     { id: 'main', pos: 'tl', label: 'Main Menu', icon: 'home' },
-    { id: 'career', pos: 'tr', label: 'Career', icon: 'trophy', drive: 'championship' },
+    { id: 'career', pos: 'tr', label: 'Career', icon: 'trophy', career: true },
     { id: 'special', pos: 'bl', label: 'Special Events', icon: 'star', drive: 'special-events' },
     { id: 'champ', pos: 'br', label: 'Custom Championships', icon: 'flag', drive: 'championship' },
   ];
@@ -601,13 +685,32 @@ export function mount(rootEl, game = {}) {
   }
   refreshPlayerCard(); refreshDriveMeta();
 
+  /* Footer bar: profile/version chip (opens Options), tip of the day
+     (rotates, mirrored in the channel caption), key prompts + Credits. */
   const version = (game && (game.version || game.buildVersion)) || 'v1.0';
+  const profileName = (game && ((game.profile && game.profile.name)
+    || (game.settings && (game.settings.driverName || game.settings.playerName
+      || game.settings.profileName)))) || 'Driver';
+  const initialTip = tipOfDayIndex();
+  captionText.textContent = TIPS[initialTip];
   const footer = el('footer', 'acm-footer');
-  const creditsBtn = el('button', null, 'Credits');
+  const profileChip = el('button', 'acm-profile-chip');
+  profileChip.type = 'button';
+  profileChip.setAttribute('aria-label', `Profile: ${profileName}, WEB-AC ${version}. Open options`);
+  profileChip.append(icon('person', 16), el('span', 'acm-chip-name', profileName),
+    el('span', 'acm-chip-version', `WEB-AC ${version}`));
+  const tipBox = el('div', 'acm-tip');
+  const tipText = el('span', 'acm-tip-text', TIPS[initialTip]);
+  const nextTipBtn = el('button', 'acm-tip-next', '\u203a');
+  nextTipBtn.type = 'button';
+  nextTipBtn.setAttribute('aria-label', 'Next tip');
+  tipBox.append(el('span', 'acm-tip-label', 'Tip of the day'), tipText, nextTipBtn);
+  const creditsBtn = el('button', 'acm-footer-link', 'Credits');
   creditsBtn.type = 'button';
-  const footRight = el('span');
-  footRight.append(document.createTextNode('Original procedural sim  ·  '), creditsBtn);
-  footer.append(el('span', null, `WEB-AC ${version}`), footRight);
+  const footRight = el('div', 'acm-footer-right');
+  footRight.append(el('span', 'acm-footer-prompts', '\u2191\u2193 Navigate  ·  Enter Select'),
+    creditsBtn);
+  footer.append(profileChip, tipBox, footRight);
   footer.style.visibility = 'hidden';
   root.appendChild(footer);
 
@@ -638,7 +741,8 @@ export function mount(rootEl, game = {}) {
   let driveIndex = 5; // Quick Race default
   layout.style.visibility = 'hidden';
   let lastFocused = null;
-  let tipIndex = 0;
+  let tipIndex = initialTip;
+  let careerToken = 0; // cancels a pending career-data render on close/reopen
   let tipTimer = null;
   let tipFadeTimer = null;
   let destroyed = false;
@@ -714,9 +818,201 @@ export function mount(rootEl, game = {}) {
     return undefined;
   }
 
+  /* ---- Career (T9-A2): real series data if src/data/career.js is
+     present, else an honest preview ladder built from garage/circuit
+     data. Never routes Career to a quali/race-weekend alias. ---- */
+  function openCareer() {
+    emit(game, 'ui:click', { item: 'career' });
+    try {
+      if (typeof game.openCareer === 'function' && game.openCareer() !== false) return;
+    } catch (_) { /* fall through to the in-menu career sheet */ }
+    openSheet('career');
+  }
+
+  function careerProgress() {
+    try {
+      const p = JSON.parse(localStorage.getItem('webac.career.v1'));
+      return p && typeof p === 'object' ? p : {};
+    } catch (_) { return {}; }
+  }
+
+  function careerGoalText(s) {
+    if (s.kind === 'championship') return `${s.pointsGoal} pts goal`;
+    const q = s.medalQuota || {};
+    const bits = [['gold', q.gold], ['silver', q.silver], ['bronze', q.bronze]]
+      .filter(([, n]) => n > 0).map(([m, n]) => `${n} ${m}`);
+    return bits.length ? `${bits.join(' + ')} goal` : 'Medal quota';
+  }
+
+  function launchCareerEvent(series, event, noteEl) {
+    const type = event.type || event.typeFallback;
+    const mode = type === 'time-attack' ? 'timetrial'
+      : type === 'race-weekend' ? 'quali' : 'race';
+    emit(game, 'ui:click', { item: `career:${event.id}`, mode });
+    try {
+      if (typeof game.openCareerEvent === 'function') {
+        return game.openCareerEvent({ series, event, mode });
+      }
+      if (typeof game.startRace === 'function') {
+        return game.startRace({
+          mode, carId: event.carId, trackId: event.trackId,
+          careerSeriesCode: series.code, careerEventId: event.id,
+        });
+      }
+    } catch (err) {
+      console.error('[web-ac menu] career event launch failed', event.id, err);
+    }
+    emit(game, 'ui:screen', { screen: 'career-event', series: series.code, event: event.id });
+    if (noteEl) noteEl.textContent = 'Event launching is not wired up in this build yet.';
+    return undefined;
+  }
+
+  async function renderCareerStub(token) {
+    let cars = []; let tracks = []; let classes = {};
+    try {
+      const [c, t] = await Promise.all([
+        import('../data/cars.js'), import('../data/tracks.js'),
+      ]);
+      cars = c.CARS || []; classes = c.CAR_CLASSES || {}; tracks = t.TRACKS || [];
+    } catch (_) { /* data modules unavailable: say so below */ }
+    if (destroyed || token !== careerToken || !overlayOpen) return;
+    sheetBody.replaceChildren(el('p', null,
+      'Career series data is not installed in this build, so there is no '
+      + 'ladder to progress yet. This preview is built from the garage and '
+      + 'circuit lists only — no medals, points or unlocks are recorded.'));
+    for (const cls of Object.values(classes)) {
+      const inClass = cars.filter((car) => car.class === cls.id);
+      if (!inClass.length) continue;
+      const row = el('div', 'acm-career-series');
+      const head = el('div', 'acm-career-head');
+      const main = el('span', 'acm-career-main');
+      main.append(el('span', 'acm-career-name', `${cls.label} series (preview)`),
+        el('span', 'acm-career-meta',
+          `${inClass.map((car) => `${car.brand} ${car.name}`).join(' · ')} — `
+          + `${tracks.length} circuits available`));
+      head.append(el('span', 'acm-career-code', cls.id.toUpperCase()), main,
+        el('span', 'acm-career-state', 'Preview'));
+      row.appendChild(head);
+      sheetBody.appendChild(row);
+    }
+  }
+
+  async function renderCareer(token) {
+    sheetBody.replaceChildren(el('p', null, 'Loading career series\u2026'));
+    let mod = null;
+    try { mod = await import('../data/career.js'); } catch (_) { mod = null; }
+    if (destroyed || token !== careerToken || !overlayOpen) return;
+    if (!mod || !Array.isArray(mod.CAREER_SERIES) || !mod.CAREER_SERIES.length) {
+      return renderCareerStub(token);
+    }
+    const progress = careerProgress();
+    const done = typeof mod.completedSeriesCodes === 'function'
+      ? mod.completedSeriesCodes(progress) : [];
+    const summary = typeof mod.careerCompletion === 'function'
+      ? mod.careerCompletion(progress) : null;
+    const next = typeof mod.nextSeries === 'function' ? mod.nextSeries(progress) : null;
+    const medals = summary && summary.totalMedals ? summary.totalMedals : null;
+    sheetBody.replaceChildren();
+    const sumRow = el('div', 'acm-career-summary');
+    const sumLeft = el('span');
+    sumLeft.append(el('b', null, summary ? `${summary.percent}% completed` : 'Career'),
+      document.createTextNode(summary
+        ? `  ·  ${summary.completedCount}/${summary.totalSeries} series` : ''));
+    const sumRight = el('span', null, medals
+      ? `Medals  ${medals.gold} gold · ${medals.silver} silver · ${medals.bronze} bronze`
+      : '');
+    sumRow.append(sumLeft, sumRight);
+    const bar = el('div', 'acm-career-progress');
+    const barFill = el('div');
+    barFill.style.width = `${summary ? summary.percent : 0}%`;
+    bar.appendChild(barFill);
+    sheetBody.append(sumRow, bar);
+    if (next) {
+      sheetBody.appendChild(el('p', null,
+        `Continue: ${next.code} — ${next.name} (${next.eventCount} events, `
+        + `${careerGoalText(next)}).`));
+    }
+    for (const s of mod.CAREER_SERIES) {
+      const unlocked = typeof mod.isSeriesUnlocked === 'function'
+        ? mod.isSeriesUnlocked(s, done) : true;
+      const complete = done.includes(s.code);
+      const row = el('div', 'acm-career-series'
+        + (unlocked ? '' : ' is-locked') + (next && s.code === next.code ? ' is-next' : ''));
+      const head = el('button', 'acm-career-head');
+      head.type = 'button';
+      head.setAttribute('aria-expanded', 'false');
+      if (!unlocked) head.setAttribute('aria-disabled', 'true');
+      const main = el('span', 'acm-career-main');
+      main.append(el('span', 'acm-career-name', s.name),
+        el('span', 'acm-career-meta',
+          `${s.tier} · ${s.kind === 'championship' ? 'Championship' : 'Single events'}`
+          + ` · ${s.eventCount} events · ${careerGoalText(s)}`));
+      const requires = (s.requires && s.requires.length ? s.requires : s.fallbackRequires) || [];
+      const state = complete ? 'Complete'
+        : unlocked ? (next && s.code === next.code ? 'Continue' : 'Open')
+          : `Locked${requires.length ? ` · needs ${requires.join(s.requiresAny ? ' or ' : ' + ')}` : ''}`;
+      head.append(el('span', 'acm-career-code', s.code), main,
+        el('span', 'acm-career-state', state));
+      const eventsBox = el('div', 'acm-career-events');
+      eventsBox.hidden = true;
+      let built = false;
+      head.addEventListener('click', () => {
+        if (!unlocked) return;
+        if (!built) {
+          built = true;
+          for (const e of s.events) {
+            const evRow = el('div', 'acm-career-event');
+            const evMain = el('span', 'acm-career-event-main',
+              `${e.index}. ${e.reconTypeLabel || e.type || '--'} — `
+              + `${e.reconCarLabel || '--'} @ ${e.reconTrackLabel || '--'}`);
+            if (e.carFallback || e.trackFallback) {
+              evMain.appendChild(el('span', 'acm-career-event-sub',
+                `Playable stand-in: ${e.carId} / ${e.trackId} `
+                + '(original content is not in the roster yet)'));
+            }
+            if (!e.type && e.typeFallback) {
+              evMain.appendChild(el('span', 'acm-career-event-sub',
+                `Event type unverified — runs as ${e.typeFallback} for now`));
+            }
+            evRow.appendChild(evMain);
+            const medal = progress.medals && progress.medals[e.id];
+            if (medal) {
+              evRow.appendChild(el('span', `acm-career-medal acm-career-medal--${medal}`, medal));
+            }
+            const drive = el('button', 'acm-career-drive', 'Drive');
+            drive.type = 'button';
+            drive.setAttribute('aria-label', `Drive ${s.code} event ${e.index}`);
+            const note = el('span', 'acm-career-event-sub');
+            drive.addEventListener('click', () => launchCareerEvent(s, e, note));
+            evRow.append(drive, note);
+            eventsBox.appendChild(evRow);
+          }
+        }
+        eventsBox.hidden = !eventsBox.hidden;
+        head.setAttribute('aria-expanded', eventsBox.hidden ? 'false' : 'true');
+      });
+      row.append(head, eventsBox);
+      sheetBody.appendChild(row);
+    }
+    sheetBody.appendChild(el('p', 'acm-career-note',
+      'Race medals are gold/silver/bronze for P1/P2/P3. Time Attack medal '
+      + 'targets are not verified yet, so they are not shown as numbers. '
+      + 'Laps and opponent counts use session defaults until the career '
+      + 'data verifies them.'));
+    return undefined;
+  }
+
   function openSheet(kind) {
     lastFocused = document.activeElement;
     sheetBody.replaceChildren();
+    sheet.classList.toggle('is-wide', kind === 'career');
+    if (kind === 'career') {
+      sheetKicker.textContent = 'WEB-AC';
+      sheetTitle.textContent = 'Career';
+      sheet.setAttribute('aria-label', 'Career series');
+      careerToken += 1;
+      renderCareer(careerToken);
+    } else if (kind === 'credits') {
     if (kind === 'credits') {
       sheetKicker.textContent = 'WEB-AC';
       sheetTitle.textContent = 'Credits';
@@ -762,6 +1058,7 @@ export function mount(rootEl, game = {}) {
 
   function closeSheet() {
     if (!overlayOpen) return;
+    careerToken += 1; // drop any pending career render
     overlayOpen = false;
     overlay.classList.remove('is-open');
     overlay.hidden = true;

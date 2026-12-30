@@ -55,7 +55,11 @@ function qualityScale(q) {
   switch (String(q ?? 'high').toLowerCase()) {
     // Perf: scenery was 722k tris/885 meshes at low, 1.7M at high —
     // the frame killer. Tiers now actually scale density down.
-    case 'low': case 'potato': return 0.12;
+    // Round2 T10-A4 claim (low-tier density constant only): 0.12 -> 0.16.
+    // Low read sparse (Monza Grande shot); measured node probe excl. grass:
+    // Monza low 105k -> ~118k tris, still ~43% under medium (208k), and
+    // qScale<0.5 low-detail GEO / no-shadow thresholds are untouched.
+    case 'low': case 'potato': return 0.16;
     case 'medium': case 'med': return 0.35;
     case 'ultra': case 'max': return 1.0;
     default: return 0.7; // high

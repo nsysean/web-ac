@@ -292,9 +292,19 @@ export function mount(rootEl, game, opts = {}) {
   const last = (settings.lastConfig && typeof settings.lastConfig === 'object')
     ? settings.lastConfig : {};
 
-  const cars = Array.isArray(CARS) ? CARS : [];
-  const tracks = Array.isArray(TRACKS) ? TRACKS : [];
-  const classes = [...new Set(cars.map(carClass).filter(Boolean))];
+  // Dedupe by id (first wins): a duplicated roster entry would otherwise
+  // render two rows/cards sharing one selection state. Entries without
+  // an id cannot be selected/started, so they are dropped from the list.
+  const dedupeById = (list) => {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).filter((e) => {
+      if (!e?.id || seen.has(e.id)) return false;
+      seen.add(e.id);
+      return true;
+    });
+  };
+  const cars = dedupeById(CARS);
+  const tracks = dedupeById(TRACKS);
 
   // ---- initial state: opts > lastConfig > first entries -------------------
   const pickCar = cars.find((c) => c.id === (opts.carId ?? last.carId)) || cars[0] || null;
@@ -649,7 +659,7 @@ export function mount(rootEl, game, opts = {}) {
       <button type="button" class="sel-swatch${hex === state.color ? ' is-on' : ''}"
         data-swatch="${esc(hex)}" style="background:${esc(hex)}"
         aria-label="Colour ${i + 1}, ${esc(hex)}" aria-pressed="${hex === state.color}"></button>`).join('');
-    const kv = (k, v) => `<div class="sel-kv"><span>${k}:</span><strong>${esc(v ?? '?')}</strong></div>`;
+    const kv = (k, v) => `<div class="sel-kv"><span>${k}:</span><strong>${esc(v === '' || v == null ? MISSING : v)}</strong></div>`;
     const stars = [1, 2, 3, 4, 5].map((n) => `
       <button type="button" class="sel-star${n <= rating ? ' is-on' : ''}" data-rate="${n}"
         aria-label="Rate ${n} star${n > 1 ? 's' : ''}" aria-pressed="${n === rating}">&#9733;</button>`).join('');
@@ -699,10 +709,13 @@ export function mount(rootEl, game, opts = {}) {
     const rating = Math.round(carRatings[c.id] || 0);
     // CM row: name only; rating dots + bookmark glyph, green owned dot on
     // unselected rows only (deep §2).
+    const meta = [classLabel(c), c.year || '', carPower(c) ? `${Math.round(carPower(c))} bhp` : '']
+      .filter(Boolean).join(' · ');
     return `
     <div class="sel-car-row${selected ? ' is-selected' : ''}" data-car-card="${esc(c.id)}"
       data-nav="cars" tabindex="0" role="option" aria-selected="${selected}"
-      aria-label="${esc(carName(c))}, ${esc(classLabel(c))}${favCars.has(c.id) ? ', favourite' : ''}">
+      title="${esc(carName(c))} — ${esc(meta)}"
+      aria-label="${esc(carName(c))}, ${esc(meta)}${favCars.has(c.id) ? ', favourite' : ''}">
       <span class="sel-car-row-name">${esc(carName(c))}</span>
       ${rating ? `<span class="sel-car-row-dots" aria-hidden="true">${'•'.repeat(rating)}</span>` : ''}
       ${favCars.has(c.id) ? '<span class="sel-row-bookmark" aria-hidden="true"></span>' : ''}
@@ -712,8 +725,8 @@ export function mount(rootEl, game, opts = {}) {
 
   function groupKeysFor(c) {
     switch (state.groupMode) {
-      case 'brands': return [c.brand || '?'];
-      case 'countries': return [carCountry(c) || '?'];
+      case 'brands': return [c.brand || MISSING];
+      case 'countries': return [carCountry(c) || MISSING];
       case 'dlcs': return [packOf(c)];
       case 'tags': return carTags(c).map((t) => t.replace(/^#/, ''));
       case 'ratings':
@@ -725,10 +738,10 @@ export function mount(rootEl, game, opts = {}) {
   }
 
   function renderCars() {
-    const needle = state.carQuery.trim().toLowerCase();
-    const visible = cars.filter((c) => !needle ||
-      `${carName(c)} ${c.brand} ${classLabel(c)} ${carCountry(c)} ${carTags(c).join(' ')}`
-        .toLowerCase().includes(needle));
+    const visible = cars.filter((c) => matchesQuery(
+      [carName(c), c.brand, c.id, classLabel(c), carClass(c), carCountry(c),
+       c.year, c.drivetrain, packOf(c), carTags(c).join(' ')].join(' '),
+      state.carQuery));
     if (!visible.length) {
       carList.innerHTML = `<p class="sel-empty">No cars match &ldquo;${esc(state.carQuery)}&rdquo;.</p>`;
     } else {
@@ -737,50 +750,78 @@ export function mount(rootEl, game, opts = {}) {
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(c);
       }
-      const order = state.groupMode === 'categories'
-        ? ['Street', 'GT3', 'Formula', 'Classic', 'Drift']
+      // Known category/rating order first, then any group the roster
+      // actually produced (new class, '--', ...) alphabetically — the old
+      // fixed order silently dropped cars of an unlisted class.
+      const known = state.groupMode === 'categories'
+        ? ['Street', 'GT3', 'GT2', 'GT4', 'GTE', 'Cup', 'Touring', 'TCR',
+           'Prototype', 'LMP', 'Hypercar', 'Formula', 'Classic', 'Drift', 'Rally']
         : state.groupMode === 'ratings'
           ? ['Favourites', '5 stars', '4 stars', '3 stars', '2 stars', '1 stars', 'Unrated']
-          : [...groups.keys()].sort((a, b) => a.localeCompare(b));
-      carList.innerHTML = order.filter((k) => groups.has(k)).map((k) => {
-        const rows = [...groups.get(k)].sort((a, b) => carName(a).localeCompare(carName(b)));
-        return `<div class="sel-group-head">${esc(k)}</div>${rows.map(carRow).join('')}`;
+          : [];
+      const order = [...known.filter((k) => groups.has(k)),
+        ...[...groups.keys()].filter((k) => !known.includes(k))
+          .sort((a, b) => a.localeCompare(b))];
+      carList.innerHTML = order.map((k) => {
+        const rows = [...groups.get(k)].sort((a, b) =>
+          carName(a).localeCompare(carName(b), undefined, { sensitivity: 'base' }));
+        return `<div class="sel-group-head">${esc(k)} (${rows.length})</div>${rows.map(carRow).join('')}`;
       }).join('');
     }
     qa('[data-group]').forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.group === state.groupMode)));
-    q('[data-role="car-count"]').textContent = `${visible.length} cars`;
+    q('[data-role="car-count"]').textContent = visible.length === cars.length
+      ? `${cars.length} car${cars.length === 1 ? '' : 's'}`
+      : `${visible.length} of ${cars.length} cars`;
   }
 
   // ---- track cards (CM-Linux grid) + detail strip ---------------------------
+  // Layouts of this venue actually in the roster (same folder/venue):
+  // the badge must reflect selectable content, not the venue's AC layout
+  // count — Silverstone layoutCount 4 with one entry shipped is not
+  // "4 layouts" here. The venue count stays in the detail strip.
+  function rosterLayouts(t) {
+    const key = t.folder || t.venue || t.id;
+    return tracks.filter((x) => (x.folder || x.venue || x.id) === key).length;
+  }
+
   function trackCard(t) {
     const selected = t.id === state.trackId;
     const pts = trackPoints(t);
     const lengthM = trackLengthM(t) || Math.round(perimeterKm(pts) * 1000);
-    const layouts = Array.isArray(t.layouts) ? t.layouts.length : num(t.layoutCount, 0);
+    const layouts = rosterLayouts(t);
+    const meta = [t.country || MISSING, fmtM(lengthM),
+      trackLayout(t), directionLabel(t)].filter(Boolean).join(' · ');
     return `
     <article class="sel-track${selected ? ' is-selected' : ''}" data-track-card="${esc(t.id)}"
       data-nav="tracks" tabindex="0" role="button" aria-pressed="${selected}"
-      aria-label="${esc(trackName(t))}, ${esc(t.country || '')}${lengthM ? `, ${lengthM} metres` : ''}">
+      title="${esc(t.name || trackName(t))} — ${esc(meta)}"
+      aria-label="${esc(trackName(t))}, ${esc(meta)}">
       <div class="sel-track-preview">
         ${trackPreview(t)}
         ${layouts > 1 ? `<span class="sel-layout-badge">${layouts} layouts</span>` : ''}
-        <span class="sel-outline-chip">${trackSvg(pts, t.outlineOrient)}</span>
+        <span class="sel-outline-chip">${trackSvg(pts, t.outlineOrient, t.startProgress)}</span>
       </div>
       <div class="sel-track-name">${esc(trackName(t))}</div>
-      <div class="sel-track-meta">${esc(t.country || '')}${t.country && lengthM ? ' &middot; ' : ''}${lengthM ? `${lengthM} m` : ''}</div>
+      <div class="sel-track-meta">${esc(t.country || MISSING)} &middot; ${esc(fmtM(lengthM))}</div>
     </article>`;
   }
 
   function renderTracks() {
-    const needle = state.trackQuery.trim().toLowerCase();
-    const visible = tracks.filter((t) => !needle ||
-      [t.name, t.shortName, t.venue, t.country, t.city, t.folder,
-       ...(Array.isArray(t.tags) ? t.tags : [])]
-        .join(' ').toLowerCase().includes(needle));
+    const visible = tracks.filter((t) => matchesQuery(
+      [t.name, t.shortName, t.venue, t.country, t.city, t.folder, t.id,
+       trackLayout(t), directionLabel(t), t.scenery,
+       ...(Array.isArray(t.tags) ? t.tags : []),
+       ...(Array.isArray(t.corners) ? t.corners.map((c) => c?.name) : [])]
+        .join(' '),
+      state.trackQuery));
+    // Length sort: longest first, missing length last, name tie-break.
+    // Name sort is accent-insensitive (Nürburgring under N).
+    const byName = (a, b) =>
+      trackName(a).localeCompare(trackName(b), undefined, { sensitivity: 'base' });
     visible.sort(state.trackSort === 'length'
-      ? (a, b) => trackLengthM(b) - trackLengthM(a)
-      : (a, b) => trackName(a).localeCompare(trackName(b)));
+      ? (a, b) => (trackLengthM(b) || -1) - (trackLengthM(a) || -1) || byName(a, b)
+      : byName);
     trackGrid.innerHTML = visible.length
       ? visible.map(trackCard).join('')
       : `<p class="sel-empty">No tracks match &ldquo;${esc(state.trackQuery)}&rdquo;.
@@ -801,34 +842,50 @@ export function mount(rootEl, game, opts = {}) {
     if (!t) { el.innerHTML = ''; return; }
     const lengthM = trackLengthM(t);
     const pits = trackPitBoxes(t);
+    const width = num(t.width, 0);
+    const relief = trackReliefM(t);
+    const inGame = rosterLayouts(t);
+    const venueLayouts = num(t.layoutCount, 0);
     const corners = Array.isArray(t.corners) ? t.corners.map((c) => c.name).filter(Boolean) : [];
     const tags = Array.isArray(t.tags) ? t.tags : [];
-    const box = (label, value) => value
-      ? `<div class="sel-stat-box"><span>${label}</span><strong>${esc(value)}</strong></div>` : '';
-    const row = (label, value) => value
-      ? `<div class="sel-detail-row"><span>${label}</span><strong>${esc(value)}</strong></div>` : '';
+    // Stat boxes / detail rows always render; missing fields show '--'
+    // instead of collapsing the strip (round2 T9-A4).
+    const box = (label, value) =>
+      `<div class="sel-stat-box"><span>${label}</span><strong>${esc(value || MISSING)}</strong></div>`;
+    const row = (label, value) =>
+      `<div class="sel-detail-row"><span>${label}</span><strong>${esc(value || MISSING)}</strong></div>`;
     const cityCountry = [t.city, t.country].filter(Boolean).join(', ');
+    const banking = Array.isArray(t.banking) && t.banking.length
+      ? t.banking.map((b) => `${b.corner || 'corner'} ${num(b.degrees, 0)}°`).join(' · ')
+      : '';
     el.innerHTML = `
       <div class="sel-detail-head">
         <span class="sel-detail-label">Track</span>
         <strong>${esc(trackName(t))}</strong>
       </div>
-      ${cityCountry ? `<div class="sel-detail-sub">${esc(cityCountry)}</div>` : ''}
-      <div class="sel-detail-sub">${lengthM ? `${lengthM} m` : ''}${lengthM && pits ? ' &middot; ' : ''}${pits ? `${pits} pit boxes` : ''}</div>
+      <div class="sel-detail-sub">${esc(cityCountry || MISSING)}</div>
+      <div class="sel-detail-sub">${esc(fmtM(lengthM))} &middot; ${pits ? `${pits} pit boxes` : `${MISSING} pit boxes`}</div>
       <div class="sel-stat-boxes">
-        ${box('Length', lengthM ? `${lengthM} m` : '')}
+        ${box('Length', fmtM(lengthM))}
         ${box('Pit Boxes', pits || '')}
-        ${box('Width', t.width ? `${t.width} m` : '')}
-        ${box('Direction', t.run ? titleCase(t.run) : '')}
+        ${box('Width', width ? `${width} m` : '')}
+        ${box('Direction', directionLabel(t))}
       </div>
       <div class="sel-detail-section">Details</div>
-      ${row('Country', t.country)}${row('City', t.city)}${row('Folder', t.folder)}
+      ${t.venue && t.venue !== trackName(t) ? row('Venue', t.venue) : ''}
+      ${row('Country', t.country)}${row('City', t.city)}
+      ${row('Layouts', `${inGame} in game${trackLayout(t) ? ` (${trackLayout(t)})` : ''}`
+        + (venueLayouts > inGame ? ` · ${venueLayouts} at venue` : ''))}
+      ${row('Relief', relief ? `${relief} m` : '')}
+      ${banking ? row('Banking', banking) : ''}
+      ${row('Folder', t.folder)}
       ${tags.length ? `<div class="sel-tags">${tags.map((n) =>
         `<span class="sel-tag">${esc(n)}</span>`).join('')}</div>` : ''}
       ${t.desc ? `<div class="sel-detail-section">About</div>
         <p class="sel-detail-desc">${esc(t.desc)}</p>` : ''}
-      ${corners.length ? `<div class="sel-detail-section">Corners</div>
-        <p class="sel-detail-corners">${corners.map(esc).join(' &middot; ')}</p>` : ''}`;
+      <div class="sel-detail-section">Corners</div>
+      <p class="sel-detail-corners">${corners.length
+        ? corners.map(esc).join(' &middot; ') : MISSING}</p>`;
   }
 
   // ---- setup / summary --------------------------------------------------------
@@ -1583,7 +1640,7 @@ function perimeterKm(pts) {
 }
 
 /** Outline chip art: white smoothed loop + red start dot (CM-Linux style). */
-function trackSvg(pts, orient) {
+function trackSvg(pts, orient, startProgress = 0) {
   if (pts.length < 3) {
     return '<svg viewBox="0 0 100 100" class="sel-track-svg" aria-hidden="true">' +
       '<circle cx="50" cy="50" r="32" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>' +
@@ -1593,9 +1650,18 @@ function trackSvg(pts, orient) {
   // geometry is not consistently north-up (Monza z=south, Brands mirrored,
   // Spa long axis north-south), so orient the chip to the real circuit map
   // (Monza pit straight bottom, Spa La Source right, Brands Druids top-right).
-  const rad = typeof orient === 'number' ? orient * Math.PI / 180 : 0;
+  // Accepted forms: degrees (number or numeric string), 'flipX'/'flipZ'/
+  // 'flipXZ', 'rot'/'rot90'/'cw', 'rot-90'/'ccw', 'rot180'. Unknown values
+  // fall back to unrotated rather than breaking the chip.
+  const o = typeof orient === 'string' ? orient.trim() : orient;
+  const deg = typeof o === 'number' ? o
+    : o !== '' && o != null && Number.isFinite(+o) ? +o : null;
+  const rad = deg != null ? deg * Math.PI / 180 : 0;
   const map = pts.map(([x, z]) =>
-    orient === 'flipZ' ? [x, -z] : orient === 'rot' ? [-z, x]
+    o === 'flipZ' ? [x, -z] : o === 'flipX' ? [-x, z]
+    : o === 'flipXZ' || o === 'rot180' ? [-x, -z]
+    : o === 'rot' || o === 'rot90' || o === 'cw' ? [-z, x]
+    : o === 'rot-90' || o === 'ccw' ? [z, -x]
     : rad ? [x * Math.cos(rad) - z * Math.sin(rad), x * Math.sin(rad) + z * Math.cos(rad)]
     : [x, z]);
   const xs = map.map((p) => p[0]); const zs = map.map((p) => p[1]);

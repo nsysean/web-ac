@@ -89,7 +89,16 @@ export class AIController {
 
     // --- vehicle-ish parameters (defensive about carDef units) ---
     this.wheelbase = this.opts.wheelbase || carDef.wheelbaseM || carDef.wheelbase || 2.7;
-    this.maxSteerRad = this.opts.maxSteerRad || carDef.maxSteerRad || 0.52;
+    // Low-speed steering lock (rad at steer=1, v=0). vehicle.js shrinks the
+    // effective lock with speed: lock/(1+(v/13)^1.35), floor 0.035 — the
+    // per-class locks below mirror its CLASS_GEO. Normalising steer by a
+    // constant 0.52 rad understeered ~3x in slow corners at 25 m/s (the
+    // car ploughed off every chicane), so _steerForAngle divides by the
+    // speed-sensitive lock instead.
+    const CLASS_LOCK = { road: 0.58, gt3: 0.48, formula: 0.38, classic: 0.55, drift: 0.68 };
+    this.lockLow = this.opts.maxSteerRad || carDef.maxSteerRad ||
+      CLASS_LOCK[String(carDef.class || '').toLowerCase()] || 0.52;
+    this.maxSteerRad = this.lockLow;
     this.topSpeed = carDef.topSpeedKmh ? carDef.topSpeedKmh / 3.6 : 75; // m/s
     this.trackWidth = this.opts.trackWidth || 12;
 
@@ -207,6 +216,14 @@ export class AIController {
         this.speeds[i] = m;
       }
     }
+  }
+
+  // Steer input (-1..1) that asks vehicle.js for wheel angle `angle` rad
+  // at forward speed v, inverting its speed-sensitive max lock.
+  _steerForAngle(angle, v) {
+    const effLock = Math.max(0.035,
+      this.lockLow / (1 + Math.pow(Math.max(v, 0) / 13, 1.35)));
+    return angle / effLock;
   }
 
   reset() {
@@ -476,10 +493,14 @@ export class AIController {
       // works inverted (yaw sign flips with v), and near 180deg the error
       // sign is unstable — so use the direction latched on entry, full lock.
       steerTarget = this.reverseSteer || -Math.sign(headingErr || 1);
-      // Adaptive reverse: ask for reverse gear and use throttle if we get
-      // it; otherwise hold brake, which auto-gearboxes treat as reverse.
+      // Reverse pedals: the auto-gearbox (vehicle.js) swaps the pedals in
+      // reverse gear — brake keeps driving backwards, throttle brakes the
+      // reverse motion. Asking for throttle once gear=-1 therefore held
+      // the car at 0 km/h for the whole reverse episode. Hold brake
+      // instead; only a manual box (opts.autoGear === false) wants
+      // throttle in reverse.
       out.gearDown = this.modeTimer < 0.25;
-      if (state.gear === -1) throttleTarget = 0.45;
+      if (this.opts.autoGear === false && state.gear === -1) throttleTarget = 0.45;
       else brakeTarget = 0.8;
       const moved = this.reverseStart
         ? Math.hypot(state.x - this.reverseStart.x, state.z - this.reverseStart.z) : 0;
@@ -630,12 +651,15 @@ export class AIController {
       }
       this.debug.lat = near.lat;
       this.debug.latErr = latErr;
-      steerTarget = (steerAngle / this.maxSteerRad) * 1.2; // gain: speed-sensitive racks
+      steerTarget = this._steerForAngle(steerAngle, v);
       // Small filtered reaction noise, less at high skill.
       this.steerNoise += ((this._rng() - 0.5) * 0.5 - this.steerNoise * 2.2) * dt * 6;
       steerTarget += this.steerNoise * 0.05 * (1.15 - this.skill);
-      // Cap steer input at speed (needed angles are tiny; stops snap inputs).
-      const steerCap = clamp(22 / (v + 8), 0.3, 1);
+      // Cap steer input at speed (needed angles are tiny; stops snap
+      // inputs). Cap is in steer units, whose wheel angle already shrinks
+      // with speed, so it must stay well above chicane demand (~0.85 at
+      // 25 m/s) while still taming fast-corner snap.
+      const steerCap = clamp(30 / (v + 6), 0.45, 1);
       steerTarget = clamp(steerTarget, -steerCap, steerCap);
       if (sideCar) {
         // Never steer into an adjacent car.

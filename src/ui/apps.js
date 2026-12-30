@@ -918,6 +918,156 @@ export function createApps(opts = {}) {
   }
   inputsBody.appendChild(legendRow);
 
+  // ---- batch 2 sections (round2 T5-A3) -------------------------------------
+  // Shared pooled label/value rows for the summary-style apps below.
+  function makeKvPool(body, count) {
+    const pool = [];
+    for (let i = 0; i < count; i++) {
+      const row = el('div', 'wa-kv');
+      const label = el('span', '', '');
+      const value = el('span', '', '—');
+      row.append(label, value);
+      row.hidden = true;
+      body.appendChild(row);
+      pool.push({ row, label, value });
+    }
+    return pool;
+  }
+  function renderKv(pool, pairs) {
+    pool.forEach((slot, i) => {
+      const pair = pairs[i];
+      slot.row.hidden = !pair;
+      if (!pair) return;
+      setText(slot.label, pair[0]);
+      setText(slot.value, pair[1]);
+      setClass(slot.value, 'wa-warn', pair[2] === 'warn');
+      setClass(slot.value, 'wa-bad', pair[2] === 'bad');
+      setClass(slot.value, 'wa-good', pair[2] === 'good');
+    });
+  }
+
+  // Lap History (stock A4 Lap Times): current/last/best + sector chips +
+  // last-8 completed laps. History comes from lapInfo.lapHistory when a
+  // producer sends it, else is accumulated here from lastLapMs transitions
+  // (the director sends no history array today).
+  const laphistBody = makeSection('laphist');
+  const laphistHead = makeKvPool(laphistBody, 4); // Current/Last/Best/Theo
+  const sectorChips = [];
+  const sectorRow = el('div', 'wa2-sectors');
+  for (let i = 0; i < 3; i++) {
+    const chip = el('div', 'wa2-sector');
+    const val = el('b', '', '—');
+    chip.append(el('span', '', `S${i + 1}`), val);
+    sectorRow.appendChild(chip);
+    sectorChips.push({ chip, val });
+  }
+  laphistBody.appendChild(sectorRow);
+  const laphistRows = [];
+  for (let i = 0; i < 8; i++) {
+    const row = el('div', 'wa2-row');
+    const lapNo = el('span', 'wa2-lapno', '');
+    const time = el('span', 'wa2-laptime', '');
+    const delta = el('span', 'wa2-lapdelta', '');
+    row.append(lapNo, time, delta);
+    row.hidden = true;
+    laphistBody.appendChild(row);
+    laphistRows.push({ row, lapNo, time, delta });
+  }
+  const laphistEmpty = el('div', 'wa-empty', 'No laps completed yet');
+  laphistBody.appendChild(laphistEmpty);
+
+  // Delta mini (stock A5 Performance Delta, compact in-stack version; the
+  // big top-centre bar stays deltaBar.js). Negative = gaining, green bar
+  // grows right of centre — same convention as the hud fallback delta.
+  const deltaminiBody = makeSection('deltamini');
+  const deltaVal = el('div', 'wa2-delta-val', '--.---');
+  const deltaRef = el('div', 'wa2-delta-ref', 'vs best');
+  const deltaBarTrack = el('div', 'wa2-delta-bar');
+  const deltaFill = el('div', 'wa2-delta-fill');
+  deltaBarTrack.appendChild(deltaFill);
+  deltaminiBody.append(deltaVal, deltaRef, deltaBarTrack);
+  const deltaminiRows = makeKvPool(deltaminiBody, 2); // Predicted / Best
+
+  // Fuel / ERS (stock B2 ERS management + fuel summary; the measured
+  // consumption model stays in the Session app). ERS rows are absent on
+  // non-hybrid cars (stock rule: absent hardware = absent UI), with a
+  // one-line note so an opened app never looks broken.
+  const fuelersBody = makeSection('fuelers');
+  const fuelersRows = makeKvPool(fuelersBody, 3); // Fuel / Laps left / Per lap
+  const fuelBar = el('div', 'wa2-bar');
+  const fuelBarFill = el('i');
+  fuelBarFill.style.background = '#ffd23e';
+  fuelBar.appendChild(fuelBarFill);
+  fuelersBody.appendChild(fuelBar);
+  const ersBars = {};
+  for (const [key, label, colour] of [
+    ['charge', 'ERS', '#2ecc71'], ['lap', 'LAP', COL.blue],
+  ]) {
+    const row = el('div', 'wa-subbar');
+    const track = el('div', 'wa-track2');
+    const fill = el('i');
+    fill.style.background = colour;
+    track.appendChild(fill);
+    const val = el('span', 'wa-subval', '--');
+    row.append(el('label', '', label), track, val);
+    fuelersBody.appendChild(row);
+    ersBars[key] = { row, fill, val };
+  }
+  const ersRows = makeKvPool(fuelersBody, 3); // Deployment / Recovery / Mode
+  const ersNote = el('div', 'wa2-note', 'ERS not fitted on this car');
+  ersNote.hidden = true;
+  fuelersBody.appendChild(ersNote);
+
+  // Track Map mini (stock A9, north-up; the big rotating map stays
+  // minimap.js). Outline from trackDef.controlPoints, dots from
+  // data.positions or standings x/z.
+  const trackminiBody = makeSection('trackmini');
+  const trackCanvas = el('canvas', 'wa2-canvas');
+  trackCanvas.width = 464; // 2x backing; CSS height fixed at 150px
+  trackCanvas.height = 300;
+  trackCanvas.setAttribute('aria-label', 'Track map');
+  trackminiBody.appendChild(trackCanvas);
+  const trackEmpty = el('div', 'wa-empty', 'No track outline data');
+  trackEmpty.hidden = true;
+  trackminiBody.appendChild(trackEmpty);
+  const trackRows = makeKvPool(trackminiBody, 1); // Track name / length
+
+  // Chat & Flags (stock A13 Chat + flag/penalty state; flag banner itself
+  // stays a fixed hud.js overlay). No chat input: single-player has no
+  // chat producer, messages render when a host sends them.
+  const chatflagsBody = makeSection('chatflags');
+  const flagRow = el('div', 'wa2-flagrow');
+  const flagChip = el('span', 'wa2-flagchip');
+  const flagText = el('span', 'wa2-flagtext', 'Green — racing');
+  flagRow.append(flagChip, flagText);
+  chatflagsBody.appendChild(flagRow);
+  const chatRows = [];
+  for (let i = 0; i < 6; i++) {
+    const row = el('div', 'wa2-msg');
+    const name = el('span', 'wa2-msg-name', '');
+    const text = el('span', 'wa2-msg-text', '');
+    row.append(name, text);
+    row.hidden = true;
+    chatflagsBody.appendChild(row);
+    chatRows.push({ row, name, text });
+  }
+  const chatEmpty = el('div', 'wa-empty',
+    'No chat messages (single-player)');
+  chatflagsBody.appendChild(chatEmpty);
+
+  // Setup summary (assists/electronics state at a glance; not a stock app,
+  // closest is B1 Electronics whose lamps live in Pedals).
+  const setupBody = makeSection('setupinfo');
+  const setupRows = makeKvPool(setupBody, 12);
+  const setupEmpty = el('div', 'wa-empty', 'No setup data');
+  setupEmpty.hidden = true;
+  setupBody.appendChild(setupEmpty);
+
+  // Race Info (event summary: track/car/field/gaps/AI; session clock and
+  // fuel stay in the Session app).
+  const raceBody = makeSection('raceinfo');
+  const raceRows = makeKvPool(raceBody, 12);
+
   // ---- interactions: app bar / desktops / drag ----------------------------
   let toastTimer = 0;
   function showToast(text) {
@@ -1964,6 +2114,573 @@ export function createApps(opts = {}) {
     trace(inputHist.throttle, '#2ecc71', false);
   }
 
+  // ---- batch 2 updates (round2 T5-A3) --------------------------------------
+  // All bindings defensive: every field optional, unknown shapes degrade
+  // to placeholders. Producer shapes verified against director.lapInfo /
+  // director.standings / game._hudData (30 Dec 2026).
+
+  // Lap-time normaliser: producers send ms (lastLapMs) or seconds
+  // (lastLapTime in older shapes); a lap is never <10 s or >600 s.
+  function lapMsOf(v) {
+    const n = num(v);
+    if (!Number.isFinite(n) || n <= 0) return NaN;
+    return n < 600 ? n * 1000 : n;
+  }
+  function fmtDeltaMs(ms) {
+    if (!Number.isFinite(ms)) return '—';
+    return `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${(Math.abs(ms) / 1000).toFixed(3)}`;
+  }
+  function playerEntry(data) {
+    const entries = Array.isArray(data.standings)
+      ? data.standings.filter(isObj) : [];
+    const idx = num(data.playerIndex, -1);
+    return entries.find((e) => e.isPlayer === true)
+      || (idx >= 0 ? entries.find((e) => num(e.index, -2) === idx) : undefined)
+      || null;
+  }
+  function prettyMode(raw) {
+    const s = str(isObj(raw) ? pick(raw, ['name', 'label', 'id']) : raw, '');
+    return s ? s.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+      : '—';
+  }
+
+  // Lap History: accumulated locally when no history array is sent.
+  const lapHistState = { laps: [], completed: NaN, lastMs: NaN };
+  function updateLapHist(data, lapInfo) {
+    if (!visible.laphist || collapsed.laphist) return;
+    const currentMs = lapMsOf(pick(lapInfo,
+      ['currentLapMs', 'currentLapTime', 'currentLap']));
+    const lastMs = lapMsOf(pick(lapInfo, ['lastLapMs', 'lastLapTime', 'lastLap']));
+    const bestMs = lapMsOf(pick(lapInfo, ['bestLapMs', 'bestLapTime', 'bestLap']));
+    const theoMs = lapMsOf(pick(lapInfo, ['theoreticalBestMs', 'theoreticalBest']));
+    const invalid = lapInfo.invalidLap === true || lapInfo.invalid === true;
+    const pairs = [
+      ['Current', Number.isFinite(currentMs) ? fmtLapTime(currentMs / 1000) : '—',
+        invalid ? 'bad' : ''],
+      ['Last', Number.isFinite(lastMs) ? fmtLapTime(lastMs / 1000) : '—'],
+      ['Best', Number.isFinite(bestMs) ? fmtLapTime(bestMs / 1000) : '—',
+        Number.isFinite(bestMs) && bestMs === lastMs ? 'good' : ''],
+    ];
+    if (Number.isFinite(theoMs)) {
+      pairs.push(['Theo. best', fmtLapTime(theoMs / 1000)]);
+    }
+    renderKv(laphistHead, pairs);
+
+    // Sector chips: live sector times vs best sectors when sent, else the
+    // current sector number in the middle chip.
+    const curSectors = Array.isArray(lapInfo.currentSectorsMs)
+      ? lapInfo.currentSectorsMs : [];
+    const bestSectors = Array.isArray(lapInfo.bestSectorsMs)
+      ? lapInfo.bestSectorsMs : [];
+    const sectorNo = num(lapInfo.sector);
+    const sectorCount = num(lapInfo.sectorCount, 3);
+    sectorChips.forEach((slot, i) => {
+      const t = lapMsOf(curSectors[i]);
+      const b = lapMsOf(bestSectors[i]);
+      if (Number.isFinite(t)) {
+        setText(slot.val, fmtLapTime(t / 1000));
+        setStyle(slot.val, 'color',
+          Number.isFinite(b) && t <= b ? '#2ecc71'
+            : Number.isFinite(b) ? '#ff8c1a' : '#ffffff');
+      } else if (!curSectors.length && i === 1 && Number.isFinite(sectorNo)) {
+        setText(slot.val, `${Math.round(sectorNo)} / ${Math.round(sectorCount)}`);
+        setStyle(slot.val, 'color', '#ffffff');
+      } else {
+        setText(slot.val, '—');
+        setStyle(slot.val, 'color', '#ffffff');
+      }
+    });
+
+    // History: producer array wins; otherwise accumulate lastLapMs as
+    // completedLaps advances (reset when it goes backwards = new session).
+    const provided = [lapInfo.lapHistory, lapInfo.history, data.lapHistory]
+      .find((v) => Array.isArray(v) && v.length);
+    let laps;
+    if (provided) {
+      laps = provided.map((entry, i) => {
+        if (isObj(entry)) {
+          return {
+            lap: Math.round(num(pick(entry, ['lap', 'lapNumber']), i + 1)),
+            ms: lapMsOf(pick(entry,
+              ['ms', 'timeMs', 'lapTimeMs', 'time', 'lapTime', 'value'])),
+            invalid: entry.invalid === true || entry.valid === false,
+          };
+        }
+        return { lap: i + 1, ms: lapMsOf(entry), invalid: false };
+      }).filter((l) => Number.isFinite(l.ms));
+    } else {
+      const completed = num(pick(lapInfo, ['completedLaps']),
+        Number.isFinite(num(lapInfo.lap)) ? num(lapInfo.lap) - 1 : NaN);
+      if (Number.isFinite(completed)
+        && Number.isFinite(lapHistState.completed)
+        && completed < lapHistState.completed) {
+        lapHistState.laps = [];
+        lapHistState.lastMs = NaN;
+      }
+      if (Number.isFinite(lastMs) && lastMs !== lapHistState.lastMs
+        && Number.isFinite(completed) && completed >= 1
+        && !lapHistState.laps.some((l) => l.lap === completed)) {
+        lapHistState.laps.push({
+          lap: completed, ms: lastMs,
+          invalid: lapInfo.lastLapValid === false,
+        });
+        if (lapHistState.laps.length > 60) lapHistState.laps.shift();
+      }
+      if (Number.isFinite(completed)) lapHistState.completed = completed;
+      if (Number.isFinite(lastMs)) lapHistState.lastMs = lastMs;
+      laps = lapHistState.laps;
+    }
+    const recent = laps.slice(-8).reverse(); // most recent first
+    laphistRows.forEach((slot, i) => {
+      const l = recent[i];
+      slot.row.hidden = !l;
+      if (!l) return;
+      setText(slot.lapNo, `L${l.lap}`);
+      setText(slot.time, fmtLapTime(l.ms / 1000) + (l.invalid ? ' ✕' : ''));
+      setClass(slot.time, 'wa-bad', l.invalid);
+      const d = Number.isFinite(bestMs) ? l.ms - bestMs : NaN;
+      setText(slot.delta, Number.isFinite(d)
+        ? (Math.abs(d) < 0.5 ? 'BEST' : fmtDeltaMs(d)) : '—');
+      setClass(slot.delta, 'wa-good', Number.isFinite(d) && Math.abs(d) < 0.5);
+    });
+    laphistEmpty.hidden = recent.length > 0;
+  }
+
+  function updateDeltaMini(data, lapInfo) {
+    if (!visible.deltamini || collapsed.deltamini) return;
+    let deltaMs = num(pick(lapInfo, ['deltaMs']) ?? pick(data, ['deltaMs']));
+    if (!Number.isFinite(deltaMs)) {
+      const raw = num(pick(lapInfo, ['delta']) ?? pick(data, ['delta']));
+      // Bare `delta` is ms from the director, seconds from some hosts.
+      if (Number.isFinite(raw)) deltaMs = Math.abs(raw) >= 20 ? raw : raw * 1000;
+    }
+    const bestMs = lapMsOf(pick(lapInfo, ['bestLapMs', 'bestLapTime']));
+    const invalid = lapInfo.invalidLap === true || lapInfo.invalid === true;
+    const outLap = lapInfo.outLap === true || lapInfo.awaitingStart === true;
+    const ref = str(pick(lapInfo, ['deltaReference', 'reference']), 'best');
+    if (!Number.isFinite(deltaMs) || outLap) {
+      setText(deltaVal, '--.---');
+      setStyle(deltaVal, 'color', COL.label);
+      setText(deltaRef, outLap ? 'out lap' : `vs ${ref}`);
+      setStyle(deltaFill, 'width', '0%');
+    } else {
+      const even = Math.abs(deltaMs) < 30;
+      setText(deltaVal, fmtDeltaMs(deltaMs));
+      setStyle(deltaVal, 'color', invalid ? COL.label
+        : even ? '#ffffff' : deltaMs < 0 ? '#2ecc71' : '#ff5a5a');
+      setText(deltaRef, invalid ? 'invalid lap' : `vs ${ref}`);
+      const half = clamp(Math.abs(deltaMs) / 2000, 0, 1) * 50; // ±2 s scale
+      setStyle(deltaFill, 'left', deltaMs < 0 ? '50%' : `${50 - half}%`);
+      setStyle(deltaFill, 'width', `${half}%`);
+      setStyle(deltaFill, 'background', invalid ? '#5a626c'
+        : deltaMs < 0 ? '#2ecc71' : COL.red);
+    }
+    renderKv(deltaminiRows, [
+      ['Predicted', Number.isFinite(bestMs) && Number.isFinite(deltaMs) && !outLap
+        ? fmtLapTime((bestMs + deltaMs) / 1000) : '—'],
+      ['Best', Number.isFinite(bestMs) ? fmtLapTime(bestMs / 1000) : '—'],
+    ]);
+  }
+
+  function updateFuelErs(data, state, lapInfo, config) {
+    if (!visible.fuelers || collapsed.fuelers) return;
+    const carDef = isObj(data.carDef) ? data.carDef : {};
+    const capacity = num(pick(config, ['fuelCapacity', 'fuelCapacityL'])
+      ?? pick(carDef, ['fuelCapacityL', 'fuelCapacity', 'tankCapacityL']), 55);
+    const fuelRaw = num(pick(state, ['fuel', 'fuelLitres', 'fuelLevel'])
+      ?? pick(data, ['fuel']));
+    const isFraction = Number.isFinite(fuelRaw) && fuelRaw <= 1;
+    const litres = Number.isFinite(fuelRaw)
+      ? (isFraction ? fuelRaw * capacity : fuelRaw) : NaN;
+    const fuelFrac = Number.isFinite(litres) && capacity > 0
+      ? clamp(litres / capacity, 0, 1) : NaN;
+    const perLap = num(pick(config, ['fuelPerLap', 'consumptionPerLap'])
+      ?? pick(lapInfo, ['fuelPerLap', 'fuelUsedPerLap'])
+      ?? pick(state, ['fuelPerLap']));
+    const lapsLeft = Number.isFinite(litres) && perLap > 0
+      ? litres / perLap : NaN;
+    renderKv(fuelersRows, [
+      ['Fuel', Number.isFinite(litres) ? `${litres.toFixed(1)} l` : '—',
+        Number.isFinite(litres) && litres <= 0.05 ? 'bad' : ''],
+      ['Laps left', Number.isFinite(lapsLeft)
+        ? `${Math.floor(lapsLeft)} laps` : '--',
+        Number.isFinite(lapsLeft) && lapsLeft < 1 ? 'bad'
+          : Number.isFinite(lapsLeft) && lapsLeft < 3 ? 'warn' : ''],
+      ['Fuel / lap', perLap > 0 ? `${perLap.toFixed(2)} l` : '--'],
+    ]);
+    setStyle(fuelBarFill, 'width',
+      Number.isFinite(fuelFrac) ? `${Math.round(fuelFrac * 100)}%` : '0%');
+    setStyle(fuelBarFill, 'background',
+      Number.isFinite(fuelFrac) && fuelFrac < 0.08 ? COL.red
+        : Number.isFinite(fuelFrac) && fuelFrac < 0.18 ? '#ffb02e' : '#ffd23e');
+
+    const ersObj = isObj(state.ers) ? state.ers
+      : isObj(data.ers) ? data.ers : {};
+    const charge = frac(pick(state,
+      ['ersCharge', 'batteryCharge', 'ersChargePct', 'batteryPct', 'kersCharge'])
+      ?? pick(ersObj, ['charge', 'batteryPct', 'battery', 'chargePct']));
+    const lapAllow = frac(pick(state,
+      ['ersLapAllowance', 'ersLapRemaining', 'lapEnergyRemaining'])
+      ?? pick(ersObj, ['lapAllowance', 'lapRemaining', 'lapEnergyRemaining']));
+    const deploy = pick(state, ['ersDeployment', 'mgukDelivery'])
+      ?? pick(ersObj, ['deployment', 'delivery', 'mgukDelivery']);
+    const recovery = pick(state, ['ersRecovery', 'mgukRecovery'])
+      ?? pick(ersObj, ['recovery', 'mgukRecovery']);
+    const ersMode = pick(state, ['ersMode', 'mguhMode'])
+      ?? pick(ersObj, ['mode', 'mguhMode']);
+    const hybrid = carDef.hybrid === true || carDef.ers === true
+      || /hybrid|kers/i.test(str(carDef.engine) + ' ' + str(carDef.id))
+      || Number.isFinite(charge) || Number.isFinite(lapAllow)
+      || deploy !== undefined || recovery !== undefined || ersMode !== undefined;
+    ersBars.charge.row.hidden = !hybrid;
+    ersBars.lap.row.hidden = !hybrid;
+    ersNote.hidden = hybrid;
+    if (hybrid) {
+      for (const [key, value] of [['charge', charge], ['lap', lapAllow]]) {
+        setStyle(ersBars[key].fill, 'width',
+          Number.isFinite(value) ? `${Math.round(value * 100)}%` : '0%');
+        setText(ersBars[key].val,
+          Number.isFinite(value) ? `${Math.round(value * 100)}%` : '--');
+      }
+      const level = (v) => {
+        if (v === undefined || v === null) return null;
+        const n = num(v);
+        return Number.isFinite(n) ? String(Math.round(n)) : str(v, null);
+      };
+      const pairs = [];
+      if (level(deploy) !== null) pairs.push(['Deployment', level(deploy)]);
+      if (level(recovery) !== null) pairs.push(['Recovery', level(recovery)]);
+      if (level(ersMode) !== null) pairs.push(['MGU-H mode', level(ersMode)]);
+      renderKv(ersRows, pairs);
+    } else {
+      renderKv(ersRows, []);
+    }
+  }
+
+  // Track Map mini: outline cached per track, redraw throttled to ~15 Hz.
+  const trackMiniState = { key: '', pts: [], bounds: null, lastDraw: 0 };
+  function trackOutlineOf(data) {
+    const def = isObj(data.trackDef) ? data.trackDef
+      : isObj(data.track) ? data.track : {};
+    const raw = [def.controlPoints, def.outlinePoints, def.outline,
+      data.controlPoints].find((v) => Array.isArray(v) && v.length >= 3);
+    if (!raw) return { def, pts: [] };
+    const key = `${str(def.id, str(def.name, 'track'))}:${raw.length}`
+      + `:${JSON.stringify(raw[0])}:${JSON.stringify(raw[raw.length - 1])}`;
+    if (key === trackMiniState.key) return { def, pts: trackMiniState.pts };
+    let pts = raw.map((p) => (Array.isArray(p)
+      ? [num(p[0]), num(p[1])]
+      : [num(p && p.x), num(p && p.z)]))
+      .filter(([x, z]) => Number.isFinite(x) && Number.isFinite(z));
+    // Chaikin-smooth sparse control polygons; dense sampled centrelines
+    // (e.g. Monza's 290 pts) are drawn as-is.
+    for (let iter = 0; iter < 2 && pts.length >= 3 && pts.length < 60; iter++) {
+      const next = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+        next.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+      }
+      pts = next;
+    }
+    trackMiniState.key = key;
+    trackMiniState.pts = pts;
+    trackMiniState.bounds = pts.length ? {
+      minX: Math.min(...pts.map((p) => p[0])),
+      maxX: Math.max(...pts.map((p) => p[0])),
+      minZ: Math.min(...pts.map((p) => p[1])),
+      maxZ: Math.max(...pts.map((p) => p[1])),
+    } : null;
+    return { def, pts };
+  }
+  function updateTrackMini(data, state) {
+    if (!visible.trackmini || collapsed.trackmini) return;
+    const { def, pts } = trackOutlineOf(data);
+    const hasOutline = pts.length >= 3 && trackMiniState.bounds;
+    trackCanvas.hidden = !hasOutline;
+    trackEmpty.hidden = !!hasOutline;
+    const lengthKm = num(pick(def, ['lengthKm']))
+      || (num(pick(def, ['lengthM'])) > 0 ? num(def.lengthM) / 1000 : NaN);
+    renderKv(trackRows, [[
+      'Track',
+      str(pick(def, ['shortName', 'name', 'id']), '—')
+        + (Number.isFinite(lengthKm) ? ` · ${lengthKm.toFixed(2)} km` : ''),
+    ]]);
+    if (!hasOutline) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    if (now - trackMiniState.lastDraw < 66) return;
+    trackMiniState.lastDraw = now;
+    const ctx = trackCanvas.getContext && trackCanvas.getContext('2d');
+    if (!ctx) return;
+    const W = trackCanvas.width;
+    const H = trackCanvas.height;
+    const pad = 26;
+    const b = trackMiniState.bounds;
+    const scale = Math.min((W - pad * 2) / Math.max(1, b.maxX - b.minX),
+      (H - pad * 2) / Math.max(1, b.maxZ - b.minZ));
+    const ox = (W - (b.maxX - b.minX) * scale) / 2;
+    const oy = (H - (b.maxZ - b.minZ) * scale) / 2;
+    const sx = (x) => ox + (x - b.minX) * scale;
+    const sy = (z) => oy + (z - b.minZ) * scale; // north-up: +z is south
+    ctx.clearRect(0, 0, W, H);
+    ctx.beginPath();
+    pts.forEach(([x, z], i) => {
+      if (i === 0) ctx.moveTo(sx(x), sy(z));
+      else ctx.lineTo(sx(x), sy(z));
+    });
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,.16)';
+    ctx.lineWidth = 11;
+    ctx.stroke();
+    ctx.strokeStyle = '#d8dce2';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Start/finish tick at the first outline point.
+    ctx.beginPath();
+    ctx.arc(sx(pts[0][0]), sy(pts[0][1]), 6, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    const dots = (Array.isArray(data.positions) && data.positions.length
+      ? data.positions
+      : Array.isArray(data.standings) ? data.standings : [])
+      .filter((p) => isObj(p) && Number.isFinite(num(p.x))
+        && Number.isFinite(num(p.z)));
+    const drawDot = (x, z, isPlayer, inPit) => {
+      ctx.beginPath();
+      ctx.arc(sx(x), sy(z), isPlayer ? 8 : 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = isPlayer ? COL.red : inPit ? '#5a626c' : '#ffffff';
+      ctx.fill();
+      if (isPlayer) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+    };
+    for (const p of dots) {
+      if (!p.isPlayer) drawDot(num(p.x), num(p.z), false, p.inPit === true);
+    }
+    const me = dots.find((p) => p.isPlayer);
+    if (me) drawDot(num(me.x), num(me.z), true, false);
+    else if (Number.isFinite(num(state.x)) && Number.isFinite(num(state.z))) {
+      drawDot(num(state.x), num(state.z), true, false);
+    }
+  }
+
+  function updateChatFlags(data, lapInfo) {
+    if (!visible.chatflags || collapsed.chatflags) return;
+    const me = playerEntry(data);
+    const flagRaw = str(pick(lapInfo, ['sessionFlag', 'flag'])
+      ?? pick(data, ['flag', 'sessionFlag'])
+      ?? (me ? me.flag : undefined)).toLowerCase();
+    const penaltyText = typeof lapInfo.penalty === 'string'
+      ? lapInfo.penalty : '';
+    const penaltyOn = lapInfo.penaltyActive === true || penaltyText !== ''
+      || num(lapInfo.penaltySec, 0) > 0;
+    const warnings = Math.round(num(lapInfo.warnings, 0));
+    const sector = num(pick(lapInfo, ['flagSector', 'sector']));
+    let chip = '#00c853';
+    let text = 'Green — racing';
+    if (lapInfo.disqualified === true || flagRaw === 'black') {
+      chip = '#111111'; text = 'Black flag — disqualified';
+    } else if (lapInfo.wrongWay === true) {
+      chip = COL.red; text = 'Wrong way!';
+    } else if (penaltyOn) {
+      chip = COL.red;
+      text = penaltyText || str(lapInfo.penaltyReason, 'Penalty')
+        + (num(lapInfo.penaltySec, 0) > 0
+          ? ` — ${num(lapInfo.penaltySec).toFixed(1)} s` : '');
+    } else if (flagRaw === 'yellow') {
+      chip = COL.yellow;
+      text = 'Yellow flag' + (Number.isFinite(sector)
+        ? ` — sector ${Math.round(sector)}` : '');
+    } else if (flagRaw === 'blue') {
+      chip = COL.blue; text = 'Blue flag — faster car behind';
+    } else if (flagRaw === 'white') {
+      chip = '#f5f5f5'; text = 'White flag — slow car ahead';
+    } else if (flagRaw === 'chequered' || flagRaw === 'checkered'
+      || lapInfo.finished === true) {
+      chip = 'repeating-conic-gradient(#f5f5f5 0% 25%,#111 0% 50%) 0 0/11px 11px';
+      text = 'Chequered flag — finished';
+    } else if (lapInfo.finalLap === true) {
+      chip = '#f5f5f5'; text = 'Final lap';
+    } else if (lapInfo.invalidLap === true || lapInfo.invalid === true) {
+      chip = '#ff8c1a'; text = 'Lap invalid — track limits';
+    }
+    if (warnings > 0 && !penaltyOn) {
+      text += ` · ${warnings} warning${warnings > 1 ? 's' : ''}`;
+    }
+    setStyle(flagChip, 'background', chip);
+    setText(flagText, text);
+
+    const rawMsgs = [data.chat, data.messages, data.chatLog, data.state?.chat]
+      .find((v) => Array.isArray(v));
+    const msgs = (rawMsgs || []).map((m) => {
+      if (typeof m === 'string') return { name: '', text: m, system: true };
+      if (!isObj(m)) return null;
+      return {
+        name: str(pick(m, ['name', 'from', 'author', 'driver'])),
+        text: str(pick(m, ['text', 'message', 'msg'])),
+        system: m.system === true,
+      };
+    }).filter((m) => m && m.text);
+    // Host banner message (game.message) as a system line, if not already
+    // the last chat entry.
+    const banner = typeof data.message === 'string' ? data.message
+      : isObj(data.message) ? str(pick(data.message, ['text', 'message'])) : '';
+    if (banner && (!msgs.length || msgs[msgs.length - 1].text !== banner)) {
+      msgs.push({ name: '', text: banner, system: true });
+    }
+    const recent = msgs.slice(-6);
+    chatRows.forEach((slot, i) => {
+      const m = recent[i];
+      slot.row.hidden = !m;
+      if (!m) return;
+      setText(slot.name, m.name ? `${m.name}:` : '');
+      setText(slot.text, m.text);
+      setClass(slot.row, 'wa2-system', m.system || !m.name);
+    });
+    chatEmpty.hidden = recent.length > 0;
+  }
+
+  function updateSetupInfo(data, state, config, settings) {
+    if (!visible.setupinfo || collapsed.setupinfo) return;
+    const carDef = isObj(data.carDef) ? data.carDef : {};
+    const assists = isObj(data.assists) ? data.assists
+      : isObj(settings.assists) ? settings.assists
+        : isObj(config.assists) ? config.assists : {};
+    const pairs = [];
+    const push = (label, value) => {
+      if (value !== null && value !== undefined && value !== '') {
+        pairs.push([label, String(value)]);
+      }
+    };
+    const onOff = (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null);
+    const modeOf = (mode, bool, level) => {
+      const base = str(mode) || onOff(bool);
+      if (!base) return null;
+      const pretty = base.charAt(0).toUpperCase() + base.slice(1);
+      return Number.isFinite(num(level))
+        ? `${pretty} · lvl ${Math.round(num(level))}` : pretty;
+    };
+    push('Car', str(pick(carDef, ['name', 'label', 'id'])) || null);
+    push('Class', str(pick(carDef, ['class', 'carClass'])) || null);
+    push('Drivetrain', str(carDef.drivetrain) || null);
+    push('Compound', str(pick(state, ['compound', 'tyreCompound'])
+      ?? pick(config, ['compound', 'tyreCompound'])) || null);
+    const fuelLoad = num(pick(config, ['fuelLoad', 'startFuel', 'fuelLitres']));
+    if (Number.isFinite(fuelLoad)) push('Fuel load', `${fuelLoad.toFixed(1)} l`);
+    push('ABS', modeOf(assists.absMode, assists.abs,
+      pick(state, ['absLevel']) ?? assists.absLevel));
+    push('TC', modeOf(assists.tcMode, assists.tc,
+      pick(state, ['tcLevel']) ?? assists.tcLevel));
+    const bias = num(pick(state, ['brakeBias', 'brakeBalance'])
+      ?? pick(assists, ['brakeBalance', 'bb', 'brakeBias']));
+    if (Number.isFinite(bias)) {
+      push('Brake bias (F)',
+        `${(bias <= 1 ? bias * 100 : bias).toFixed(1)}%`);
+    }
+    push('Auto gear', onOff(assists.autoGear));
+    push('Auto clutch', onOff(assists.autoClutch));
+    push('Ideal line', onOff(assists.idealLine));
+    const stability = frac(assists.stability);
+    if (Number.isFinite(stability)) {
+      push('Stability', `${Math.round(stability * 100)}%`);
+    }
+    const dmg = frac(assists.damage);
+    if (Number.isFinite(dmg)) push('Damage', `${Math.round(dmg * 100)}%`);
+    if (Number.isFinite(num(assists.tyreWear))) {
+      push('Tyre wear', `${num(assists.tyreWear)}×`);
+    }
+    if (Number.isFinite(num(assists.slipstream))) {
+      push('Slipstream', `${num(assists.slipstream)}×`);
+    }
+    renderKv(setupRows, pairs.slice(0, 12));
+    setupEmpty.hidden = pairs.length > 0;
+  }
+
+  function updateRaceInfo(data, lapInfo, config, settings) {
+    if (!visible.raceinfo || collapsed.raceinfo) return;
+    const carDef = isObj(data.carDef) ? data.carDef : {};
+    const trackDef = isObj(data.trackDef) ? data.trackDef
+      : isObj(data.track) ? data.track : {};
+    const entries = Array.isArray(data.standings)
+      ? data.standings.filter(isObj) : [];
+    const me = playerEntry(data);
+    const pairs = [];
+    const push = (label, value) => {
+      if (value !== null && value !== undefined && value !== '') {
+        pairs.push([label, String(value)]);
+      }
+    };
+    push('Mode', prettyMode(data.mode ?? pick(config, ['mode', 'sessionType'])));
+    push('Track', str(pick(trackDef, ['name', 'shortName', 'id'])) || null);
+    const lengthKm = num(pick(trackDef, ['lengthKm']))
+      || (num(pick(trackDef, ['lengthM'])) > 0
+        ? num(trackDef.lengthM) / 1000 : NaN);
+    if (Number.isFinite(lengthKm)) push('Length', `${lengthKm.toFixed(3)} km`);
+    push('Car', str(pick(carDef, ['name', 'label', 'id'])) || null);
+    const field = entries.length
+      || (Number.isFinite(num(config.opponents))
+        ? Math.round(num(config.opponents)) + 1 : NaN);
+    if (Number.isFinite(field) && field > 0) push('Field', `${field} cars`);
+    const lap = num(pick(lapInfo, ['lap', 'currentLap']));
+    const totalLaps = num(pick(lapInfo, ['totalLaps'])
+      ?? pick(config, ['laps', 'totalLaps']));
+    if (Number.isFinite(lap)) {
+      push('Lap', `${Math.max(1, Math.round(lap))}`
+        + (Number.isFinite(totalLaps) && totalLaps > 0 && totalLaps < 900
+          ? ` / ${Math.round(totalLaps)}` : ''));
+    }
+    if (Number.isFinite(num(config.qualiMinutes))
+      && /quali/i.test(str(data.mode ?? config.mode))) {
+      push('Session', `${Math.round(num(config.qualiMinutes))} min`);
+    }
+    const position = num(me ? me.position : lapInfo.position);
+    if (Number.isFinite(position)) {
+      push('Position', `P${Math.round(position)}`
+        + (entries.length ? ` / ${entries.length}` : ''));
+    }
+    // Gaps: player's interval to the car ahead; car behind's interval.
+    const sorted = entries.slice().sort((a, b) =>
+      num(a.position, Infinity) - num(b.position, Infinity));
+    const at = me ? sorted.indexOf(me) : -1;
+    const gapText = (sec) => (Number.isFinite(sec)
+      ? `${sec >= 0 ? '+' : '−'}${Math.abs(sec).toFixed(3)}` : null);
+    if (at > 0) {
+      push('Gap ahead', gapText(num(pick(me, ['intervalSec', 'interval']))));
+    } else if (at === 0) {
+      push('Gap ahead', 'Leader');
+    }
+    if (at >= 0 && sorted[at + 1]) {
+      push('Gap behind',
+        gapText(num(pick(sorted[at + 1], ['intervalSec', 'interval']))));
+    }
+    const weather = str(pick(config, ['weatherPreset', 'weather'])
+      ?? pick(settings, ['weather']));
+    const clock = pick(config, ['timeClock', 'timeOfDay']);
+    const conditions = [weather, typeof clock === 'string' ? clock
+      : Number.isFinite(num(clock))
+        ? `${String(Math.floor(num(clock))).padStart(2, '0')}:`
+          + `${String(Math.round((num(clock) % 1) * 60)).padStart(2, '0')}`
+        : '']
+      .filter(Boolean).join(' · ');
+    push('Conditions', conditions || null);
+    if (Number.isFinite(num(config.ambientC))) {
+      push('Ambient', `${Math.round(num(config.ambientC))} °C`
+        + (str(config.gripPreset) ? ` · grip ${str(config.gripPreset)}` : ''));
+    }
+    if (Number.isFinite(num(config.aiStrength))) {
+      push('AI', `${Math.round(num(config.aiStrength))}%`
+        + (Number.isFinite(num(config.aiAggression))
+          ? ` · agg ${Math.round(num(config.aiAggression))}%` : ''));
+    }
+    push('Penalties', str(config.penalties) || null);
+    renderKv(raceRows, pairs.slice(0, 12));
+  }
+
   // ---- public API ------------------------------------------------------------
 
   let mounted = true;
@@ -2555,4 +3272,93 @@ export function createQuickPitApp(opts = {}) {
     for (const src of [data, state, isObj(data.quickPit) ? data.quickPit : null]) {
       if (!isObj(src)) continue;
       for (const k of ['inPit', 'inPitLane', 'pitLane', 'inPits']) {
-        if (ty
+        if (typeof src[k] === 'boolean') return src[k];
+      }
+      if (typeof src.surface === 'string') return src.surface === 'pit';
+    }
+    const standings = Array.isArray(data.standings) ? data.standings : [];
+    const idx = Math.round(num(data.playerIndex, NaN));
+    const me = (Number.isInteger(idx) && standings[idx])
+      || standings.find((e) => isObj(e) && (e.isPlayer || e.isMe));
+    if (isObj(me) && typeof me.inPit === 'boolean') return me.inPit;
+    return null;
+  }
+
+  function update(data) {
+    if (!mounted) return;
+    const d = isObj(data) ? data : {};
+    const state = isObj(d.state) ? d.state : {};
+    const carDef = isObj(d.carDef) ? d.carDef : {};
+    const qp = isObj(d.quickPit) ? d.quickPit
+      : isObj(state.quickPit) ? state.quickPit : null;
+
+    if (!maxAddFixed) {
+      const cap = num(pick(carDef,
+        ['fuelCapacityL', 'fuelCapacity', 'tankCapacityL', 'tankCapacity']));
+      if (Number.isFinite(cap) && cap > 0) {
+        maxAddLitres = clamp(Math.round(cap), 0, 999);
+        for (const cfg of presets) {
+          cfg.addLitres = Math.min(cfg.addLitres, maxAddLitres);
+        }
+      }
+    }
+    const hostCompounds = pick(d, ['compounds']) ?? pick(carDef, ['compounds'])
+      ?? (qp ? qp.compounds : undefined);
+    if (Array.isArray(hostCompounds) && hostCompounds.length) {
+      const sig = qpNormaliseCompounds(hostCompounds)
+        .map((c) => String(c.id)).join('|');
+      if (sig !== compoundsSig) setCompounds(hostCompounds);
+    }
+    // One-shot seeding only: per-frame data must never clobber driver edits.
+    if (!seededFromUpdate && qp && (qp.presets || qp.config)) {
+      seededFromUpdate = true;
+      if (Array.isArray(qp.presets)) {
+        presets = [0, 1, 2].map((i) => qpNormaliseConfig(qp.presets[i], presets[i]));
+      }
+      if (isObj(qp.config)) {
+        presets[activePreset - 1] = qpNormaliseConfig(
+          qp.config, presets[activePreset - 1]);
+      }
+      render();
+    }
+
+    const pit = qpPitStateOf(d, state);
+    if (pit !== null) {
+      const wasInPit = inPitNow;
+      inPitNow = pit;
+      if (autoShow && pit && !open) openMenu('pit');
+      else if (pit && open) openReason = 'pit'; // vanishes on exit, AC-style
+      else if (!pit && wasInPit === true && open && openReason === 'pit') closeMenu();
+    }
+    render();
+  }
+
+  function unmount() {
+    if (!mounted) return;
+    mounted = false;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', onKeyDown, true);
+    }
+    root.remove();
+    // The shared <style> stays: injected once per page by design.
+  }
+
+  render();
+  return {
+    element: root,
+    update,
+    unmount,
+    open: openMenu,
+    close: closeMenu,
+    toggle: toggleMenu,
+    confirm,
+    isOpen: () => open,
+    getConfig,
+    setConfig,
+    setPresets,
+    setCompounds,
+    selectPreset,
+  };
+}
+
+export const createQuickPitMenu = createQuickPitApp;

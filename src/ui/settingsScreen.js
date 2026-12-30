@@ -651,28 +651,35 @@ export function mount(rootEl, game) {
         'experience low framerates with Assetto Corsa. Use only the game\'s ' +
         'anti-aliasing and anisotropic filtering settings.'),
       row('Run benchmark with current settings', '', ctl(benchBtn)),
-      row('Resolution', '', select(
+      row('Resolution', 'Placeholder — the browser window sets the real size; use Render scale below', select(
         [['native', 'Native'], ['1280x720', '1280 x 720'], ['1366x768', '1366 x 768'],
          ['1600x900', '1600 x 900'], ['1920x1080', '1920 x 1080'],
          ['2560x1440', '2560 x 1440'], ['3440x1440', '3440 x 1440']],
         () => v.resolution, (x) => { v.resolution = x; }, 'Resolution')),
-      row('Rendering Mode', '', select(
+      row('Rendering Mode', 'Placeholder — single screen only; triple/VR not supported yet', select(
         [['single', 'Single Screen'], ['triple', 'Triple Screen'],
          ['oculus', 'Oculus Rift'], ['openvr', 'OpenVR']],
         () => v.renderingMode, (x) => { v.renderingMode = x; }, 'Rendering Mode')),
-      row('Fullscreen Rendering', '',
-        checkbox(() => v.fullscreen, (x) => { v.fullscreen = x; }, 'Fullscreen Rendering')),
-      row('Vertical Sync', '',
+      row('Fullscreen Rendering', 'Applies immediately (browser fullscreen)',
+        checkbox(() => v.fullscreen, (x) => {
+          v.fullscreen = x;
+          try {
+            if (x) document.documentElement.requestFullscreen?.();
+            else if (document.fullscreenElement) document.exitFullscreen?.();
+          } catch { /* fullscreen is best-effort */ }
+        }, 'Fullscreen Rendering')),
+      row('Vertical Sync', 'Placeholder — the browser compositor controls sync',
         checkbox(() => v.vsync, (x) => { v.vsync = x; }, 'Vertical Sync')),
-      row('Framerate limit', '', slider({
+      row('Framerate limit', 'Placeholder — not enforced by the render loop yet', slider({
         min: 0, max: 240, step: 10, label: 'Framerate limit',
         get: () => v.framerateLimit, set: (x) => { v.framerateLimit = Math.round(x); },
         format: (x) => (x <= 0 ? 'Off' : `${Math.round(x)} FPS`),
       })),
-      row('Anisotropic Filtering', '', discrete(
+      row('Anisotropic Filtering', 'Applies to loaded track/car textures', discrete(
         [[0, 'Off'], [2, '2x'], [4, '4x'], [8, '8x'], [16, '16x']],
-        () => v.anisotropic, (x) => { v.anisotropic = x; }, 'Anisotropic Filtering')),
-      row('Anti-Aliasing Samples', '', discrete(
+        () => v.anisotropic, (x) => { v.anisotropic = x; },
+        'Anisotropic Filtering', live({ anisotropic: true }))),
+      row('Anti-Aliasing Samples', 'Placeholder — MSAA is fixed when the WebGL context is created', discrete(
         [[0, 'Off'], [2, '2x'], [4, '4x'], [8, '8x']],
         () => v.msaa, (x) => { v.msaa = x; }, 'Anti-Aliasing Samples')),
       row('World detail', '', discrete(
@@ -681,46 +688,92 @@ export function mount(rootEl, game) {
         () => v.worldDetail,
         (x) => { v.worldDetail = x; s.quality = QUALITY_BY_WORLD[x]; },
         'World detail')),
-      row('Shadow Resolution', '', discrete(
+      row('Shadow Resolution', '512 / 1024 / 2048 / 4096 px shadow map, applies live', discrete(
         [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']],
-        () => v.shadowResolution, (x) => { v.shadowResolution = x; }, 'Shadow Resolution')),
+        () => v.shadowResolution, (x) => { v.shadowResolution = x; },
+        'Shadow Resolution', live({ shadows: true }))),
+      row('Shadows', 'Master shadow toggle (off at Low world detail regardless)',
+        checkbox(() => v.shadows, (x) => { v.shadows = x; s.shadows = x; },
+          'Shadows', live({ shadows: true }))),
+      row('Render scale', 'Multiplies the quality-tier pixel ratio', slider({
+        min: 50, max: 200, step: 5, label: 'Render scale',
+        get: () => v.renderScale, set: (x) => { v.renderScale = Math.round(x); },
+        format: (x) => `${Math.round(x)}%`, onChange: live({ renderScale: true }),
+      })),
+      row('Refresh rate', 'Placeholder — the display/browser sets the real rate', select(
+        [['0', 'Display default'], ['60', '60 Hz'], ['75', '75 Hz'],
+         ['120', '120 Hz'], ['144', '144 Hz'], ['165', '165 Hz'], ['240', '240 Hz']],
+        () => String(v.refreshRateHz),
+        (x) => { v.refreshRateHz = parseInt(x, 10) || 0; }, 'Refresh rate')),
+      row('Fix resolution automatically', 'Placeholder (Content Manager row)',
+        checkbox(() => v.fixResolutionAutomatically,
+          (x) => { v.fixResolutionAutomatically = x; },
+          'Fix resolution automatically')),
+      row('Max. frame latency', 'Placeholder (Content Manager row)', discrete(
+        [[0, 'Auto'], [1, '1 frame'], [2, '2 frames'], [3, '3 frames']],
+        () => v.maxFrameLatency, (x) => { v.maxFrameLatency = x; },
+        'Max. frame latency')),
+      row('Mip LOD bias', 'Placeholder (Content Manager row)', slider({
+        min: -2, max: 2, step: 0.1, label: 'Mip LOD bias',
+        get: () => v.mipLodBias, set: (x) => { v.mipLodBias = Math.round(x * 10) / 10; },
+        format: (x) => String(Math.round(x * 10) / 10),
+      })),
     );
     const QUAL5 = [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['veryHigh', 'Very High']];
     vBodies.effects.body.append(
-      row('Smoke generation', '', discrete(
+      row('Smoke generation', 'Tyre-smoke emission rate, applies live in session', discrete(
         [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['maximum', 'Maximum']],
-        () => v.smoke, (x) => { v.smoke = x; }, 'Smoke generation')),
-      row('Show smoke in mirrors', '',
+        () => v.smoke, (x) => { v.smoke = x; }, 'Smoke generation',
+        live({ smoke: true }))),
+      row('Show smoke in mirrors', 'Placeholder — mirror pass does not render particles yet',
         checkbox(() => v.smokeInMirrors, (x) => { v.smokeInMirrors = x; }, 'Show smoke in mirrors')),
-      row('Enable post-processing effects', '',
-        checkbox(() => v.postProcessing, (x) => { v.postProcessing = x; }, 'Enable post-processing effects')),
-      row('Effect preset', '', select(
+      row('Enable post-processing effects', 'Master switch for the post pipeline (AO/SSGI/god rays/glare)',
+        checkbox(() => v.postProcessing, (x) => { v.postProcessing = x; },
+          'Enable post-processing effects', live({ post: true }))),
+      row('Effect preset', 'Colour grade applied over the rendered frame', select(
         [['default', 'Default'], ['photographic', 'Photographic'],
          ['natural', 'Natural'], ['sepia', 'Sepia']],
-        () => v.effectPreset, (x) => { v.effectPreset = x; }, 'Effect preset')),
-      row('Overall effect quality', '', discrete(
+        () => v.effectPreset, (x) => { v.effectPreset = x; live({})(); },
+        'Effect preset')),
+      row('Overall effect quality', 'Post-pipeline quality (Low = direct render)', discrete(
         [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['veryHigh', 'Very High'], ['ultra', 'Ultra']],
-        () => v.overallQuality, (x) => { v.overallQuality = x; }, 'Overall effect quality')),
-      row('Glare quality', '', discrete(QUAL5,
+        () => v.overallQuality, (x) => { v.overallQuality = x; },
+        'Overall effect quality', live({ post: true }))),
+      row('Glare quality', 'Placeholder — glare is part of the fixed post pipeline', discrete(QUAL5,
         () => v.glareQuality, (x) => { v.glareQuality = x; }, 'Glare quality')),
-      row('Depth of field quality', '', discrete(QUAL5,
+      row('Depth of field quality', 'Placeholder — no DOF pass yet (photo mode aside)', discrete(QUAL5,
         () => v.dofQuality, (x) => { v.dofQuality = x; }, 'Depth of field quality')),
-      row('Color saturation', '', slider({
+      row('Color saturation', '100% is neutral, applies live', slider({
         min: 0, max: 200, step: 1, label: 'Color saturation',
         get: () => v.saturation, set: (x) => { v.saturation = Math.round(x); },
-        format: (x) => `${Math.round(x)}%`,
+        format: (x) => `${Math.round(x)}%`, onChange: live({}),
       })),
-      row('Motion Blur', '', slider({
+      row('Motion Blur', 'Placeholder — no motion-blur pass yet', slider({
         min: 0, max: 1, step: 0.1, label: 'Motion Blur',
         get: () => v.motionBlur, set: (x) => { v.motionBlur = x; },
         format: (x) => (x <= 0 ? 'Off' : String(Math.round(x * 10) / 10)),
       })),
-      row('Crepuscular rays', '',
+      row('Crepuscular rays', 'Placeholder — god rays follow the post pipeline quality',
         checkbox(() => v.crepuscularRays, (x) => { v.crepuscularRays = x; }, 'Crepuscular rays')),
-      row('Heat shimmering effects', '',
+      row('Heat shimmering effects', 'Placeholder — no heat-haze pass yet',
         checkbox(() => v.heatShimmering, (x) => { v.heatShimmering = x; }, 'Heat shimmering effects')),
-      row('Fast Approximate Anti-Aliasing', '',
+      row('Fast Approximate Anti-Aliasing', 'Placeholder — FXAA runs inside the post pipeline when it is on',
         checkbox(() => v.fxaa, (x) => { v.fxaa = x; }, 'Fast Approximate Anti-Aliasing')),
+      row('Skidmarks', 'Tyre marks on the surface, applies live in session', discrete(
+        [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['maximum', 'Maximum']],
+        () => v.skidmarks, (x) => { v.skidmarks = x; }, 'Skidmarks',
+        live({ skidmarks: true }))),
+      row('Skidmark lifetime', 'How long marks stay before fading', slider({
+        min: 30, max: 600, step: 30, label: 'Skidmark lifetime',
+        get: () => v.skidmarkLifetime,
+        set: (x) => { v.skidmarkLifetime = Math.round(x); },
+        format: (x) => `${Math.round(x)} s`, onChange: live({ skidmarks: true }),
+      })),
+      row('Exposure', 'Tone-mapping exposure (AC: PgUp / PgDn in session)', slider({
+        min: 50, max: 150, step: 5, label: 'Exposure',
+        get: () => v.exposure, set: (x) => { v.exposure = Math.round(x); },
+        format: (x) => `${Math.round(x)}%`, onChange: live({ exposure: true }),
+      })),
     );
     const gSlider = (label, key) => slider({
       min: 0, max: 3, step: 0.1, label,
@@ -733,51 +786,113 @@ export function mount(rootEl, game) {
         get: () => s.fov, set: (x) => { s.fov = Math.round(x); },
         format: (x) => `${Math.round(x)}°`,
       })),
-      row('Glancing left/right speed', '', slider({
+      row('Glancing left/right speed', 'Placeholder — camera rig does not read this yet', slider({
         min: 0, max: 1, step: 0.05, label: 'Glancing left/right speed',
         get: () => v.glanceSpeed, set: (x) => { v.glanceSpeed = x; },
         format: (x) => String(Math.round(x * 100) / 100),
       })),
-      row('G-force effects — Lateral', '', gSlider('G-force effects Lateral', 'gForceLateral')),
-      row('G-force effects — Vertical', '', gSlider('G-force effects Vertical', 'gForceVertical')),
-      row('G-force effects — Longitudinal', '', gSlider('G-force effects Longitudinal', 'gForceLongitudinal')),
-      row('Camera shake at high speed', '', gSlider('Camera shake at high speed', 'cameraShake')),
+      row('G-force effects — Lateral', 'Placeholder — camera rig does not read this yet', gSlider('G-force effects Lateral', 'gForceLateral')),
+      row('G-force effects — Vertical', 'Placeholder — camera rig does not read this yet', gSlider('G-force effects Vertical', 'gForceVertical')),
+      row('G-force effects — Longitudinal', 'Placeholder — camera rig does not read this yet', gSlider('G-force effects Longitudinal', 'gForceLongitudinal')),
+      row('Camera shake at high speed', 'Placeholder — camera rig does not read this yet', gSlider('Camera shake at high speed', 'cameraShake')),
       row('Units', '', select(UNITS, () => s.units, (x) => { s.units = x; }, 'Units')),
-      row('Allow in-game app overlapping', '',
+      row('Allow in-game app overlapping', 'Placeholder — apps desktop owns overlap',
         checkbox(() => v.appOverlapping, (x) => { v.appOverlapping = x; }, 'Allow in-game app overlapping')),
-      row('Display time gap to opponents', '',
+      row('Display time gap to opponents', 'Placeholder — HUD always shows gaps',
         checkbox(() => v.timeGap, (x) => { v.timeGap = x; }, 'Display time gap to opponents')),
-      row('Lock onboard camera to horizon', '',
+      row('Lock onboard camera to horizon', 'Placeholder — camera rig does not read this yet',
         checkbox(() => v.lockHorizon, (x) => { v.lockHorizon = x; }, 'Lock onboard camera to horizon')),
-      row('Hide driver arms', '',
+      row('Hide driver arms', 'Placeholder — camera rig does not read this yet',
         checkbox(() => v.hideArms, (x) => { v.hideArms = x; }, 'Hide driver arms')),
-      row('Lock virtual steering wheel', '',
+      row('Lock virtual steering wheel', 'Placeholder — camera rig does not read this yet',
         checkbox(() => v.lockVirtualWheel, (x) => { v.lockVirtualWheel = x; }, 'Lock virtual steering wheel')),
-      row('Hide virtual steering wheel', '',
+      row('Hide virtual steering wheel', 'Placeholder — camera rig does not read this yet',
         checkbox(() => v.hideVirtualWheel, (x) => { v.hideVirtualWheel = x; }, 'Hide virtual steering wheel')),
-      row('Virtual steering wheel rotation limit', '', slider({
+      row('Virtual steering wheel rotation limit', 'Placeholder — camera rig does not read this yet', slider({
         min: 0, max: 900, step: 10, label: 'Virtual steering wheel rotation limit',
         get: () => v.virtualWheelLimit, set: (x) => { v.virtualWheelLimit = Math.round(x); },
         format: (x) => `${Math.round(x)}°`,
       })),
+      row('Default camera', 'Camera at session start (F1 cycles in session)', select(
+        [['chase', 'Chase'], ['chaseFar', 'Chase Far'], ['cockpit', 'Cockpit'],
+         ['hood', 'Hood'], ['bumper', 'Bumper'], ['tv', 'TV']],
+        () => s.camera, (x) => { s.camera = x; }, 'Default camera')),
+      row('Show HUD', 'Speedo, timing tower and minimap in session',
+        checkbox(() => s.showHud, (x) => { s.showHud = x; }, 'Show HUD')),
+      row('Virtual mirror', 'Rear-view strip in session (F11 toggles it live)',
+        checkbox(() => v.virtualMirror, (x) => { v.virtualMirror = x; },
+          'Virtual mirror', live({ mirror: true }))),
+      row('Minimap size', 'Persisted — HUD does not apply minimap prefs yet', slider({
+        min: 0.5, max: 1.5, step: 0.1, label: 'Minimap size',
+        get: () => s.minimap.size,
+        set: (x) => { s.minimap.size = Math.round(x * 10) / 10; },
+        format: (x) => `${Math.round(x * 10) / 10}x`,
+      })),
+      row('Minimap opacity', 'Persisted — HUD does not apply minimap prefs yet', slider({
+        min: 0.2, max: 1, step: 0.1, label: 'Minimap opacity',
+        get: () => s.minimap.opacity,
+        set: (x) => { s.minimap.opacity = Math.round(x * 10) / 10; },
+        format: (x) => `${Math.round(x * 100)}%`,
+      })),
+      row('Minimap rotation', 'Persisted — HUD does not apply minimap prefs yet', select(
+        [['north', 'North up'], ['heading', 'Heading up']],
+        () => s.minimap.rotationMode,
+        (x) => { s.minimap.rotationMode = x; }, 'Minimap rotation')),
+      row('Triple screen — screen width', 'Placeholder — triple rendering not supported yet', slider({
+        min: 30, max: 120, step: 1, label: 'Triple screen width',
+        get: () => v.tripleScreenWidth,
+        set: (x) => { v.tripleScreenWidth = Math.round(x); },
+        format: (x) => `${Math.round(x)} cm`,
+      })),
+      row('Triple screen — bezel width', 'Placeholder — triple rendering not supported yet', slider({
+        min: 0, max: 10, step: 0.5, label: 'Triple bezel width',
+        get: () => v.tripleBezel, set: (x) => { v.tripleBezel = x; },
+        format: (x) => `${x} cm`,
+      })),
+      row('Triple screen — side angle', 'Placeholder — triple rendering not supported yet', slider({
+        min: 0, max: 90, step: 1, label: 'Triple side angle',
+        get: () => v.tripleSideAngle,
+        set: (x) => { v.tripleSideAngle = Math.round(x); },
+        format: (x) => `${Math.round(x)}°`,
+      })),
+      row('Triple screen — distance to screen', 'Placeholder — triple rendering not supported yet', slider({
+        min: 30, max: 200, step: 5, label: 'Triple distance to screen',
+        get: () => v.tripleDistance,
+        set: (x) => { v.tripleDistance = Math.round(x); },
+        format: (x) => `${Math.round(x)} cm`,
+      })),
     );
     vBodies.reflections.body.append(
-      row('Mirror Resolution', '', select(
+      row('Mirror Resolution', 'Placeholder — virtual mirror renders at a fixed capped size', select(
         [['128x512', '128x512'], ['256x1024', '256x1024'], ['512x2048', '512x2048']],
         () => v.mirrorResolution, (x) => { v.mirrorResolution = x; }, 'Mirror Resolution')),
-      row('High Quality Mirror Reflection', '',
+      row('High Quality Mirror Reflection', 'Placeholder — see Mirror Resolution',
         checkbox(() => v.highQualityMirror, (x) => { v.highQualityMirror = x; }, 'High Quality Mirror Reflection')),
-      row('Reflection resolution', '', discrete(
+      row('Reflection resolution', 'Placeholder — no cubemap reflection pass yet', discrete(
         [[256, '256x256'], [512, '512x512'], [1024, '1024x1024'], [2048, '2048x2048']],
         () => v.reflectionResolution, (x) => { v.reflectionResolution = x; }, 'Reflection resolution')),
-      row('Rendering frequency', '', discrete(
+      row('Rendering frequency', 'Placeholder — no cubemap reflection pass yet', discrete(
         [[1, 'One face per frame'], [2, 'Two faces per frame'], [3, 'Three faces per frame'],
          [4, 'Four faces per frame'], [5, 'Five faces per frame'], [6, 'Six faces per frame']],
         () => v.renderingFrequency, (x) => { v.renderingFrequency = x; }, 'Rendering frequency')),
-      row('Rendering distance', '', slider({
+      row('Rendering distance', 'Placeholder — no cubemap reflection pass yet', slider({
         min: 50, max: 2000, step: 50, label: 'Rendering distance',
         get: () => v.renderingDistance, set: (x) => { v.renderingDistance = Math.round(x); },
         format: (x) => `${Math.round(x)} m`,
+      })),
+      row('Skybox reflection', 'Placeholder (Content Manager row)', slider({
+        min: 0, max: 200, step: 5, label: 'Skybox reflection',
+        get: () => v.skyboxReflection,
+        set: (x) => { v.skyboxReflection = Math.round(x); },
+        format: (x) => `${Math.round(x)}%`,
+      })),
+      row('Car reflections', 'Placeholder — paint/env reflection follows quality tier',
+        checkbox(() => v.carReflections, (x) => { v.carReflections = x; },
+          'Car reflections')),
+      row('Mirror field of view', 'Placeholder — virtual mirror FOV is fixed', slider({
+        min: 20, max: 120, step: 5, label: 'Mirror field of view',
+        get: () => v.mirrorFov, set: (x) => { v.mirrorFov = Math.round(x); },
+        format: (x) => `${Math.round(x)}°`,
       })),
     );
     for (const [id, { btn, body }] of Object.entries(vBodies)) {
@@ -792,15 +907,17 @@ export function mount(rootEl, game) {
     // game.js _volume(kind); Surfaces/Opponents/UI Sounds/skid onset persist.
     //
     // Round-2 breadth keys (muted, input deadzone/gamma/FFB..., assists
-    // multipliers) are not in the src/core/settings.js schema yet, and
-    // validateSettings() drops unknown keys — so commit()/saveSettings()
-    // alone would lose them on reload. They live at their canonical homes
-    // on the settings object (s.muted, s.input.*, s.assists.*) AND in a
-    // sidecar localStorage key, written on every breadth-row change and
-    // re-applied here on build (this block runs before Controls/Realism,
-    // so saveBreadth is in scope for those sections too). Precedence:
-    // live value (session edit / future schema) > sidecar > default.
-    // When settings.js gains these fields, delete the sidecar.
+    // multipliers) live at their canonical homes on the settings object
+    // (s.muted, s.input.*, s.assists.*). The concurrent round-2 schema
+    // work added them to src/core/settings.js with these exact defaults/
+    // ranges, so commit()/saveSettings() persists them; the sidecar
+    // localStorage key below is a fallback for builds without that schema
+    // (validateSettings() drops unknown keys), written on every
+    // breadth-row change and re-applied here on build (this block runs
+    // before Controls/Realism, so saveBreadth is in scope there too).
+    // Precedence: live value (schema/session) > sidecar > default, so the
+    // schema value is authoritative and Reset All still resets these rows.
+    // Delete the sidecar once the schema change is committed.
     const BREADTH_KEY = 'webac.settings.breadth2.v1';
     // Numeric spec: [default, min, max]; boolean spec: plain default.
     // Defaults/ranges from recon settings-deep.md SS2-SS4 where known
@@ -1149,7 +1266,10 @@ export function mount(rootEl, game) {
       'sit outside the preset matrix.');
     realism.append(el('h2', null, 'Realism'), presetBar, aCols, rNote);
 
-    // General — language, display scaling, reset everything.
+    // General — language, UI Modules (AC python.ini list, settings-deep
+    // SS6), driver names, display scaling, reset everything. Module
+    // toggles persist in general.uiModules; the apps desktop does not
+    // read them yet, so rows are labelled as next-session placeholders.
     const general = panel('general');
     const resetAllBtn = el('button', 'ac-set-redbtn', 'Reset All Settings');
     resetAllBtn.type = 'button';
@@ -1181,17 +1301,31 @@ export function mount(rootEl, game) {
       rebuild();
       commit();
     });
+    const UI_MODULES = [['standings', 'Standings'], ['relative', 'Relative'],
+      ['tyres', 'Tyres'], ['damage', 'Damage'], ['pedals', 'Pedals'],
+      ['session', 'Session'], ['gears', 'Gears'], ['inputs', 'Inputs']];
     general.append(
       el('h2', null, 'General'),
-      row('Language', '', select(LANGUAGES,
-        () => s.general.language, (x) => { s.general.language = x; }, 'Language')),
-      row('Ignore Windows display scaling', '', checkbox(
-        () => s.general.ignoreDisplayScaling,
-        (x) => { s.general.ignoreDisplayScaling = x; },
-        'Ignore Windows display scaling')),
+      row('Language', 'Placeholder — interface stays in English for now',
+        select(LANGUAGES,
+          () => s.general.language, (x) => { s.general.language = x; }, 'Language')),
+      ...UI_MODULES.map(([id, label]) => row(`UI Module — ${label}`,
+        'Loads next session (placeholder — apps desktop ignores this yet)',
+        checkbox(() => s.general.uiModules[id],
+          (x) => { s.general.uiModules[id] = x; }, `UI Module ${label}`))),
+      row('Show driver names', 'Placeholder — name tags follow the HUD (Ctrl+L in AC)',
+        checkbox(() => s.general.showDriverNames,
+          (x) => { s.general.showDriverNames = x; }, 'Show driver names')),
+      row('Ignore Windows display scaling', 'Placeholder — the browser handles scaling',
+        checkbox(
+          () => s.general.ignoreDisplayScaling,
+          (x) => { s.general.ignoreDisplayScaling = x; },
+          'Ignore Windows display scaling')),
       row('Reset Everything', '', ctl(resetAllBtn)),
       el('p', 'ac-set-note',
-        'Settings are stored in this browser and save automatically.'),
+        'Settings are stored in this browser and save automatically. ' +
+        'Rows marked placeholder persist their value but the engine does ' +
+        'not consume it yet.'),
     );
 
     for (const [id] of TABS) panelWrap.insertBefore(panels[id], foot);

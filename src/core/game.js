@@ -61,6 +61,11 @@ const AI_NAMES = [
 const NEUTRAL_INPUT = Object.freeze({
   throttle: 0, brake: 0, steer: 0, clutch: 0,
   handbrake: false, gearUp: false, gearDown: false, lookBack: false,
+  // Round2 cockpit passthrough: copied from input.poll() when the input
+  // team provides them; cameras.js self-listens for the same keys until
+  // then, so these default false and never double-drive (see _updateRace).
+  glanceLeft: false, glanceRight: false, glanceBack: false,
+  seatFore: false, seatAft: false, seatUp: false, seatDown: false,
 });
 const INPUT_FIELDS = Object.keys(NEUTRAL_INPUT);
 const MENU_AMBIENT_STATE = Object.freeze({ speedKmh: 0 });
@@ -245,6 +250,21 @@ export class Game {
     this.photoActive = false;
     this.photoReturnState = 'race';
     this.settingsReturn = 'menu';
+    // Round2 setup/pits wiring state (modules load lazily, see
+    // _loadSetupModules; everything degrades to no-op if they are absent).
+    this.setup = null;        // nested setup-screen shape (ui/setupScreen.js)
+    this.carSetup = null;     // flat physics shape (physics/setup.js, clamped)
+    this.setupParams = null;  // last applyToVehicle() params for the player
+    this.pitPlan = null;      // queued pit service plan (director shape)
+    this.pitState = null;     // last normalised pit state (HUD/prompts)
+    this._setupOpen = false;
+    this._setupHandle = null;
+    this._setupReturn = 'paused';
+    this._setupClosedAt = 0;
+    this._setupMods = null;   // cached dynamic-import promise
+    this._setupUI = null;
+    this._setupPhysics = null;
+    this._pitPromptKey = '';
     this.menuAngle = 0;
     this.menuCar = null;
     this.menuCarState = null;
@@ -392,7 +412,7 @@ export class Game {
       if (typing && e.code !== 'Escape') return;
       const map = {
         Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyR: 'reset',
-        F8: 'photo', KeyM: 'mute', KeyL: 'headlights',
+        F8: 'photo', KeyM: 'mute', KeyL: 'headlights', KeyT: 'pitStop',
       };
       const action = map[e.code];
       if (action) {
@@ -401,6 +421,18 @@ export class Game {
       }
     };
     window.addEventListener('keydown', this._onKeyDown);
+
+    // Quick-pit menu (apps.js) emits bubbling CustomEvents; queue the plan
+    // with the director on edit, confirm with a prompt. Harmless if the
+    // HUD never mounts the app.
+    this._onQuickPit = (e) => {
+      if (!this.isRacing && this.state !== 'paused') return;
+      const plan = e && e.detail;
+      if (!plan || typeof plan !== 'object') return;
+      this.requestPitStop(plan, { quiet: e.type.endsWith('-change') });
+    };
+    window.addEventListener('web-ac:quick-pit-change', this._onQuickPit);
+    window.addEventListener('web-ac:quick-pit-confirm', this._onQuickPit);
 
     this._onGesture = () => this._ensureAudio();
     window.addEventListener('pointerdown', this._onGesture);
@@ -985,6 +1017,7 @@ export class Game {
     this._unmountOverlay('_photoHandle');
     this._unmountOverlay('_replayHandle');
     this._hidePause();
+    this._closeSetupOverlay();
     this.photoActive = false;
     this.director = null;
     this.entries = [];
@@ -1049,7 +1082,8 @@ export class Game {
   }
 
   back() {
-    if (this.state === 'settings') this.closeSettings();
+    if (this._setupOpen) this.closeSetup();
+    else if (this.state === 'settings') this.closeSettings();
     else if (this.state === 'select') this.toMenu();
     else if (this.state === 'replay') this.exitReplay();
     else if (this.photoActive) this.togglePhoto(false);
@@ -1132,6 +1166,10 @@ export class Game {
       weather: ({ cloudy: 'overcast', lightRain: 'rain', heavyRain: 'rain', storm: 'rain' })[config.weather] || (['clear', 'overcast', 'rain', 'fog'].includes(config.weather) ? config.weather : 'clear'),
       playerName: config.playerName || this.settings.playerName || 'You',
       gridPosition: config.gridPosition, // optional 0-based slot for the player
+      // Round2 car setup (nested screen shape or flat physics shape) +
+      // queued pit plan; carried through restart/nextSession spreads.
+      setup: (config.setup && typeof config.setup === 'object') ? config.setup : undefined,
+      pitPlan: (config.pitPlan && typeof config.pitPlan === 'object') ? config.pitPlan : undefined,
     };
   }
 
@@ -1146,8 +1184,15 @@ export class Game {
     this._unmountOverlay('_photoHandle');
     this._unmountOverlay('_replayHandle');
     this._hidePause();
+    this._closeSetupOverlay();
     this.photoActive = false;
     this._showLoading(cfg);
+    // Setup modules are optional/lazy; load (bounded) so _buildRace can
+    // apply the setup synchronously. Absent modules -> race starts stock.
+    await Promise.race([
+      this._loadSetupModules(),
+      new Promise((r) => setTimeout(r, 1500)),
+    ]);
     // Let the loading screen paint before the synchronous scene build.
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
     if (token !== this._raceToken) { this._hideLoading(); return false; }
@@ -1295,6 +1340,7 @@ export class Game {
         isPlayer,
         carId: def.id,
         carDef: def,
+        baseCarDef: def, // un-setup'd def; setup params anchor against it
         color,
         skill,
         vehicle,
@@ -1308,6 +1354,19 @@ export class Game {
     this._refreshEntryCaches();
     this._hudAcc = HUD_INTERVAL;
     this._hudForce = true;
+    this._pitPromptKey = '';
+    this.pitState = null;
+    // Apply car setup to the player at race start: explicit config.setup,
+    // else the setup screen's last-applied store for this car. No setup
+    // anywhere -> stock car, assists untouched.
+    const startSetup = cfg.setup || this._storedSetup(cfg.carId);
+    if (startSetup) {
+      try { this.applySetup(startSetup, { source: 'raceStart', applyFuel: true }); }
+      catch (e) { console.warn('[web-ac] setup apply at race start failed', e); }
+    } else {
+      this.setup = null; this.carSetup = null; this.setupParams = null;
+    }
+    if (cfg.pitPlan) this.pitPlan = this._normalisePitPlan(cfg.pitPlan);
 
     // Director.
     const directorEntries = this.entries.map((e) => ({
@@ -1315,6 +1374,11 @@ export class Game {
       carId: e.carId, carDef: e.carDef, color: e.color, skill: e.skill,
     }));
     this.director = new RaceDirector(cfg, this.track, directorEntries);
+    // Pit/penalty events -> HUD prompts + service application (game owns
+    // fuel/tyres/damage). Defensive: older directors have no onEvent.
+    try { this.director.onEvent = (ev) => this._onDirectorEvent(ev); }
+    catch (e) { /* director without event hook; prompts poll pitState */ }
+    if (this.pitPlan) this.requestPitStop(this.pitPlan, { quiet: true });
 
     // Replay recording (internal buffer is authoritative; recorder is fed too).
     this.replayFrames = [];
@@ -1507,6 +1571,7 @@ export class Game {
       try {
         const handle = resultsUI.mountPause(root, this) || {};
         this._pauseHandle = { unmount: handle.unmount, root };
+        this._injectPauseSetupButton(root);
         return;
       } catch (e) {
         console.warn('[web-ac] mountPause failed; using fallback pause menu', e);
@@ -1515,6 +1580,27 @@ export class Game {
       }
     }
     this._showPauseFallback();
+  }
+
+  // Round2: Car Setup entry in the pause/pit menu. results.js owns the
+  // pause list; until it grows a Setup row itself, clone a sibling button
+  // (same classes = same theme) after "Back to pits". No-op if a setup
+  // button already exists, so a future results.js row wins cleanly.
+  _injectPauseSetupButton(root) {
+    try {
+      const actions = root.querySelector('.ac-pause-actions') || root;
+      const buttons = [...actions.querySelectorAll('button')];
+      if (!buttons.length) return;
+      if (buttons.some((b) => /setup/i.test(b.textContent || ''))) return;
+      const ref = buttons.find((b) => /back to pits/i.test(b.textContent || ''))
+        || buttons[0];
+      const btn = ref.cloneNode(false);
+      btn.textContent = 'Car Setup';
+      btn.removeAttribute('disabled');
+      btn.dataset.act = 'setup';
+      btn.addEventListener('click', () => { this._sfx('click'); this.showSetup(); });
+      ref.after(btn);
+    } catch (e) { console.warn('[web-ac] pause setup button failed', e); }
   }
 
   _showPauseFallback() {
@@ -1528,7 +1614,7 @@ export class Game {
     // corners, near-black panel, red hover — no Settings/Photo entries.
     el.innerHTML =
       '<div style="background:rgba(22,21,27,.94);border:1px solid #2e2e34;width:min(340px,94vw);padding:14px 0;color:#fff">' +
-      ['resume:Resume', 'pits:Back to pits', 'restart:Restart Session', 'replay:Replay', 'exit:Exit']
+      ['resume:Resume', 'pits:Back to pits', 'setup:Car Setup', 'restart:Restart Session', 'replay:Replay', 'exit:Exit']
         .map((str) => {
           const [act, label] = str.split(':');
           return `<button data-act="${act}" style="display:block;width:100%;padding:12px 22px;` +
@@ -1542,6 +1628,7 @@ export class Game {
       this._sfx('click');
       if (act === 'resume') this.resume();
       else if (act === 'pits') this.backToPits();
+      else if (act === 'setup') this.showSetup();
       else if (act === 'restart') this.restartRace();
       else if (act === 'replay') this.startReplay();
       else if (act === 'exit') this.toMenu();

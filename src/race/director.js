@@ -666,7 +666,58 @@ export class RaceDirector {
     if (this.mode === 'practice' && this.practiceMs !== null) {
       return Math.max(0, this.practiceMs - this.raceTimeMs);
     }
+    if (SCORE_MODES.has(this.mode)) {
+      if (this._modeDeadlineMs !== null) {
+        return Math.max(0, this._modeDeadlineMs - this.raceTimeMs);
+      }
+      return this._initialModeTimeMs; // pre-GO / open-ended (null)
+    }
     return null;
+  }
+
+  get score() { return this.entries[this.playerIndex]?.score ?? 0; }
+  get medal() { return this._medalFor(this.entries[this.playerIndex]); }
+  get tree() { return this._tree ? { ...this._tree } : null; }
+  get seriesComplete() {
+    if (this.mode !== 'drag' || this.dragRounds <= 1) {
+      return this.phase === 'finished';
+    }
+    const need = Math.floor(this.dragRounds / 2) + 1;
+    return Object.values(this._wins).some((w) => w >= need)
+      || this._round >= this.dragRounds && this.phase === 'finished';
+  }
+
+  // Mode-layer snapshot for HUD/results (null-ish fields outside modes).
+  get modeState() {
+    const e = this.entries[this.playerIndex];
+    return {
+      mode: this.mode, sessionKind: this.sessionKind,
+      requestedMode: this.requestedMode, phase: this.phase,
+      score: e?.score ?? 0, points: e?.score ?? 0,
+      chain: e?.chain ?? 0, bonus: e?.chain ?? 0,
+      combo: e?.combo ?? 0, bestCombo: e?.bestCombo ?? 0,
+      level: e?.level ?? 1, chainActive: this._chainActive,
+      penaltyPoints: e?.penaltyPoints ?? 0,
+      calibrated: e?._mode.calibrated ?? false,
+      gates: this.gates, targetPoints: this.targetPoints,
+      targets: this.targets, medal: this.medal,
+      championshipPoints: this._championshipPoints(e),
+      timeRemainingMs: this.timeRemainingMs,
+      career: this.career, special: this.special,
+      eventConfig: this.eventConfig, warnings: [...this.modeWarnings],
+      scorerActive: !!this._scorer && !this._scorerFailed,
+      snapshot: this._scoreSnapshot,
+      tree: this.tree, winnerIndex: this.winnerIndex,
+      round: this._round, rounds: this.dragRounds,
+      wins: { ...this._wins }, seriesComplete: this.seriesComplete,
+      drag: this.mode === 'drag' && e ? {
+        distanceM: e.dragDistanceM, targetDistanceM: this.dragDistanceM,
+        rtMs: e.rtMs, etMs: e.etMs, packageMs: e.packageMs,
+        trapSpeedKmh: e.trapSpeedKmh, splits: { ...e.splits },
+        splitsList: [...e.splitsList], redLight: e.redLight,
+        foul: e.foul, breakout: e.breakout,
+      } : null,
+    };
   }
 
   get overtimeRemainingMs() {
@@ -714,6 +765,15 @@ export class RaceDirector {
       wrongWay: e.wrongWay, totalProgress: e.totalProgress,
       progress: e.progress, lateral: e.lateral, surface: e.surface,
       speedKmh: e.speedKmh, x: e.x, z: e.z,
+      score: e.score, points: e.score, chain: e.chain, bonus: e.chain,
+      combo: e.combo, bestCombo: e.bestCombo, level: e.level,
+      penaltyPoints: e.penaltyPoints, medal: this._medalFor(e),
+      championshipPoints: this._championshipPoints(e),
+      winner: this.winnerIndex === e.index,
+      dragDistanceM: e.dragDistanceM, rtMs: e.rtMs, etMs: e.etMs,
+      packageMs: e.packageMs, trapSpeedKmh: e.trapSpeedKmh,
+      splits: e.splits, redLight: e.redLight, foul: e.foul,
+      breakout: e.breakout,
     }));
   }
 
@@ -805,6 +865,24 @@ export class RaceDirector {
       timeRemainingMs: this.timeRemainingMs,
       overtimeRemainingMs: this.overtimeRemainingMs,
       startLights: this.startLights,
+      mode: this.mode, sessionKind: this.sessionKind,
+      score: e.score, points: e.score, chain: e.chain, bonus: e.chain,
+      combo: e.combo, bestCombo: e.bestCombo, level: e.level,
+      chainActive: this._chainActive, penaltyPoints: e.penaltyPoints,
+      calibrated: e._mode.calibrated, gates: this.gates,
+      targetPoints: this.targetPoints, targets: this.targets,
+      medal: this._medalFor(e),
+      championshipPoints: this._championshipPoints(e),
+      career: this.career, special: this.special,
+      eventConfig: this.eventConfig, modeState: this.modeState,
+      tree: this.tree, winnerIndex: this.winnerIndex,
+      winner: this.winnerIndex === e.index,
+      round: this._round, rounds: this.dragRounds,
+      wins: { ...this._wins }, seriesComplete: this.seriesComplete,
+      dragDistanceM: e.dragDistanceM, rtMs: e.rtMs, etMs: e.etMs,
+      packageMs: e.packageMs, trapSpeedKmh: e.trapSpeedKmh,
+      splits: { ...e.splits }, splitsList: [...e.splitsList],
+      redLight: e.redLight, foul: e.foul, breakout: e.breakout,
       wrongWay: e.wrongWay, wrongWayDistM: Math.round(e.wrongWayDistM),
       progress: e.progress, totalProgress: e.totalProgress,
       lateral: e.lateral, surface: e.surface, speedKmh: e.speedKmh,
@@ -824,9 +902,30 @@ export class RaceDirector {
         const s = this._sample(list[i], e);
         if (s) {
           this._placeOnGrid(e, s);
-          this._checkJumpStart(e, s);
+          if (e._mode.gridX === null && s.x !== null) {
+            e._mode.gridX = s.x; e._mode.gridZ = s.z;
+          }
+          if (this.mode === 'drag') this._checkFalseStart(e, s);
+          else if (this.mode === 'race') this._checkJumpStart(e, s);
         }
       });
+      if (this.mode === 'drag' && this._requireStaging && !this._staged) {
+        // Start condition: every car seen and (near-)stationary in the
+        // beams; stage timeout proceeds anyway (no deadlock on a no-show).
+        this._stageWaitSec += dt;
+        const staged = this.entries.length > 0 && this.entries.every(
+          (e) => e.seen && Math.abs(e.speedKmh) < 5);
+        if (staged || this._stageWaitSec >= this._stageTimeoutSec) {
+          this._staged = true;
+          if (this._tree) { this._tree.staged = staged; this._tree.stage = 'amber'; }
+          this._emit({ type: 'staged', staged, timeout: !staged });
+          this._emit({ type: 'tree', ...this.tree });
+        } else {
+          this._refreshStandings();
+          this._collectEvents = false;
+          return this.standings;
+        }
+      }
       const shown = Math.ceil(this._countdownRemaining);
       if (shown !== this._lastCountdownEmitted && shown > 0) {
         this._lastCountdownEmitted = shown;
@@ -834,6 +933,7 @@ export class RaceDirector {
       }
       this._countdownRemaining -= dt;
       this._updateLights();
+      this._updateTree();
       if (this._countdownRemaining <= 0) {
         this._countdownRemaining = 0;
         this.phase = 'running';
@@ -845,18 +945,30 @@ export class RaceDirector {
           e.wrongWaySec = 0; e.cutSec = 0;
           // Jump-start slowdown runs from lights-out; others start clean.
           // driveThrough rule: the pending DT is the penalty, no slowdown
-          // on top of it (that was a double penalty).
-          e.penaltyUntilMs = e.jumpStart && this.penaltiesMode !== 'off'
+          // on top of it. Drag fouls are a red light, not a slowdown.
+          e.penaltyUntilMs = this.mode === 'race' && e.jumpStart
+            && this.penaltiesMode !== 'off'
             && this.startRule !== 'locked' && this.startRule !== 'driveThrough'
             ? PENALTY_SEC * 1000 : -Infinity;
-          if (e.jumpStart) e.penaltyReason = 'jumpStart';
+          if (e.jumpStart && this.mode === 'race') e.penaltyReason = 'jumpStart';
+          e._mode.dragStartX = e.x; e._mode.dragStartZ = e.z;
+          e._mode.dragStartProgress = e.totalProgress;
+          e._mode.dragPrevDistM = 0; e._mode.dragPrevMs = 0;
           this._timerReset(e, 0);
+        }
+        if (this._tree) {
+          this._tree.stage = 'green'; this._tree.green = true;
+          this._tree.ambers = 0;
+          this._emit({ type: 'tree', ...this.tree });
         }
         this._emit({
           type: 'lights', lit: 0, total: this._lightsTotal, state: 'out',
         });
         this._emit({ type: 'countdown', seconds: 0, value: 0 });
-        this._emit({ type: 'go', seconds: 0, holdSec: this._holdSec });
+        this._emit({
+          type: 'go', seconds: 0, holdSec: this._holdSec, mode: this.mode,
+        });
+        this._ensureModeStarted();
         this._emit({ type: 'flag', flag: 'green', sector: null });
       }
       this._refreshStandings();
@@ -864,6 +976,7 @@ export class RaceDirector {
       return this.standings;
     }
 
+    this._ensureModeStarted();
     this.raceTimeMs += dt * 1000;
     this._pending = [];
     this.entries.forEach((e, i) => this._process(e, list[i], dt));
@@ -876,6 +989,8 @@ export class RaceDirector {
       if (e && ev.position === undefined) ev.position = e.position;
       this._emit(ev);
     }
+    // Scoring after lap/sector events, so a scorer sees gates first.
+    this._updateModeScoring(dt, list);
 
     if (this.mode === 'quali' && this.qualiMs !== null
       && this.raceTimeMs >= this.qualiMs) {
@@ -916,6 +1031,10 @@ export class RaceDirector {
     } else if (this.mode === 'timetrial' && this.totalLaps !== null
       && this.entries.some((e) => e.finished)) {
       this._endSession();
+    } else if (SCORE_MODES.has(this.mode) && this._modeSessionDone()) {
+      this._finishTimedSession();
+    } else if (this.mode === 'drag' && this._dragSessionDone()) {
+      this._finishDragSession();
     }
 
     this._refreshStandings();
@@ -926,8 +1045,17 @@ export class RaceDirector {
   // ---- internals -------------------------------------------------------
 
   _emit(ev) {
+    if (ev && typeof ev === 'object' && ev.raceTimeMs === undefined
+      && Number.isFinite(this.raceTimeMs)) ev.raceTimeMs = this.raceTimeMs;
     if (typeof this.onEvent === 'function') {
       try { this.onEvent(ev); } catch { /* listener errors must not kill the race */ }
+    }
+    // Forward director events into the mode scorer (never its own).
+    if (this._scorer && !this._scorerFailed && ev?.source !== 'scorer') {
+      const fn = this._scorer.onEvent || this._scorer.handleEvent;
+      if (typeof fn === 'function') {
+        try { fn.call(this._scorer, ev); } catch { this._disableScorer(); }
+      }
     }
   }
 
@@ -960,6 +1088,7 @@ export class RaceDirector {
       else if (e.finished) e.status = 'finished';
       else if (this.mode === 'race' && this.totalLaps !== null
         && e.totalProgress < this.totalLaps * 0.5) e.status = 'dnf';
+      else if (this.mode === 'drag' && !e.finished) e.status = 'dnf';
       else e.status = 'classified';
     }
     this._refreshStandings();
@@ -968,7 +1097,16 @@ export class RaceDirector {
     for (const ev of pending) this._emit(ev);
     if (!this._sessionEndEmitted) {
       this._sessionEndEmitted = true;
-      this._emit({ type: 'sessionEnd', mode: this.mode, standings: this.standings });
+      this._emit({
+        type: 'sessionEnd', mode: this.mode, sessionKind: this.sessionKind,
+        standings: this.standings, score: this.score, medal: this.medal,
+        targets: this.targets, targetPoints: this.targetPoints,
+        championshipPoints: this._championshipPoints(
+          this.entries[this.playerIndex]),
+        career: this.career, special: this.special,
+        eventConfig: this.eventConfig, winnerIndex: this.winnerIndex,
+        modeState: this.modeState,
+      });
     }
   }
 
@@ -1178,7 +1316,9 @@ export class RaceDirector {
     const e = this.entries[index ?? this.playerIndex];
     if (!e) return false;
     if (e.pitPhase !== 'none') {
-      this._pending.push({
+      // Direct emit: called from the game between updates, where the
+      // _pending queue would be reset before flushing.
+      this._emit({
         type: 'pitStopAborted', index: e.index, kind: e.pitPhase,
         reason: 'backToPits',
       });
@@ -1222,9 +1362,9 @@ export class RaceDirector {
     const hinted = s.inPitHint === true
       && ds >= g.entryDs - 60 && ds <= g.exitDs + 60;
     const inPit = geometric || s.surface === 'pit' || hinted;
-    const inBox = inPit && pitLat !== null
-      && Math.abs(ds - g.boxDs) <= g.boxHalfM
-      && pitLat >= g.latMin - 1.0 && pitLat <= g.latMax + 1.5;
+    const inBox = inPit && Math.abs(ds - g.boxDs) <= g.boxHalfM
+      && (pitLat === null
+        || (pitLat >= g.latMin - 1.0 && pitLat <= g.latMax + 1.5));
     return { ds, pitLat, geometric, inPit, inBox };
   }
 
@@ -1807,28 +1947,6 @@ export class RaceDirector {
       e.slowSec = 0;
     }
 
-    // Pit-lane speeding (forced limiter is the game's job; director flags
-    // a sustained breach and adds time in a race).
-    if (e.inPit && s.speedKmh > this.pitSpeedKmh + 5) {
-      e.pitSpeedingSec += dt;
-      if (e.pitSpeedingSec > 0.5) {
-        e.pitSpeedingSec = -5; // refractory: once per pit visit-ish
-        if (this.mode === 'race' && this.penaltiesMode !== 'off') {
-          e.penaltyTimeSec += 5;
-          e.penalties.push({
-            type: 'TIME', seconds: 5, reason: 'pitSpeeding',
-            lap: this._displayLap(e),
-          });
-        }
-        this._pending.push({
-          type: 'penalty', index: e.index, seconds: 5,
-          reason: 'pitSpeeding', lap: this._displayLap(e),
-        });
-      }
-    } else if (!e.inPit) {
-      e.pitSpeedingSec = 0;
-    }
-
     // Stopped/spun car on track -> yellow sector (not at the start, not
     // in the pits, only after the car has actually been up to speed).
     if (!e.finished && !e.inPit && this.raceTimeMs > 20000
@@ -1838,8 +1956,9 @@ export class RaceDirector {
       e.stoppedSec = Math.max(0, e.stoppedSec - dt * 2);
     }
 
-    // Wrong way: progress shrinking at speed, sustained (not a spin/reverse).
-    if (du < -1e-6 && s.speedKmh > 15 && !crossedBackward) {
+    // Wrong way: progress shrinking at speed, sustained (not a spin/
+    // reverse, and never in the pit lane — reversing into a box is legal).
+    if (du < -1e-6 && s.speedKmh > 15 && !crossedBackward && !e.inPit) {
       e.wrongWaySec += dt;
       e.wrongWayDistM += -du * this.lengthM;
     } else {
@@ -1933,6 +2052,9 @@ export class RaceDirector {
           e.finished = true;
           e.finishTimeMs = this.raceTimeMs;
           if (!e.disqualified) e.status = 'finished';
+          // Still-pending DT/SG at the flag convert to time now, so the
+          // classification sort below already carries them.
+          if (this.mode === 'race') this._convertPendingAtFinish(e);
           this._pending.push({
             type: 'finish', index: e.index,
             finishTimeMs: e.finishTimeMs, bestLapMs: e.bestLapMs,
@@ -1993,7 +2115,11 @@ export class RaceDirector {
       // Timer 'lap' events are intentionally not re-emitted: lapEvent
       // below is the single, checkpoint-validated lap notification.
     }
-    if (lapEvent) this._pending.push(lapEvent);
+    if (lapEvent) {
+      this._pending.push(lapEvent);
+      // Serve-window deadline lands on lap completion (deferred in-lane).
+      this._checkPenaltyDeadlines(e);
+    }
     if (e.finished) e.timerDone = true;
   }
 

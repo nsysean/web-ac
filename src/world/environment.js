@@ -817,6 +817,9 @@ export class Environment {
           this._hdriTex = hdri;
           this._envKey = key;
           this._envIsHDRI = true;
+          // HDRI already cached at construction: start faded (no dome
+          // flash over the menu sunset sky). Late arrivals crossfade.
+          if (!this._cur) this._hdriFade = 1;
           this.scene.environment = entry.rt.texture;
           this.scene.background = hdri;
         } catch (e) {
@@ -961,7 +964,9 @@ export class Environment {
       shadowI: clamp(t.shadowF * w.shadowI, 0, 1),
       // Ground mist: rain spray haze, plus fog banks in fog presets.
       mist: clamp(w.rain * 0.07 + Math.max(0, w.fogAdd - 0.002) * 6, 0, 0.11),
-      sun: grey(t.sun, w.grey * 0.6), top: grey(t.top), horizon,
+      // Zenith keeps most of its blue even under cloud (grey only 55%):
+      // full-grey top was the flat grey pre-HDRI sky in the Monza shot.
+      sun: grey(t.sun, w.grey * 0.6), top: grey(t.top, w.grey * 0.55), horizon,
       bottom: grey(t.bottom), hemiSky: grey(t.hemiSky, w.grey * 0.5),
       hemiGround: new THREE.Color(t.hemiGround),
       amb: new THREE.Color(t.amb),
@@ -1026,6 +1031,11 @@ export class Environment {
     u.uBottom.value.copy(c.bottom);
     u.uSunCol.value.copy(c.sun);
     u.uSunDir.value.copy(c.sunDir);
+    u.uCloudCol.value.copy(c.cloudCol);
+    u.uCloudAmt.value = clamp(c.cloud, 0, 1);
+    u.uCloudOp.value = clamp(c.cloudOp, 0, 1);
+    u.uTime.value = this._time;
+    u.uOpacity.value = 1 - this._hdriFade;
     u.uGlow.value = clamp(c.discOp, 0, 1) * (this.timeOfDay === 'night' ? 0.25 : 1);
 
     if (!this.fogColor) this.fogColor = new THREE.Color();
@@ -1049,24 +1059,44 @@ export class Environment {
         this.scene.backgroundBlurriness = 0;
       } catch { /* older three */ }
     }
-    this._sky.visible = !this._envIsHDRI; // procedural dome is fallback only
+    // Dome crossfades out as the HDRI lands (update() drives _hdriFade);
+    // fully procedural until then, fully HDRI after, no grey pop either way.
+    this._sky.visible = this._hdriFade < 0.999;
     try { this.scene.environmentIntensity = c.envI; } catch { /* older three */ }
 
     this._discMat.color.copy(c.disc);
-    this._discMat.opacity = c.discOp;
-    this._disc.scale.setScalar(c.discScale);
-    // HDRI already contains the sun/moon; avoid a mismatched second disc.
-    this._disc.visible = c.discOp > 0.02 && !this._envIsHDRI;
+    // Halo sprite only now (crisp disc is in the sky shader): ~0.42x the
+    // old scale, fainter, and faded with the dome so the HDRI's own sun
+    // never doubles up.
+    this._discMat.opacity = c.discOp * 0.6 * (1 - this._hdriFade);
+    this._disc.scale.setScalar(c.discScale * 0.42);
+    this._disc.visible = this._discMat.opacity > 0.015;
 
-    this._starMat.opacity = c.stars;
+    this._starUniforms.uOpacity.value = c.stars;
+    this._starUniforms.uTime.value = this._time;
+    if (this._renderer && this._renderer.getPixelRatio) {
+      this._starUniforms.uPixelRatio.value = this._renderer.getPixelRatio();
+    }
     this._stars.visible = c.stars > 0.01;
 
     this._cloudMat.color.copy(c.cloudCol);
-    this._cloudMat.emissive.copy(c.cloudCol).multiplyScalar(0.14);
-    this._cloudMat.opacity = c.cloudOp;
+    this._cloudMat.emissive.copy(c.cloudCol).multiplyScalar(0.1);
+    // Puffs share the sky with the shader cloud deck pre-HDRI (parallax
+    // layer, so keep them softer); over an HDRI they are the only clouds.
+    this._cloudMat.opacity = c.cloudOp * (0.62 + 0.38 * this._hdriFade);
     const n = Math.round(this._cloudData.length * clamp(c.cloud, 0, 1));
     this._clouds.count = n;
     this._clouds.visible = n > 0 && c.cloudOp > 0.02;
+
+    // Fake cloud shadows: daytime only, strength = coverage x how much
+    // direct sun survives the weather (shadowI), capped faint.
+    const sunUp = clamp((this._timePreset.el - 6) / 14, 0, 1);
+    const csOp = 0.2 * clamp(c.cloud, 0, 1) * Math.sqrt(clamp(c.shadowI, 0, 1)) * sunUp;
+    this._cloudShadowMat.opacity = csOp;
+    const csN = Math.min(this._q.cloudShadows,
+      Math.round(this._q.cloudShadows * clamp(c.cloud * 1.15, 0, 1)));
+    this._cloudShadows.count = csN;
+    this._cloudShadows.visible = csOp > 0.008 && csN > 0;
 
     this._rainMat.opacity = 0.46 * c.rain;
     this._mistMat.opacity = c.mist;
@@ -1119,7 +1149,7 @@ export class Environment {
   }
 
   _updateClouds(dt) {
-    if (!this._clouds.visible) return;
+    if (!this._clouds.visible && !this._cloudShadows.visible) return;
     this._cloudDrift += dt * (0.8 + this.windMs * 0.35); // wind-driven drift
     const m = new THREE.Matrix4(), p = new THREE.Vector3(),
       s = new THREE.Vector3(), quat = new THREE.Quaternion(),
@@ -1139,6 +1169,36 @@ export class Environment {
       this._clouds.setMatrixAt(i, m);
     }
     this._clouds.instanceMatrix.needsUpdate = true;
+
+    // Fake cloud shadows: every ~3rd puff casts a soft ground patch,
+    // displaced away from the sun by cloudHeight/tan(el) (capped so dawn
+    // shadows don't fly off the circuit), drifting/wrapping with the puffs
+    // in a tighter 900 m box so patches actually pass over the track.
+    if (this._cloudShadows.visible) {
+      const sd = this._cur.sunDir;
+      const elTan = Math.max(sd.y, 0.18);
+      const flat = new THREE.Quaternion()
+        .setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+      const yaw = new THREE.Quaternion();
+      const csN = this._cloudShadows.count;
+      for (let i = 0; i < csN; i++) {
+        const c = this._cloudData[(i * 3) % this._cloudData.length];
+        // True offset is -sunHoriz/sunY * height; cap the reach at 260 m
+        // and soften x0.8 so low-sun patches stay on/near the circuit.
+        const reach = Math.min(c.y / elTan, 260) * 0.8;
+        const ox = -sd.x * reach, oz = -sd.z * reach;
+        p.set(
+          this._focus.x + wrap(c.x + this._cloudDrift + ox - this._focus.x, 900),
+          this._focus.y + 0.08,
+          this._focus.z + wrap(c.z + this._cloudDrift * 0.3 + oz - this._focus.z, 900));
+        yaw.setFromAxisAngle(axis, c.rot);
+        quat.copy(yaw).multiply(flat);
+        s.set(c.sx * 1.5, c.sz * 1.7, 1);
+        m.compose(p, quat, s);
+        this._cloudShadows.setMatrixAt(i, m);
+      }
+      this._cloudShadows.instanceMatrix.needsUpdate = true;
+    }
   }
 
   _updateRain(dt) {
@@ -1209,6 +1269,7 @@ export class Environment {
     }
     if (opts && opts.instant) {
       this._cur = this._compute();
+      this._hdriFade = this._envIsHDRI ? 1 : 0; // snap, no crossfade
       this._apply();
       this._placeSkyAndSun();
     }
@@ -1249,10 +1310,16 @@ export class Environment {
       for (const key of COL_KEYS) c[key].lerp(t[key], k);
       c.sunDir.lerp(t.sunDir, k).normalize();
     }
-    this._apply();
-    if (this._stars.visible) { // gentle twinkle
-      this._starMat.opacity = this._cur.stars * (0.88 + 0.12 * Math.sin(this._time * 2.1));
+    // HDRI crossfade: dome/disc fade out over ~1.2 s once the lazy HDRI
+    // lands (and back in if a later preset's HDRI is still loading).
+    const fadeTarget = this._envIsHDRI ? 1 : 0;
+    if (this._hdriFade !== fadeTarget) {
+      const step = dt / 1.2;
+      this._hdriFade = fadeTarget > this._hdriFade
+        ? Math.min(fadeTarget, this._hdriFade + step)
+        : Math.max(fadeTarget, this._hdriFade - step);
     }
+    this._apply(); // star twinkle is per-star in the star shader
     this._placeSkyAndSun();
     this._updateClouds(dt);
     this._updateRain(dt);
