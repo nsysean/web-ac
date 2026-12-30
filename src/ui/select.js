@@ -1153,7 +1153,7 @@ export function mount(rootEl, game, opts = {}) {
     const carEl = e.target.closest('[data-car-card]');
     if (carEl) { selectCar(carEl.dataset.carCard); return; }
     const trackEl = e.target.closest('[data-track-card]');
-    if (trackEl) { selectTrack(trackEl.dataset.trackCard); return; }
+    if (trackEl) { selectTrack(trackEl.dataset.trackCard, { focus: true }); return; } // focus so Enter=Pick, not launch
 
     const modeBtn = e.target.closest('[data-mode]');
     if (modeBtn) { state.mode = modeBtn.dataset.mode; renderSetup(); persist(); return; }
@@ -1749,7 +1749,7 @@ const CSS = `
 .sel-outline-chip{position:absolute;right:6px;bottom:6px;width:48px;height:48px;
   background:rgba(12,12,14,.78);border-radius:10px;padding:5px}
 .sel-track-svg{width:100%;height:100%;display:block}
-.sel-track-name{font-size:14.5px;font-weight:600;color:#f2f2f5;margin-top:7px;letter-spacing:-.01em;
+.sel-track-name{font-size:13.5px;font-weight:600;color:#f2f2f5;margin-top:7px;letter-spacing:-.01em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sel-track-meta{font-size:12px;color:#9a9da5;margin-top:2px;
   font-variant-numeric:tabular-nums}
