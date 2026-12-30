@@ -1676,16 +1676,39 @@ function trackSvg(pts, orient, startProgress = 0) {
     ox + (x - minX) * scale,
     oy + (z - minZ) * scale,
   ]);
+  // Decimate dense centrelines (Monza 290 pts) for the 48px chip: shape
+  // is unchanged at this size, path stays small. Start dot is placed by
+  // arc-length fraction (startProgress), not assumed to be point 0.
+  const step = Math.max(1, Math.ceil(P.length / 140));
+  const Q = P.filter((_, i) => i % step === 0);
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  let d = `M ${mid(P[P.length - 1], P[0]).map((v) => v.toFixed(1)).join(' ')}`;
-  for (let i = 0; i < P.length; i++) {
-    const m = mid(P[i], P[(i + 1) % P.length]);
-    d += ` Q ${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)} ${m[0].toFixed(1)} ${m[1].toFixed(1)}`;
+  let d = `M ${mid(Q[Q.length - 1], Q[0]).map((v) => v.toFixed(1)).join(' ')}`;
+  for (let i = 0; i < Q.length; i++) {
+    const m = mid(Q[i], Q[(i + 1) % Q.length]);
+    d += ` Q ${Q[i][0].toFixed(1)} ${Q[i][1].toFixed(1)} ${m[0].toFixed(1)} ${m[1].toFixed(1)}`;
   }
   d += ' Z';
+  let start = P[0];
+  const frac = ((num(startProgress, 0) % 1) + 1) % 1;
+  if (frac > 0) {
+    const segs = P.map((p, i) => {
+      const n = P[(i + 1) % P.length];
+      return Math.hypot(n[0] - p[0], n[1] - p[1]);
+    });
+    let target = frac * segs.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < P.length; i++) {
+      if (target <= segs[i] || i === P.length - 1) {
+        const n = P[(i + 1) % P.length];
+        const f = segs[i] > 0 ? target / segs[i] : 0;
+        start = [P[i][0] + (n[0] - P[i][0]) * f, P[i][1] + (n[1] - P[i][1]) * f];
+        break;
+      }
+      target -= segs[i];
+    }
+  }
   return `<svg viewBox="0 0 ${W} ${H}" class="sel-track-svg" aria-hidden="true" focusable="false">
     <path d="${d}" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>
-    <circle cx="${P[0][0].toFixed(1)}" cy="${P[0][1].toFixed(1)}" r="6.5"
+    <circle cx="${start[0].toFixed(1)}" cy="${start[1].toFixed(1)}" r="6.5"
       fill="#f83150" stroke="#101014" stroke-width="1"/>
   </svg>`;
 }
@@ -1698,13 +1721,23 @@ function trackPreview(t) {
   const seed = [...String(t?.id || t?.name || '')]
     .reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 7);
   const rnd = (i) => ((seed * (i + 13) * 2654435761) % 1000) / 1000;
-  const forest = t?.scenery === 'forest';
+  // Scenery palettes: round2 tracks added coastal (Zandvoort), alpine
+  // (Red Bull Ring) and desert (Laguna Seca), which previously rendered
+  // as generic green parkland. Unknown scenery keeps the parkland look.
+  const SCENERY = {
+    forest:   { sky: ['#7fa8c9', '#c3d4de'], ground: ['#4a6b3a', '#2e4a26'], hill: '#38522f', tree: '#1d3320', trees: 26 },
+    parkland: { sky: ['#7fa8c9', '#c3d4de'], ground: ['#4a6b3a', '#2e4a26'], hill: '#38522f', tree: '#27402a', trees: 14 },
+    coastal:  { sky: ['#6fb3d9', '#d9ecf2'], ground: ['#c9b489', '#a98f5f'], hill: '#b7a06e', tree: '#5c6b3a', trees: 6 },
+    alpine:   { sky: ['#7d9fc4', '#dfe9f2'], ground: ['#55703f', '#33482a'], hill: '#6b7d8a', tree: '#223d2a', trees: 18 },
+    desert:   { sky: ['#8fc3e0', '#f2e3c2'], ground: ['#c2a468', '#96793f'], hill: '#a8894f', tree: '#6b6b35', trees: 4 },
+    urban:    { sky: ['#8a97a8', '#ccd2d9'], ground: ['#5a5e63', '#3c3f44'], hill: '#4c5057', tree: '#2e4034', trees: 5 },
+  };
+  const pal = SCENERY[t?.scenery] || SCENERY.parkland;
   let trees = '';
-  const nTrees = forest ? 26 : 14;
-  for (let i = 0; i < nTrees; i++) {
-    const tx = rnd(i) * 320; const th = 16 + rnd(i + 40) * (forest ? 30 : 20);
+  for (let i = 0; i < pal.trees; i++) {
+    const tx = rnd(i) * 320; const th = 16 + rnd(i + 40) * (pal.trees > 20 ? 30 : 20);
     trees += `<path d="M${tx.toFixed(0)} 92 L${(tx + 7).toFixed(0)} ${(92 - th).toFixed(0)} L${(tx + 14).toFixed(0)} 92 Z"
-      fill="${forest ? '#1d3320' : '#27402a'}" opacity=".9"/>`;
+      fill="${pal.tree}" opacity=".9"/>`;
   }
   let kerbs = '';
   for (let i = 0; i < 7; i++) {
@@ -1718,12 +1751,12 @@ function trackPreview(t) {
   return `<svg viewBox="0 0 320 160" class="sel-preview-svg" aria-hidden="true"
     preserveAspectRatio="xMidYMid slice">
     <defs><linearGradient id="sel-sky-${uid}" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7fa8c9"/><stop offset=".62" stop-color="#c3d4de"/>
-      <stop offset=".63" stop-color="#4a6b3a"/><stop offset="1" stop-color="#2e4a26"/>
+      <stop offset="0" stop-color="${pal.sky[0]}"/><stop offset=".62" stop-color="${pal.sky[1]}"/>
+      <stop offset=".63" stop-color="${pal.ground[0]}"/><stop offset="1" stop-color="${pal.ground[1]}"/>
     </linearGradient></defs>
     <rect width="320" height="160" fill="url(#sel-sky-${uid})"/>
     <circle cx="${40 + rnd(3) * 220}" cy="26" r="13" fill="#fff6d8" opacity=".85"/>
-    <path d="M0 92 Q80 ${64 + rnd(5) * 14} 170 84 T320 78 L320 96 L0 96 Z" fill="#38522f"/>
+    <path d="M0 92 Q80 ${64 + rnd(5) * 14} 170 84 T320 78 L320 96 L0 96 Z" fill="${pal.hill}"/>
     ${trees}
     <path d="M128 92 L192 92 L292 160 L28 160 Z" fill="#33363b"/>
     <path d="M158 94 L162 94 L166 160 L154 160 Z" fill="#e8e8e6" opacity=".55"/>

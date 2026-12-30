@@ -756,7 +756,8 @@ export function mount(rootEl, game = {}) {
     selected = ((index % buttons.length) + buttons.length) % buttons.length;
     tileBtns.forEach((btn, i) => listen(btn, 'click', () => {
     emit(game, 'ui:click', { item: `start:${TILES[i].id}` });
-    if (TILES[i].drive) openDrive(TILES[i].drive); else enterHome();
+    if (TILES[i].career) { enterHome(); activate(MENU_ITEMS.findIndex((m) => m.id === 'career')); }
+    else if (TILES[i].drive) openDrive(TILES[i].drive); else enterHome();
   }));
   stripBtns.forEach((btn, i) => {
     listen(btn, 'click', () => setDriveMode(i));
@@ -1013,7 +1014,6 @@ export function mount(rootEl, game = {}) {
       careerToken += 1;
       renderCareer(careerToken);
     } else if (kind === 'credits') {
-    if (kind === 'credits') {
       sheetKicker.textContent = 'WEB-AC';
       sheetTitle.textContent = 'Credits';
       sheet.setAttribute('aria-label', 'Credits');
@@ -1113,6 +1113,7 @@ export function mount(rootEl, game = {}) {
     if (item.kind === 'drive') openDrive();
     else if (item.kind === 'mode') navigateMode(item.mode);
     else if (item.kind === 'settings') navigateSettings();
+    else if (item.kind === 'career') openCareer();
     else if (item.kind === 'help') openSheet('help');
   }
 
@@ -1140,6 +1141,8 @@ export function mount(rootEl, game = {}) {
     });
   });
   listen(creditsBtn, 'click', () => openSheet('credits'));
+  listen(profileChip, 'click', () => navigateSettings());
+  listen(nextTipBtn, 'click', () => advanceTip());
   listen(closeBtn, 'click', closeSheet);
   listen(overlay, 'click', (e) => { if (e.target === overlay) closeSheet(); });
 
@@ -1211,19 +1214,30 @@ export function mount(rootEl, game = {}) {
     }
   }
 
-  tipTimer = setInterval(() => {
-    if (destroyed || document.hidden) return;
+  /* Tip rotation: starts on the tip of the day, advances every 8s
+     (footer + channel caption stay in sync), › button advances now. */
+  function advanceTip() {
+    if (destroyed) return;
     caption.classList.add('is-fading');
+    tipText.classList.add('is-fading');
+    if (tipFadeTimer) clearTimeout(tipFadeTimer);
     tipFadeTimer = setTimeout(() => {
       if (destroyed) return;
       tipIndex = (tipIndex + 1) % TIPS.length;
       captionText.textContent = TIPS[tipIndex];
+      tipText.textContent = TIPS[tipIndex];
       caption.classList.remove('is-fading');
+      tipText.classList.remove('is-fading');
     }, 210);
-  }, 6000);
+  }
+  tipTimer = setInterval(() => {
+    if (destroyed || document.hidden) return;
+    advanceTip();
+  }, 8000);
 
   const fitStage = () => {
-    const scale = Math.min(1, window.innerWidth / 1360, (window.innerHeight - 36) / 700);
+    // Reserve the 44px footer bar so the stage never slides under it.
+    const scale = Math.min(1, window.innerWidth / 1360, (window.innerHeight - 36 - 44) / 700);
     root.style.setProperty('--acm-scale', String(Math.max(0.35, scale)));
   };
   fitStage();
@@ -1246,6 +1260,7 @@ export function mount(rootEl, game = {}) {
   const handle = { unmount: unmountInstance };
   current = handle;
   return handle;
+}
 }
 
 export function unmount() {
