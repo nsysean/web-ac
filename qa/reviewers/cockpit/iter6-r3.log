@@ -1,2 +1,337 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
 road {"mode":"cockpit","carClass":"road","fov":56,"camPos":[9.74,1.04,10.77],"state":"race","carId":"abarth-500-assetto-corse","ckInfo":{"world":[9.74,1.04,10.77],"local":[-0.38,1.04,0.15],"meshes":204,"fwd":144,"noDepth":174,"visChain":[true,true,true,true,true],"eye":{"x":-0.38,"y":1.04,"z":0.15},"leds":0,"camDist":0}}
+gt3 {"mode":"cockpit","carClass":"gt3","fov":56,"camPos":[9.75,1,10.74],"state":"countdown","carId":"bmw-z4-gt3","ckInfo":{"world":[9.75,1,10.74],"local":[-0.35,1,0.15],"meshes":164,"fwd":118,"noDepth":148,"visChain":[true,true,true,true,true],"eye":{"x":-0.35,"y":1,"z":0.15},"leds":12,"camDist":0}}
+formula {"mode":"cockpit","carClass":"formula","fov":56,"camPos":[9.99,0.85,10.48],"state":"race","carId":"ferrari-sf15-t","ckInfo":{"world":[9.99,0.85,10.48],"local":[0,0.85,0.2],"meshes":137,"fwd":96,"noDepth":119,"visChain":[true,true,true,true,true],"eye":{"x":0,"y":0.85,"z":0.2},"leds":15,"camDist":0}}
+classic {"mode":"cockpit","carClass":"classic","fov":56,"camPos":[9.95,0.95,10.45],"state":"race","carId":"ferrari-312t","ckInfo":{"world":[9.95,0.95,10.45],"local":[0,0.95,0.15],"meshes":173,"fwd":134,"noDepth":154,"visChain":[true,true,true,true,true],"eye":{"x":0,"y":0.95,"z":0.15},"leds":1,"camDist":0}}
+{
+ "iter": "iter6",
+ "log": [
+  [
+   "road",
+   {
+    "mode": "cockpit",
+    "carClass": "road",
+    "fov": 56,
+    "camPos": [
+     9.74,
+     1.04,
+     10.77
+    ],
+    "state": "race",
+    "carId": "abarth-500-assetto-corse",
+    "ckInfo": {
+     "world": [
+      9.74,
+      1.04,
+      10.77
+     ],
+     "local": [
+      -0.38,
+      1.04,
+      0.15
+     ],
+     "meshes": 204,
+     "fwd": 144,
+     "noDepth": 174,
+     "visChain": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "eye": {
+      "x": -0.38,
+      "y": 1.04,
+      "z": 0.15
+     },
+     "leds": 0,
+     "camDist": 0
+    }
+   },
+   "qa/reviewers/cockpit/iter6-road-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 900,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "abarth-500-assetto-corse",
+     "trackId": "monza",
+     "color": "#f2f2f2",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ],
+  [
+   "gt3",
+   {
+    "mode": "cockpit",
+    "carClass": "gt3",
+    "fov": 56,
+    "camPos": [
+     9.75,
+     1,
+     10.74
+    ],
+    "state": "countdown",
+    "carId": "bmw-z4-gt3",
+    "ckInfo": {
+     "world": [
+      9.75,
+      1,
+      10.74
+     ],
+     "local": [
+      -0.35,
+      1,
+      0.15
+     ],
+     "meshes": 164,
+     "fwd": 118,
+     "noDepth": 148,
+     "visChain": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "eye": {
+      "x": -0.35,
+      "y": 1,
+      "z": 0.15
+     },
+     "leds": 12,
+     "camDist": 0
+    }
+   },
+   "qa/reviewers/cockpit/iter6-gt3-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 1200,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "bmw-z4-gt3",
+     "trackId": "monza",
+     "color": "#f4f6f8",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ],
+  [
+   "formula",
+   {
+    "mode": "cockpit",
+    "carClass": "formula",
+    "fov": 56,
+    "camPos": [
+     9.99,
+     0.85,
+     10.48
+    ],
+    "state": "race",
+    "carId": "ferrari-sf15-t",
+    "ckInfo": {
+     "world": [
+      9.99,
+      0.85,
+      10.48
+     ],
+     "local": [
+      0,
+      0.85,
+      0.2
+     ],
+     "meshes": 137,
+     "fwd": 96,
+     "noDepth": 119,
+     "visChain": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "eye": {
+      "x": 0,
+      "y": 0.85,
+      "z": 0.2
+     },
+     "leds": 15,
+     "camDist": 0
+    }
+   },
+   "qa/reviewers/cockpit/iter6-formula-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 2000,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "ferrari-sf15-t",
+     "trackId": "monza",
+     "color": "#d40000",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ],
+  [
+   "classic",
+   {
+    "mode": "cockpit",
+    "carClass": "classic",
+    "fov": 56,
+    "camPos": [
+     9.95,
+     0.95,
+     10.45
+    ],
+    "state": "race",
+    "carId": "ferrari-312t",
+    "ckInfo": {
+     "world": [
+      9.95,
+      0.95,
+      10.45
+     ],
+     "local": [
+      0,
+      0.95,
+      0.15
+     ],
+     "meshes": 173,
+     "fwd": 134,
+     "noDepth": 154,
+     "visChain": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "eye": {
+      "x": 0,
+      "y": 0.95,
+      "z": 0.15
+     },
+     "leds": 1,
+     "camDist": 0
+    }
+   },
+   "qa/reviewers/cockpit/iter6-classic-grid.png",
+   {
+    "booted": true,
+    "state": "race",
+    "phase": "running",
+    "entries": 1,
+    "player": {
+     "speedKmh": 0,
+     "gear": 1,
+     "rpm": 2000,
+     "x": 10,
+     "z": 10
+    },
+    "config": {
+     "aiStrength": 94,
+     "aiAggression": 50,
+     "aiVariation": 5,
+     "aiAggressionVariation": 10,
+     "startRule": "driveThrough",
+     "windKmh": 16,
+     "windDirDeg": 225,
+     "gripPreset": "fast",
+     "ambientC": 22,
+     "penalties": "casual",
+     "gridType": "sameCar",
+     "qualiMinutes": 10,
+     "mode": "practice",
+     "carId": "ferrari-312t",
+     "trackId": "monza",
+     "color": "#d40000",
+     "opponents": 0,
+     "laps": 999,
+     "timeOfDay": "noon",
+     "weather": "clear",
+     "playerName": "You"
+    }
+   }
+  ]
+ ],
+ "errors": [],
+ "warnings": []
+}
+closed

@@ -1,1 +1,6 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+[{"id":"brands-hatch-indy","rect":[648,131,151,129],"name":"Brands Hatch Indy","nameScroll":125,"nameClient":125,"meta":"UK · 1929 m","selected":false},{"id":"monza","rect":[810,131,151,129],"name":"Monza","nameScroll":125,"nameClient":125,"meta":"Italy · 5793 m","selected":true},{"id":"spa-francorchamps","rect":[648,270,151,129],"name":"Spa-Francorchamps","nameScroll":128,"nameClient":125,"meta":"Belgium · 7004 m","selected":false}]
+after V View: Grid · 3 ▾
+after V x3 (back to 2) View: Grid · 2 ▾
+after Enter on Spa, selected= undefined state {"booted":true,"state":"loading","phase":null,"entries":0,"player":null,"config":{"aiStrength":90,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"timeClock":14,"weatherPreset":"midClear","gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"startPos":"last","mode":"race","carId":"abarth-500-assetto-corse","trackId":"spa-francorchamps","color":"#f2f2f2","opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","playerName":"You","gridPosition":11}}

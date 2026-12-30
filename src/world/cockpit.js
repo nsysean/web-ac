@@ -37,11 +37,11 @@ import * as THREE from 'three';
 export const COCKPIT_EYE = { x: -0.38, y: 1.10, z: 0.15 };
 /** Per-class driver eye (recon cockpit-dash-deep §1 seat table). */
 export const COCKPIT_EYES = {
-  road: { x: -0.38, y: 1.04, z: 0.15 },
-  gt3: { x: -0.35, y: 1.00, z: 0.15 },
-  formula: { x: 0, y: 0.85, z: 0.20 },
-  classic: { x: 0, y: 0.95, z: 0.15 },
-  drift: { x: -0.38, y: 1.05, z: 0.15 },
+  road: { x: -0.38, y: 1.18, z: 0.50 },
+  gt3: { x: -0.35, y: 1.14, z: 0.50 },
+  formula: { x: 0, y: 1.02, z: 0.55 },
+  classic: { x: 0, y: 1.08, z: 0.50 },
+  drift: { x: -0.38, y: 1.14, z: 0.50 },
 };
 
 const KNOWN_CLASSES = ['road', 'gt3', 'formula', 'classic', 'drift'];
@@ -1306,7 +1306,7 @@ export function buildCockpit(carDef, colorHex) {
     // seat/floor/console behind the eye must keep depth testing, or with
     // depthTest off they project across the frame and paint over the dash
     // (iter3: white seat slab road/GT3, black slab formula/classic).
-    const forward = _meshW.z < -0.25;
+    const forward = _meshW.z < -0.25 && _meshW.y > 0.60; // exclude pedals/footwell
     if (forward) o.renderOrder = 1000 + Math.round((_meshW.z + 1.2) * 100);
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     o.onBeforeRender = (renderer, scene, camera) => {

@@ -28,14 +28,17 @@
 import * as THREE from 'three';
 
 export const CAMERA_MODES = ['chase', 'chaseFar', 'cockpit', 'hood', 'bumper', 'tv'];
-/** Per-class cockpit eye + gaze pitch (recon cockpit-dash-deep §1).
- *  Mirrors COCKPIT_EYES in world/cockpit.js — keep in sync. */
+/** Per-class cockpit eye + gaze pitch. Seat x from recon cockpit-dash-deep
+ *  §1; y/z pulled up/back from the seat table so dash/wheel frame at the
+ *  recon %screen boxes (iter6: seat-table eye put wheel centre y~45%,
+ *  recon 74%) against the authored interior. Mirrors COCKPIT_EYES in
+ *  world/cockpit.js — keep in sync. */
 export const COCKPIT_EYES = {
-  road: { x: -0.38, y: 1.04, z: 0.15, pitchDeg: 6 },
-  gt3: { x: -0.35, y: 1.00, z: 0.15, pitchDeg: 5 },
-  formula: { x: 0, y: 0.85, z: 0.20, pitchDeg: 2 },
-  classic: { x: 0, y: 0.95, z: 0.15, pitchDeg: 3 },
-  drift: { x: -0.38, y: 1.05, z: 0.15, pitchDeg: 5 },
+  road: { x: -0.38, y: 1.18, z: 0.50, pitchDeg: 4 },
+  gt3: { x: -0.35, y: 1.14, z: 0.50, pitchDeg: 4 },
+  formula: { x: 0, y: 1.02, z: 0.55, pitchDeg: 1 },
+  classic: { x: 0, y: 1.08, z: 0.50, pitchDeg: 2 },
+  drift: { x: -0.38, y: 1.14, z: 0.50, pitchDeg: 4 },
 };
 export const ALL_CAMERA_MODES = [...CAMERA_MODES, 'orbit'];
 
