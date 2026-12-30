@@ -5,3 +5,8 @@ after V View: Grid · 3 ▾
 after V x3 (back to 2) View: Grid · 2 ▾
 after Enter on Spa, selected= undefined state {"booted":true,"state":"loading","phase":null,"entries":0,"player":null,"config":{"aiStrength":90,"aiAggression":50,"aiVariation":5,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"timeClock":14,"weatherPreset":"midClear","gripPreset":"fast","ambientC":22,"penalties":"casual","gridType":"sameCar","qualiMinutes":10,"startPos":"last","mode":"race","carId":"abarth-500-assetto-corse","trackId":"spa-francorchamps","color":"#f2f2f2","opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","playerName":"You","gridPosition":11}}
 retry qa/reviewers/track-select/iter4-spa-selected.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+errors [
+  'console: TypeError: CSS.escape is not a function',
+  'pageerror: CSS.escape is not a function'
+]
+closed

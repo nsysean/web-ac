@@ -1070,7 +1070,9 @@ export function mount(rootEl, game, opts = {}) {
     state.trackId = id;
     renderTracks(); renderSetup(); persist(); previewTrack();
     if (focus) {
-      const el = trackGrid.querySelector(`[data-track-card="${CSS.escape(id)}"]`);
+      // NB: bare CSS here is the stylesheet string, not window.CSS.
+      const el = [...trackGrid.querySelectorAll('[data-track-card]')]
+        .find((e) => e.dataset.trackCard === id);
       el?.focus({ preventScroll: true });
       el?.scrollIntoView({ block: 'nearest' });
     }
@@ -1749,7 +1751,7 @@ const CSS = `
 .sel-outline-chip{position:absolute;right:6px;bottom:6px;width:48px;height:48px;
   background:rgba(12,12,14,.78);border-radius:10px;padding:5px}
 .sel-track-svg{width:100%;height:100%;display:block}
-.sel-track-name{font-size:13.5px;font-weight:600;color:#f2f2f5;margin-top:7px;letter-spacing:-.01em;
+.sel-track-name{font-size:13px;font-weight:600;color:#f2f2f5;margin-top:7px;letter-spacing:-.01em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sel-track-meta{font-size:12px;color:#9a9da5;margin-top:2px;
   font-variant-numeric:tabular-nums}
