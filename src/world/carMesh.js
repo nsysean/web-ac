@@ -591,6 +591,7 @@ function makeBlobShadow(dims, trackF, trackR) {
       ctx.restore();
     }
     tex = new THREE.CanvasTexture(cv);
+    tex.userData = { ...(tex.userData || {}), shared: true, __shared: true, __sharedTexture: true };
     blobCache.set(key, tex);
   }
   const m = new THREE.Mesh(
@@ -873,6 +874,7 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
   ud.steerPivots = steerPivots;
   ud.steeringWheel = steeringWheel;
   ud.steeringPivot = steeringPivot;
+  ud.arms = cockpit?.arms || null;
   ud.brakeLights = body.brakeLights || [];
   ud.headlights = body.headlights || [];
   ud.cockpit = cockpit?.group || null;
@@ -924,17 +926,24 @@ export function buildCarMesh(carDef, colorHex, opts = {}) {
 // ------------------------------------------------------------------- sync
 
 /**
- * syncCarMesh(group, state, dt) — position/heading, smoothed body roll &
+ * syncCarMesh(group, state, dt, opts?) — position/heading, smoothed body roll &
  * pitch from gLat/gLong, wheel spin, front steer, steering wheel, brake
  * glow, headlight state (if state.headlights is a boolean), tiny bob.
+ * Optional opts (forwarded to the cockpit): hideVirtualWheel, hideArms,
+ * lockVirtualWheel, virtualWheelLimit (total visual wheel travel in degrees).
  * Defensive: any missing/non-finite field falls back to a safe default.
  */
-export function syncCarMesh(group, state, dt) {
+export function syncCarMesh(group, state, dt, opts) {
   if (!group || !state) return;
   const ud = group.userData || {};
+  const wheelOpts = opts && typeof opts === 'object' ? opts : null;
   // Cockpit dash/LEDs/needles (canvas throttled inside cockpit.js).
-  if (ud.cockpitUpdate) { try { ud.cockpitUpdate(state); } catch (e) { ud.cockpitUpdate = null; } }
-  const step = clamp(num(dt, 1 / 60), 0, 0.1);
+  if (ud.cockpitUpdate) {
+    try { ud.cockpitUpdate(state, wheelOpts || undefined); } catch (e) { ud.cockpitUpdate = null; }
+  }
+  const rawDt = num(dt, 1 / 60);
+  const spinStep = clamp(rawDt, -0.5, 0.5);
+  const step = clamp(Math.abs(rawDt), 0, 0.1);
 
   const camMode = state.cameraMode || state.mode || state.camera;
   if (ud.cockpit && typeof camMode === 'string') {
@@ -1028,7 +1037,7 @@ export function syncCarMesh(group, state, dt) {
       // Nose -Z: forward roll is rotation.x DECREASING (top of tyre moves
       // toward -Z). Physics wheelSpin is + forwards, hence -=. The old +=
       // rolled every wheel backwards relative to travel.
-      const dSpin = clamp(spin, -450, 450) * step;
+      const dSpin = clamp(spin, -450, 450) * spinStep;
       w.rotation.x -= dSpin;
       const gw = Array.isArray(ud.glbWheels) ? ud.glbWheels[i] : null;
       if (gw && gw !== w) {
@@ -1043,9 +1052,31 @@ export function syncCarMesh(group, state, dt) {
   // Clockwise (right turn) viewed by the driver is rotation.z negative.
   const ratio = clamp(tune.wheelHalfDeg / Math.max(THREE.MathUtils.radToDeg(lock), 8), 1.5, 16);
   const wheelHalf = THREE.MathUtils.degToRad(tune.wheelHalfDeg);
-  const wheelAngle = clamp(-steer * ratio, -wheelHalf, wheelHalf);
-  if (ud.steeringPivot) ud.steeringPivot.rotation.z = wheelAngle;
-  else if (ud.steeringWheel) ud.steeringWheel.rotation.z = wheelAngle;
+  let wheelAngle = clamp(-steer * ratio, -wheelHalf, wheelHalf);
+  if (wheelOpts) {
+    if (wheelOpts.lockVirtualWheel) {
+      wheelAngle = 0;
+    } else if (wheelOpts.virtualWheelLimit !== undefined && wheelOpts.virtualWheelLimit !== null) {
+      const limDeg = Number(wheelOpts.virtualWheelLimit);
+      if (Number.isFinite(limDeg)) {
+        const limHalf = THREE.MathUtils.degToRad(clamp(limDeg, 0, 900) / 2);
+        wheelAngle = clamp(wheelAngle, -limHalf, limHalf);
+      }
+    }
+  }
+  if (wheelAngle === 0) wheelAngle = 0; // normalise -0 from zero-width clamps
+  const hideWheel = !!(wheelOpts && wheelOpts.hideVirtualWheel);
+  if (ud.steeringPivot) {
+    ud.steeringPivot.rotation.z = wheelAngle;
+    ud.steeringPivot.visible = !hideWheel;
+    // cockpit.update may drive steeringWheel.rotation.z when wheel options
+    // are present; in the assembled car the pivot owns the visual angle, so
+    // neutralise the inner spin group to avoid compounding the rotation.
+    if (wheelOpts && ud.steeringWheel) ud.steeringWheel.rotation.z = 0;
+  } else if (ud.steeringWheel) {
+    ud.steeringWheel.rotation.z = wheelAngle;
+    ud.steeringWheel.visible = !hideWheel;
+  }
 
   // --- brake / tail / rain lights ---
   // Fast attack so the light snaps on with the pedal, slightly slower
@@ -1113,7 +1144,7 @@ export function disposeCarMesh(group) {
     // Static upgraded materials are cached across every car on the grid.
     if (m.userData && (m.userData.shared || m.userData.__sharedMaterial)) return;
     const map = m.map;
-    if (map && !blobTextures.has(map) && !(map.userData && (map.userData.shared || map.userData.__shared))
+    if (map && !blobTextures.has(map) && !(map.userData && (map.userData.shared || map.userData.__shared || map.userData.__sharedTexture))
         && !disposedTex.has(map)) {
       disposedTex.add(map);
       try { map.dispose(); } catch { /* ignore */ }

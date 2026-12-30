@@ -751,6 +751,126 @@ function stripGeometry(samples, spacing, cols) {
   return geo;
 }
 
+// Ideal racing line ribbon: closed strip following racingLine (items carrying
+// world x/z, or a lateral offset relative to samples), lifted above the
+// asphalt and following the circuit's elevation. Vertex colours encode the
+// target speed profile (curvature grip limit, braking backward pass, then an
+// acceleration forward pass): green = full throttle / accelerating,
+// yellow = corner mid-speed / coasting, orange-red = heavy braking.
+function idealLineGeometry(samples, racingLine, spacing) {
+  const n = samples.length;
+  const line = Array.isArray(racingLine) && racingLine.length ? racingLine : null;
+  const pts = new Array(n);
+  const curv = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = samples[i];
+    const p = line ? line[i % line.length] : null;
+    let x = s.x, z = s.z;
+    let y = Number.isFinite(s.y) ? s.y : 0;
+    let heading = Number.isFinite(s.heading) ? s.heading : 0;
+    curv[i] = NaN;
+    if (p && typeof p === 'object') {
+      if (Number.isFinite(p.x) && Number.isFinite(p.z)) {
+        x = p.x; z = p.z;
+      } else if (Number.isFinite(p.lateral)) {
+        const rx = Number.isFinite(s.rx) ? s.rx : Math.cos(heading);
+        const rz = Number.isFinite(s.rz) ? s.rz : Math.sin(heading);
+        x = s.x + rx * p.lateral;
+        z = s.z + rz * p.lateral;
+      }
+      if (Number.isFinite(p.y)) y = p.y;
+      if (Number.isFinite(p.heading)) heading = p.heading;
+      if (Number.isFinite(p.curvature)) curv[i] = p.curvature;
+    }
+    pts[i] = { x, z, y, heading };
+  }
+  const ds = Number.isFinite(spacing) && spacing > 0 ? spacing : 1;
+  for (let i = 0; i < n; i++) {
+    if (Number.isFinite(curv[i])) continue;
+    const p = line ? line[i % line.length] : null;
+    if (p && Number.isFinite(p.heading)) {
+      const prev = pts[(i - 1 + n) % n], next = pts[(i + 1) % n];
+      curv[i] = wrapAngle(next.heading - prev.heading) / Math.max(2 * ds, 1e-3);
+    } else {
+      curv[i] = Number.isFinite(samples[i].curvature) ? samples[i].curvature : 0;
+    }
+  }
+
+  const A_LAT = 12.5, A_BRAKE = 15, A_ACCEL = 8, V_MAX = 90;
+  const v = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const mag = Math.max(Math.abs(curv[i]), 1e-4);
+    v[i] = Math.min(Math.sqrt(A_LAT / mag), V_MAX);
+  }
+  for (let lap = 0; lap < 2; lap++) {
+    for (let i = n - 1; i >= 0; i--) {
+      const next = v[(i + 1) % n];
+      const allowed = Math.sqrt(next * next + 2 * A_BRAKE * ds);
+      if (v[i] > allowed) v[i] = allowed;
+    }
+  }
+  for (let lap = 0; lap < 2; lap++) {
+    for (let i = 0; i < n; i++) {
+      const prev = v[(i - 1 + n) % n];
+      const allowed = Math.sqrt(prev * prev + 2 * A_ACCEL * ds);
+      if (v[i] > allowed) v[i] = allowed;
+    }
+  }
+
+  const HALF_W = 0.275;
+  const Y_LIFT = 0.055;
+  const pos = new Float32Array(n * 2 * 3);
+  const col = new Float32Array(n * 2 * 3);
+  const cGreen = new THREE.Color(0x22e568);
+  const cYellow = new THREE.Color(0xf5d020);
+  const cOrange = new THREE.Color(0xff8a1f);
+  const cRed = new THREE.Color(0xff2e1f);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const pt = pts[i];
+    const rx = Math.cos(pt.heading), rz = Math.sin(pt.heading);
+    const y = pt.y + Y_LIFT;
+    const base = i * 6;
+    pos[base] = pt.x - rx * HALF_W;
+    pos[base + 1] = y;
+    pos[base + 2] = pt.z - rz * HALF_W;
+    pos[base + 3] = pt.x + rx * HALF_W;
+    pos[base + 4] = y;
+    pos[base + 5] = pt.z + rz * HALF_W;
+
+    const vNow = v[i];
+    const vNext = v[(i + 1) % n];
+    const vGrip = Math.min(Math.sqrt(A_LAT / Math.max(Math.abs(curv[i]), 1e-4)), V_MAX);
+    const aLong = ((vNext - vNow) / ds) * Math.max(vNow, 4);
+    if (aLong < -0.6) {
+      const b = clamp((-aLong - 0.6) / (A_BRAKE * 0.85 - 0.6), 0, 1);
+      if (b < 0.5) tmp.copy(cYellow).lerp(cOrange, b * 2);
+      else tmp.copy(cOrange).lerp(cRed, (b - 0.5) * 2);
+    } else if (aLong > 0.5) {
+      const a = clamp((aLong - 0.5) / (A_ACCEL * 0.55), 0, 1);
+      tmp.copy(cYellow).lerp(cGreen, a);
+    } else if (vGrip >= V_MAX * 0.96 && vNow >= V_MAX * 0.9) {
+      tmp.copy(cGreen);
+    } else {
+      tmp.copy(cYellow);
+    }
+    col[base] = col[base + 3] = tmp.r;
+    col[base + 1] = col[base + 4] = tmp.g;
+    col[base + 2] = col[base + 5] = tmp.b;
+  }
+  const idx = new Uint32Array(n * 6);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2, b = ((i + 1) % n) * 2;
+    idx.set([a, a + 1, b, a + 1, b + 1, b], i * 6);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 // ---------------------------------------------------------------------------
 // buildTrack
 // ---------------------------------------------------------------------------
@@ -779,6 +899,8 @@ function normaliseQuality(q) {
  * when opts.geometry === false.
  * group.userData.startLights = [lamp meshes] (see setStartLights).
  * Pass opts.geometry === false to skip meshes (sampler/logic only).
+ * opts.idealLine (boolean) sets the initial visibility of idealLineMesh,
+ * the vertex-coloured racing-line ribbon (toggle live with setIdealLineVisible).
  */
 export function buildTrack(trackDef, scene, opts = {}) {
   const quality = normaliseQuality(opts.quality);
@@ -931,6 +1053,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
   group.name = `track:${trackDef.id || trackDef.name || 'circuit'}`;
   group.userData.startLights = [];
   let disposed = false;
+  let idealLineMesh = null;
   const materials = {};
   const roadMeshes = [];
 
@@ -1046,6 +1169,31 @@ export function buildTrack(trackDef, scene, opts = {}) {
       ribbonGeometry(samples.map((s, i) => edge(s, -s.halfWidth, s.halfWidth, (i * spacing) / 12)), 0.02, true),
       { y: 0 },
     );
+
+    // Ideal racing line ribbon (single closed vertex-coloured strip, lifted
+    // slightly above the asphalt, visible only when the assist is enabled).
+    idealLineMesh = new THREE.Mesh(
+      idealLineGeometry(samples, racingLine, spacing),
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        name: 'trackIdealLine',
+      }),
+    );
+    idealLineMesh.name = 'idealLine';
+    idealLineMesh.visible = Boolean(opts.idealLine);
+    idealLineMesh.userData.noShadow = true;
+    idealLineMesh.renderOrder = 2;
+    idealLineMesh.castShadow = false;
+    idealLineMesh.receiveShadow = false;
+    group.add(idealLineMesh);
 
     // Kerbs + gravel traps: segmented quads only where the flags say so.
     const kerbSoup = new QuadSoup();
@@ -1519,6 +1667,13 @@ export function buildTrack(trackDef, scene, opts = {}) {
 
   if (scene) scene.add(group);
 
+  /** Toggle the ideal racing line ribbon; coerces its argument to boolean. */
+  function setIdealLineVisible(on) {
+    const visible = Boolean(on);
+    if (!disposed && idealLineMesh) idealLineMesh.visible = visible;
+    return visible;
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -1534,6 +1689,10 @@ export function buildTrack(trackDef, scene, opts = {}) {
       }
       if (obj.isInstancedMesh && obj.dispose) obj.dispose();
     });
+    if (idealLineMesh) {
+      if (idealLineMesh.parent) idealLineMesh.parent.remove(idealLineMesh);
+      idealLineMesh = null;
+    }
     grid.clear();
   }
 
@@ -1541,7 +1700,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
     group, sampleSurface, racingLine, checkpoints, gridSlots,
     pitBox, startPose, pointAt, width, barrierLateral, lengthM,
     kerbWidth: kerbW, pitSide, elevationRange,
-    trackDef, samples, materials, roadMeshes, dispose,
+    trackDef, samples, materials, roadMeshes, idealLineMesh, setIdealLineVisible, dispose,
   };
 }
 

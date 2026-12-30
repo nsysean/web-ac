@@ -409,8 +409,15 @@ export function mount(rootEl, game) {
     // settings.js re-derives it as well, so a stored id can never contradict
     // the matrix rows.
     try { if (isObj(s.assists)) s.assists.preset = assistPresetFor(s.assists); } catch { /* derive only */ }
+    if (typeof game.applySettings === 'function') {
+      // game.applySettings() owns persistence, audio bus sync and the
+      // settings:changed emission. Do not duplicate those side effects here.
+      try { game.applySettings(); } catch { /* game-side hook */ }
+      return;
+    }
     try { saveSettings(s); } catch { /* persistence must never break the UI */ }
-    try { game.applySettings?.(); } catch { /* game-side hook */ }
+    try { if (isObj(game.audio)) game.audio.muted = !!s.muted; } catch { /* audio bus */ }
+    try { game._applyVolumes?.(); } catch { /* audio bus refresh */ }
     try { game.events?.emit?.('settings:changed', s); } catch { /* bus */ }
   }
 
@@ -467,7 +474,7 @@ export function mount(rootEl, game) {
     return ctl(circ, input, val);
   }
 
-  function select(options, get, set, label) {
+  function select(options, get, set, label, onChange) {
     const sel = el('select', 'ac-set-select');
     sel.setAttribute('aria-label', label);
     for (const [id, text] of options) {
@@ -476,7 +483,7 @@ export function mount(rootEl, game) {
       sel.appendChild(o);
     }
     sel.value = get();
-    sel.addEventListener('change', () => { set(sel.value); commit(); });
+    sel.addEventListener('change', () => { set(sel.value); commit(); onChange?.(); });
     return ctl(sel);
   }
 
@@ -525,11 +532,11 @@ export function mount(rootEl, game) {
     // Video — AC top tabs Display | Effects | View | Reflections, plus
     // CM Display/System extras and engine-backed rows (round-2 breadth
     // T8-A3). Rows that can act live do so via applyLiveVideo() below
-    // (fullscreen API, canvas saturation/preset filter, shadow toggle +
-    // map size, texture anisotropy, smoke rate, skidmarks, virtual
-    // mirror, post quality, render scale, exposure); rows the engine
-    // cannot honour yet carry a placeholder desc instead of faking it.
-    // Everything persists through settings.video (schema in settings.js).
+    // (render scale, shadow toggle + map size, texture anisotropy, smoke
+    // rate, skidmarks, camera rows); post quality/CSS fallback and
+    // exposure are owned by Game.applyQuality()/applySettings(). Rows the
+    // engine cannot honour yet carry a placeholder desc instead of faking
+    // it. Everything persists through settings.video (schema in settings.js).
     const video = panel('video');
     const vTabs = el('div', 'ac-set-toptabs');
     vTabs.setAttribute('role', 'tablist');
@@ -569,36 +576,27 @@ export function mount(rootEl, game) {
     const QUALITY_BY_WORLD = { minimum: 'low', low: 'low', medium: 'medium', high: 'high', maximum: 'ultra' };
     // Live-apply for video rows. Runs after commit() (setTimeout 0 in the
     // setters) because game.applySettings()->applyQuality() resets pixel
-    // ratio / post quality / shadow state from the quality tier; this
-    // re-asserts the finer-grained video choices on top. Every step is
-    // guarded: menu backdrop may have no particles/skidmarks/post yet,
-    // in which case the persisted value is re-applied next settings visit.
+    // ratio / shadow state from the quality tier; this re-asserts the
+    // finer-grained video choices on top. PostFX quality and the canvas CSS
+    // fallback are owned by Game.applyQuality()/applySettings(), so they are
+    // deliberately not overridden here. Every step is guarded: menu backdrop
+    // may have no particles/skidmarks yet, in which case the persisted value
+    // is re-applied next settings visit.
     const applyLiveVideo = (opts = {}) => {
       try {
-        // Saturation + effect preset as a canvas filter (neutral = none).
-        const presetFilter = { default: '', photographic: 'contrast(1.08)',
-          natural: 'contrast(0.96)', sepia: 'sepia(0.55)' }[v.effectPreset] || '';
-        const sat = v.saturation !== 100 ? `saturate(${v.saturation / 100})` : '';
-        if (game.canvas) game.canvas.style.filter =
-          [sat, presetFilter].filter(Boolean).join(' ');
         // game.js applyQuality reads top-level settings.shadows.
         s.shadows = v.shadows;
         const r = game.renderer;
         if (r) {
-          if (opts.exposure) r.toneMappingExposure = v.exposure / 100;
           if (opts.renderScale) {
             const cap = { low: 0.6, medium: 1, high: 1.5, ultra: 2 }[s.quality] || 1;
             const base = Math.min(window.devicePixelRatio || 1, cap);
             r.setPixelRatio(Math.max(0.25, base * v.renderScale / 100));
             game.resize?.(true);
           }
-          if (opts.post && game.post?.setQuality) {
-            // PostFX: 'low' disables the pipeline (direct render).
-            const q = !v.postProcessing ? 'low'
-              : { low: 'low', medium: 'medium', high: 'high',
-                  veryHigh: 'high', ultra: 'high' }[v.overallQuality] || 'medium';
-            game.post.setQuality(q);
-          }
+        }
+        if (opts.camera && game.cameraRig && typeof game.cameraRig.applySettings === 'function') {
+          game.cameraRig.applySettings(s);
         }
         if ((opts.shadows || opts.anisotropic) && game.scene?.traverse) {
           const px = { low: 512, medium: 1024, high: 2048, ultra: 4096 }[v.shadowResolution];
@@ -633,15 +631,12 @@ export function mount(rootEl, game) {
           if (game.skidmarks.group) game.skidmarks.group.visible = on;
           game.skidmarks.markLifetimeS = v.skidmarkLifetime;
         }
-        if (opts.mirror && game.cameraRig) {
-          game.cameraRig.virtualMirror = v.virtualMirror;
-        }
       } catch { /* live-apply must never break the settings UI */ }
     };
     const live = (opts) => () => setTimeout(() => applyLiveVideo(opts), 0);
-    // Restore persisted live choices (filter/shadows/smoke/skid/mirror).
+    // Restore persisted live choices (shadows/smoke/skidmarks).
     setTimeout(() => applyLiveVideo(
-      { smoke: true, skidmarks: true, mirror: true }), 0);
+      { smoke: true, skidmarks: true }), 0);
     vBodies.display.body.append(
       el('p', 'ac-set-advisory',
         'We advise you to check your video card control panel and set all ' +
@@ -726,23 +721,24 @@ export function mount(rootEl, game) {
         live({ smoke: true }))),
       row('Show smoke in mirrors', 'Placeholder — mirror pass does not render particles yet',
         checkbox(() => v.smokeInMirrors, (x) => { v.smokeInMirrors = x; }, 'Show smoke in mirrors')),
-      row('Enable post-processing effects', 'Master switch for the post pipeline (AO/SSGI/god rays/glare)',
+      row('Enable post-processing effects', 'Master switch for the post pipeline (AO/SSGI/god rays/glare), applies live',
         checkbox(() => v.postProcessing, (x) => { v.postProcessing = x; },
           'Enable post-processing effects', live({ post: true }))),
-      row('Effect preset', 'Colour grade applied over the rendered frame', select(
+      row('Effect preset', 'Colour grade applied live to the rendered frame', select(
         [['default', 'Default'], ['photographic', 'Photographic'],
          ['natural', 'Natural'], ['sepia', 'Sepia']],
-        () => v.effectPreset, (x) => { v.effectPreset = x; live({})(); },
-        'Effect preset')),
-      row('Overall effect quality', 'Post-pipeline quality (Low = direct render)', discrete(
+        () => v.effectPreset, (x) => { v.effectPreset = x; },
+        'Effect preset', live({ post: true }))),
+      row('Overall effect quality', 'Post-pipeline quality (Low = direct render), applies live', discrete(
         [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['veryHigh', 'Very High'], ['ultra', 'Ultra']],
         () => v.overallQuality, (x) => { v.overallQuality = x; },
         'Overall effect quality', live({ post: true }))),
-      row('Glare quality', 'Placeholder — glare is part of the fixed post pipeline', discrete(QUAL5,
-        () => v.glareQuality, (x) => { v.glareQuality = x; }, 'Glare quality')),
+      row('Glare quality', 'Sun glare and veil halo quality in the post pipeline, applies live', discrete(QUAL5,
+        () => v.glareQuality, (x) => { v.glareQuality = x; }, 'Glare quality',
+        live({ post: true }))),
       row('Depth of field quality', 'Placeholder — no DOF pass yet (photo mode aside)', discrete(QUAL5,
         () => v.dofQuality, (x) => { v.dofQuality = x; }, 'Depth of field quality')),
-      row('Color saturation', '100% is neutral, applies live', slider({
+      row('Color saturation', 'Colour saturation of the rendered image (100% neutral), applies live', slider({
         min: 0, max: 200, step: 1, label: 'Color saturation',
         get: () => v.saturation, set: (x) => { v.saturation = Math.round(x); },
         format: (x) => `${Math.round(x)}%`, onChange: live({}),
@@ -752,30 +748,32 @@ export function mount(rootEl, game) {
         get: () => v.motionBlur, set: (x) => { v.motionBlur = x; },
         format: (x) => (x <= 0 ? 'Off' : String(Math.round(x * 10) / 10)),
       })),
-      row('Crepuscular rays', 'Placeholder — god rays follow the post pipeline quality',
-        checkbox(() => v.crepuscularRays, (x) => { v.crepuscularRays = x; }, 'Crepuscular rays')),
+      row('Crepuscular rays', 'Sun god rays through the post pipeline, applies live',
+        checkbox(() => v.crepuscularRays, (x) => { v.crepuscularRays = x; }, 'Crepuscular rays',
+          live({ post: true }))),
       row('Heat shimmering effects', 'Placeholder — no heat-haze pass yet',
         checkbox(() => v.heatShimmering, (x) => { v.heatShimmering = x; }, 'Heat shimmering effects')),
-      row('Fast Approximate Anti-Aliasing', 'Placeholder — FXAA runs inside the post pipeline when it is on',
-        checkbox(() => v.fxaa, (x) => { v.fxaa = x; }, 'Fast Approximate Anti-Aliasing')),
+      row('Fast Approximate Anti-Aliasing', 'Post-process FXAA anti-aliasing, applies live when post-processing is on',
+        checkbox(() => v.fxaa, (x) => { v.fxaa = x; }, 'Fast Approximate Anti-Aliasing',
+          live({ post: true }))),
       row('Skidmarks', 'Tyre marks on the surface, applies live in session', discrete(
         [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['maximum', 'Maximum']],
         () => v.skidmarks, (x) => { v.skidmarks = x; }, 'Skidmarks',
         live({ skidmarks: true }))),
-      row('Skidmark lifetime', 'How long marks stay before fading', slider({
+      row('Skidmark lifetime', 'How long marks stay before fading, applies live', slider({
         min: 30, max: 600, step: 30, label: 'Skidmark lifetime',
         get: () => v.skidmarkLifetime,
         set: (x) => { v.skidmarkLifetime = Math.round(x); },
         format: (x) => `${Math.round(x)} s`, onChange: live({ skidmarks: true }),
       })),
-      row('Exposure', 'Tone-mapping exposure (AC: PgUp / PgDn in session)', slider({
+      row('Exposure', 'Tone-mapping exposure, applies live (AC: PgUp / PgDn in session)', slider({
         min: 50, max: 150, step: 5, label: 'Exposure',
         get: () => v.exposure, set: (x) => { v.exposure = Math.round(x); },
         format: (x) => `${Math.round(x)}%`, onChange: live({ exposure: true }),
       })),
     );
     const gSlider = (label, key) => slider({
-      min: 0, max: 3, step: 0.1, label,
+      min: 0, max: 3, step: 0.1, label, onChange: live({ camera: true }),
       get: () => v[key], set: (x) => { v[key] = x; },
       format: (x) => `${Math.round(x * 10) / 10}x`,
     });
@@ -785,32 +783,37 @@ export function mount(rootEl, game) {
         get: () => s.fov, set: (x) => { s.fov = Math.round(x); },
         format: (x) => `${Math.round(x)}°`,
       })),
-      row('Glancing left/right speed', 'Placeholder — camera rig does not read this yet', slider({
+      row('Glancing left/right speed', 'Camera glance transition speed, applies live', slider({
         min: 0, max: 1, step: 0.05, label: 'Glancing left/right speed',
         get: () => v.glanceSpeed, set: (x) => { v.glanceSpeed = x; },
-        format: (x) => String(Math.round(x * 100) / 100),
+        format: (x) => String(Math.round(x * 100) / 100), onChange: live({ camera: true }),
       })),
-      row('G-force effects — Lateral', 'Placeholder — camera rig does not read this yet', gSlider('G-force effects Lateral', 'gForceLateral')),
-      row('G-force effects — Vertical', 'Placeholder — camera rig does not read this yet', gSlider('G-force effects Vertical', 'gForceVertical')),
-      row('G-force effects — Longitudinal', 'Placeholder — camera rig does not read this yet', gSlider('G-force effects Longitudinal', 'gForceLongitudinal')),
-      row('Camera shake at high speed', 'Placeholder — camera rig does not read this yet', gSlider('Camera shake at high speed', 'cameraShake')),
+      row('G-force effects — Lateral', 'Lateral g-force camera lean, applies live', gSlider('G-force effects Lateral', 'gForceLateral')),
+      row('G-force effects — Vertical', 'Vertical g-force camera movement, applies live', gSlider('G-force effects Vertical', 'gForceVertical')),
+      row('G-force effects — Longitudinal', 'Acceleration and braking g-force movement, applies live', gSlider('G-force effects Longitudinal', 'gForceLongitudinal')),
+      row('Camera shake at high speed', 'High-speed camera vibration intensity, applies live', gSlider('Camera shake at high speed', 'cameraShake')),
       row('Units', '', select(UNITS, () => s.units, (x) => { s.units = x; }, 'Units')),
       row('Allow in-game app overlapping', 'Placeholder — apps desktop owns overlap',
         checkbox(() => v.appOverlapping, (x) => { v.appOverlapping = x; }, 'Allow in-game app overlapping')),
-      row('Display time gap to opponents', 'Placeholder — HUD always shows gaps',
-        checkbox(() => v.timeGap, (x) => { v.timeGap = x; }, 'Display time gap to opponents')),
-      row('Lock onboard camera to horizon', 'Placeholder — camera rig does not read this yet',
-        checkbox(() => v.lockHorizon, (x) => { v.lockHorizon = x; }, 'Lock onboard camera to horizon')),
-      row('Hide driver arms', 'Placeholder — camera rig does not read this yet',
-        checkbox(() => v.hideArms, (x) => { v.hideArms = x; }, 'Hide driver arms')),
-      row('Lock virtual steering wheel', 'Placeholder — camera rig does not read this yet',
-        checkbox(() => v.lockVirtualWheel, (x) => { v.lockVirtualWheel = x; }, 'Lock virtual steering wheel')),
-      row('Hide virtual steering wheel', 'Placeholder — camera rig does not read this yet',
-        checkbox(() => v.hideVirtualWheel, (x) => { v.hideVirtualWheel = x; }, 'Hide virtual steering wheel')),
-      row('Virtual steering wheel rotation limit', 'Placeholder — camera rig does not read this yet', slider({
+      row('Display time gap to opponents', 'Show opponent gaps and intervals in Standings and Relative, applies live',
+        checkbox(() => v.timeGap, (x) => { v.timeGap = x; }, 'Display time gap to opponents',
+          live({ hud: true }))),
+      row('Lock onboard camera to horizon', 'Keep the onboard camera level with the horizon, applies live',
+        checkbox(() => v.lockHorizon, (x) => { v.lockHorizon = x; }, 'Lock onboard camera to horizon',
+          live({ camera: true }))),
+      row('Hide driver arms', 'Placeholder — current procedural interiors have no driver arms mesh yet',
+        checkbox(() => v.hideArms, (x) => { v.hideArms = x; }, 'Hide driver arms',
+          live({ camera: true }))),
+      row('Lock virtual steering wheel', 'Keep the virtual steering wheel fixed while steering, applies live',
+        checkbox(() => v.lockVirtualWheel, (x) => { v.lockVirtualWheel = x; }, 'Lock virtual steering wheel',
+          live({ camera: true }))),
+      row('Hide virtual steering wheel', 'Hide the virtual steering wheel in cockpit view, applies live',
+        checkbox(() => v.hideVirtualWheel, (x) => { v.hideVirtualWheel = x; }, 'Hide virtual steering wheel',
+          live({ camera: true }))),
+      row('Virtual steering wheel rotation limit', 'Maximum visual rotation of the virtual wheel, applies live', slider({
         min: 0, max: 900, step: 10, label: 'Virtual steering wheel rotation limit',
         get: () => v.virtualWheelLimit, set: (x) => { v.virtualWheelLimit = Math.round(x); },
-        format: (x) => `${Math.round(x)}°`,
+        format: (x) => `${Math.round(x)}°`, onChange: live({ camera: true }),
       })),
       row('Default camera', 'Camera at session start (F1 cycles in session)', select(
         [['chase', 'Chase'], ['chaseFar', 'Chase Far'], ['cockpit', 'Cockpit'],
@@ -820,30 +823,29 @@ export function mount(rootEl, game) {
         checkbox(() => s.showHud, (x) => { s.showHud = x; }, 'Show HUD')),
       row('Virtual mirror', 'Rear-view strip in session (F11 toggles it live)',
         checkbox(() => v.virtualMirror, (x) => { v.virtualMirror = x; },
-          'Virtual mirror', live({ mirror: true }))),
-      // Minimap prefs — schema-ready in settings.minimap {size, opacity,
-      // rotationMode, sectorColors}; minimap.js applySettings() consumes this
-      // exact shape once the HUD passes the prefs through (hud.js still
-      // constructs the minimap without them today — kept honestly labelled).
-      row('Minimap size', 'Persisted in settings.minimap.size (0.5–1.5× of the 180 px base) — HUD does not apply minimap prefs yet', slider({
+          'Virtual mirror', live({ camera: true }))),
+      // Minimap prefs live in settings.minimap {size, opacity, rotationMode,
+      // sectorColors}; hud.js fingerprints them and minimap.js applySettings()
+      // resizes/redraws the mounted map immediately.
+      row('Minimap size', 'Track map panel size (0.5–1.5× of the 180 px base), applies live', slider({
         min: 0.5, max: 1.5, step: 0.1, label: 'Minimap size',
         get: () => s.minimap.size,
         set: (x) => { s.minimap.size = Math.round(x * 10) / 10; },
-        format: (x) => `${Math.round(x * 10) / 10}x`,
+        format: (x) => `${Math.round(x * 10) / 10}x`, onChange: live({ hud: true }),
       })),
-      row('Minimap opacity', 'Persisted in settings.minimap.opacity — HUD does not apply minimap prefs yet', slider({
+      row('Minimap opacity', 'Track map panel opacity, applies live', slider({
         min: 0.2, max: 1, step: 0.1, label: 'Minimap opacity',
         get: () => s.minimap.opacity,
         set: (x) => { s.minimap.opacity = Math.round(x * 10) / 10; },
-        format: (x) => `${Math.round(x * 100)}%`,
+        format: (x) => `${Math.round(x * 100)}%`, onChange: live({ hud: true }),
       })),
-      row('Minimap rotation', 'Persisted in settings.minimap.rotationMode — HUD does not apply minimap prefs yet', select(
+      row('Minimap rotation', 'North up stays fixed; heading up rotates with your car, applies live', select(
         [['north', 'North up'], ['heading', 'Heading up']],
         () => s.minimap.rotationMode,
-        (x) => { s.minimap.rotationMode = x; }, 'Minimap rotation')),
-      row('Minimap sector colours', 'Persisted in settings.minimap.sectorColors — tints minimap sectors once the HUD applies minimap prefs',
+        (x) => { s.minimap.rotationMode = x; }, 'Minimap rotation', live({ hud: true }))),
+      row('Minimap sector colours', 'Tint track map sectors and S1–Sn labels, applies live',
         checkbox(() => s.minimap.sectorColors, (x) => { s.minimap.sectorColors = x; },
-          'Minimap sector colours')),
+          'Minimap sector colours', live({ hud: true }))),
       row('Triple screen — screen width', 'Placeholder — triple rendering not supported yet', slider({
         min: 30, max: 120, step: 1, label: 'Triple screen width',
         get: () => v.tripleScreenWidth,
@@ -895,10 +897,10 @@ export function mount(rootEl, game) {
       row('Car reflections', 'Placeholder — paint/env reflection follows quality tier',
         checkbox(() => v.carReflections, (x) => { v.carReflections = x; },
           'Car reflections')),
-      row('Mirror field of view', 'Placeholder — virtual mirror FOV is fixed', slider({
+      row('Mirror field of view', 'Field of view of the virtual rear-view mirror, applies live', slider({
         min: 20, max: 120, step: 5, label: 'Mirror field of view',
         get: () => v.mirrorFov, set: (x) => { v.mirrorFov = Math.round(x); },
-        format: (x) => `${Math.round(x)}°`,
+        format: (x) => `${Math.round(x)}°`, onChange: live({ camera: true }),
       })),
     );
     for (const [id, { btn, body }] of Object.entries(vBodies)) {
@@ -909,46 +911,45 @@ export function mount(rootEl, game) {
 
     // Audio — AC 9 rows, 0-1 step 0.1 readout, circled icon per row, plus
     // Mute (breadth; stock AC has no mute row, game.js toggles it with M).
-    // Master/Engine/Tyres(sfx)/Wind(ambient)/UI music are wired through
-    // game.js _volume(kind); Surfaces/Opponents/UI Sounds/skid onset persist.
-    //
-    // Round-2 breadth keys (muted, input deadzone/gamma/FFB..., assists
-    // multipliers) live at their canonical homes on the settings object
-    // (s.muted, s.input.*, s.assists.*). src/core/settings.js now carries
-    // the full schema with these exact defaults/ranges (REPORT-settings-
-    // schema.md §3), so every row below binds straight to `s` and persists
-    // through commit() -> saveSettings() -> validateSettings(). The old
-    // round-2 breadth localStorage sidecar has been removed: nothing is
-    // written or read under that legacy key any more, and Reset All resets
-    // these rows through the schema.
-    //
-    // Persisted mute is the source of truth in Options; this re-applies it
-    // over any in-session M-key toggle when the screen (re)builds.
-    if (isObj(game.audio)) game.audio.muted = !!s.muted;
+    // Every bus pushes live: when present, commit() calls game.applySettings()
+    // which re-reads settings.*Volume, tyreSkidOnset and muted; liveAudio()
+    // is only a fallback for standalone mounts without applySettings().
+    if (typeof game.applySettings !== 'function' && isObj(game.audio)) {
+      game.audio.muted = !!s.muted;
+    }
+    const syncAudio = () => {
+      try {
+        if (isObj(game.audio)) game.audio.muted = !!s.muted;
+        if (typeof game._applyVolumes === 'function') game._applyVolumes();
+      } catch { /* live-apply must never break the settings UI */ }
+    };
+    const liveAudio = () => {
+      if (typeof game.applySettings === 'function') return;
+      syncAudio();
+    };
     const audio = panel('audio');
     const dec = (x) => String(Math.round(x * 10) / 10);
-    const volRow = (label, key, iconName = 'speaker') => row(label, '', slider({
-      min: 0, max: 1, step: 0.1, label, iconName,
+    const volRow = (label, key, desc, iconName = 'speaker') => row(label, desc, slider({
+      min: 0, max: 1, step: 0.1, label, iconName, onChange: liveAudio,
       get: () => s[key], set: (x) => { s[key] = Math.round(x * 10) / 10; }, format: dec,
     }));
     audio.append(
       el('h2', null, 'Audio'),
-      volRow('Master volume', 'volume'),
-      row('Mute', 'Persisted in settings.muted (game.js M key toggles the same value in session)',
-        checkbox(() => s.muted, (x) => { s.muted = x; }, 'Mute',
-          () => { if (isObj(game.audio)) game.audio.muted = !!s.muted; })),
-      volRow('Tyres', 'sfxVolume'),
-      row('Tyre skid volume onset', '', slider({
-        min: 0, max: 200, step: 1, label: 'Tyre skid volume onset',
+      volRow('Master volume', 'volume', 'Master output level for every audio bus, applies live'),
+      row('Mute', 'Silences all audio without changing the volume sliders (M in session), applies live',
+        checkbox(() => s.muted, (x) => { s.muted = x; }, 'Mute', liveAudio)),
+      volRow('Tyres', 'sfxVolume', 'Tyre squeal and scrubbing volume, applies live'),
+      row('Tyre skid volume onset', 'Slip level at which tyre skid audio starts, applies live', slider({
+        min: 50, max: 200, step: 1, label: 'Tyre skid volume onset', onChange: liveAudio,
         get: () => s.tyreSkidOnset, set: (x) => { s.tyreSkidOnset = Math.round(x); },
         format: (x) => `${Math.round(x)}%`,
       })),
-      volRow('Engine', 'engineVolume'),
-      volRow('Surfaces', 'surfacesVolume'),
-      volRow('Wind', 'ambientVolume'),
-      volRow('Opponents', 'opponentsVolume'),
-      volRow('UI music and video cutscenes', 'musicVolume', 'music'),
-      volRow('UI Sounds', 'uiVolume', 'music'),
+      volRow('Engine', 'engineVolume', 'Engine and exhaust volume, applies live'),
+      volRow('Surfaces', 'surfacesVolume', 'Surface and kerb rumble volume, applies live'),
+      volRow('Wind', 'ambientVolume', 'Wind and ambient volume, applies live'),
+      volRow('Opponents', 'opponentsVolume', 'Placeholder — opponent car engine audio is not synthesised separately yet'),
+      volRow('UI music and video cutscenes', 'musicVolume', 'Menu music and cutscene volume, applies live', 'music'),
+      volRow('UI Sounds', 'uiVolume', 'Interface click and notification volume, applies live', 'music'),
       el('p', 'ac-set-note',
         'Mute silences every bus without touching the volume sliders ' +
         '(M toggles it in session; opening Options re-applies this row).'),
@@ -1023,8 +1024,14 @@ export function mount(rootEl, game) {
       (x) => `${Math.round(x * 100)}%`);
     const advGamma = (label, key) => advSlider(label, key, 0.2, 3, 0.05,
       (x) => (Math.round(x * 100) / 100).toFixed(2));
-    const advFfb = (label, key, max = 100) => advSlider(label, key, 0, max, 1,
-      (x) => `${Math.round(x)}%`);
+    const FFB_DESC = 'Placeholder — no physical wheel force-feedback output in the browser';
+    const advFfb = (label, key, max = 100) => row(label, FFB_DESC, slider({
+      min: 0, max, step: 1, label,
+      get: () => inp[key], set: (x) => { inp[key] = x; },
+      format: (x) => `${Math.round(x)}%`,
+    }));
+    const advFfbTog = (label, key) => row(label, FFB_DESC, checkbox(
+      () => inp[key], (x) => { inp[key] = x; }, label));
     const advTog = (label, key) => row(label, '', checkbox(
       () => inp[key], (x) => { inp[key] = x; }, label));
     const advCols = el('div', 'ac-set-cols');
@@ -1089,9 +1096,9 @@ export function mount(rootEl, game) {
       advFfb('Road effects', 'ffbRoad'),
       advFfb('Slip effects', 'ffbSlip'),
       advFfb('ABS effects', 'ffbAbs'),
-      advTog('Force Feedback: invert', 'ffbInvert'),
-      advTog('Enhanced understeer effect', 'ffbEnhancedUndersteer'),
-      advTog('Half FFB update rate', 'ffbHalfRate'),
+      advFfbTog('Force Feedback: invert', 'ffbInvert'),
+      advFfbTog('Enhanced understeer effect', 'ffbEnhancedUndersteer'),
+      advFfbTog('Half FFB update rate', 'ffbHalfRate'),
     );
     cBodies.advanced.body.append(advCols);
     // Fixed session keys (glance / virtual mirror / quick-pit / seat) are
@@ -1234,8 +1241,8 @@ export function mount(rootEl, game) {
 
     // General — language, UI Modules (AC python.ini list, settings-deep
     // SS6), driver names, display scaling, reset everything. Module
-    // toggles persist in general.uiModules; the apps desktop does not
-    // read them yet, so rows are labelled as next-session placeholders.
+    // toggles persist in general.uiModules and apply live: hud.js passes
+    // the new fingerprint to apps.applySettings(), which syncs visibility.
     const general = panel('general');
     const resetAllBtn = el('button', 'ac-set-redbtn', 'Reset All Settings');
     resetAllBtn.type = 'button';
@@ -1276,10 +1283,11 @@ export function mount(rootEl, game) {
         select(LANGUAGES,
           () => s.general.language, (x) => { s.general.language = x; }, 'Language')),
       ...UI_MODULES.map(([id, label]) => row(`UI Module — ${label}`,
-        'Loads next session (placeholder — apps desktop ignores this yet)',
+        'Show this app in the HUD app stack, applies live',
         checkbox(() => s.general.uiModules[id],
-          (x) => { s.general.uiModules[id] = x; }, `UI Module ${label}`))),
-      row('Show driver names', 'Placeholder — name tags follow the HUD (Ctrl+L in AC)',
+          (x) => { s.general.uiModules[id] = x; }, `UI Module ${label}`,
+          live({ hud: true })))),
+      row('Show driver names', 'Show driver names on the F9 position stripe (Ctrl+L toggles live)',
         checkbox(() => s.general.showDriverNames,
           (x) => { s.general.showDriverNames = x; }, 'Show driver names')),
       row('Ignore Windows display scaling', 'Placeholder — the browser handles scaling',

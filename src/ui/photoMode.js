@@ -9,11 +9,15 @@
 // Game API used (all optional / defensive):
 //   game.cameraRig?.camera        camera to fly (transform stored + restored)
 //   game.renderer?.domElement     canvas captured to PNG
-//   game.pause?.() / resume?.()   paused on mount; resumed on self-exit
-//                                 (when exit goes through game.exitPhoto?.(),
-//                                 the game owns resuming, so we don't double it)
+//   game.pause?.() / resume?.()   paused on mount; resumed on unmount ONLY when
+//                                 the game has no exitPhoto() hook. With
+//                                 game.exitPhoto?.() the game owns restoring
+//                                 the previous state (race vs pause menu), so
+//                                 we never call resume() and never break a
+//                                 pause-entered photo session.
 //   game.settings                 defaults read; photo* keys written back
-//   game.exitPhoto?.()            Esc / F8 / Exit button
+//   game.exitPhoto?.()            Esc / F8 / Exit button; returns cleanly to
+//                                 the previous state (race or pause menu)
 //   game.photoState               optional shared state object, kept in sync
 //   game.renderOnce?.()           called synchronously right before capture
 //                                 (and per-frame by our fallback loop, below)
@@ -124,8 +128,10 @@ export function mount(rootEl, game = {}) {
 
   // ---- state -------------------------------------------------------------
   let active = true;
-  let exitingViaGame = false;
   let pausedByUs = false;
+  // When the game provides exitPhoto(), it owns the paused/race restoration;
+  // this overlay must never call game.resume() itself in that case.
+  const gameHandlesExit = typeof game.exitPhoto === 'function';
   const pos = { x: 0, y: 2, z: 0 };
   const vel = { x: 0, y: 0, z: 0 };            // smoothed fly velocity, m/s
   let yaw = 0, pitch = 0;                       // radians; pitch + = look up
@@ -279,7 +285,7 @@ export function mount(rootEl, game = {}) {
       <span class="wapm-key">T</span> grid <span class="wapm-key">L</span> letterbox
       <span class="wapm-key">H</span> hide UI<br>
       <span class="wapm-key">P</span> capture <span class="wapm-key">R</span> reset
-      <span class="wapm-key">Esc</span> exit
+      <span class="wapm-key">Esc</span> return to previous state
     </div>
     <div class="wapm-panel">
       <h2>PHOTO <span>MODE</span></h2>
@@ -449,10 +455,10 @@ export function mount(rootEl, game = {}) {
         }
       }
       // Same task, no await in between: required when the drawing buffer is
-      // not preserved (see header caveat). Copy (and letterbox-crop) into a
-      // 2D canvas right now, so the async PNG encode below can never race
-      // the buffer being cleared or resized back.
-      game.renderOnce?.();
+      // not preserved (see header caveat). Prepare the crop and 2D copy
+      // target first, then render synchronously immediately before
+      // drawImage, so the async PNG encode below can never race the buffer
+      // being cleared or resized back.
       let sx = 0, sy = 0, sw = canvas.width, sh = canvas.height;
       if (letterboxOn && sw > 0 && sh > 0) {
         if (sw / sh > LETTERBOX_ASPECT) { sh = Math.round(sw / LETTERBOX_ASPECT); sy = Math.round((canvas.height - sh) / 2); }
@@ -462,6 +468,7 @@ export function mount(rootEl, game = {}) {
       copy.width = sw; copy.height = sh;
       const ctx = copy.getContext('2d');
       if (!ctx) throw new Error('no 2d context');
+      game.renderOnce?.();
       ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
       shot = { canvas: copy, width: sw, height: sh };
     } catch (err) {
@@ -525,8 +532,9 @@ export function mount(rootEl, game = {}) {
 
   function exit() {
     if (!active) return;
-    if (typeof game.exitPhoto === 'function') {
-      exitingViaGame = true; // game owns resuming; unmount() checks this
+    if (gameHandlesExit) {
+      // The game restores the previous state (race or pause menu) itself;
+      // unmount() checks gameHandlesExit and never calls resume().
       try { game.exitPhoto(); } catch { /* fall through to self-unmount */ }
       if (active) api.unmount(); // game didn't tear us down; do it ourselves
     } else {
@@ -596,11 +604,21 @@ export function mount(rootEl, game = {}) {
 
   function onKeyDown(e) {
     if (!active) return;
-    if (e.code === 'Escape' || e.code === 'F8') { e.preventDefault(); exit(); return; }
+    const swallow = () => {
+      e.stopPropagation();
+      e.stopImmediatePropagation?.();
+    };
+    if (e.code === 'Escape' || e.code === 'F8') {
+      e.preventDefault();
+      swallow();
+      exit();
+      return;
+    }
     // AC muscle memory: Ctrl+H hides the UI. Every other Ctrl/Cmd combo is
     // the browser's (Ctrl+R must not reset the view on its way to reload).
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyH') {
       e.preventDefault();
+      swallow();
       uiHidden = !uiHidden; refreshControls();
       return;
     }
@@ -611,16 +629,17 @@ export function mount(rootEl, game = {}) {
       if (inField && e.code.startsWith('Arrow')) return; // let sliders keep arrows
       keys.add(e.code);
       if (!inField) e.preventDefault();
+      swallow();
       return;
     }
     if (e.repeat || inField) return;
-    if (e.code === 'KeyT') { gridOn = !gridOn; refreshControls(); persist(); }
-    else if (e.code === 'KeyL') { letterboxOn = !letterboxOn; refreshControls(); persist(); }
-    else if (e.code === 'KeyH') { uiHidden = !uiHidden; refreshControls(); }
-    else if (e.code === 'KeyP') capture();
-    else if (e.code === 'KeyR') resetView();
-    else if (e.code === 'Equal' || e.code === 'NumpadAdd') { flySpeed = clamp(flySpeed * 1.25, 1, 80); refreshPos(); persist(); }
-    else if (e.code === 'Minus' || e.code === 'NumpadSubtract') { flySpeed = clamp(flySpeed / 1.25, 1, 80); refreshPos(); persist(); }
+    if (e.code === 'KeyT') { swallow(); gridOn = !gridOn; refreshControls(); persist(); }
+    else if (e.code === 'KeyL') { swallow(); letterboxOn = !letterboxOn; refreshControls(); persist(); }
+    else if (e.code === 'KeyH') { swallow(); uiHidden = !uiHidden; refreshControls(); }
+    else if (e.code === 'KeyP') { swallow(); capture(); }
+    else if (e.code === 'KeyR') { swallow(); resetView(); }
+    else if (e.code === 'Equal' || e.code === 'NumpadAdd') { swallow(); flySpeed = clamp(flySpeed * 1.25, 1, 80); refreshPos(); persist(); }
+    else if (e.code === 'Minus' || e.code === 'NumpadSubtract') { swallow(); flySpeed = clamp(flySpeed / 1.25, 1, 80); refreshPos(); persist(); }
   }
   function onKeyUp(e) { keys.delete(e.code); }
   function onBlur() { keys.clear(); }
@@ -739,8 +758,11 @@ export function mount(rootEl, game = {}) {
       styleEl.remove();
       if (current === api) current = null;
       syncPhotoState(); // active:false
-      // Resume only if we paused and the game isn't handling exit itself.
-      if (pausedByUs && !exitingViaGame && !photoState?.keepPaused) {
+      // Resume only when this overlay paused the game itself. When the game
+      // has exitPhoto() it restores the previous state (race or pause menu)
+      // on its own, so calling resume() here would wrongly unpause a
+      // pause-entered photo session.
+      if (pausedByUs && !gameHandlesExit && !photoState?.keepPaused) {
         try { game.resume?.(); } catch { /* ignore */ }
       }
       pausedByUs = false;
@@ -753,7 +775,18 @@ export function mount(rootEl, game = {}) {
   refreshControls();
   refreshPos();
   if (!cam()) setStatus('No camera available — panel works, free-fly is inactive.');
-  try { game.pause?.(); pausedByUs = typeof game.pause === 'function'; } catch { pausedByUs = false; }
+  // If the game already put the session into photo state (photoActive) or
+  // paused it before mounting us, leave pausing to the game; it restores the
+  // prior state via exitPhoto(). Standalone mounts still pause themselves.
+  const alreadyOwned = gameHandlesExit && (game.photoActive === true || game.state === 'paused');
+  if (!alreadyOwned) {
+    try {
+      if (typeof game.pause === 'function') {
+        game.pause();
+        pausedByUs = true;
+      }
+    } catch { pausedByUs = false; }
+  }
   applyCamera();
   persist();
   rafId = requestAnimationFrame(rafLoop);

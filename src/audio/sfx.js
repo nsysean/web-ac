@@ -50,6 +50,7 @@ export class Sfx {
     this.windOut = null;   // wind loop trim -> windGain()
     this.uiOut = null;     // UI blip trim -> uiGain()
     this.volume = 1;       // subsystem trim (keep 1.0; user levels live on buses)
+    this.tyreSkidOnset = 133; // AC "tyre skid onset" percent, 50..200 (133 = stock)
     this.running = false;
     this._loops = [];      // loop sources + loop-stage nodes for teardown
     this._oneShots = new Set(); // live one-shot voices (sources, filters, gains)
@@ -160,6 +161,16 @@ export class Sfx {
     }
   }
 
+  /**
+   * Tyre scrub/squeal onset percent (50..200; 133 = stock baseline).
+   * Scales the slip-angle threshold in update(); safe without Web Audio.
+   */
+  setTyreSkidOnset(pct) {
+    const n = Number(pct);
+    if (Number.isFinite(n)) this.tyreSkidOnset = clamp(n, 50, 200);
+    return this.tyreSkidOnset;
+  }
+
   // ------------------------------------------------------------ continuous
 
   /** Resume after a gesture / tab switch (game calls this generically). */
@@ -233,8 +244,13 @@ export class Sfx {
     }
 
     // --- tyre scrub -> squeal ------------------------------------------
-    // Silent below ~1.7 degrees of slip, fully developed around 14 degrees.
-    const slipN = clamp01((this._slip - 0.03) / 0.22);
+    // Onset scales with the tyreSkidOnset percent: 50% starts around
+    // 0.011 rad, stock 133% keeps 0.03 rad, 200% starts around 0.045 rad.
+    // Ramp stays smooth over 0.22 rad above the onset.
+    const skidPctRaw = Number(this.tyreSkidOnset);
+    const skidPct = clamp(Number.isFinite(skidPctRaw) ? skidPctRaw : 133, 50, 200);
+    const skidOnset = 0.03 * (skidPct / 133);
+    const slipN = clamp01((this._slip - skidOnset) / 0.22);
     const surfaceTyre =
       offRoad ? (surfaceName === 'gravel' ? 0.2 : 0.13)
       : surfaceName === 'kerb' ? 0.78

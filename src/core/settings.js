@@ -630,7 +630,7 @@ export function validateSettings(input) {
     out.surfacesVolume = clampNumber(input.surfacesVolume, 0, 1, d.surfacesVolume);
     out.opponentsVolume = clampNumber(input.opponentsVolume, 0, 1, d.opponentsVolume);
     out.uiVolume = clampNumber(input.uiVolume, 0, 1, d.uiVolume);
-    out.tyreSkidOnset = clampNumber(input.tyreSkidOnset, 0, 200, d.tyreSkidOnset);
+    out.tyreSkidOnset = clampNumber(input.tyreSkidOnset, 50, 200, d.tyreSkidOnset);
     out.muted = boolOr(input.muted, d.muted);
     out.shadows = boolOr(input.shadows, d.shadows);
     // Photo mode: photoFov stays null when unset/invalid (fall back to

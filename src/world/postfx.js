@@ -4,6 +4,8 @@
 //   const post = new PostFX(renderer, { quality: 'high' | 'medium' | 'low' });
 //   post.setQuality(q);                       // low => enabled=false (direct render)
 //   post.setSize(width, height, pixelRatio);  // CSS size + DPR; reallocates RTs
+//   post.applyOptions({ postProcessing, saturation, exposure, effectPreset,
+//                       glareQuality, crepuscularRays, fxaa }); // live settings
 //   post.render(scene, camera, { dt, environment });
 //   post.dispose();
 //   post.enabled                              // getter
@@ -426,6 +428,7 @@ uniform float uCA;
 uniform float uContrast;
 uniform float uSaturation;
 uniform float uVibrance;
+uniform float uPreset;
 varying vec2 vUv;
 
 ${HASH_GLSL}
@@ -503,6 +506,30 @@ void main() {
   c = mix(vec3(l), c, 1.0 + uVibrance * (1.0 - sat));
   c = saturate3(c);
 
+  // Colour-effect preset: 0 = default (exact existing grade), 1 = photographic,
+  // 2 = natural, 3 = sepia. Applied in display space before vignette + dither.
+  if (uPreset > 0.5) {
+    if (uPreset < 1.5) {
+      // Photographic: deeper contrast S-curve + faint warm highlight tint.
+      vec3 cp = saturate3(c);
+      vec3 scp = cp * cp * (3.0 - 2.0 * cp);
+      c = mix(cp, scp, 0.38);
+      c = saturate3((c - 0.5) * 1.07 + 0.5);
+      float lh = smoothstep(0.45, 1.0, dot(c, vec3(0.2126, 0.7152, 0.0722)));
+      c = saturate3(c + vec3(0.040, 0.018, -0.012) * lh);
+    } else if (uPreset < 2.5) {
+      // Natural: neutral, light vibrance lift.
+      float ln = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(ln), c, 1.06);
+      c = saturate3(c);
+    } else {
+      // Sepia: warm monochrome grade with gentle contrast.
+      float ls = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      ls = clamp((ls - 0.5) * 1.05 + 0.5, 0.0, 1.0);
+      c = saturate3(vec3(ls * 1.07 + 0.05, ls * 0.96 + 0.02, ls * 0.78));
+    }
+  }
+
   float vig = 1.0 - dot(q, q) * uVignette;
   c *= saturate1(vig);
 
@@ -516,6 +543,7 @@ const FXAA_FRAG = /* glsl */`
 uniform sampler2D tImage;
 uniform vec2 uTexel;
 uniform float uSharpen;
+uniform float uFxaa;
 varying vec2 vUv;
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -553,7 +581,10 @@ void main() {
     texture2D(tImage, vUv + dir * 0.5).rgb
   );
   float lB = luma(rgbB);
-  vec3 outCol = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+  vec3 outCol = rgbM;
+  if (uFxaa > 0.5) {
+    outCol = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+  }
 
   // Subtle unsharp mask on the final image.
   if (uSharpen > 0.0001) {
@@ -581,6 +612,13 @@ function isNum(n) {
   return typeof n === 'number' && isFinite(n);
 }
 
+function clampNum(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+const PRESET_INDEX = { default: 0, photographic: 1, natural: 2, sepia: 3 };
+const GLARE_SCALE = { off: 0, low: 0.35, medium: 0.65, high: 1.0, veryHigh: 1.18, ultra: 1.35 };
+
 function smoothstepJS(e0, e1, x) {
   const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1);
   return t * t * (3 - 2 * t);
@@ -601,6 +639,16 @@ export class PostFX {
     this._rt = null;
     this._fbChecked = false;
     this._aspect = 1;
+    this._userDisabled = false;
+    this._options = {};
+    this._glareScale = 1;
+    this._raysEnabled = true;
+    this._fxaaOn = true;
+    this._lastGlare = 0;
+    this._expScale = 1;
+    this._satScale = 1;
+    this._baseSat = 1.07;
+    this._baseVibrance = 0.12;
 
     this._halfW = 1;
     this._halfH = 1;
@@ -666,7 +714,8 @@ export class PostFX {
   }
 
   get enabled() {
-    return !!this._renderer && this._supported && !this._failed && !this._disposed && this._quality !== 'low';
+    return !!this._renderer && this._supported && !this._failed && !this._disposed
+      && !this._userDisabled && this._quality !== 'low';
   }
 
   get quality() {
@@ -819,12 +868,14 @@ export class PostFX {
       uContrast: { value: 0.16 },
       uSaturation: { value: 1.07 },
       uVibrance: { value: 0.12 },
+      uPreset: { value: 0.0 },
     });
 
     this._mFXAA = mk(FXAA_FRAG, {
       tImage: { value: null },
       uTexel: { value: new THREE.Vector2(0.001, 0.001) },
       uSharpen: { value: 0.22 },
+      uFxaa: { value: 1.0 },
     });
   }
 
@@ -861,16 +912,98 @@ export class PostFX {
     this._mGod.uniforms.uSteps.value = high ? 32 : 18;
     this._mComposite.uniforms.uAOAmount.value = high ? 0.74 : 0.66;
     this._mComposite.uniforms.uSSGIAmount.value = high ? 0.2 : 0; // perf: SSGI high-only
+    this._baseSat = high ? 1.07 : 1.04;
+    this._baseVibrance = high ? 0.12 : 0.06;
     if (this._mTonemap) {
       const tm = this._mTonemap.uniforms;
       tm.uCA.value = high ? 0.0035 : 0.0;
       tm.uContrast.value = high ? 0.16 : 0.1;
-      tm.uSaturation.value = high ? 1.07 : 1.04;
-      tm.uVibrance.value = high ? 0.12 : 0.06;
+      tm.uSaturation.value = this._baseSat;
+      tm.uVibrance.value = this._baseVibrance;
     }
     if (this._mFXAA) {
       this._mFXAA.uniforms.uSharpen.value = high ? 0.22 : 0.1;
     }
+    this._applyOptionUniforms();
+  }
+
+  // Push this._options into the live uniforms on top of the quality base.
+  _applyOptionUniforms() {
+    const o = this._options || {};
+    const satNum = Number(o.saturation);
+    const expNum = Number(o.exposure);
+    const satPct = clampNum(Number.isFinite(satNum) ? satNum : 100, 0, 200);
+    const expPct = clampNum(Number.isFinite(expNum) ? expNum : 100, 50, 150);
+    this._satScale = satPct / 100;
+    this._expScale = expPct / 100;
+    const preset = (typeof o.effectPreset === 'string'
+      && Object.prototype.hasOwnProperty.call(PRESET_INDEX, o.effectPreset))
+      ? PRESET_INDEX[o.effectPreset] : 0;
+    const glare = (typeof o.glareQuality === 'string'
+      && Object.prototype.hasOwnProperty.call(GLARE_SCALE, o.glareQuality))
+      ? GLARE_SCALE[o.glareQuality] : 1.0;
+    this._glareScale = glare;
+    this._raysEnabled = o.crepuscularRays !== false;
+    this._fxaaOn = o.fxaa !== false;
+
+    if (this._mTonemap) {
+      const tm = this._mTonemap.uniforms;
+      tm.uSaturation.value = this._baseSat * this._satScale;
+      tm.uPreset.value = preset;
+      const baseExp = (this._renderer && isNum(this._renderer.toneMappingExposure))
+        ? this._renderer.toneMappingExposure : 1.0;
+      tm.uExposure.value = baseExp * this._expScale;
+      const bloomQ = this._rt ? !!this._rt.bloomQ : this._quality === 'high';
+      tm.uBloomA.value = (bloomQ ? 0.35 : 0.5) * this._glareScale;
+      tm.uBloomB.value = (bloomQ ? 0.45 : 0.0) * this._glareScale;
+    }
+    if (this._mComposite) {
+      this._mComposite.uniforms.uGlareStrength.value = this._lastGlare * this._glareScale;
+      if (!this._raysEnabled) this._mComposite.uniforms.uGodStrength.value = 0;
+    }
+    if (this._mGod && !this._raysEnabled) this._mGod.uniforms.uStrength.value = 0;
+    if (this._mFXAA) this._mFXAA.uniforms.uFxaa.value = this._fxaaOn ? 1.0 : 0.0;
+  }
+
+  /**
+   * Merge defined option keys and apply them live (no pipeline rebuild):
+   *   postProcessing (boolean), saturation (0..200, default 100),
+   *   exposure (50..150, default 100), effectPreset
+   *   ('default'|'photographic'|'natural'|'sepia'), glareQuality
+   *   ('off'|'low'|'medium'|'high'|'veryHigh'|'ultra'),
+   *   crepuscularRays (boolean), fxaa (boolean).
+   */
+  applyOptions(opts = {}) {
+    const src = opts && typeof opts === 'object' ? opts : {};
+    const next = { ...this._options };
+    for (const k of Object.keys(src)) {
+      if (src[k] !== undefined) next[k] = src[k];
+    }
+    if (src.postProcessing !== undefined) {
+      next.postProcessing = !!src.postProcessing;
+      this._userDisabled = !next.postProcessing;
+    }
+    if (src.saturation !== undefined) {
+      const n = Number(src.saturation);
+      if (Number.isFinite(n)) next.saturation = clampNum(n, 0, 200);
+    }
+    if (src.exposure !== undefined) {
+      const n = Number(src.exposure);
+      if (Number.isFinite(n)) next.exposure = clampNum(n, 50, 150);
+    }
+    if (src.effectPreset !== undefined) {
+      const key = String(src.effectPreset);
+      if (Object.prototype.hasOwnProperty.call(PRESET_INDEX, key)) next.effectPreset = key;
+    }
+    if (src.glareQuality !== undefined) {
+      const raw = String(src.glareQuality).toLowerCase();
+      const hit = Object.keys(GLARE_SCALE).find((k) => k.toLowerCase() === raw);
+      if (hit) next.glareQuality = hit;
+    }
+    if (src.crepuscularRays !== undefined) next.crepuscularRays = !!src.crepuscularRays;
+    if (src.fxaa !== undefined) next.fxaa = !!src.fxaa;
+    this._options = next;
+    this._applyOptionUniforms();
   }
 
   _initialSize() {
@@ -912,10 +1045,8 @@ export class PostFX {
     if (nq === this._quality) return;
     this._quality = nq;
     this._disposeRTs();
-    if (this.enabled) {
-      this._applyQuality();
-      this._allocate();
-    }
+    this._applyQuality(); // keeps _options and re-applies them over new quality bases
+    if (this.enabled) this._allocate();
   }
 
   setSize(width, height, pixelRatio) {
@@ -1270,7 +1401,7 @@ export class PostFX {
       this._pass(this._mAOBlur, rt.ssaoBlur2);
 
       // 3. Screen-space god rays (quarter res). Perf: high quality only.
-      if (this._quality === 'high' && godStrength > 0.001) {
+      if (this._quality === 'high' && this._raysEnabled && godStrength > 0.001) {
         const uGod = this._mGod.uniforms;
         uGod.tScene.value = rt.scene.texture;
         uGod.tDepth.value = rt.scene.depthTexture;
@@ -1329,7 +1460,7 @@ export class PostFX {
       uComp.uSunHaze.value = sunHaze;
       uComp.uBounceTint.value.copy(this._bounceTint);
       uComp.uAspect.value = this._aspect;
-      if (godStrength > 0.001) {
+      if (this._raysEnabled && godStrength > 0.001) {
         this._godColor.copy(this._sunColor).multiplyScalar(0.8 + Math.min(sunI, 3) * 0.2);
         this._warmColor.setRGB(1.0, 0.55, 0.28);
         this._godColor.lerp(this._warmColor, lowSun * 0.35);
@@ -1339,11 +1470,12 @@ export class PostFX {
       } else {
         uComp.uGodStrength.value = 0;
       }
+      this._lastGlare = glareStrength;
       if (glareStrength > 0.001) {
         uComp.uSunUV.value.copy(this._sunUV);
         this._glareColor.copy(this._sunColor).multiplyScalar(0.55 + Math.min(sunI, 3) * 0.18);
         uComp.uGlareColor.value.copy(this._glareColor);
-        uComp.uGlareStrength.value = glareStrength;
+        uComp.uGlareStrength.value = glareStrength * this._glareScale;
       } else {
         uComp.uGlareStrength.value = 0;
       }
@@ -1380,12 +1512,13 @@ export class PostFX {
       uTM.tScene.value = rt.lit.texture;
       uTM.tBloomA.value = rt.bloomHalf.texture;
       uTM.tBloomB.value = rt.bloomQ ? rt.bloomQ.texture : rt.bloomHalf.texture;
-      uTM.uExposure.value = isNum(r.toneMappingExposure) ? r.toneMappingExposure : 1.0;
+      const expBase = isNum(r.toneMappingExposure) ? r.toneMappingExposure : 1.0;
+      uTM.uExposure.value = expBase * this._expScale;
       if (rt.bloomQ) {
-        uTM.uBloomA.value = 0.35;
-        uTM.uBloomB.value = 0.45;
+        uTM.uBloomA.value = 0.35 * this._glareScale;
+        uTM.uBloomB.value = 0.45 * this._glareScale;
       } else {
-        uTM.uBloomA.value = 0.5;
+        uTM.uBloomA.value = 0.5 * this._glareScale;
         uTM.uBloomB.value = 0;
       }
       uTM.uVignette.value = 0.5;
@@ -1396,6 +1529,7 @@ export class PostFX {
       const uFX = this._mFXAA.uniforms;
       uFX.tImage.value = rt.ldr.texture;
       uFX.uTexel.value.set(1 / w, 1 / h);
+      uFX.uFxaa.value = this._fxaaOn ? 1.0 : 0.0;
       this._passScreen(this._mFXAA);
     } finally {
       r.autoClear = prevAutoClear;

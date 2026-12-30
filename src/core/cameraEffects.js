@@ -97,6 +97,9 @@ export class CameraEffects {
    * @param {number} [opts.gRollScale=1]      G-force roll hint scale (signed).
    * @param {number} [opts.gShiftScale=1]     G-force lateral shift scale (signed).
    * @param {number} [opts.gDipScale=1]       Accel/brake seat-dip scale (signed).
+   * @param {number} [opts.gLatScale=1]       Lateral G (roll + shift) scale (0..3).
+   * @param {number} [opts.gVertScale=1]      Vertical G (rumble + bounce) scale (0..3).
+   * @param {number} [opts.gLongScale=1]      Longitudinal G (dip + FOV kick) scale (0..3).
    */
   constructor(opts = {}) {
     const o = opts && typeof opts === 'object' ? opts : {};
@@ -110,6 +113,9 @@ export class CameraEffects {
     this.gRollScale = clamp(finiteOr(o.gRollScale, 1), -3, 3);
     this.gShiftScale = clamp(finiteOr(o.gShiftScale, 1), -3, 3);
     this.gDipScale = clamp(finiteOr(o.gDipScale, 1), -3, 3);
+    this.gLatScale = clamp(finiteOr(o.gLatScale, 1), 0, 3);
+    this.gVertScale = clamp(finiteOr(o.gVertScale, 1), 0, 3);
+    this.gLongScale = clamp(finiteOr(o.gLongScale, 1), 0, 3);
     this.reset();
   }
 
@@ -142,6 +148,39 @@ export class CameraEffects {
    */
   setEnabled(enabled) {
     this.enabled = !!enabled;
+    return this;
+  }
+
+  /**
+   * Live-update tuning options. Undefined keys are ignored and non-finite
+   * numeric values leave the current setting untouched, so bad input can
+   * never poison the state; finite values are clamped to their ranges.
+   * @param {object} [cfg]
+   * @returns {this}
+   */
+  applyConfig(cfg = {}) {
+    if (!cfg || typeof cfg !== 'object') return this;
+    if (cfg.enabled !== undefined) this.enabled = !!cfg.enabled;
+    const numeric = [
+      ['intensity', 0, 3],
+      ['vibrationScale', 0, 3],
+      ['rumbleScale', 0, 3],
+      ['impactScale', 0, 3],
+      ['fovScale', 0, 3],
+      ['gRollScale', -3, 3],
+      ['gShiftScale', -3, 3],
+      ['gDipScale', -3, 3],
+      ['gLatScale', 0, 3],
+      ['gVertScale', 0, 3],
+      ['gLongScale', 0, 3],
+    ];
+    for (const [key, lo, hi] of numeric) {
+      const raw = cfg[key];
+      if (raw === undefined || raw === null || typeof raw === 'boolean') continue;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) continue;
+      this[key] = clamp(n, lo, hi);
+    }
     return this;
   }
 
@@ -267,9 +306,9 @@ export class CameraEffects {
     const deadzone = (g) => Math.sign(g) * Math.max(0, Math.abs(g) - 0.07);
     const latSat = Math.tanh(deadzone(clamp(this._gLatSmooth, -3, 3)) / 1.2);
     const longSat = Math.tanh(deadzone(clamp(this._gLongSmooth, -2.5, 2.5)) / 0.9);
-    const gRoll = latSat * 0.014 * this.gRollScale;
-    const gShiftX = -latSat * 0.005 * this.gShiftScale;
-    const gDipY = -longSat * 0.0025 * this.gDipScale;
+    const gRoll = latSat * 0.014 * this.gRollScale * this.gLatScale;
+    const gShiftX = -latSat * 0.005 * this.gShiftScale * this.gLatScale;
+    const gDipY = -longSat * 0.0025 * this.gDipScale * this.gLongScale;
 
     // --- FOV kick: a whisper of speed widening from ~90 km/h, topped up
     // slightly by acceleration once rolling (never on launch), eased off
@@ -278,7 +317,9 @@ export class CameraEffects {
     const speedPart = 2.4 * Math.pow(smoothstep(90, 310, this._speedSmooth), 1.3);
     const accelPart =
       0.7 * clamp(this._gLongSmooth / 0.7, -0.5, 1) * smoothstep(25, 80, this._speedSmooth);
-    const fovTarget = clamp((speedPart + accelPart) * this.fovScale, 0, this.maxFovKick);
+    const fovTarget = clamp(
+      (speedPart + accelPart * this.gLongScale) * this.fovScale, 0, this.maxFovKick);
+    // gLongScale scales the accel/brake part only; speed FOV stays put.
     const fovTau = fovTarget > this._fovKick ? 0.9 : 1.5;
     this._fovKick += (fovTarget - this._fovKick) * expAlpha(step, fovTau);
     this._fovKick = clamp(this._fovKick, 0, this.maxFovKick);
@@ -291,7 +332,10 @@ export class CameraEffects {
       (vibX * this.vibrationScale + rumbleX * this.rumbleScale + this._impact.x.pos + gShiftX) *
       this.intensity;
     const shakeY =
-      (vibY * this.vibrationScale + rumbleY * this.rumbleScale + this._impact.y.pos + gDipY) *
+      (vibY * this.vibrationScale +
+        rumbleY * this.rumbleScale * this.gVertScale +
+        this._impact.y.pos * this.gVertScale +
+        gDipY) *
       this.intensity;
     const shakeRoll =
       (vibRoll * this.vibrationScale +

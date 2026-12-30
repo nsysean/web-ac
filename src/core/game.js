@@ -30,12 +30,17 @@ import { createModeScorer, evaluateMedal, MEDAL_RANK, isBetterResult } from '../
 import { eventById, seriesByCode, pointsForPosition, medalForRacePosition, isSeriesComplete } from '../data/career.js';
 import { specialEventById } from '../data/specialEvents.js';
 import { RaceDirector } from '../race/director.js';
-import { ReplayRecorder, ReplayPlayer } from '../race/replay.js';
+import { ReplayRecorder, ReplayPlayer, REPLAY_MAX_CARS, REPLAY_MAX_FRAMES } from '../race/replay.js';
 import { Ghost } from '../race/ghost.js';
 import { Input } from './input.js';
 import { CameraRig } from './cameras.js';
 import { loadSettings, saveSettings as persistSettings, DEFAULT_SETTINGS } from './settings.js';
-import { EventBus, events as sharedEvents } from './events.js';
+import { clamp } from './utils.js';
+import {
+  setMasterVolume, setMusicVolume, setEngineVolume, setSfxVolume,
+  setAmbientVolume, setTyreVolume, setWindVolume, setUiVolume,
+} from '../audio/audioContext.js';
+import { EVENTS, EventBus, events as sharedEvents } from './events.js';
 import { AmbientAudio } from '../audio/ambient.js';
 import * as engineAudioMod from '../audio/engine.js';
 import * as sfxMod from '../audio/sfx.js';
@@ -120,7 +125,24 @@ function escHtml(v) {
 
 // ---------------------------------------------------------------- helpers
 
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+const EVENT_ALIASES = new Map();
+for (const [legacy, canonical] of Object.entries({
+  settingsChanged: EVENTS.SETTINGS_CHANGED, raceStart: EVENTS.RACE_START,
+  lap: EVENTS.RACE_LAP, sector: EVENTS.RACE_SECTOR, finish: EVENTS.RACE_FINISH,
+  results: EVENTS.RACE_RESULTS, cameraChange: EVENTS.CAMERA_CHANGED,
+  pause: EVENTS.PAUSE, resume: EVENTS.RESUME, replayStart: EVENTS.REPLAY_START,
+  replayEnd: EVENTS.REPLAY_END, stateChange: EVENTS.UI_SCREEN,
+})) {
+  if (legacy !== canonical) {
+    EVENT_ALIASES.set(legacy, canonical);
+    EVENT_ALIASES.set(canonical, legacy);
+  }
+}
+
+function isShared(resource) {
+  const d = resource?.userData;
+  return Boolean(d && (d.shared || d.__shared || d.__sharedGeometry || d.__sharedMaterial || d.__sharedTexture));
+}
 
 function resolveClass(mod, names) {
   for (const n of names) if (typeof mod[n] === 'function') return mod[n];
@@ -153,11 +175,21 @@ function angleLerp(a, b, t) {
   return a + d * t;
 }
 
+function compactReplayCar(s) {
+  const values = Array.isArray(s) ? s : [
+    s.x, s.z, s.heading, s.speedKmh, s.gear, s.rpm, s.steeringAngle, s.throttle, s.brake, s.y,
+  ];
+  return Array.from({ length: 10 }, (_, i) =>
+    Number.isFinite(values[i]) ? Number(values[i].toFixed(4)) : 0);
+}
+
 function snapshotState(s) {
   return {
     x: s.x || 0, y: s.y || 0, grade: s.grade || 0, z: s.z || 0, heading: s.heading || 0,
     vx: s.vx || 0, vz: s.vz || 0, speedKmh: s.speedKmh || 0,
     rpm: s.rpm || 0, gear: s.gear || 0,
+    throttle: Number.isFinite(s.throttle) ? s.throttle : 0,
+    brake: Number.isFinite(s.brake) ? s.brake : 0,
     steeringAngle: s.steeringAngle || 0,
     slipAngleF: s.slipAngleF || 0, slipAngleR: s.slipAngleR || 0,
     wheelSpin: Array.isArray(s.wheelSpin) ? s.wheelSpin.slice(0, 4) : [0, 0, 0, 0],
@@ -182,6 +214,7 @@ function mergeSettings(base, over) {
 
 export class Game {
   constructor(canvas, uiRoot) {
+    this._destroyed = false;
     if (!canvas) throw new Error('Game: canvas is required');
     this.canvas = canvas;
     this.uiRoot = uiRoot || canvas.parentElement || document.body;
@@ -233,7 +266,8 @@ export class Game {
     this.input = new Input(this.settings);
     callFirst(this.input, ['attach', 'start'], [canvas]);
     this.cameraRig = new CameraRig(this.camera);
-    if (typeof this.cameraRig.setFov === 'function') this.cameraRig.setFov(this.settings.fov || 62);
+    this._applyCameraSettings();
+    this._cameraPreference = this.settings.camera;
     this.cameraMode = CAMERA_MODES.includes(this.settings.camera) ? this.settings.camera : 'chase';
     callFirst(this.cameraRig, ['setMode'], [this.cameraMode]);
 
@@ -282,7 +316,7 @@ export class Game {
     this._disabled = new Set(); // optional subsystems that threw once
 
     // Replay + ghost.
-    this.replayFrames = [];     // [{t, states:[snapshot...]}] authoritative buffer
+    this.replayFrames = [];     // Live snapshots or saved compact {t, cars} frames.
     this.replayRecorder = null;
     this.replayPlayer = null;
     this.replay = { t: 0, duration: 0, playing: false, speed: 1 };
@@ -293,9 +327,11 @@ export class Game {
     this.bestLapTime = null;
     this._lapStartRaceTime = 0;
     this._lastSeenLap = 1;
+    this._directorLap = null;
 
     // Audio (created lazily on a user gesture).
-    this.audio = { engine: null, sfx: null, ambient: null, music: null, ready: false, muted: false };
+    this.audio = { engine: null, sfx: null, ambient: null, music: null, ready: false, muted: Boolean(this.settings.muted) };
+    this._applyVolumes();
 
     // UI handles.
     this._screenHandle = null;
@@ -312,6 +348,9 @@ export class Game {
     this._accumulator = 0;
     this._stepCount = 0;
     this._raceToken = 0;
+    this._previewToken = 0;
+    this._tabHeld = false;
+    this._f9Mode = 0;
     this._pendingActions = Object.create(null);
     this._actionAt = Object.create(null);
     this._collisionSfxAt = 0;
@@ -412,19 +451,54 @@ export class Game {
       const tag = e.target && e.target.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
       this._ensureAudio(); // keydown is a user gesture
-      if (typing && e.code !== 'Escape') return;
-      if (e.defaultPrevented && e.code !== 'Escape') return;
-      const map = {
-        Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyR: 'reset',
-        F8: 'photo', KeyM: 'mute', KeyL: 'headlights', KeyT: 'pitStop',
-      };
-      const action = map[e.code];
+      if (typing || e.defaultPrevented || e.metaKey) return;
+      const code = e.code;
+      if (this.isRacing && !this.photoActive) {
+        if (e.ctrlKey && (code === 'KeyI' || code === 'KeyL')) {
+          e.preventDefault();
+          if (e.repeat) return;
+          const [group, key, label] = code === 'KeyI'
+            ? ['assists', 'idealLine', 'Ideal line']
+            : ['general', 'showDriverNames', 'Driver names'];
+          const on = !this.settings[group]?.[key];
+          this.applySettings({ [group]: { [key]: on } });
+          this._setMessage(label + (on ? ': ON' : ': OFF'));
+          return;
+        }
+        if (code === 'Tab') {
+          e.preventDefault();
+          this._tabHeld = true;
+          return;
+        }
+        if (code === 'F9') {
+          e.preventDefault();
+          if (e.repeat) return;
+          this._f9Mode = (this._f9Mode + 1) % 3;
+          this._setMessage('Position bar: ' + ['OFF', 'LEADER', 'INTERVAL'][this._f9Mode]);
+          return;
+        }
+        if (code === 'PageUp' || code === 'PageDown') {
+          e.preventDefault();
+          const exposure = clamp((this.settings.video?.exposure ?? 100) + (code === 'PageUp' ? 5 : -5), 50, 150);
+          this.applySettings({ video: { exposure } });
+          this._setMessage('Exposure: ' + exposure + '%');
+          return;
+        }
+      }
+      if (e.ctrlKey || e.altKey) return;
+      const action = ['pause', 'camera', 'reset', 'photo'].find((name) =>
+        code === (this.settings.bindings?.[name] ?? DEFAULT_SETTINGS.bindings[name]))
+        || ({ KeyM: 'mute', KeyL: 'headlights', KeyT: 'pitStop' })[code];
       if (action) {
-        if (e.code === 'F8' || e.code === 'Escape') e.preventDefault();
+        e.preventDefault();
         if (!e.repeat) this._pendingActions[action] = true;
       }
     };
+    this._onBlur = () => { this._tabHeld = false; };
+    this._onKeyUp = (e) => { if (e.code === 'Tab') this._tabHeld = false; };
     window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
 
     // Quick-pit menu (apps.js) emits bubbling CustomEvents; queue the plan
     // with the director on edit, confirm with a prompt. Harmless if the
@@ -442,6 +516,7 @@ export class Game {
     window.addEventListener('pointerdown', this._onGesture);
 
     this._onVisibility = () => {
+      this._tabHeld = false;
       if (document.hidden && this.isRacing && !this.photoActive) this.pause();
       this._lastTs = performance.now(); // no dt jump on return
     };
@@ -469,7 +544,7 @@ export class Game {
     this.camera.fov = this.settings.fov || 62;
     this.camera.updateProjectionMatrix();
     if (this.post) {
-      try { this.post.setSize(w, h, this.renderer.getPixelRatio()); }
+      try { this._syncPostSize(w, h, pr); }
       catch (e) { console.warn('[web-ac] postfx resize failed', e); }
     }
   }
@@ -510,8 +585,26 @@ export class Game {
     this.renderer.shadowMap.autoUpdate = !(this._menuBackdrop || this.state === 'results');
     if (shadows) this.renderer.shadowMap.needsUpdate = true;
     if (this.post) {
-      try { this.post.setQuality(q === 'ultra' ? 'high' : q); }
+      try {
+        const tier = q === 'ultra' ? 'high' : q;
+        const vidMap = { low: 'low', medium: 'medium', high: 'high', veryHigh: 'high', ultra: 'high' };
+        const wanted = vidMap[this.settings.video?.overallQuality] || tier;
+        const postQ = QUALITY_RANK[wanted] < QUALITY_RANK[tier] ? wanted : tier;
+        this.post.setQuality?.(postQ);
+        this.post.applyOptions?.(this.settings.video);
+      }
       catch (e) { console.warn('[web-ac] postfx quality failed', e); }
+    }
+    if (this.post?.enabled) {
+      this.canvas.style.filter = '';
+      this.renderer.toneMappingExposure = 1;
+    } else {
+      const v = this.settings.video || {};
+      this.renderer.toneMappingExposure = clamp((v.exposure ?? 100) / 100, 0.5, 1.5);
+      const presetFilter = { photographic: 'contrast(1.08)', natural: 'contrast(0.96)', sepia: 'sepia(0.55)' }[v.effectPreset] || '';
+      const sat = v.saturation != null && v.saturation !== 100
+        ? 'saturate(' + clamp(v.saturation, 0, 200) / 100 + ')' : '';
+      this.canvas.style.filter = [sat, presetFilter].filter(Boolean).join(' ');
     }
     if (this.scene) this._syncFogForPost();
     if (this.scene) {
@@ -536,13 +629,14 @@ export class Game {
     } else {
       this.input.settings = this.settings;
     }
-    if (CAMERA_MODES.includes(this.settings.camera) && this.settings.camera !== this.cameraMode) {
+    if (CAMERA_MODES.includes(this.settings.camera) && this.settings.camera !== this._cameraPreference) {
       this.setCamera(this.settings.camera);
+      this._cameraPreference = this.settings.camera;
     }
-    if (this.cameraRig && typeof this.cameraRig.setFov === 'function') {
-      this.cameraRig.setFov(this.settings.fov || 62);
-    }
+    this._applyCameraSettings();
+    this.track?.setIdealLineVisible?.(Boolean(this.settings.assists?.idealLine));
     this.applyQuality();
+    this.audio.muted = Boolean(this.settings.muted);
     this._applyVolumes();
     this._emit('settingsChanged', this.settings);
     return this.settings;
@@ -551,27 +645,29 @@ export class Game {
   saveSettings() { return this.applySettings(); }
   updateSettings(partial) { return this.applySettings(partial); }
 
-  _volume(kind) {
-    const v = this.settings.volume;
-    let master = 1;
-    let specific = 1;
-    if (typeof v === 'number') master = v;
-    else if (v && typeof v === 'object') {
-      master = typeof v.master === 'number' ? v.master : 1;
-      if (typeof v[kind] === 'number') specific = v[kind];
+  _applyCameraSettings() {
+    const mirror = Boolean(this.settings.video?.virtualMirror);
+    this.cameraRig?.applySettings?.(this.settings);
+    // F11 changes only the rig. Preserve it until the saved preference changes.
+    if (mirror !== this._mirrorPreference) {
+      this._mirrorPreference = mirror;
+      if (this.cameraRig?.virtualMirror !== mirror) this.cameraRig?.setVirtualMirror?.(mirror);
     }
-    if (typeof this.settings[`${kind}Volume`] === 'number') specific = this.settings[`${kind}Volume`];
-    if (this.audio.muted) return 0;
-    return clamp(master * specific, 0, 1);
   }
 
   _applyVolumes() {
     const a = this.audio;
-    if (!a.ready) return;
-    callFirst(a.engine, ['setVolume'], [this._volume('engine')]);
-    callFirst(a.sfx, ['setVolume'], [this._volume('sfx')]);
-    callFirst(a.ambient, ['setVolume'], [this._volume('ambient')]);
-    callFirst(a.music, ['setVolume'], [this._volume('music')]);
+    const level = (key) => this.settings[key] ?? DEFAULT_SETTINGS[key];
+    setMasterVolume(a.muted ? 0 : level('volume'));
+    setEngineVolume(level('engineVolume'));
+    setMusicVolume(level('musicVolume'));
+    setTyreVolume(level('sfxVolume'));
+    setSfxVolume(level('surfacesVolume'));
+    setWindVolume(level('ambientVolume'));
+    setAmbientVolume(level('ambientVolume'));
+    setUiVolume(level('uiVolume'));
+    for (const node of [a.engine, a.sfx, a.ambient, a.music]) callFirst(node, ['setVolume'], [1]);
+    a.sfx?.setTyreSkidOnset?.(this.settings.tyreSkidOnset ?? 133);
   }
 
   // ---------------------------------------------------------------- events
@@ -580,16 +676,18 @@ export class Game {
     const bus = this.events;
     if (!bus) return;
     try {
-      if (typeof bus.emit === 'function') bus.emit(name, payload);
-      else if (typeof bus.publish === 'function') bus.publish(name, payload);
-      else if (typeof bus.dispatch === 'function') bus.dispatch(name, payload);
+      const emit = bus.emit || bus.publish || bus.dispatch;
+      emit?.call(bus, name, payload);
+      const alias = EVENT_ALIASES.get(name);
+      if (alias) emit?.call(bus, alias, payload);
     } catch (e) { console.warn('[web-ac] event emit failed', e); }
   }
 
   _setState(next) {
     const prev = this.state;
     this.state = next;
-    if (prev !== next) this._emit('stateChange', { from: prev, to: next });
+    if (!this.isRacing) this._tabHeld = false;
+    if (prev !== next) this._emit('stateChange', { from: prev, to: next, previous: prev, screen: next });
   }
 
   // ----------------------------------------------------------------- audio
@@ -652,7 +750,6 @@ export class Game {
     if (a.engine) callFirst(a.engine, ['start'], [carDef]);
     if (a.ambient) {
       try { a.ambient.start(); } catch (e) { this._disable('ambient', e); }
-      try { a.ambient.setVolume(this._volume('ambient')); } catch (e) { /* optional */ }
     }
     this._applyVolumes();
   }
@@ -759,6 +856,7 @@ export class Game {
   // ------------------------------------------------------------- lifecycle
 
   async start() {
+    this._destroyed = false;
     if (this._started) return this;
     this._started = true;
     try {
@@ -824,7 +922,25 @@ export class Game {
   }
 
   destroy() {
+    this._destroyed = true;
+    this._started = false;
+    this._raceToken++;
+    this._previewToken++;
+    clearTimeout(this._previewTimer);
+    this._previewTimer = null;
+    this._tabHeld = false;
     cancelAnimationFrame(this._raf);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    this._unmountOverlay('_photoHandle');
+    this._unmountOverlay('_replayHandle');
+    this.photoActive = false;
+    this._unmountScreen();
+    this._unmountHud();
+    this._hidePause();
+    this._hideLoading();
+    this.hideError();
+    this.cameraRig?.dispose?.();
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown);
     if (this._onQuickPit) {
@@ -840,6 +956,10 @@ export class Game {
     this._disposeScene();
     if (this.post) { try { this.post.dispose(); } catch { /* ignore */ } this.post = null; }
     this.renderer.dispose();
+    for (const root of [this._screenRoot, this._hudRoot, this._overlayRoot, this._errorEl]) root?.remove();
+    this.entries = [];
+    this.replayFrames = [];
+    this.replayRecorder = this.replayPlayer = this.director = null;
   }
 
   // ----------------------------------------------------------- scene utils
@@ -850,14 +970,14 @@ export class Game {
     const mats = new Set();
     const texs = new Set();
     root.traverse((o) => {
-      if (o.geometry && !geos.has(o.geometry)) { geos.add(o.geometry); o.geometry.dispose(); }
+      if (o.geometry && !o.userData?.__sharedGeometry && !isShared(o.geometry) && !geos.has(o.geometry)) { geos.add(o.geometry); o.geometry.dispose(); }
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
       const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const m of list) {
-        if (mats.has(m)) continue;
+        if (!m || isShared(m) || mats.has(m)) continue;
         mats.add(m);
         for (const v of Object.values(m)) {
-          if (v && v.isTexture && !texs.has(v)) { texs.add(v); v.dispose(); }
+          if (v && v.isTexture && !isShared(v) && !texs.has(v)) { texs.add(v); v.dispose(); }
         }
         m.dispose();
       }
@@ -892,7 +1012,7 @@ export class Game {
         try { owner.dispose(); } catch (e) { console.warn('[web-ac] dispose failed', e); }
       }
     }
-    if (this.scene.background && this.scene.background.isTexture) {
+    if (this.scene.background && this.scene.background.isTexture && !isShared(this.scene.background)) {
       this.scene.background.dispose();
     }
     this._disposeObject(this.scene);
@@ -952,26 +1072,28 @@ export class Game {
     ground.receiveShadow = true;
     this.scene.add(ground);
     const carDef = CARS[0];
+    this._previewCarDef = carDef;
+    this._previewColor = carDef.colors?.[0];
     this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0], { quality: this._builderQuality('medium') });
     this.scene.add(this.menuCar);
     this.menuCarState = { x: 0, z: 0, heading: 0.6, steeringAngle: 0, wheelSpin: [0, 0, 0, 0], speedKmh: 0, rpm: carDef.idleRpm || 900, gear: 0 };
     this.track = null;
   }
 
-  _buildMenuScene() {
-    const trackDef = TRACKS[0];
-    const carDef = CARS[Math.min(1, CARS.length - 1)] || CARS[0];
+  _buildMenuScene(trackDef = TRACKS[0], carDef = CARS[1] || CARS[0], color = carDef.colors?.[0]) {
+    this._previewCarDef = carDef;
+    this._previewColor = color;
     this._menuBackdrop = true;
     this._newScene('dusk', 'clear');
     this.trackDef = trackDef;
     // Backdrop only: build the menu circuit at low — full scenery+grass
     // behind menu panels was the menu fps killer (4fps headless).
-    this.track = buildTrack(trackDef, this.scene, { quality: 'low' });
+    this._buildTrack(trackDef, 'low');
     try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: 'low' }); } catch (e) { this.scenery = null; }
     const pose = this._startPose();
-    this.menuCar = buildCarMesh(carDef, carDef.colors && carDef.colors[0], { quality: this._builderQuality('medium') });
+    this.menuCar = buildCarMesh(carDef, color, { quality: this._builderQuality('medium') });
     this.menuCarState = {
-      x: pose.x, z: pose.z, heading: pose.heading, steeringAngle: 0,
+      x: pose.x, y: pose.y || 0, grade: pose.grade || 0, z: pose.z, heading: pose.heading, steeringAngle: 0,
       wheelSpin: [0, 0, 0, 0], speedKmh: 0, rpm: carDef.idleRpm || 900, gear: 0,
       slipAngleF: 0, slipAngleR: 0, gLat: 0, gLong: 0,
     };
@@ -980,6 +1102,12 @@ export class Game {
     this._setHeadlights(this.menuCar, true);
     this.entries = [];
     this.director = null;
+  }
+
+  _buildTrack(trackDef, quality) {
+    const idealLine = Boolean(this.settings.assists?.idealLine);
+    this.track = buildTrack(trackDef, this.scene, { quality, idealLine });
+    this.track?.setIdealLineVisible?.(idealLine);
   }
 
   _startPose() {
@@ -1049,6 +1177,9 @@ export class Game {
   // ------------------------------------------------------------ navigation
 
   toMenu() {
+    if (!this._playingSavedReplay && this.entries.length > 0 && this.replayFrames.length > 1) {
+      this._lastSessionReplay = this.getSerializableReplay();
+    }
     this._raceToken++;
     this._stopRaceAudio();
     this._unmountHud();
@@ -1244,7 +1375,7 @@ export class Game {
       timeOfDay: ['dawn', 'noon', 'dusk', 'night'].includes(config.timeOfDay) ? config.timeOfDay : 'noon',
       weather: ({ cloudy: 'overcast', lightRain: 'rain', heavyRain: 'rain', storm: 'rain' })[config.weather] || (['clear', 'overcast', 'rain', 'fog'].includes(config.weather) ? config.weather : 'clear'),
       playerName: config.playerName || this.settings.playerName || 'You',
-      gridPosition: config.gridPosition, // optional 0-based slot for the player
+      gridPosition: Number.isFinite(config.gridPosition) ? config.gridPosition : undefined, // optional 0-based slot for the player
       // Round2 car setup (nested screen shape or flat physics shape) +
       // queued pit plan; carried through restart/nextSession spreads.
       setup: (config.setup && typeof config.setup === 'object') ? config.setup : undefined,
@@ -1328,12 +1459,15 @@ export class Game {
   }
 
   _buildRace(cfg) {
+    this._lastSessionReplay = null;
+    this._playingSavedReplay = false;
+    this._replayMarkersCache = null;
     const carDef = CARS.find((c) => c.id === cfg.carId) || CARS[0];
     const trackDef = TRACKS.find((t) => t.id === cfg.trackId) || TRACKS[0];
     this.trackDef = trackDef;
     this._menuBackdrop = false;
     this._newScene(cfg.timeOfDay, cfg.weather, true);
-    this.track = buildTrack(trackDef, this.scene, { quality: this._builderQuality() });
+    this._buildTrack(trackDef, this._builderQuality());
     try { this.scenery = buildScenery(trackDef, this.track, this.scene, { quality: this.settings.quality || 'high' }); }
     catch (e) { console.warn('[web-ac] scenery failed', e); this.scenery = null; }
     try {
@@ -1396,13 +1530,7 @@ export class Game {
     }
     this._dragSlots = cfg.mode === 'drag' ? slotOrder.map(slot => slots[slot]) : null;
 
-    const assists = {
-      abs: !!(this.settings.assists && this.settings.assists.abs),
-      tc: !!(this.settings.assists && this.settings.assists.tc),
-      autoGear: !!(this.settings.assists && this.settings.assists.autoGear),
-      stability: (this.settings.assists && typeof this.settings.assists.stability === 'number')
-        ? this.settings.assists.stability : 0,
-    };
+    const assists = { ...(this.settings.assists || {}) };
     // Environment owns the exact decision (clock sun elevation + preset
     // rain/fog murk, set in _newScene above); coarse cfg is only a fallback
     // if environment construction failed. Fixes e.g. clear 18:00 (low sun)
@@ -1433,7 +1561,7 @@ export class Game {
       // it off at low for AI cars; low users had NO cockpit — rev9 blocker).
       const mesh = buildCarMesh(def, color, { quality: this._builderQuality(), cockpit: isPlayer });
       this.scene.add(mesh);
-      syncCarMesh(mesh, vehicle.state, 0);
+      syncCarMesh(mesh, vehicle.state, 0, isPlayer ? this.settings.video : undefined);
       this._setHeadlights(mesh, headlightsOn);
       // AC variation: strength − U(0, variation), floored at Sean's harder
       // 88% grid minimum (81c66f3) so the field stays near-limit even when
@@ -1541,7 +1669,7 @@ export class Game {
     this.replayRecorder = null;
     this.replayPlayer = null;
     try {
-      this.replayRecorder = new ReplayRecorder();
+      this.replayRecorder = new ReplayRecorder({ circular: true });
       callFirst(this.replayRecorder, ['reset', 'clear', 'start'], []);
     } catch (e) { this._disable('replayRecorder', e); }
 
@@ -1590,6 +1718,7 @@ export class Game {
     this._accumulator = 0;
     this._stepCount = 0;
     this._lastSeenLap = 1;
+    this._directorLap = null;
     this._lapStartRaceTime = 0;
     // Director owns race lights, drag staging and immediate score-mode starts.
     // Practice, qualifying and time trial have no lights —
@@ -1825,7 +1954,7 @@ export class Game {
     p.vehicle.reset(pose.x, pose.z, pose.heading || 0, { y: pose.y, grade: pose.grade });
     this._setStateElevation(p.vehicle.state, pose);
     this._refreshEntryCaches(); // in case reset ever swaps the state object
-    syncCarMesh(p.mesh, p.vehicle.state, 0);
+    syncCarMesh(p.mesh, p.vehicle.state, 0, this.settings.video);
     callFirst(this.director, ['onBackToPits', 'onPitStop', 'resetEntry'], [this.playerIndex]);
     this._hidePause();
     this._accumulator = 0;
@@ -2148,12 +2277,20 @@ export class Game {
       vehicle.setFuel(clamp(flat.fuelL / tank, 0, 1));
       if (Number.isFinite(flat.brakeBias)) vehicle.brakeBiasF = clamp(flat.brakeBias / 100, 0.4, 0.8);
     }
-    // TC/ABS levels -> boolean assists (settings autoGear/stability kept).
+    // TC/ABS levels -> assists, respecting global session policy ('off'/'factory'/'on').
     if (phys && typeof phys.assistsFromSetup === 'function'
       && typeof vehicle.setAssists === 'function') {
       try {
         const a = phys.assistsFromSetup(flat, vehicle.assists || {});
-        vehicle.setAssists({ tc: a.tc, abs: a.abs });
+        const globalAssists = this.settings?.assists || {};
+        const setupMode = (mode, enabled) => {
+          if (!enabled || mode === 'off') return 'off';
+          return mode === 'factory' ? 'factory' : 'on';
+        };
+        vehicle.setAssists({
+          tcMode: setupMode(globalAssists.tcMode, a.tc),
+          absMode: setupMode(globalAssists.absMode, a.abs),
+        });
       } catch (e) { /* assists stay as set */ }
     }
     vehicle.setup = flat;
@@ -2186,7 +2323,9 @@ export class Game {
     if (this.isRacing) this.pause();
     this._setupReturn = this.state === 'paused' ? 'paused' : this.state;
     this._hidePause();
+    const token = this._raceToken;
     const { ui } = await this._loadSetupModules();
+    if (this._destroyed || token !== this._raceToken || !this._overlayRoot?.isConnected) return false;
     // Esc/resume during the lazy load must not leave setup over a live race.
     if (this._setupReturn === 'paused' && this.isRacing) {
       this.pause();
@@ -2373,6 +2512,10 @@ export class Game {
   _onDirectorEvent(ev) {
     if (!ev || typeof ev !== 'object') return;
     const isPlayer = ev.index === undefined || ev.index === this.playerIndex;
+    if (isPlayer && ev.type === 'lap') {
+      this._directorLap = ev.lap;
+      ev = { ...ev, lapTime: ev.lapTimeMs, info: this._lapInfo() };
+    }
     this._emit(ev.type || 'director', ev);
     if (!isPlayer) return;
     const limit = Number(this.director?.pitSpeedKmh) || 80;
@@ -2459,12 +2602,22 @@ export class Game {
     this._hudForce = true;
   }
 
+  _clearPhotoActions() {
+    delete this._pendingActions.pause;
+    delete this._pendingActions.photo;
+    for (const action of ['pause', 'photo']) {
+      while (this.input?.consume?.(action)) { /* drain queued presses */ }
+    }
+  }
+
   togglePhoto(force) {
     const want = force !== undefined ? !!force : !this.photoActive;
     if (want === this.photoActive) return;
     if (want) {
       if (!this.isRacing && this.state !== 'paused' && this.state !== 'replay') return;
-      this.photoReturnState = this.state === 'paused' ? (this.pausedFrom || 'race') : this.state;
+      this._photoEnteredFromPause = this.state === 'paused';
+      this.photoState = { ...this.photoState, keepPaused: this._photoEnteredFromPause };
+      this.photoReturnState = this.state;
       this.photoActive = true;
       this._hidePause();
       // Photo UI drives game.camera directly; expose scene/renderer on game.
@@ -2472,10 +2625,17 @@ export class Game {
       this._emit('photoMode', { on: true });
     } else {
       this.photoActive = false;
+      this._clearPhotoActions();
+      this._photoClosedAt = performance.now();
       this._hidePause();
       this._unmountOverlay('_photoHandle');
       this._accumulator = 0;
-      if (this.state === 'paused') this._setState(this.photoReturnState || 'race');
+      if (this._photoEnteredFromPause) {
+        this._photoEnteredFromPause = false;
+        this._setState('paused');
+        this._pausedRendered = false;
+        this._showPause();
+      } else if (this.state === 'paused') this._setState(this.photoReturnState || 'race');
       this._emit('photoMode', { on: false });
     }
   }
@@ -2627,6 +2787,8 @@ export class Game {
     try {
       const old = this.menuCar;
       this.menuCar = buildCarMesh(def, color || (def.colors && def.colors[0]), { quality: this._builderQuality('medium') });
+      this._previewCarDef = def;
+      this._previewColor = color || def.colors?.[0];
       this.scene.add(this.menuCar);
       if (old.parent) old.parent.remove(old);
       this._disposeObject(old); // was leaking GPU resources per preview
@@ -2636,10 +2798,26 @@ export class Game {
     } catch (e) { console.warn('[web-ac] previewCar failed', e); }
   }
 
-  previewTrack(trackId) { this._previewTrackId = trackId; }
+  previewTrack(trackId) {
+    const canPreview = () => this.state === 'menu' || this.state === 'select';
+    if (!canPreview()) return;
+    clearTimeout(this._previewTimer);
+    const token = ++this._previewToken;
+    const raceToken = this._raceToken;
+    const def = TRACKS.find((track) => track.id === trackId);
+    if (!def || (this.track && this.trackDef?.id === def.id)) return;
+    this._previewTimer = setTimeout(() => {
+      if (token !== this._previewToken || raceToken !== this._raceToken || !canPreview()) return;
+      try { this._buildMenuScene(def, this._previewCarDef, this._previewColor); }
+      catch (err) {
+        console.warn('[web-ac] track preview failed', err);
+        this._buildFallbackScene();
+      }
+    }, 120);
+  }
   openPhoto() { this.togglePhoto(true); }
   exitPhoto() { this.togglePhoto(false); }
-  renderOnce() { try { this.renderer.render(this.scene, this.camera); } catch (e) { /* noop */ } }
+  renderOnce() { try { this._renderView(); } catch (e) { /* noop */ } }
 
   _lapInfo() {
     const totalLaps = this.config ? this.config.laps : 0;
@@ -2662,27 +2840,193 @@ export class Game {
 
   // ---------------------------------------------------------------- replay
 
+  focusCar(index) {
+    const n = this.entries.length;
+    if (!n) return null;
+    const i = Number.isFinite(index) ? Math.trunc(index) : this.playerIndex;
+    this._replayFocusIndex = ((i % n) + n) % n;
+    const entry = this.entries[this._replayFocusIndex];
+    callFirst(this.replayPlayer, ['focusCar'], [this._replayFocusIndex]);
+    if (this.state === 'replay' && this.audio.ready && this.audio.engine) {
+      callFirst(this.audio.engine, ['start'], [entry.carDef]);
+    }
+    this.cameraRig?.setCarClass?.(entry.carDef?.class);
+    this._replayUiAcc = 1;
+    return { index: this._replayFocusIndex, name: entry.name };
+  }
+
+  getReplayLapMarkers() {
+    const frames = this.replayFrames;
+    const len = frames.length;
+    const player = this.replayPlayer;
+    const focus = this._replayFocusIndex ?? this.playerIndex;
+    const cache = this._replayMarkersCache;
+    if (cache && cache.frames === frames && cache.len === len
+      && cache.player === player && cache.focus === focus) return cache.times;
+    const markers = [this.replayRecorder?.getMarkers?.(), this.replayRecorder?.markers,
+      this.replayPlayer?.markers].find((list) => Array.isArray(list) && list.length) || [];
+    const times = markers.filter((m) => (!m?.type || m.type === 'lap')
+      && (m?.car == null || m.car === focus))
+      .map((m) => m?.t ?? m).filter((t) => Number.isFinite(t) && t >= 0);
+    if (!times.length) {
+      let previous;
+      for (const frame of this.replayFrames) {
+        const state = frame.states?.[focus];
+        const lap = state?.lap ?? state?.currentLap ?? frame.lap;
+        if (!Number.isFinite(lap)) continue;
+        if (lap > previous) times.push(frame.t - this.replayFrames[0].t);
+        previous = lap;
+      }
+    }
+    const sorted = [...new Set(times)].sort((a, b) => a - b);
+    this._replayMarkersCache = { frames, len, player, focus, times: sorted };
+    return sorted;
+  }
+
+  getSerializableReplay() {
+    if (!this.entries.length || !this.replayFrames.length) return null;
+    const car = this.player.carDef;
+    const entries = this.entries.map(({ name, carDef, color, isPlayer }) =>
+      ({ name, carId: carDef.id, color, isPlayer }));
+    // Export the retained game buffer even when the recorder has hit its cap.
+    const origin = this.replayFrames[0].t;
+    const frames = this.replayFrames.map((frame) => ({
+      t: Number((frame.t - origin).toFixed(4)),
+      cars: frame.cars ?? frame.states.map(compactReplayCar),
+    }));
+    return {
+      version: 1, savedAt: new Date().toISOString(),
+      trackId: this.trackDef.id, trackName: this.trackDef.name,
+      carId: car.id, carName: car.name, mode: this.config?.mode || 'race',
+      duration: frames[frames.length - 1].t, carCount: entries.length, entries,
+      markers: this.getReplayLapMarkers(), frames,
+    };
+  }
+
+  async loadSavedReplay(data) {
+    if (!Array.isArray(data?.frames) || data.frames.length < 2 || data.frames.length > REPLAY_MAX_FRAMES
+      || (data.version != null && data.version !== 1)) return false;
+    if (data.trackId != null && !TRACKS.some((t) => t.id === data.trackId)) return false;
+    const first = data.frames[0];
+    const last = data.frames[data.frames.length - 1];
+    if (!Number.isFinite(first?.t) || !Number.isFinite(last?.t) || last.t - first.t <= 1e-3) return false;
+    const compact = 'cars' in first;
+    const count = (compact ? first.cars : first.states)?.length;
+    if (!count || count > REPLAY_MAX_CARS) return false;
+    let prevRounded = -Infinity;
+    for (const frame of data.frames) {
+      if (!Number.isFinite(frame?.t) || ('cars' in frame) !== compact || ('states' in frame) === compact) return false;
+      const t = Number((frame.t - first.t).toFixed(4));
+      if (!Number.isFinite(t) || t <= prevRounded) return false;
+      prevRounded = t;
+      const cars = compact ? frame.cars : frame.states;
+      if (!Array.isArray(cars) || cars.length !== count) return false;
+      for (const car of cars) {
+        if (compact) {
+          if (!Array.isArray(car) || car.length < 3) return false;
+          for (const value of car) if (!Number.isFinite(value)) return false;
+        } else {
+          if (!car || typeof car !== 'object' || Array.isArray(car)) return false;
+          const proto = Object.getPrototypeOf(car);
+          if (proto !== Object.prototype && proto !== null) return false;
+          if (!Number.isFinite(car.x) || !Number.isFinite(car.z) || !Number.isFinite(car.heading)) return false;
+        }
+      }
+    }
+    if (prevRounded <= 1e-3) return false;
+    const meta = Array.isArray(data.entries) ? data.entries.slice(0, count) : [];
+    const playerIndex = Math.max(0, meta.findIndex((e) => e?.isPlayer === true));
+    const markers = Array.isArray(data.markers) ? data.markers.map((m) =>
+      typeof m === 'number' ? { t: m, type: 'lap', car: playerIndex } : m) : [];
+    const token = ++this._raceToken;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    if (token !== this._raceToken) return false;
+    try {
+      const player = new ReplayPlayer({ frames: data.frames, markers });
+      player.focusCar?.(playerIndex);
+      const states = player.sample(0);
+      if (states.length !== count) return false;
+      this._setState('loading');
+      this._unmountScreen();
+      this._unmountHud();
+      this._unmountOverlay('_photoHandle');
+      this._unmountOverlay('_replayHandle');
+      this._hidePause();
+      this._closeSetupOverlay();
+      this._stopRaceAudio();
+      this._stopMusic();
+      this.photoActive = false;
+      this.director = null;
+      this._menuBackdrop = false;
+      this.config = this._normalizeConfig({
+        trackId: data.trackId, carId: meta[playerIndex]?.carId ?? data.carId,
+        mode: data.mode, opponents: count - 1,
+      });
+      this.trackDef = TRACKS.find((t) => t.id === this.config.trackId) || TRACKS[0];
+      this._newScene('noon', 'clear');
+      const quality = this._builderQuality();
+      this._buildTrack(this.trackDef, quality);
+      try { this.scenery = buildScenery(this.trackDef, this.track, this.scene, { quality }); }
+      catch (err) { console.warn('[web-ac] replay scenery failed', err); }
+      this.playerIndex = playerIndex;
+      this.entries = states.map((state, index) => {
+        const info = meta[index];
+        const isPlayer = index === playerIndex;
+        const carDef = CARS.find((c) => c.id === (info?.carId ?? data.carId)) || CARS[0];
+        const color = typeof info?.color === 'string' && /^#[0-9a-f]{6}$/i.test(info.color)
+          ? info.color : carDef.colors?.[0];
+        const name = typeof info?.name === 'string' ? info.name.slice(0, 64) : (isPlayer ? 'You' : 'Car ' + (index + 1));
+        const mesh = buildCarMesh(carDef, color, { quality, cockpit: isPlayer });
+        this.scene.add(mesh);
+        syncCarMesh(mesh, state, 0, isPlayer ? this.settings.video : undefined);
+        return { index, name, isPlayer, carDef, color, mesh, vehicle: { state } };
+      });
+      this._refreshEntryCaches();
+      this.cameraRig?.setCarClass?.(this.player.carDef.class);
+      this.cameraRig?.reset?.(this.playerState);
+      this.replayRecorder = null;
+      this.replayFrames = player.toJSON?.().frames ?? data.frames.map((frame) => ({
+        t: Number((frame.t - first.t).toFixed(4)),
+        cars: (frame.cars ?? frame.states).map(compactReplayCar),
+      }));
+      this._replayReturnState = 'menu';
+      return this._beginReplay(player);
+    } catch (err) {
+      if (token === this._raceToken) {
+        this.toMenu();
+        this.showError(err, 'Failed to load replay');
+      }
+      return false;
+    }
+  }
+
   hasReplay() {
-    return Boolean(Array.isArray(this.replayFrames) && this.replayFrames.length > 1
-      && Array.isArray(this.entries) && this.entries.length > 0);
+    return Boolean((Array.isArray(this.replayFrames) && this.replayFrames.length > 1
+      && Array.isArray(this.entries) && this.entries.length > 0) || this._lastSessionReplay);
   }
 
   startReplay() {
-    if (!this.hasReplay()) {
-      // Pause menu unmounts itself before calling us; restore it.
-      if (this.state === 'paused') this._showPause();
-      return false;
+    if (this.entries.length && this.replayFrames.length > 1) {
+      this._replayReturnState = this.state;
+      return this._beginReplay();
     }
-    this._replayReturnState = this.state;
+    if (this._lastSessionReplay) return this.loadSavedReplay(this._lastSessionReplay);
+    if (this.state === 'paused') this._showPause();
+    return false;
+  }
+
+  _beginReplay(savedPlayer = null) {
+    this._replayFocusIndex = null;
+    this._playingSavedReplay = Boolean(savedPlayer);
     this._hidePause();
     this._unmountScreen();
     this._unmountHud();
-    this.replay.t = 0;
-    this.replay.duration = this.replayFrames[this.replayFrames.length - 1].t;
-    this.replay.playing = true;
-    this.replay.speed = 1;
+    const frames = this.replayFrames;
+    const duration = savedPlayer?.duration ?? (frames[frames.length - 1].t - frames[0].t);
+    this.replay = { t: 0, duration, playing: true, speed: 1 };
     try {
-      this.replayPlayer = new ReplayPlayer(this.replayRecorder || this.replayFrames);
+      this.replayPlayer = savedPlayer ?? new ReplayPlayer(this.replayRecorder || this.replayFrames);
+      this.replayPlayer.focusCar?.(this.playerIndex);
       callFirst(this.replayPlayer, ['play', 'start', 'reset'], []);
     } catch (e) { this._disable('replayPlayer', e); this.replayPlayer = null; }
     if (this.ghostMesh) this.ghostMesh.visible = false;
@@ -2702,8 +3046,16 @@ export class Game {
     this._unmountOverlay('_replayHandle');
     callFirst(this.replayPlayer, ['stop', 'pause'], []);
     callFirst(this.audio.engine, ['stop'], []);
-    if (this._replayReturnState === 'paused') {
-      for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, 0);
+    this.replay.playing = false;
+    this._replayFocusIndex = null;
+    this.cameraRig?.setCarClass?.(this.player?.carDef?.class);
+    const returnState = this._replayReturnState || 'menu';
+    if (returnState === 'menu') {
+      this.replayFrames = [];
+      this.replayPlayer = null;
+      this.toMenu();
+    } else if (returnState === 'paused') {
+      for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, 0, e.isPlayer ? this.settings.video : undefined);
       callFirst(this.cameraRig, ['reset'], [this.playerState]);
       this._accumulator = 0;
       this._pausedRendered = false;
@@ -2712,24 +3064,55 @@ export class Game {
       this._showPause();
     } else {
       this._setState('results');
+      this._resultsSynced = false;
+      for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, 0, e.isPlayer ? this.settings.video : undefined);
+      this.applyQuality();
       this._mountScreen('results', resultsUI, this._resultsData());
     }
+    this._playingSavedReplay = false;
     this._replayReturnState = null;
     this._emit('replayEnd', this);
   }
 
-  toggleReplayPlay() { this.replay.playing = !this.replay.playing; return this.replay.playing; }
-  pauseReplay() { this.replay.playing = false; }
-  playReplay() { this.replay.playing = true; }
+  toggleReplayPlay() {
+    if (this.replay.playing) this.pauseReplay();
+    else this.playReplay();
+    return this.replay.playing;
+  }
+  pauseReplay() {
+    this.replay.playing = false;
+    callFirst(this.replayPlayer, ['pause'], []);
+  }
+  playReplay() {
+    const dur = this.replay.duration || 0;
+    if (this.replay.speed < 0 && this.replay.t <= 0 && dur > 0) {
+      this.replay.t = dur;
+      callFirst(this.replayPlayer, ['seek'], [dur]);
+    } else if (this.replay.speed > 0 && this.replay.t >= dur && dur > 0) {
+      this.replay.t = 0;
+      callFirst(this.replayPlayer, ['seek'], [0]);
+    }
+    this.replay.playing = true;
+    callFirst(this.replayPlayer, ['play'], []);
+  }
   seekReplay(t) {
     this.replay.t = clamp(t || 0, 0, this.replay.duration || 0);
     callFirst(this.replayPlayer, ['seek'], [this.replay.t]);
   }
-  setReplaySpeed(s) { this.replay.speed = clamp(s || 1, 0.1, 4); }
+  setReplaySpeed(s) {
+    const n = Number(s);
+    if (!Number.isFinite(n) || n === 0) return this.replay.speed;
+    const sign = n < 0 ? -1 : 1;
+    this.replay.speed = sign * clamp(Math.abs(n), 0.1, 5);
+    callFirst(this.replayPlayer, ['setSpeed'], [this.replay.speed]);
+    return this.replay.speed;
+  }
 
   _replayStatesAt(t) {
     const frames = this.replayFrames;
     if (!frames.length) return null;
+    // The rolling race buffer keeps absolute timestamps. UI time starts at zero.
+    t += frames[0].t;
     if (t <= frames[0].t) return frames[0].states;
     const last = frames[frames.length - 1];
     if (t >= last.t) return last.states;
@@ -2773,9 +3156,10 @@ export class Game {
 
   setCamera(mode) {
     if (!CAMERA_MODES.includes(mode)) return this.cameraMode;
+    const previous = this.cameraMode;
     this.cameraMode = mode;
     callFirst(this.cameraRig, ['setMode'], [mode]);
-    this._emit('cameraChange', { mode });
+    this._emit('cameraChange', { mode, previous });
     return mode;
   }
 
@@ -2812,7 +3196,7 @@ export class Game {
     }
     p.vehicle.reset(pose.x, pose.z, pose.heading, { y: pose.y, grade: pose.grade });
     this._setStateElevation(p.vehicle.state, pose);
-    syncCarMesh(p.mesh, p.vehicle.state, 0);
+    syncCarMesh(p.mesh, p.vehicle.state, 0, this.settings.video);
     this._setMessage('Back on track', 1.5);
     this._sfx('reset');
     this._emit('carReset', { pose });
@@ -2841,8 +3225,9 @@ export class Game {
   }
 
   _handleActions() {
+    if (performance.now() - (this._photoClosedAt || 0) < 250) this._clearPhotoActions();
     if (this._actionPressed('mute')) {
-      this.audio.muted = !this.audio.muted;
+      this.settings.muted = this.audio.muted = !this.audio.muted;
       this._applyVolumes();
       this._setMessage(this.audio.muted ? 'Muted' : 'Sound on', 1.2);
     }
@@ -2890,6 +3275,7 @@ export class Game {
 
   _frame(dt) {
     this._handleActions();
+    if (this.photoActive && typeof this._photoHandle?.update === 'function') this._photoHandle.update(dt);
     if (this.messageT > 0) {
       this.messageT -= dt;
       if (this.messageT <= 0) this.message = '';
@@ -2932,19 +3318,7 @@ export class Game {
         this.wet.update(this.camera, wetness);
       } catch (e) { this._disable('wet', e); this.wet = null; }
     }
-    const menuish = this.state === 'menu' || this.state === 'select'
-      || this.state === 'settings' || this.state === 'results';
-    if (this.post && this.post.enabled && !menuish) {
-      try {
-        this.post.render(this.scene, this.camera, { dt, environment: this.environment });
-      } catch (e) {
-        this._disable('postfx', e);
-        this.renderer.setRenderTarget(null);
-        this.renderer.render(this.scene, this.camera);
-      }
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    this._renderView(dt);
     // Virtual mirror (cameras.js renderMirror, F11/V): strip blit after
     // the main/post pass. Gated to driving states so a stale rig state
     // never draws over menus; the rig itself no-ops when off/tv/orbit.
@@ -2957,20 +3331,48 @@ export class Game {
     if (this.state === 'paused') this._pausedRendered = true;
   }
 
+  _syncPostSize(w, h, pr) {
+    const size = this._postSize;
+    if (size?.w === w && size.h === h && size.pr === pr) return;
+    this.post.setSize(w, h, pr);
+    this._postSize = { w, h, pr };
+  }
+
+  _renderView(dt = 0) {
+    const menuish = this.state === 'menu' || this.state === 'select'
+      || this.state === 'settings' || this.state === 'results';
+    if (this.post && this.post.enabled && !menuish) {
+      try {
+        const size = this.renderer.getSize?.(this._viewSize ??= new THREE.Vector2());
+        const w = size?.x ?? this._sizeCache.w;
+        const h = size?.y ?? this._sizeCache.h;
+        this._syncPostSize(w, h, this.renderer.getPixelRatio?.() ?? 1);
+        this.post.render(this.scene, this.camera, { dt, environment: this.environment });
+      } catch (e) {
+        this._disable('postfx', e);
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.scene, this.camera);
+      }
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   _updateMenuBackdrop(dt) {
     if (!this.menuCar || !this.menuCarState) return;
     const s = this.menuCarState;
     s.steeringAngle = Math.sin(performance.now() / 2400) * 0.18;
     syncCarMesh(this.menuCar, s, dt);
     this.menuAngle += dt * 0.14;
+    const y = s.y || 0;
     const r = 9.5;
     this.camera.position.set(
       s.x + Math.sin(this.menuAngle) * r,
-      2.6 + Math.sin(this.menuAngle * 0.7) * 0.5,
+      y + 2.6 + Math.sin(this.menuAngle * 0.7) * 0.5,
       s.z + Math.cos(this.menuAngle) * r,
     );
-    this.camera.lookAt(s.x, 0.7, s.z);
-    this._focus.set(s.x, 0, s.z);
+    this.camera.lookAt(s.x, y + 0.7, s.z);
+    this._focus.set(s.x, y, s.z);
     if (this.audio.ready && this.audio.ambient && !this._disabled.has('ambient')) {
       try { this.audio.ambient.update(MENU_AMBIENT_STATE, 'clear'); } catch (e) { this._disable('ambient', e); }
     }
@@ -2989,7 +3391,7 @@ export class Game {
     this._focus.set(ps.x, ps.y || 0, ps.z);
     if (!this._resultsSynced) {
       this._resultsSynced = true;
-      for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt);
+      for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt, e.isPlayer ? this.settings.video : undefined);
     }
   }
 
@@ -3057,6 +3459,11 @@ export class Game {
     const weatherGrip = (this.environment && Number.isFinite(this.environment.gripFactor))
       ? this.environment.gripFactor
       : (WEATHER_GRIP[this.config ? this.config.weather : 'clear'] || 1);
+    const wetness = Number.isFinite(this.environment?.wetness)
+      ? clamp(this.environment.wetness, 0, 1)
+      : ({ rain: 0.88, heavyRain: 1, storm: 1, lightRain: 0.45 }[this.environment?.weather || this.config?.weather] || 0);
+    out.wetness = wetness;
+    out.gripAuthoritative = true;
     if (!surf) {
       out.surface = 'asphalt'; out.grip = weatherGrip;
       out.progress = 0; out.lateral = 0; out.heading = 0;
@@ -3091,7 +3498,7 @@ export class Game {
     if (steps >= MAX_STEPS_PER_FRAME) this._accumulator = 0; // drop backlog, stay real-time
 
     const states = this._states;
-    for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt);
+    for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt, e.isPlayer ? this.settings.video : undefined);
     this._updateGhostMesh();
 
     if (this.skidmarks && !this._disabled.has('skidmarks')) {
@@ -3105,7 +3512,7 @@ export class Game {
     // Camera (+ look-back flip around the player).
     const ps = this.playerState;
     if (ps) {
-      // Rig owns look-back (eased flip per mode); no mirror hack here or
+      // Rig owns look-back (eased flip per mode); no mirror flip here or
       // the two flips cancel.
       if (this.cameraRig && typeof this.cameraRig.setLookBack === 'function') {
         this.cameraRig.setLookBack(!!this._playerInput.lookBack && this.cameraMode !== 'tv');
@@ -3230,7 +3637,7 @@ export class Game {
           this._surfaceAt(slot.x, slot.z, this._surfaces[e.index]);
           e.ai?.reset?.();
           copyInput(this._aiInputs[e.index], NEUTRAL_INPUT);
-          syncCarMesh(e.mesh, e.vehicle.state, 0);
+          syncCarMesh(e.mesh, e.vehicle.state, 0, e.isPlayer ? this.settings.video : undefined);
         }
         this._refreshEntryCaches();
         this.director.nextRound();
@@ -3275,6 +3682,7 @@ export class Game {
     // Replay recording at 10 Hz.
     if (this._stepCount % 12 === 0) {
       const snapshots = states.map(snapshotState);
+      snapshots[this.playerIndex].lap = this._lastSeenLap;
       this.replayFrames.push({ t: this.raceTime, states: snapshots });
       if (this.replayFrames.length > 18000) this.replayFrames.splice(0, this.replayFrames.length - 18000);
       if (this.replayRecorder && !this._disabled.has('replayRecorder')) {
@@ -3303,7 +3711,9 @@ export class Game {
       this._lastSeenLap = lap;
       this._lapStartRaceTime = this.raceTime;
       const last = typeof info.lastLapTime === 'number' ? info.lastLapTime : null;
-      this._emit('lap', { lap: completedLap, lapTime: last, info });
+      if (this._directorLap !== completedLap) {
+        this._emit('lap', { lap: completedLap, lapTime: last, lapTimeMs: last, info });
+      }
       this._sfx('lap');
       if (this.config && lap === this.config.laps && this.config.laps < 999) {
         this._setMessage('Final lap', 2.5);
@@ -3395,6 +3805,9 @@ export class Game {
       pos.name = e.name;
     }
     d.state = this.playerState || {};
+    d.settings = this.settings;
+    d.f9Mode = this._f9Mode || 0;
+    d.tabLeaderboard = Boolean(this._tabHeld && this.isRacing);
     d.phase = this.state;
     d.gameState = this.state;
     d.carDef = this.player ? this.player.carDef : null;
@@ -3467,18 +3880,31 @@ export class Game {
   _updateReplay(dt) {
     if (this.replay.playing) {
       this.replay.t += dt * this.replay.speed;
-      if (this.replay.t >= this.replay.duration) {
+      if (this.replay.speed >= 0 && this.replay.t >= this.replay.duration) {
         this.replay.t = this.replay.duration;
+        this.replay.playing = false;
+      } else if (this.replay.speed < 0 && this.replay.t <= 0) {
+        this.replay.t = 0;
         this.replay.playing = false;
       }
     }
-    callFirst(this.replayPlayer, ['update'], [dt]); // player applies speed itself; game t is authoritative
-    const states = this._replayStatesAt(this.replay.t);
+    callFirst(this.replayPlayer, ['seek'], [this.replay.t]);
+    if (!this.replay.playing) {
+      callFirst(this.replayPlayer, ['pause'], []);
+      // ReplayPlayer.seek sets its read-only ended flag. Also support writable players.
+      if (this.replayPlayer && this.replay.speed >= 0 && this.replay.t >= this.replay.duration) {
+        Reflect.set(this.replayPlayer, 'ended', true);
+      }
+    }
+    const replayDt = this.replay.playing ? dt * this.replay.speed : 0;
+    const focusIndex = this._replayFocusIndex ?? this.playerIndex;
+    const states = this._playingSavedReplay && this.replayPlayer
+      ? this.replayPlayer.sample(this.replay.t) : this._replayStatesAt(this.replay.t);
     if (states) {
       this.entries.forEach((e, i) => {
-        if (states[i]) syncCarMesh(e.mesh, states[i], dt);
+        if (states[i]) syncCarMesh(e.mesh, states[i], replayDt, e.isPlayer ? this.settings.video : undefined);
       });
-      const ps = states[this.playerIndex];
+      const ps = states[focusIndex];
       if (ps) {
         callFirst(this.cameraRig, ['update'], [dt, ps, this.track]);
         this._focus.set(ps.x, ps.y || 0, ps.z);
@@ -3486,8 +3912,8 @@ export class Game {
           callFirst(this.audio.engine, ['update'], [ps.rpm || 900, 0.5, 0]);
         }
       }
-      if (this.skidmarks && !this._disabled.has('skidmarks')) {
-        try { this.skidmarks.update(dt, states); } catch (e) { this._disable('skidmarks', e); }
+      if (this.replay.playing && this.replay.speed > 0 && this.skidmarks && !this._disabled.has('skidmarks')) {
+        try { this.skidmarks.update(replayDt, states); } catch (e) { this._disable('skidmarks', e); }
       }
     }
     this._replayUiAcc += dt;
@@ -3497,6 +3923,8 @@ export class Game {
       try {
         if (!this._replayUiData) this._replayUiData = {};
         const d = this._replayUiData;
+        d.focusIndex = focusIndex;
+        d.focusName = this.entries[focusIndex]?.name;
         d.t = this.replay.t;
         d.duration = this.replay.duration;
         d.playing = this.replay.playing;

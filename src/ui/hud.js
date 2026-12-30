@@ -1,6 +1,11 @@
 // WEB-AC HUD (B7-1) — AC-style in-race overlay. DOM/SVG/canvas only, original art.
-// Team modules (minimap / apps / deltaBar / touchControls) are loaded dynamically
-// so the HUD still renders (with small built-in fallbacks) if one is missing.
+// Team modules (minimap / apps / deltaBar) are static ES imports and touch
+// controls load on demand for coarse pointers; built-in fallbacks remain so
+// the HUD still renders if a child module cannot be constructed.
+
+import { Minimap } from './minimap.js';
+import * as appsMod from './apps.js';
+import * as deltaMod from './deltaBar.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -64,6 +69,29 @@ function fmtTaClock(sec) {
   const m = Math.floor(s / 60);
   const r = s - m * 60;
   return m > 0 ? `${m}:${r.toFixed(1).padStart(4, '0')}` : r.toFixed(1);
+}
+function escHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => (
+    c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;'
+      : c === '"' ? '&quot;' : '&#39;'
+  ));
+}
+// Cheap per-frame settings fingerprints: only re-apply child prefs when the
+// relevant fields actually change (zero DOM work on unchanged frames).
+function minimapSettingsSig(settings) {
+  const m = settings && typeof settings === 'object' ? settings.minimap : null;
+  if (!m || typeof m !== 'object') return '';
+  return `${m.size ?? ''}|${m.opacity ?? ''}|${m.rotationMode ?? m.mode ?? ''}|${m.sectorColors ?? ''}`;
+}
+function appsSettingsSig(settings) {
+  if (!settings || typeof settings !== 'object') return '';
+  const gap = settings.video?.timeGap === false ? '0' : '1';
+  const u = settings.general?.uiModules;
+  let mods = '';
+  if (u && typeof u === 'object') {
+    mods = Object.keys(u).sort().map((k) => `${k}:${u[k] ? 1 : 0}`).join(',');
+  }
+  return `${gap}|${mods}`;
 }
 
 const CSS = `
@@ -169,9 +197,9 @@ const CSS = `
   display:flex;justify-content:center;transition:top .18s ease-out}
 /* Flag banner (62px) overlaps delta label at default offset (iter1 shot). */
 .ac-hud.ac-flag-on .ac-delta-slot{top:calc(11vh + 138px)}
-.ac-minimap-slot{position:absolute;right:14px;top:29vh;width:168px;height:168px; /* ACC map right-mid; left column is timing+tower */
+.ac-minimap-slot{position:absolute;right:14px;top:29vh;width:auto;height:auto; /* ACC map right-mid; left column is timing+tower */
   display:flex;align-items:center;justify-content:center}
-.ac-minimap-slot>*{max-width:100%;max-height:100%}
+.ac-minimap-slot>*{flex:none;max-width:none;max-height:none}
 .ac-apps-slot{position:absolute;left:1vw;top:calc(2.2vh + 316px);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 /* Real apps module self-positions fixed right; exact-clone tower is LEFT,
    under timing (panel ends ~327px at 720p; 288 overlapped sector chips).
@@ -317,6 +345,66 @@ const CSS = `
 .ac-touch-slot{position:absolute;inset:0;pointer-events:none}
 .ac-touch-slot>*{pointer-events:auto}
 
+/* ---- AC F9 bottom position stripe (gap to leader / interval ahead) ---- */
+.ac-f9-stripe{position:absolute;left:45vw;bottom:10px;transform:translateX(-50%);
+  width:min(43vw,600px);display:flex;align-items:center;gap:8px;padding:5px 8px 5px 9px;
+  background:linear-gradient(90deg,rgba(8,11,16,.9),rgba(14,18,24,.8));
+  border:1px solid rgba(255,255,255,.15);border-top:2px solid #e10600;border-radius:4px;
+  box-shadow:0 6px 22px rgba(0,0,0,.45);overflow:hidden;pointer-events:none;z-index:32}
+.ac-f9-stripe[hidden]{display:none}
+.ac-f9-pill{flex:none;font-size:10px;font-weight:900;letter-spacing:.13em;text-transform:uppercase;
+  padding:3px 8px;border-radius:2px;background:#e10600;color:#fff;white-space:nowrap}
+.ac-f9-chips{flex:1;min-width:0;display:flex;align-items:stretch;justify-content:space-between;gap:6px}
+.ac-f9-chip{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:3px 7px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:3px;
+  white-space:nowrap}
+.ac-f9-chip.ac-f9-me{background:linear-gradient(100deg,#c00500,#e10600);border-color:#fff;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.25),0 0 10px rgba(225,6,0,.45)}
+.ac-f9-pos{flex:none;min-width:22px;text-align:center;font-size:11px;font-weight:900;font-style:italic;
+  background:#1668dc;color:#fff;border-radius:2px;padding:1px 4px}
+.ac-f9-chip.ac-f9-p1 .ac-f9-pos{background:#ffd400;color:#000}
+.ac-f9-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:800;
+  letter-spacing:.05em;text-transform:uppercase;color:#f2f4f6}
+.ac-f9-val{flex:none;font-size:12px;font-weight:800;color:#ffb02e}
+.ac-f9-chip.ac-f9-me .ac-f9-val{color:#fff}
+.ac-hud.ac-f9-on .ac-hint{bottom:66px}
+
+/* ---- Tab hold: translucent centred full-field classification ---- */
+.ac-tab-board{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);
+  width:min(68vw,860px);max-height:82vh;display:flex;flex-direction:column;
+  background:linear-gradient(160deg,rgba(8,11,16,.91),rgba(10,13,19,.85));
+  border:1px solid rgba(255,255,255,.18);border-radius:6px;
+  box-shadow:0 18px 60px rgba(0,0,0,.65);backdrop-filter:blur(8px);
+  pointer-events:none;overflow:hidden;z-index:34}
+.ac-tab-board[hidden]{display:none}
+.ac-tab-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:9px 16px 7px;background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.1)}
+.ac-tab-title{font-size:14px;font-weight:900;letter-spacing:.18em;text-transform:uppercase;color:#fff}
+.ac-tab-hint{font-size:10px;font-weight:700;letter-spacing:.14em;color:#9aa7b4;text-transform:uppercase}
+.ac-tab-cols,.ac-tb-row{display:grid;
+  grid-template-columns:54px minmax(0,1.55fr) minmax(0,1.15fr) 64px 104px 88px;
+  align-items:center;column-gap:10px;padding:0 16px}
+.ac-tab-cols{padding-top:6px;padding-bottom:5px;font-size:10px;font-weight:800;
+  letter-spacing:.14em;color:#9aa7b4;text-transform:uppercase;
+  border-bottom:1px solid rgba(255,255,255,.12)}
+.ac-tab-cols span:nth-child(n+4),.ac-tb-row span:nth-child(n+4){text-align:right}
+.ac-tab-rows{overflow:hidden}
+.ac-tb-row{min-height:27px;font-size:14px;font-weight:700;color:#e7ecf2;
+  border-bottom:1px solid rgba(255,255,255,.06)}
+.ac-tb-row:nth-child(even){background:rgba(255,255,255,.045)}
+.ac-tb-row.ac-tb-me{background:linear-gradient(90deg,rgba(225,6,0,.42),rgba(225,6,0,.16));
+  color:#fff;box-shadow:inset 3px 0 0 #fff}
+.ac-tb-pos{display:inline-block;width:30px;text-align:center;padding:1px 0;border-radius:2px;
+  background:#1668dc;color:#fff;font-weight:900;font-variant-numeric:tabular-nums}
+.ac-tb-pos.ac-tb-p1{background:#ffd400;color:#000}
+.ac-tb-driver,.ac-tb-car{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-tb-car{color:#b9c3ce;font-weight:600}
+.ac-tb-lap,.ac-tb-best,.ac-tb-gap{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ac-tb-best{color:#dbe4ec}
+.ac-tb-best.ac-tb-fastest{color:#c04dff}
+.ac-tb-gap{color:#ff8c1a}
+.ac-tb-row.ac-tb-me .ac-tb-gap{color:#fff}
+
 /* ---- built-in fallbacks (only if a team module is absent) ---- */
 .ac-fallback-map{background:rgba(10,14,20,.55);border:1px solid rgba(255,255,255,.13);border-radius:6px}
 .ac-fallback-delta{width:280px;padding:7px 12px 9px;text-align:center}
@@ -346,6 +434,7 @@ const CSS = `
   .ac-track-name,.ac-neighbours{display:none}
   .ac-delta-slot{top:auto;bottom:300px;min-width:180px}
   .ac-minimap-slot{left:10px;right:auto;top:auto;bottom:10px;width:112px;height:112px}
+  .ac-minimap-slot>*{max-width:100%;max-height:100%}
   .ac-apps-slot{display:none}
   .ac-speedo{width:min(66vw,348px);min-width:0;padding:4px 10px 8px 4px}
   .ac-leds{margin-left:18px}.ac-led{height:8px}
@@ -420,6 +509,29 @@ const CSS = `
 }
 @media (max-width:560px){
   .ac-mh{top:206px;right:8px;width:min(200px,54vw)} /* below the mobile timing panel */
+}
+@media (max-width:1150px) and (min-width:821px){
+  .ac-f9-stripe{left:calc(1vw + 264px);right:384px;width:auto;transform:none;
+    flex-direction:column;align-items:stretch;gap:4px;padding:4px 6px}
+  .ac-f9-pill{align-self:flex-start;font-size:9px;padding:2px 6px;letter-spacing:.09em}
+  .ac-f9-chips{gap:4px}
+  .ac-f9-chip{gap:4px;padding:2px 5px}
+  .ac-f9-pos{min-width:19px;font-size:10px;padding:1px 3px}
+  .ac-f9-name{font-size:11px}
+  .ac-f9-val{font-size:11px}
+  .ac-hud.ac-f9-on .ac-hint{bottom:92px}
+}
+@media (max-width:950px) and (min-width:821px){
+  .ac-f9-chip:not(.ac-f9-me){display:none}
+}
+@media (max-width:820px){
+  .ac-f9-stripe{display:none}
+  .ac-hud.ac-f9-on .ac-hint{bottom:14px}
+  .ac-tab-board{width:min(92vw,860px);top:50%}
+  .ac-tab-cols,.ac-tb-row{grid-template-columns:42px minmax(0,1.4fr) minmax(0,1fr) 42px 82px 72px;
+    column-gap:6px;padding:0 9px}
+  .ac-tb-row{font-size:12px;min-height:24px}
+  .ac-tab-cols{font-size:9px}
 }
 `;
 
@@ -503,16 +615,18 @@ function fallbackApps() {
   return {
     element,
     update(data) {
+      const showGaps = data?.settings?.video?.timeGap !== false;
       const st = Array.isArray(data?.standings) ? data.standings : [];
       const me = data?.playerIndex;
-      const sig = st.map((e, i) => `${i}:${e?.name || e?.driver || ''}:${has(e?.gapSec) ? (+e.gapSec).toFixed(3) : ''}:${e?.isPlayer ? 1 : 0}`).join('|') + '#' + me;
+      const sig = st.map((e, i) => `${i}:${e?.name || e?.driver || ''}:${has(e?.gapSec) ? (+e.gapSec).toFixed(3) : ''}:${e?.isPlayer ? 1 : 0}`).join('|') + '#' + me + (showGaps ? '' : '#nogaps');
       if (sig === last) return;
       last = sig;
       rows.innerHTML = st.slice(0, 12).map((e, i) => {
         const name = String(e?.name || e?.driver || `Car ${i + 1}`).replace(/[<>&"]/g, '');
         const lapsDown = e?.lapsBehind ?? e?.gapLaps;
-        const gap = has(lapsDown) && +lapsDown > 0 ? `+${Math.round(+lapsDown)} laps`
-          : i === 0 ? '—' : fmtGap(e?.gapSec ?? e?.gap, i + 1);
+        const gap = !showGaps ? '—'
+          : has(lapsDown) && +lapsDown > 0 ? `+${Math.round(+lapsDown)} laps`
+            : i === 0 ? '—' : fmtGap(e?.gapSec ?? e?.gap, i + 1);
         const isMe = i === me || e?.isPlayer;
         return `<div class="ac-row${isMe ? ' ac-me' : ''}"><span class="ac-fallback-chip${i === 0 ? ' ac-p1' : ''}">${i + 1}</span>` +
           `<span class="ac-fallback-name">${name}</span><span class="ac-fallback-gap ac-num">${gap}</span></div>`;
@@ -719,6 +833,17 @@ class Hud {
         <div class="ac-toast" data-r="toast" role="status" aria-live="polite"></div>
       </div>
 
+      <div class="ac-f9-stripe" data-r="f9Stripe" hidden>
+        <span class="ac-f9-pill" data-r="f9Pill">F9: LEADER</span>
+        <div class="ac-f9-chips" data-r="f9Chips"></div>
+      </div>
+
+      <section class="ac-tab-board" data-r="tabBoard" aria-label="Full-field classification" hidden>
+        <div class="ac-tab-head"><span class="ac-tab-title">Classification</span><span class="ac-tab-hint">Hold Tab</span></div>
+        <div class="ac-tab-cols"><span>POS</span><span>DRIVER</span><span>CAR</span><span>LAP</span><span>BEST</span><span>GAP</span></div>
+        <div class="ac-tab-rows" data-r="tabRows"></div>
+      </section>
+
       <div class="ac-hint" data-r="hint"></div>
       <div class="ac-touch-slot" data-r="touchSlot"></div>`;
 
@@ -738,47 +863,49 @@ class Hud {
 
     this.onCoarseChange = () => { this.touchTried = false; this.maybeTouch(); };
     this.coarse?.addEventListener?.('change', this.onCoarseChange);
-    this.loadChildren();
+    this.initChildren();
     this.maybeTouch();
   }
 
-  // ---- team modules (dynamic, failure-tolerant) ----
-  async loadChildren() {
-    const load = async (path) => { try { return await import(path); } catch { return null; } };
-    const [mm, apps, delta] = await Promise.all([
-      load('./minimap.js'), load('./apps.js'), load('./deltaBar.js'),
-    ]);
-    if (this.destroyed) return;
-    this.MinimapClass = mm?.Minimap || FallbackMinimap;
+  // ---- team modules (static ES imports, constructed synchronously) ----
+  initChildren() {
+    try { this.MinimapClass = Minimap || FallbackMinimap; }
+    catch { this.MinimapClass = FallbackMinimap; }
     try {
       // Short viewports: cap tower window + collapse tyres/damage so the
       // relative widget and tower both stay on screen at 720p (full stack
       // is ~900px; slot under timing panel is ~396px at 720p).
       const vh = window.innerHeight || 720;
-      this.apps = apps?.createApps ? apps.createApps({
+      this.apps = typeof appsMod.createApps === 'function' ? appsMod.createApps({
         visible: ['standings', 'relative', 'tyres', 'damage'],
         collapsed: { tyres: vh < 900, damage: vh < 900 },
         // Iter1 shot: 7-row tower pushed player row below fold at 720p.
         maxStandingRows: vh <= 800 ? 6 : vh <= 1000 ? 10 : 16,
         relativeAhead: vh <= 800 ? 3 : 4,
         relativeBehind: vh <= 800 ? 2 : 3,
-      }) : fallbackApps();
-      if (this.apps?.element) this.r.appsSlot.appendChild(this.apps.element);
-    } catch { this.apps = fallbackApps(); this.r.appsSlot.appendChild(this.apps.element); }
+      }) : null;
+    } catch { this.apps = null; }
+    if (!this.apps) {
+      try { this.apps = fallbackApps(); } catch { this.apps = null; }
+    }
+    if (this.apps?.element) this.r.appsSlot.appendChild(this.apps.element);
     try {
-      this.deltaBar = delta?.createDeltaBar ? delta.createDeltaBar() : fallbackDeltaBar();
-      if (this.deltaBar?.element) this.r.deltaSlot.appendChild(this.deltaBar.element);
-    } catch { this.deltaBar = fallbackDeltaBar(); this.r.deltaSlot.appendChild(this.deltaBar.element); }
+      this.deltaBar = typeof deltaMod.createDeltaBar === 'function'
+        ? deltaMod.createDeltaBar() : null;
+    } catch { this.deltaBar = null; }
+    if (!this.deltaBar) {
+      try { this.deltaBar = fallbackDeltaBar(); } catch { this.deltaBar = null; }
+    }
+    if (this.deltaBar?.element) this.r.deltaSlot.appendChild(this.deltaBar.element);
     try {
       // Quick-pit menu (AC1 clone): fixed-position, appended to the HUD root;
       // edits/confirms bubble via web-ac:quick-pit-* events to game.js (avoid
       // passing callbacks too, or each edit/confirm fires twice).
-      this.quickPit = typeof apps?.createQuickPitApp === 'function'
-        ? apps.createQuickPitApp({})
+      this.quickPit = typeof appsMod.createQuickPitApp === 'function'
+        ? appsMod.createQuickPitApp({})
         : null;
       if (this.quickPit?.element) this.el.appendChild(this.quickPit.element);
     } catch { this.quickPit = null; }
-    if (this.latest) this.render(this.latest);
   }
 
   async maybeTouch() {
@@ -795,16 +922,23 @@ class Hud {
     } catch { /* no touch module — HUD still works */ }
   }
 
-  ensureMinimap(trackDef) {
-    if (!this.MinimapClass) return; // still loading; render() runs again after load
+  ensureMinimap(trackDef, settings) {
     const key = trackDef?.id ?? trackDef?.name ?? (trackDef ? 'track' : 'none');
     if (this.minimap && key === this.minimapKey) return;
     try { this.minimap?.unmount?.(); this.minimap?.destroy?.(); } catch { /* ignore */ }
     this.minimapKey = key;
-    try { this.minimap = new this.MinimapClass(trackDef); }
-    catch { this.minimap = new FallbackMinimap(trackDef); }
+    try {
+      const Ctor = this.MinimapClass || FallbackMinimap;
+      this.minimap = settings && typeof settings === 'object'
+        ? new Ctor(trackDef, { settings })
+        : new Ctor(trackDef);
+      try { this.minimap?.applySettings?.(settings); } catch { /* minimap prefs */ }
+    } catch {
+      try { this.minimap = new FallbackMinimap(trackDef); } catch { this.minimap = null; }
+    }
     this.r.minimapSlot.replaceChildren();
     if (this.minimap?.element) this.r.minimapSlot.appendChild(this.minimap.element);
+    this.cache.minimapSettings = minimapSettingsSig(settings);
   }
 
   // ---- cached DOM writes (only touch the DOM when a value changes) ----
@@ -866,14 +1000,26 @@ class Hud {
     const phase = data.phase || this.game.phase || '';
     const mode = data.mode || this.game.mode || '';
 
-    this.ensureMinimap(trackDef);
+    this.ensureMinimap(trackDef, settings);
+    const mmSig = minimapSettingsSig(settings);
+    if (this.cache.minimapSettings !== mmSig) {
+      this.cache.minimapSettings = mmSig;
+      try { this.minimap?.applySettings?.(settings); } catch { /* minimap prefs */ }
+    }
+    const appsSig = appsSettingsSig(settings);
+    if (this.cache.appsSettings !== appsSig) {
+      this.cache.appsSettings = appsSig;
+      try { this.apps?.applySettings?.(settings); } catch { /* app prefs */ }
+    }
     this.maybeTouch();
     this.renderSpeedo(data, state, settings, carDef, lap);
     this.renderTiming(data, lap, mode, trackDef, carDef);
-    this.renderPosition(lap, standings, playerIndex);
+    this.renderPosition(data, lap, standings, playerIndex);
     this.renderCentre(data, lap, state, phase, now);
     this.renderHint(data, settings, mode, now);
     try { this.renderModeHud(data, state, lap, mode, phase, now); } catch { /* mode overlay is decorative */ }
+    try { this.renderF9(data, standings, playerIndex, lap); } catch { /* stripe is decorative */ }
+    try { this.renderTabBoard(data, standings, playerIndex, lap, carDef); } catch { /* leaderboard is decorative */ }
 
     // Team children — isolated so a faulty app can never kill the HUD.
     try {
@@ -896,7 +1042,7 @@ class Hud {
       const yellowSectors = lap.sessionFlag === 'yellow' && has(lap.flagSector)
         ? [Math.round(+lap.flagSector)] : [];
       this.minimap?.update?.(positions,
-        { yellowSectors, sectorCount: has(lap.sectorCount) ? +lap.sectorCount : 3, settings: data.settings });
+        { yellowSectors, sectorCount: has(lap.sectorCount) ? +lap.sectorCount : 3 });
     } catch { /* minimap is decorative */ }
     try { this.apps?.update?.(data); } catch { /* apps are decorative */ }
     try { this.quickPit?.update?.(data); } catch { /* quick-pit menu is decorative */ }
@@ -1160,14 +1306,15 @@ class Hud {
     }
   }
 
-  renderPosition(lap, standings, playerIndex) {
+  renderPosition(data, lap, standings, playerIndex) {
+    const showGaps = data.settings?.video?.timeGap !== false;
     const pos = has(lap.position) ? Math.round(+lap.position)
       : playerIndex >= 0 ? playerIndex + 1 : null;
     const total = standings.length || (has(lap.totalCars) ? +lap.totalCars : 0);
     this.setText('pos', this.r.pos, pos ? String(pos) : '-');
     this.toggle('p1', this.r.posChip, 'ac-p1', pos === 1);
     this.setText('posTotal', this.r.posTotal, total ? `/${total}` : '');
-    this.setText('gap', this.r.gap, fmtGap(lap.gapSec ?? lap.gap, pos));
+    this.setText('gap', this.r.gap, showGaps ? fmtGap(lap.gapSec ?? lap.gap, pos) : '—');
     const nameOf = (e) => (e ? String(e.name || e.driver || '') : '');
     this.setText('ahead', this.r.ahead, pos && pos > 1 && nameOf(standings[pos - 2]) ? `▲ ${nameOf(standings[pos - 2])}` : '');
     this.setText('behind', this.r.behind, pos && nameOf(standings[pos]) ? `▼ ${nameOf(standings[pos])}` : '');
@@ -1533,6 +1680,161 @@ class Hud {
       seriesTxt = `0–0 / ${Math.round(bestOf)}`;
     }
     this.setText('mhDragSeries', this.r.mhDragSeries, seriesTxt);
+  }
+
+  // ---- AC F9 position stripe (gap to leader / interval to car ahead) ----
+  playerDisplayName(data) {
+    return String(data?.profile?.name || data?.profileName || data?.config?.playerName
+      || this.game?.settings?.profile?.name || 'You');
+  }
+
+  shortDriverName(e, fallback) {
+    const raw = String(e?.shortName || e?.abbr || e?.code || e?.name || e?.driver
+      || e?.driverName || '').trim();
+    if (!raw) return fallback || 'CAR';
+    const parts = raw.split(/\s+/);
+    const last = parts.length > 1 ? parts[parts.length - 1] : raw;
+    return last.length > 9 ? last.slice(0, 9) : last;
+  }
+
+  sortedStandings(standings) {
+    return (Array.isArray(standings) ? standings : [])
+      .filter((e) => e && typeof e === 'object')
+      .slice()
+      .sort((a, b) => num(a.position ?? a.pos ?? a.place, Infinity)
+        - num(b.position ?? b.pos ?? b.place, Infinity));
+  }
+
+  renderF9(data, standings, playerIndex, lap) {
+    const showGaps = data.settings?.video?.timeGap !== false;
+    const showNames = data.settings?.general?.showDriverNames !== false;
+    const rawMode = data.f9Mode ?? this.game.f9Mode;
+    const mode = has(rawMode) ? Math.round(+rawMode) : 0;
+    const show = mode === 1 || mode === 2;
+    if (this.cache.f9Show !== show) {
+      this.cache.f9Show = show;
+      this.r.f9Stripe.hidden = !show;
+      this.el.classList.toggle('ac-f9-on', show);
+    }
+    if (!show) return;
+    this.setText('f9Pill', this.r.f9Pill, mode === 1 ? 'F9: LEADER' : 'F9: INTERVAL');
+
+    const entries = this.sortedStandings(standings);
+    let at = entries.findIndex((e, i) => e.isPlayer === true || e.player === true
+      || (playerIndex >= 0 && (has(e.index) ? Math.round(+e.index) === playerIndex : i === playerIndex)));
+    if (at < 0 && playerIndex >= 0 && entries[playerIndex]) at = playerIndex;
+    if (at < 0) {
+      const pos = Math.max(1, Math.round(num(lap.position, 1)));
+      entries.length = 0;
+      entries.push({
+        isPlayer: true, position: pos, name: this.playerDisplayName(data),
+        gapSec: lap.gapSec ?? lap.gap, intervalSec: lap.intervalSec,
+      });
+      at = 0;
+    }
+
+    const gapText = (e, i, pos) => {
+      const laps = Math.round(num(e.lapsBehind ?? e.gapLaps, 0));
+      if (laps >= 1 && i > 0) return `+${laps} LAP${laps > 1 ? 'S' : ''}`;
+      return fmtGap(e.gapSec ?? e.gapToLeader ?? e.gapSeconds ?? e.gap, pos);
+    };
+    const intervalText = (e, i) => {
+      if (i === 0) return '—';
+      const laps = Math.round(num(e.intervalLaps ?? e.lapsBehind ?? e.gapLaps, 0));
+      if (laps >= 1) return `+${laps} LAP${laps > 1 ? 'S' : ''}`;
+      let iv = e.intervalSec ?? e.interval ?? e.intSec;
+      if (!has(iv)) {
+        const ahead = entries[i - 1];
+        const g = num(e.gapSec ?? e.gapToLeader ?? e.gapSeconds ?? e.gap, NaN);
+        const ga = num(ahead?.gapSec ?? ahead?.gapToLeader ?? ahead?.gapSeconds ?? ahead?.gap, NaN);
+        if (Number.isFinite(g) && Number.isFinite(ga)) iv = Math.max(0, g - ga);
+        else if (i === at) iv = lap.intervalSec ?? data.intervalSec;
+      }
+      return has(iv) ? `+${Math.abs(+iv).toFixed(3)}` : '--';
+    };
+
+    const from = Math.max(0, at - 1);
+    const to = Math.min(entries.length - 1, at + 1);
+    const chips = [];
+    for (let i = from; i <= to; i++) {
+      const e = entries[i] || {};
+      const pos = Math.max(1, Math.round(num(e.position ?? e.pos ?? e.place, i + 1)));
+      const me = i === at || e.isPlayer === true;
+      const val = showGaps ? (mode === 1 ? gapText(e, i, pos) : intervalText(e, i)) : '';
+      const short = showNames ? this.shortDriverName(e, `CAR ${pos}`) : `#${pos}`;
+      chips.push(`<span class="ac-f9-chip${me ? ' ac-f9-me' : ''}${pos === 1 ? ' ac-f9-p1' : ''}">`
+        + `<b class="ac-f9-pos ac-num">${pos}</b>`
+        + `<span class="ac-f9-name">${escHtml(short)}</span>`
+        + `<span class="ac-f9-val ac-num"${showGaps ? '' : ' hidden'}>${escHtml(val)}</span></span>`);
+    }
+    const html = chips.join('');
+    if (this.cache.f9Chips !== html) {
+      this.cache.f9Chips = html;
+      this.r.f9Chips.innerHTML = html;
+    }
+  }
+
+  // ---- Tab hold: full-field classification overlay ----
+  renderTabBoard(data, standings, playerIndex, lap, carDef) {
+    const showGaps = data.settings?.video?.timeGap !== false;
+    const show = data.tabLeaderboard === true;
+    if (this.cache.tabBoardShow !== show) {
+      this.cache.tabBoardShow = show;
+      this.r.tabBoard.hidden = !show;
+    }
+    if (!show) return;
+
+    const entries = this.sortedStandings(standings);
+    const totalLapsFallback = num(lap.totalLaps ?? data.totalLaps, 0);
+    const carFallback = carDef?.name || this.game?.carDef?.name || '';
+    const rows = [];
+    const pushRow = (e, i, isMe) => {
+      const pos = Math.max(1, Math.round(num(e.position ?? e.pos ?? e.place, i + 1)));
+      const name = String(e.name || e.driver || e.driverName || `Car ${pos}`);
+      const ownCar = e.car || e.carName || e.vehicleName || e.vehicle
+        || (isMe ? carFallback : '')
+        || (e.carId ? String(e.carId).replace(/[_-]+/g, ' ') : '') || '—';
+      const lapNo = Math.max(1, Math.round(num(
+        e.lap ?? e.currentLap ?? e.completedLaps, lap.lap ?? 1)));
+      const totalLaps = num(e.totalLaps ?? totalLapsFallback, 0);
+      const lapTxt = totalLaps > 0 ? `${Math.min(lapNo, totalLaps)}/${totalLaps}` : String(lapNo);
+      const bestMs = e.bestLapMs ?? e.bestLapTime ?? e.bestMs
+        ?? (isMe ? (lap.bestLapMs ?? lap.bestMs) : undefined);
+      const bestTxt = fmtTime(bestMs);
+      const laps = Math.round(num(e.lapsBehind ?? e.gapLaps, 0));
+      const gapTxt = !showGaps ? '—'
+        : laps >= 1 && i > 0 ? `+${laps} LAP${laps > 1 ? 'S' : ''}`
+          : fmtGap(e.gapSec ?? e.gapToLeader ?? e.gapSeconds ?? e.gap
+            ?? (isMe ? (lap.gapSec ?? lap.gap) : undefined), pos);
+      const fastest = e.fastestLap === true;
+      rows.push(`<div class="ac-tb-row${isMe ? ' ac-tb-me' : ''}">`
+        + `<span><b class="ac-tb-pos${pos === 1 ? ' ac-tb-p1' : ''}">${pos}</b></span>`
+        + `<span class="ac-tb-driver">${escHtml(name)}</span>`
+        + `<span class="ac-tb-car">${escHtml(ownCar)}</span>`
+        + `<span class="ac-tb-lap">${escHtml(lapTxt)}</span>`
+        + `<span class="ac-tb-best${fastest ? ' ac-tb-fastest' : ''}">${escHtml(bestTxt)}</span>`
+        + `<span class="ac-tb-gap">${escHtml(gapTxt)}</span></div>`);
+    };
+
+    if (!entries.length) {
+      pushRow({
+        isPlayer: true, position: lap.position,
+        name: this.playerDisplayName(data), gapSec: lap.gapSec ?? lap.gap,
+        bestLapMs: lap.bestLapMs ?? lap.bestMs, lap: lap.lap,
+      }, 0, true);
+    } else {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        const isMe = e.isPlayer === true || e.player === true
+          || (playerIndex >= 0 && (has(e.index) ? Math.round(+e.index) === playerIndex : i === playerIndex));
+        pushRow(e, i, isMe);
+      }
+    }
+    const html = rows.join('');
+    if (this.cache.tabBoardHtml !== html) {
+      this.cache.tabBoardHtml = html;
+      this.r.tabRows.innerHTML = html;
+    }
   }
 
   unmount() {

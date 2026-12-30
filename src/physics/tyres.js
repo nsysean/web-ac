@@ -54,8 +54,7 @@ function clamp(x, lo, hi) {
 // gravel 0.30) to within vehicle.js's de-duplication tolerance, so a
 // surface sample carrying track grip is never penalised twice
 // (previously gravel 0.30 x 0.55 = 0.165 effective). Dry painted kerb
-// is only mildly slippery; wet kerbs (~x0.5, recon weather-time-grip)
-// need a wetness input this API does not have yet.
+// is only mildly slippery, but wet paint loses half its grip.
 export const SURFACE_GRIP = Object.freeze({
   asphalt: 1.0,
   kerb: 0.88,
@@ -88,12 +87,13 @@ function surfaceKey(surfaceName) {
 /**
  * Grip multiplier for a surface.
  * @param {string} surfaceName 'asphalt' | 'kerb' | 'pit' | 'grass' | 'gravel'
- * @returns {number} dimensionless multiplier: asphalt 1, kerb 0.92,
- *   pit 0.95, grass 0.45, gravel 0.35, anything unknown 1.
+ * @param {number} wetness fraction from dry (0) to saturated (1)
  */
-export function surfaceGrip(surfaceName) {
-  const grip = SURFACE_GRIP[surfaceKey(surfaceName)];
-  return grip === undefined ? 1 : grip;
+export function surfaceGrip(surfaceName, wetness = 0) {
+  const key = surfaceKey(surfaceName);
+  const grip = SURFACE_GRIP[key];
+  if (!Number.isFinite(grip)) return 1;
+  return grip * (1 - clamp(wetness, 0, 1) * (key === 'kerb' ? 0.5 : 0.12));
 }
 
 /**
@@ -181,8 +181,8 @@ export const ABS_SLIP_LIMIT_RANGE = Object.freeze([0.14, 0.2]);
 export const TC_SLIP_LIMIT = 0.08;
 export const TC_MIN_SPEED_KMH = 27;
 /**
- * Per-compound recon presets (tyre-model.md SS7) for a future
- * compound-aware API; current force functions use the slick-medium
+ * Per-compound recon presets (tyre-model.md SS7).
+ * Current force functions use the slick-medium
  * shape/load-sensitivity with caller-supplied mu. fla = peak slip
  * angle (deg): formula 5.5, street 7.5, slicks 7.2-7.9.
  */
@@ -195,6 +195,40 @@ export const TYRE_COMPOUNDS = Object.freeze({
   formula: { muX: 1.65, muY: 1.70, Fz0: 2600, lsX: 0.62, lsY: 0.58, fla: 5.5, fall: 0.92, tLo: 90, tHi: 115, pIdeal: 22.5, wear: 1.4 },
   wet:     { muX: 0.82, muY: 0.80, Fz0: 3200, lsX: 0.85, lsY: 0.85, fla: 8.5, fall: 0.90, tLo: 40, tHi: 70,  pIdeal: 30,   wear: 1.2 },
 });
+
+const DEFAULT_PROFILE = Object.freeze({
+  id: 'default', mu: 1, optTempMin: 70, optTempMax: 105, wearMult: 1, wetMult: 0.72,
+});
+const profiles = new Map();
+for (const [id, label, wetMult] of [
+  ['street', 'street', 0.82], ['semi', 'semislick', 0.72],
+  ['slickS', 'slick soft', 0.6], ['slickM', 'slick medium', 0.6],
+  ['slickH', 'slick hard', 0.6], ['formula', 'formula slick', 0.6],
+  ['wet', 'wet', 1],
+]) {
+  const { muY, tLo, tHi, wear } = TYRE_COMPOUNDS[id];
+  const profile = Object.freeze({
+    id, mu: muY, optTempMin: tLo, optTempMax: tHi, wearMult: wear, wetMult,
+  });
+  profiles.set(id, profile);
+  profiles.set(id.toLowerCase(), profile);
+  profiles.set(label, profile);
+}
+
+/** Resolve a setup key or display label, including optional tyre codes. */
+export function compoundProfile(compoundId) {
+  if (profiles.has(compoundId)) return profiles.get(compoundId);
+  if (typeof compoundId !== 'string') return DEFAULT_PROFILE;
+  const key = compoundId.replace(/\([^)]*\)/g, '').trim().toLowerCase();
+  return profiles.get(key) ?? DEFAULT_PROFILE;
+}
+
+export function tyreTempGripFactor(tempC, compoundId) {
+  const { optTempMin, optTempMax } = compoundProfile(compoundId);
+  const t = finiteOr(tempC, AMBIENT_TEMP_C);
+  const loss = Math.max(0, (optTempMin - t) * 0.003, (t - optTempMax) * 0.004);
+  return clamp(1 - loss, 0.78, 1.02);
+}
 
 /**
  * Normalised magic-formula curve: odd function of x, ~0 at 0, peaks at

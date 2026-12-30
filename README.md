@@ -183,19 +183,26 @@ original approximation, so apex positions are close in spirit rather than survey
 ### HUD, cameras, replay
 
 - AC-style HUD: speedometer / gear / RPM cluster, lap and sector times, delta bar, race
-  position and standings, minimap (north-up or heading-up), and tyre / damage / fuel /
-  pedal / input apps, plus a G-Meter app, mode HUDs for Drift, Time Attack and Drag, and
-  the Quick-Pit HUD.
+  position and standings, minimap (north-up or heading-up, live size/opacity/sector
+  colours), tyre / damage / fuel / pedal / input apps, G-Meter app, mode HUDs for
+  Drift, Time Attack and Drag, Quick-Pit HUD, `F9` bottom position stripe, `Tab`
+  hold-leaderboard, and toggleable 3D ideal racing line (`Ctrl+I`).
 - Cameras (`C` to cycle): chase, chase-far, cockpit, hood, bumper, and TV/trackside;
-  hold `B` to look back, hold `Z` / `X` to glance left / right (both together glance
-  back), `F11` or `V` toggles the virtual rear-view mirror, and in the cockpit `U` / `O`
-  / `I` / `K` move the seat with `Y` to reset it.
-- Replay recording/playback with 3D elevation and a photo mode (`F8`).
+  live FOV (10–120°), glance speed, lateral/vertical/longitudinal G-force, shake,
+  horizon lock, virtual wheel hide/lock/limit, hold `B` to look back, hold `Z` / `X`
+  to glance left / right (both together glance back), `F11` or `V` toggles the virtual
+  rear-view mirror, and in the cockpit `U` / `O` / `I` / `K` move the seat with `Y` to
+  reset it.
+- Replay recording/playback with 3D elevation, full `0.1×`–`5×` speeds + rewind, green
+  lap marker jumps, browser save + JSON export/import (Replays menu), and photo mode
+  (`F8`).
 - Environment: time of day, fog/cloud/rain weather, headlights, shadows, 3D skidmarks
-  and tyre smoke/particles that follow the road surface.
-- Synthesized audio throughout: engine note from RPM and load (per engine archetype,
-  with limiter and pit-limiter stutter), tyre scrub and skid, kerb rumble, wind,
-  ambient and music, UI clicks. No samples.
+  and tyre smoke/particles that follow the road surface, plus live PostFX controls
+  (effect preset, glare, saturation, exposure `PgUp`/`PgDn`, crepuscular rays, FXAA).
+- Synthesized audio throughout on an 8-bus unity mixer (engine, tyres with skid-onset
+  control, surfaces, wind, ambient, UI, music, master): engine note from RPM and load
+  (per engine archetype, with limiter and pit-limiter stutter), tyre scrub and skid,
+  kerb rumble, wind, ambient and music, UI clicks. No samples.
 
 ### Assists and settings
 
@@ -246,6 +253,11 @@ work as a fallback for throttle/brake/steering):
 | `M` | Quick-Pit menu (tyres, fuel, repairs) |
 | `P` | Pit limiter |
 | `H` / `Ctrl+H` | Toggle HUD / hide HUD apps |
+| `Ctrl+I` | Toggle 3D ideal racing line |
+| `Ctrl+L` | Toggle driver names preference |
+| `F9` | Cycle bottom position stripe (Off / Leader / Interval) |
+| `Tab` | Hold for full-field leaderboard |
+| `PgUp` / `PgDn` | Adjust exposure ±5% live |
 | `L` | Headlights |
 | `R` | Reset car to track |
 | `F8` | Photo mode |
