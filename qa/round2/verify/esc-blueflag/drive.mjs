@@ -33,12 +33,25 @@ try {
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, label: hit.textContent.trim().slice(0, 60) };
   });
   await clickPt(s.page, qr.x ? qr : null, 'quick-race ' + (qr.label || JSON.stringify(qr.labels)));
-  await sleep(1800);
-  const sr = await s.page.evaluate(() => {
-    const e = document.querySelector('[data-showroom-open]');
-    if (!e) return null; const b = e.getBoundingClientRect();
-    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-  });
+  // Poll: select hero (showroom btn) can lag under SwiftShader load (run1:
+  // absent at 1.8s). If still on menu after ~10s, one element-click fallback.
+  let sr = null;
+  for (let i = 0; i < 40 && !sr; i++) {
+    await sleep(1000);
+    const probe = await s.page.evaluate(() => {
+      const e = document.querySelector('[data-showroom-open]');
+      const b = e?.getBoundingClientRect();
+      return { state: window.__webac?.state, selRoot: !!document.querySelector('.sel-root'),
+               btn: b && b.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null };
+    });
+    console.log('select poll', i, JSON.stringify(probe));
+    sr = probe.btn;
+    if (!sr && i === 9 && probe.state === 'menu') {
+      console.log('still menu: element-click fallback on Quick Race');
+      await s.page.evaluate(() => [...document.querySelectorAll('button,[role="button"],a,.ac-btn,[data-action]')]
+        .find(e => e.getClientRects().length && e.textContent.trim().toLowerCase().includes('quick race'))?.click());
+    }
+  }
   await clickPt(s.page, sr, 'showroom-open');
   await sleep(1200);
   console.log('showroom open (DOM):', JSON.stringify(await s.page.evaluate(() => {

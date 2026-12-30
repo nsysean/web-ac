@@ -55,8 +55,11 @@ const EDGE_ACTIONS = ['gearUp', 'gearDown', 'pause', 'camera', 'reset', 'photo',
 // Held actions read from the key set each poll.
 const HELD_ACTIONS = ['throttle', 'brake', 'left', 'right', 'handbrake', 'clutch', 'lookBack'];
 
-const EDGE_QUEUE_TTL_MS = 700; // stale presses (tab hidden, menu) expire
-const FRAME_EDGE_TTL_MS = 350;
+// TTLs must survive very low fps (headless/weak GPU): edges clear every poll,
+// so a long TTL only risks a stale press after a multi-second stall, while a
+// short one silently eats gear shifts below ~3 fps (round2 full-race proof).
+const EDGE_QUEUE_TTL_MS = 5000; // stale presses (tab hidden, menu) expire
+const FRAME_EDGE_TTL_MS = 5000;
 const EDGE_QUEUE_MAX = 4;
 const EDGE_DEDUP_MS = 40; // same action from 2 devices at once = one press
 
