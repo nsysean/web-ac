@@ -44,7 +44,7 @@ const { resolveCollisions } = await import('../../../src/physics/collision.js');
 // ---------------------------------------------------------------- args
 const argv = process.argv.slice(2);
 const opt = { car: 'bmw-z4-gt3', skills: [0.98, 0.88], seed: 8919, json: false,
-  trace: 0, maxT: 900 };
+  trace: 0, maxT: 900, speedFactor: 1 };
 const trackIds = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -54,6 +54,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--json') opt.json = true;
   else if (a === '--trace') opt.trace = Number(argv[++i]); // print every N sim-seconds
   else if (a === '--max-t') opt.maxT = Number(argv[++i]);
+  else if (a === '--speed-factor') opt.speedFactor = Number(argv[++i]);
   else trackIds.push(a);
 }
 const defs = trackIds.length
@@ -80,6 +81,7 @@ function runLap(track, trackDef, skill) {
   vehicle.reset(slot.x, slot.z, slot.heading);
   const ai = new AIController(skill, track.racingLine, {
     carDef, aggression: 0.5, seed: opt.seed, trackWidth: trackDef.width,
+    speedFactor: opt.speedFactor,
   });
 
   const FRAME = 1 / 60, PHYS = 1 / 120, MAX_T = opt.maxT;

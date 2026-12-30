@@ -113,9 +113,16 @@ export class AIController {
       else if (bp > 0 && bp <= 2) brakeFull = bp * 11.5; // cars.js: decel = brakePower * 11.5
     }
     this.brakeFull = brakeFull;
+    // brakeFull is the pedal's target decel BEFORE the tyre ellipse caps
+    // it (vehicle.js): a GT3 asks 16.7 m/s^2 but the tyres deliver
+    // ~grip*g at low speed. Planning at 0.88*brakeFull (14.6) therefore
+    // braked later than the car can physically stop. Cap the plan by
+    // tyre grip so the braking curve is achievable.
+    const gripForPlan = Number.isFinite(carDef.tyreGrip)
+      ? Math.max(0.4, carDef.tyreGrip) : 1.15;
     const plan = Number.isFinite(this.opts.brakeDecel)
       ? this.opts.brakeDecel
-      : clamp(brakeFull * 0.88, 8.0, 16.0);
+      : clamp(Math.min(brakeFull * 0.88, gripForPlan * 9.81 * 0.88), 6.0, 16.0);
     // Lower strength brakes earlier. Aggression must not move the clean-air
     // braking point (AC: it only changes wheel-to-wheel decisions).
     this.aPlan = plan * (0.9 + 0.1 * this.skill);
@@ -612,7 +619,7 @@ export class AIController {
       // Shorten the lookahead when far off the line: a long lookahead
       // target wraps around the bend and its bearing can flip sign
       // relative to the line (inside-offset car steering away from it).
-      let lookahead = clamp(5 + v * 0.42, 7, 34);
+      let lookahead = clamp(4 + v * 0.34, 6, 30);
       if (near.dist > 6) lookahead = Math.min(lookahead, clamp(7 + v * 0.25, 7, 18));
       const tgt = this._pointAt(near.s + lookahead);
       const wander = Math.sin(this.t * this.wanderFreq * Math.PI * 2 + this.wanderPhase) *
@@ -725,14 +732,23 @@ export class AIController {
         throttleTarget = 0;
         if (v > 2) brakeTarget = Math.max(brakeTarget, 0.6);
       }
-      // Big steering at low speed (hairpin): don't light up the tyres.
-      if (Math.abs(steerTarget) > 0.75 && v < 16) throttleTarget = Math.min(throttleTarget, 0.55);
+      // Big steering at low/medium speed (chicane/hairpin): don't light
+      // up the tyres — full throttle at full lock saturates the rear
+      // axle's friction ellipse and the car rotates off the line.
+      if (Math.abs(steerTarget) > 0.55 && v < 38) {
+        throttleTarget = Math.min(throttleTarget,
+          clamp(1.15 - Math.abs(steerTarget), 0.25, 0.7));
+      }
     }
 
     this.debug.mode = this.mode;
 
     // --- output smoothing (rate limits; slower hands at low skill) ---
-    const steerRate = (1.9 + 1.7 * this.skill) * dt;
+    // Steer units are fractions of the speed-sensitive lock; a chicane
+    // reversal (+0.9 -> -0.9) must complete in ~0.35 s or the second
+    // apex is missed entirely. Vehicle wheel steer rate is not the
+    // bottleneck at these speeds, this limiter was.
+    const steerRate = (3.4 + 2.4 * this.skill) * dt;
     out.steer = this.prev.steer + clamp(steerTarget - this.prev.steer, -steerRate, steerRate);
     const thrRate = (throttleTarget > this.prev.throttle ? 3.2 : 7) * dt;
     out.throttle = clamp(

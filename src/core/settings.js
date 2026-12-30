@@ -169,8 +169,6 @@ export const DEFAULT_SETTINGS = deepFreeze({
   // = unset, so photo mode falls back to the driving fov as before.
   photoFov: null, photoRoll: 0, photoGrid: false, photoLetterbox: false,
   photoCaptureScale: 1, photoFlySpeed: 14,
-  // Minimap widget (minimap.js applySettings; defaults = its ctor).
-  minimap: { size: 180, opacity: 1, rotationMode: 'north', sectorColors: true },
   video: {
     resolution: 'native', renderingMode: 'single', fullscreen: true,
     vsync: false, framerateLimit: 0, anisotropic: 8, msaa: 2,
@@ -211,7 +209,7 @@ export const DEFAULT_SETTINGS = deepFreeze({
   },
   // Minimap prefs (minimap.js applySettings shape: size is a multiplier
   // of its 180px base, opacity 0..1, rotationMode north|heading).
-  minimap: { size: 1, opacity: 1, rotationMode: 'north' },
+  minimap: { size: 1, opacity: 1, rotationMode: 'north', sectorColors: true },
   // input.js honours steerRate/steerSensitivity/steerExpo/gamepadDeadzone/
   // rumble under settings.input (see _optionAny).
   input: {
@@ -641,24 +639,6 @@ export function validateSettings(input) {
     out.photoLetterbox = boolOr(input.photoLetterbox, d.photoLetterbox);
     out.photoCaptureScale = input.photoCaptureScale === 2 ? 2 : 1;
     out.photoFlySpeed = clampNumber(input.photoFlySpeed, 1, 80, d.photoFlySpeed);
-    if (isPlainObject(input.minimap) || input.minimapSize !== undefined
-      || input.minimapOpacity !== undefined || input.minimapRotationMode !== undefined) {
-      // Nested minimap{...} is canonical; flat minimap* aliases (which
-      // minimap.js also accepts) fold into it and are not persisted.
-      const m = isPlainObject(input.minimap) ? input.minimap : {};
-      const dm = d.minimap;
-      const size = toFiniteNumber(m.size ?? input.minimapSize);
-      // size <= 3 is a multiplier of the 180px base (minimap.js rule).
-      out.minimap.size = size === null ? dm.size
-        : Math.min(1024, Math.max(48, size <= 3 ? size * 180 : size));
-      out.minimap.opacity = clampNumber(
-        m.opacity ?? input.minimapOpacity, 0.15, 1, dm.opacity);
-      out.minimap.rotationMode = enumOr(
-        m.rotationMode ?? m.mode ?? input.minimapRotationMode,
-        ['north', 'heading'], dm.rotationMode);
-      out.minimap.sectorColors = boolOr(m.sectorColors, dm.sectorColors);
-    }
-
     if (isPlainObject(input.video)) {
       const v = input.video; const dv = d.video; const ov = out.video;
       ov.resolution = enumOr(v.resolution,
@@ -723,6 +703,12 @@ export function validateSettings(input) {
       ov.carReflections = boolOr(v.carReflections, dv.carReflections);
       ov.mirrorFov = clampNumber(v.mirrorFov, 20, 120, dv.mirrorFov);
     }
+    // shadows exists top-level (game.js) and as video.shadows (Options
+    // row): keep them in sync, explicit top-level wins.
+    if (typeof input.shadows === 'boolean') out.video.shadows = out.shadows;
+    else if (isPlainObject(input.video) && typeof input.video.shadows === 'boolean') {
+      out.shadows = input.video.shadows;
+    }
 
     if (isPlainObject(input.profile)) {
       const str = (v) => (typeof v === 'string' ? v.trim().slice(0, 64) : '');
@@ -741,13 +727,34 @@ export function validateSettings(input) {
           out.general.uiModules[id] = boolOr(
             input.general.uiModules[id], d.general.uiModules[id]);
         }
+        // Future app ids (not in defaults yet) persist if boolean.
+        for (const id of Object.keys(input.general.uiModules)) {
+          if (!(id in d.general.uiModules)
+            && typeof input.general.uiModules[id] === 'boolean'
+            && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id)) {
+            out.general.uiModules[id] = input.general.uiModules[id];
+          }
+        }
       }
     }
-    if (isPlainObject(input.minimap)) {
-      out.minimap.size = clampNumber(input.minimap.size, 0.5, 1.5, d.minimap.size);
-      out.minimap.opacity = clampNumber(input.minimap.opacity, 0.2, 1, d.minimap.opacity);
+    if (isPlainObject(input.minimap) || input.minimapSize !== undefined
+      || input.minimapOpacity !== undefined || input.minimapRotationMode !== undefined) {
+      // Nested minimap{...} canonical (size = multiplier of 180px base,
+      // UI slider 0.5-1.5); flat minimap* aliases minimap.js accepts fold
+      // in (a flat size > 3 is pixels) and are not persisted separately.
+      const m = isPlainObject(input.minimap) ? input.minimap : {};
+      const nestedSize = toFiniteNumber(m.size);
+      const flatSize = toFiniteNumber(input.minimapSize);
+      const rawSize = nestedSize ?? (flatSize === null ? null
+        : flatSize > 3 ? flatSize / 180 : flatSize);
+      out.minimap.size = rawSize === null ? d.minimap.size
+        : Math.min(1.5, Math.max(0.5, rawSize));
+      out.minimap.opacity = clampNumber(
+        m.opacity ?? input.minimapOpacity, 0.2, 1, d.minimap.opacity);
       out.minimap.rotationMode = enumOr(
-        input.minimap.rotationMode, ['north', 'heading'], d.minimap.rotationMode);
+        m.rotationMode ?? m.mode ?? input.minimapRotationMode,
+        ['north', 'heading'], d.minimap.rotationMode);
+      out.minimap.sectorColors = boolOr(m.sectorColors, d.minimap.sectorColors);
     }
     if (isPlainObject(input.input)) {
       const i = input.input; const di = d.input;

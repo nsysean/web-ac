@@ -822,6 +822,11 @@ export class Game {
     cancelAnimationFrame(this._raf);
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown);
+    if (this._onQuickPit) {
+      window.removeEventListener('web-ac:quick-pit-change', this._onQuickPit);
+      window.removeEventListener('web-ac:quick-pit-confirm', this._onQuickPit);
+    }
+    this._closeSetupOverlay();
     window.removeEventListener('pointerdown', this._onGesture);
     document.removeEventListener('visibilitychange', this._onVisibility);
     callFirst(this.input, ['detach', 'destroy', 'dispose'], []);
@@ -1674,6 +1679,597 @@ export class Game {
   toPits() { return this.backToPits(); }
   returnToPits() { return this.backToPits(); }
 
+  // ------------------------------------------------------- setup + pits
+  // Round2 wiring. Teammate modules are loaded lazily and every call is
+  // optional-chained: ui/setupScreen.js (nested dot-key setup, mount
+  // contract) and physics/setup.js (flat setup -> vehicle params). If
+  // either is missing the game still boots and races stock; the setup
+  // entry then reports unavailable instead of throwing.
+  //
+  // Shape translation is the integrator's job: the screen speaks
+  // {tyres:{compound:'Slick Medium',pressureFL}, fuel:{load},
+  //  electronics:{brakeBias}, aero:{rearWing}, suspensions:{springF N/mm},
+  //  alignment:{camberFL..}, pitstop:{fuelToAdd,changeTyres,...}} while
+  // physics speaks flat {compound:'slickM', fuelL, brakeBias, rearWing,
+  // springF N/m, camberF, ...}. _setupToFlat/_setupToNested convert.
+
+  _loadSetupModules() {
+    if (!this._setupMods) {
+      this._setupMods = Promise.allSettled([
+        import('../ui/setupScreen.js'),
+        import('../physics/setup.js'),
+      ]).then(([ui, phys]) => {
+        this._setupUI = ui.status === 'fulfilled' ? ui.value : null;
+        this._setupPhysics = phys.status === 'fulfilled' ? phys.value : null;
+        if (!this._setupUI) console.warn('[web-ac] setup screen module unavailable');
+        if (!this._setupPhysics) console.warn('[web-ac] setup physics module unavailable');
+        return { ui: this._setupUI, physics: this._setupPhysics };
+      });
+    }
+    return this._setupMods;
+  }
+
+  /** Last-applied setup (nested) the screen stored for a car, or null. */
+  _storedSetup(carId) {
+    try {
+      const all = JSON.parse(localStorage.getItem('web-ac.setup.last.v1') || '{}');
+      const s = carId && all && typeof all === 'object' ? all[carId] : null;
+      return (s && typeof s === 'object') ? s : null;
+    } catch (e) { return null; }
+  }
+
+  _setupToFlat(setup, carDef) {
+    if (!setup || typeof setup !== 'object') return null;
+    const cls = (carDef && carDef.class) || setup.class || 'road';
+    // Already flat (physics shape / config from a physics-aware caller).
+    if (setup.compound !== undefined || setup.fuelL !== undefined
+      || setup.brakeBias !== undefined || setup.pressureFL !== undefined) {
+      return { ...setup, class: setup.class || cls };
+    }
+    const g = (obj, key) => (obj && typeof obj === 'object' ? obj[key] : undefined);
+    const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== undefined && v !== ''
+      ? Number(v) : undefined);
+    const avg = (a, b) => {
+      const x = num(a), y = num(b);
+      return x === undefined ? y : y === undefined ? x : (x + y) / 2;
+    };
+    const compoundMap = {
+      street: 'street', semislick: 'semi', semi: 'semi',
+      'slick soft': 'slickS', slicks: 'slickS', soft: 'slickS',
+      'slick medium': 'slickM', slickm: 'slickM', medium: 'slickM',
+      'slick hard': 'slickH', slickh: 'slickH', hard: 'slickH',
+      formula: 'formula', wet: 'wet',
+    };
+    const compoundRaw = String(g(setup.tyres, 'compound') || '').trim().toLowerCase();
+    const spring = (v) => { const n = num(v); return n === undefined ? undefined : n * 1000; }; // N/mm -> N/m
+    const flat = {
+      class: cls,
+      compound: compoundMap[compoundRaw],
+      pressureFL: num(g(setup.tyres, 'pressureFL')),
+      pressureFR: num(g(setup.tyres, 'pressureFR')),
+      pressureRL: num(g(setup.tyres, 'pressureRL')),
+      pressureRR: num(g(setup.tyres, 'pressureRR')),
+      camberF: avg(g(setup.alignment, 'camberFL'), g(setup.alignment, 'camberFR')),
+      camberR: avg(g(setup.alignment, 'camberRL'), g(setup.alignment, 'camberRR')),
+      toeF: num(g(setup.alignment, 'toeF')),
+      toeR: num(g(setup.alignment, 'toeR')),
+      steerRatio: num(g(setup.alignment, 'steerRatio')),
+      tc: num(g(setup.electronics, 'tc')),
+      abs: num(g(setup.electronics, 'abs')),
+      ecuMap: num(g(setup.electronics, 'engineMap')),
+      engineBrake: num(g(setup.electronics, 'engineBrake')),
+      brakeBias: num(g(setup.electronics, 'brakeBias')),
+      brakePower: num(g(setup.electronics, 'brakePower')),
+      fuelL: num(g(setup.fuel, 'load')),
+      frontWing: num(g(setup.aero, 'frontWing')),
+      rearWing: num(g(setup.aero, 'rearWing')),
+      brakeDuctF: num(g(setup.aero, 'brakeDuctF')),
+      brakeDuctR: num(g(setup.aero, 'brakeDuctR')),
+      springF: spring(g(setup.suspensions, 'springF')),
+      springR: spring(g(setup.suspensions, 'springR')),
+      arbF: num(g(setup.suspensions, 'arbF')),
+      arbR: num(g(setup.suspensions, 'arbR')),
+      rideHeightF: num(g(setup.suspensions, 'rideHeightF')),
+      rideHeightR: num(g(setup.suspensions, 'rideHeightR')),
+      bumpstopRangeF: num(g(setup.suspensions, 'bumpstopRangeF')),
+      bumpstopRangeR: num(g(setup.suspensions, 'bumpstopRangeR')),
+      bumpF: num(g(setup.dampers, 'bumpF')), bumpR: num(g(setup.dampers, 'bumpR')),
+      reboundF: num(g(setup.dampers, 'reboundF')), reboundR: num(g(setup.dampers, 'reboundR')),
+      fastBumpF: num(g(setup.dampers, 'fastBumpF')), fastBumpR: num(g(setup.dampers, 'fastBumpR')),
+      fastReboundF: num(g(setup.dampers, 'fastReboundF')),
+      fastReboundR: num(g(setup.dampers, 'fastReboundR')),
+      diffPower: num(g(setup.drivetrain, 'diffPower')),
+      diffCoast: num(g(setup.drivetrain, 'diffCoast')),
+      diffPreload: num(g(setup.drivetrain, 'diffPreload')),
+      finalDrive: num(g(setup.gears, 'finalDrive')),
+    };
+    for (const k of Object.keys(flat)) if (flat[k] === undefined) delete flat[k];
+    return flat;
+  }
+
+  _setupToNested(flat, prevNested) {
+    if (!flat || typeof flat !== 'object') return prevNested || null;
+    if (flat.tyres || flat.fuel || flat.electronics) return flat; // already nested
+    const compoundLabel = {
+      street: 'Street', semi: 'Semislick', slickS: 'Slick Soft',
+      slickM: 'Slick Medium', slickH: 'Slick Hard', wet: 'Wet', formula: 'Slick Soft',
+    }[flat.compound];
+    const out = JSON.parse(JSON.stringify(prevNested || {}));
+    const set = (tab, key, v) => {
+      if (v === undefined || v === null) return;
+      out[tab] = out[tab] || {}; out[tab][key] = v;
+    };
+    set('tyres', 'compound', compoundLabel);
+    set('tyres', 'pressureFL', flat.pressureFL); set('tyres', 'pressureFR', flat.pressureFR);
+    set('tyres', 'pressureRL', flat.pressureRL); set('tyres', 'pressureRR', flat.pressureRR);
+    set('fuel', 'load', flat.fuelL);
+    set('electronics', 'tc', flat.tc); set('electronics', 'abs', flat.abs);
+    set('electronics', 'engineMap', flat.ecuMap);
+    set('electronics', 'engineBrake', flat.engineBrake);
+    set('electronics', 'brakeBias', flat.brakeBias);
+    set('electronics', 'brakePower', flat.brakePower);
+    set('aero', 'frontWing', flat.frontWing); set('aero', 'rearWing', flat.rearWing);
+    set('aero', 'brakeDuctF', flat.brakeDuctF); set('aero', 'brakeDuctR', flat.brakeDuctR);
+    set('alignment', 'camberFL', flat.camberF); set('alignment', 'camberFR', flat.camberF);
+    set('alignment', 'camberRL', flat.camberR); set('alignment', 'camberRR', flat.camberR);
+    set('alignment', 'toeF', flat.toeF); set('alignment', 'toeR', flat.toeR);
+    set('alignment', 'steerRatio', flat.steerRatio);
+    if (Number.isFinite(flat.springF)) set('suspensions', 'springF', flat.springF / 1000);
+    if (Number.isFinite(flat.springR)) set('suspensions', 'springR', flat.springR / 1000);
+    set('suspensions', 'arbF', flat.arbF); set('suspensions', 'arbR', flat.arbR);
+    set('suspensions', 'rideHeightF', flat.rideHeightF);
+    set('suspensions', 'rideHeightR', flat.rideHeightR);
+    set('gears', 'finalDrive', flat.finalDrive);
+    return out;
+  }
+
+  /** Pit plan (director shape) from a setup's PITSTOP tab, or null. */
+  _pitPlanFromSetup(nested) {
+    const p = nested && typeof nested === 'object' ? nested.pitstop : null;
+    if (!p || typeof p !== 'object') return null;
+    return this._normalisePitPlan({
+      fuelLiters: p.fuelToAdd,
+      tyres: !!p.changeTyres,
+      compound: p.changeTyres ? p.compound : null,
+      pressure: p.pressure,
+      repair: {
+        body: !!p.repairBody, suspension: !!p.repairSuspension, engine: !!p.repairEngine,
+      },
+    });
+  }
+
+  // Accept director plan, setup PITSTOP tab, and quick-pit menu config
+  // (apps.js: addLitres/changeTyres/compound/pressuresPsi/repair).
+  _normalisePitPlan(plan) {
+    if (!plan || typeof plan !== 'object') return null;
+    const fuel = Number(plan.fuelLiters ?? plan.addLiters ?? plan.addLitres
+      ?? plan.fuelToAddL ?? plan.fuelToAdd ?? plan.fuel);
+    const compound = plan.compound || null;
+    const tyres = plan.tyres !== undefined ? !!plan.tyres
+      : plan.changeTyres !== undefined ? !!plan.changeTyres
+        : !!compound;
+    const rep = plan.repair === true
+      ? { body: true, suspension: true, engine: true }
+      : {
+        body: !!(plan.repair && plan.repair.body) || !!plan.repairBody,
+        suspension: !!(plan.repair && plan.repair.suspension) || !!plan.repairSuspension,
+        engine: !!(plan.repair && plan.repair.engine) || !!plan.repairEngine,
+      };
+    return {
+      tyres,
+      compound: tyres ? compound : null,
+      fuelLiters: Number.isFinite(fuel) ? clamp(fuel, 0, 200) : 0,
+      repair: rep,
+      pressuresPsi: plan.pressuresPsi || plan.pressures || null,
+      pressure: Number.isFinite(Number(plan.pressure)) ? Number(plan.pressure) : null,
+      holdSec: Number.isFinite(Number(plan.holdSec)) ? clamp(Number(plan.holdSec), 0, 120) : 0,
+    };
+  }
+
+  /**
+   * Apply a setup (nested screen shape or flat physics shape) to the
+   * player. Stores both shapes + config.setup (restart-safe), queues the
+   * PITSTOP tab as the pit plan, and mutates the live vehicle through
+   * physics/setup.js params anchored on the un-setup'd base carDef, so
+   * repeated applies never compound. Fuel load is only poured in at race
+   * start / in the pit box (meta.applyFuel); elsewhere it is stored for
+   * the next stop, AC-style. Returns the flat clamped setup or null.
+   */
+  applySetup(setup, meta = {}) {
+    if (!setup || typeof setup !== 'object') return null;
+    const entry = this.player;
+    const carDef = (entry && (entry.baseCarDef || entry.carDef))
+      || CARS.find((c) => c.id === (meta.carId || (this.config && this.config.carId)))
+      || CARS[0];
+    const phys = this._setupPhysics;
+    let flat = this._setupToFlat(setup, carDef);
+    if (!flat) return null;
+    if (phys && typeof phys.clampSetup === 'function') {
+      try { flat = phys.clampSetup(flat, carDef && carDef.class); } catch (e) { /* keep raw */ }
+    }
+    const nested = (setup.tyres || setup.fuel || setup.electronics || setup.pitstop)
+      ? setup : this._setupToNested(flat, this.setup);
+    this.setup = nested;
+    this.carSetup = flat;
+    if (this.config) this.config.setup = nested;
+    const plan = this._pitPlanFromSetup(nested);
+    if (plan) this.requestPitStop(plan, { quiet: true });
+    if (entry && entry.vehicle) {
+      const inBox = !!(this.pitState && (this.pitState.inPitBox
+        || (this.pitState.inPit && Math.abs(this.playerState?.speedKmh || 0) < 2)));
+      const applyFuel = meta.applyFuel === true || this.state === 'countdown' || inBox;
+      this._applySetupToVehicle(entry, flat, { applyFuel });
+      if (meta.source !== 'raceStart') {
+        this._setMessage(applyFuel ? 'Setup applied' : 'Setup applied — fuel at next stop', 2);
+      }
+    }
+    this._emit('setupApply', { setup: nested, flat, meta });
+    this._hudForce = true;
+    return flat;
+  }
+
+  // Mutate one entry's vehicle from setup params. Base values are captured
+  // once per entry so every apply writes absolutes, never multipliers on
+  // top of multipliers. All reads optional-chained: a vehicle/physics
+  // module without a hook simply keeps its stock value for that field.
+  _applySetupToVehicle(entry, flat, opts = {}) {
+    const vehicle = entry && entry.vehicle;
+    if (!vehicle || !flat) return null;
+    const phys = this._setupPhysics;
+    const baseDef = entry.baseCarDef || entry.carDef || vehicle.carDef;
+    let params = null;
+    if (phys && typeof phys.applyToVehicle === 'function') {
+      try { params = phys.applyToVehicle(flat, baseDef); } catch (e) { params = null; }
+    }
+    if (!entry._setupBase) {
+      entry._setupBase = {
+        brakeDecel: vehicle.brakeDecel, dragK: vehicle.dragK, powerW: vehicle.powerW,
+        latStiffF: vehicle.latStiffF, latStiffR: vehicle.latStiffR,
+        steerRate: vehicle.steerRate, cgHeight: vehicle.cgHeight,
+        topSpeedMs: vehicle.topSpeedMs,
+        gears: vehicle.drivetrain?.carDef?.gears
+          ? [...vehicle.drivetrain.carDef.gears] : null,
+      };
+    }
+    const b = entry._setupBase;
+    const cd = vehicle.carDef || {};
+    if (params) {
+      this.setupParams = params;
+      if (Number.isFinite(params.tyreGrip)) cd.tyreGrip = params.tyreGrip;
+      if (Number.isFinite(params.downforce)) cd.downforce = params.downforce;
+      if (Number.isFinite(params.brakePower)) cd.brakePower = params.brakePower;
+      if (Number.isFinite(params.finalDrive)) cd.finalDrive = params.finalDrive;
+      if (Number.isFinite(params.massKg)) cd.massKg = params.massKg;
+      if (Number.isFinite(params.brakeBiasF)) vehicle.brakeBiasF = clamp(params.brakeBiasF, 0.4, 0.8);
+      if (Number.isFinite(params.aeroBalanceFront)) vehicle.aeroFrontFrac = params.aeroBalanceFront;
+      if (Number.isFinite(b.brakeDecel) && Number.isFinite(params.brakePowerMult)) {
+        vehicle.brakeDecel = clamp(b.brakeDecel * params.brakePowerMult, 5, 22);
+      }
+      if (Number.isFinite(b.dragK) && Number.isFinite(params.dragMult)) {
+        vehicle.dragK = b.dragK * params.dragMult;
+      }
+      if (Number.isFinite(b.powerW) && Number.isFinite(params.powerMult)) {
+        vehicle.powerW = b.powerW * params.powerMult;
+      }
+      if (Number.isFinite(b.latStiffF) && params.gripMult > 0) {
+        vehicle.latStiffF = b.latStiffF * (params.gripFrontMult / params.gripMult);
+        vehicle.latStiffR = b.latStiffR * (params.gripRearMult / params.gripMult);
+      }
+      if (Number.isFinite(b.steerRate) && Number.isFinite(params.steerResponseMult)) {
+        vehicle.steerRate = b.steerRate * params.steerResponseMult;
+      }
+      if (Number.isFinite(b.cgHeight) && Number.isFinite(params.cgHeightDeltaMm)) {
+        vehicle.cgHeight = clamp(b.cgHeight + params.cgHeightDeltaMm / 1000, 0.15, 0.9);
+      }
+      if (Number.isFinite(b.topSpeedMs) && Number.isFinite(params.topSpeedMult)) {
+        vehicle.topSpeedMs = b.topSpeedMs * params.topSpeedMult;
+      }
+      // Gearing reaches the drivetrain's own normalised def.
+      const dtDef = vehicle.drivetrain && (vehicle.drivetrain.carDef || vehicle.drivetrain.def);
+      if (dtDef && Number.isFinite(params.finalDrive)) dtDef.finalDrive = params.finalDrive;
+      const gearRatios = this.setup && this.setup.gears
+        ? Object.keys(this.setup.gears).filter((k) => /^gear\d+$/.test(k)).sort()
+          .map((k) => Number(this.setup.gears[k])).filter((v) => Number.isFinite(v) && v > 0)
+        : [];
+      if (dtDef && gearRatios.length && Array.isArray(dtDef.gears)
+        && gearRatios.length === dtDef.gears.length) {
+        dtDef.gears = gearRatios;
+      }
+      if (opts.applyFuel && Number.isFinite(params.fuelFraction)
+        && typeof vehicle.setFuel === 'function') {
+        vehicle.setFuel(clamp(params.fuelFraction, 0, 1));
+      }
+    } else if (opts.applyFuel && Number.isFinite(flat.fuelL)
+      && typeof vehicle.setFuel === 'function') {
+      // Physics module absent: fuel + brake bias still land.
+      const tank = Number(baseDef && (baseDef.tankL || baseDef.fuelCapacityL)) || 60;
+      vehicle.setFuel(clamp(flat.fuelL / tank, 0, 1));
+      if (Number.isFinite(flat.brakeBias)) vehicle.brakeBiasF = clamp(flat.brakeBias / 100, 0.4, 0.8);
+    }
+    // TC/ABS levels -> boolean assists (settings autoGear/stability kept).
+    if (phys && typeof phys.assistsFromSetup === 'function'
+      && typeof vehicle.setAssists === 'function') {
+      try {
+        const a = phys.assistsFromSetup(flat, vehicle.assists || {});
+        vehicle.setAssists({ tc: a.tc, abs: a.abs });
+      } catch (e) { /* assists stay as set */ }
+    }
+    vehicle.setup = flat;
+    vehicle.setupParams = params;
+    if (vehicle.state) {
+      vehicle.state.compound = flat.compound || vehicle.state.compound;
+      vehicle.state.setup = flat;
+    }
+    return params;
+  }
+
+  getSetup() { return this.setup || null; }
+
+  /**
+   * Open the car-setup screen (pause/pit menu entry). From racing it
+   * pauses first; Back returns to the pause menu (or the screen it was
+   * opened over). Resolves true if the screen mounted.
+   */
+  async showSetup(ctx = {}) {
+    if (this._setupOpen) return true;
+    if (this.isRacing) this.pause();
+    this._setupReturn = this.state === 'paused' ? 'paused' : this.state;
+    this._hidePause();
+    const { ui } = await this._loadSetupModules();
+    const mount = ui && (typeof ui.mount === 'function' ? ui.mount
+      : typeof ui.openSetup === 'function' ? ui.openSetup : null);
+    if (!mount) {
+      this._setMessage('Car setup unavailable', 2.5);
+      if (this._setupReturn === 'paused' && this.state === 'paused') this._showPause();
+      return false;
+    }
+    const carDef = (this.player && this.player.carDef)
+      || CARS.find((c) => c.id === (ctx.carId || (this.config && this.config.carId)
+        || (this.settings.lastConfig && this.settings.lastConfig.carId))) || CARS[0];
+    const root = document.createElement('div');
+    root.className = 'web-ac-setup-root';
+    root.style.cssText = 'position:absolute;inset:0;pointer-events:auto;z-index:35;';
+    this._overlayRoot.appendChild(root);
+    try {
+      const handle = mount(root, this, {
+        car: carDef, carDef, carId: carDef && carDef.id,
+        trackId: this.config ? this.config.trackId : undefined,
+        trackName: this.trackDef ? this.trackDef.name : undefined,
+        setup: ctx.setup || this.setup || this._storedSetup(carDef && carDef.id) || undefined,
+        onApply: (nested, meta) => this.applySetup(nested, meta || {}),
+        onBack: () => this.closeSetup(),
+      }) || {};
+      this._setupHandle = { unmount: handle.unmount, root, handle };
+      this._setupOpen = true;
+      this._emit('setupOpen', { carId: carDef && carDef.id });
+      return true;
+    } catch (e) {
+      console.warn('[web-ac] setup screen failed to mount', e);
+      root.remove();
+      this._setupHandle = null;
+      this._setupOpen = false;
+      if (this._setupReturn === 'paused' && this.state === 'paused') this._showPause();
+      return false;
+    }
+  }
+
+  openSetup(ctx) { return this.showSetup(ctx); }
+  showCarSetup(ctx) { return this.showSetup(ctx); }
+  openCarSetup(ctx) { return this.showSetup(ctx); }
+  /** AC pit menu = setup screen over the paused session. */
+  showPitMenu(ctx) { return this.showSetup(ctx); }
+  openPitMenu(ctx) { return this.showSetup(ctx); }
+
+  _closeSetupOverlay() {
+    if (this._setupHandle) {
+      try { this._setupHandle.unmount?.(); } catch (e) { console.warn(e); }
+      this._setupHandle.root?.remove();
+      this._setupHandle = null;
+    }
+    if (this._setupOpen) this._setupClosedAt = performance.now();
+    this._setupOpen = false;
+  }
+
+  closeSetup() {
+    if (!this._setupOpen && !this._setupHandle) return;
+    this._closeSetupOverlay();
+    this._emit('setupClose', {});
+    if (this._setupReturn === 'paused' && this.state === 'paused') this._showPause();
+  }
+
+  /**
+   * Queue a pit stop (director plan / quick-pit config / PITSTOP tab).
+   * With no plan, re-queues the stored plan or the setup's PITSTOP tab.
+   * Returns the director's {plan, durationSec} when available.
+   */
+  requestPitStop(plan, opts = {}) {
+    const normalised = this._normalisePitPlan(plan)
+      || this.pitPlan || this._pitPlanFromSetup(this.setup)
+      || { tyres: true, compound: null, fuelLiters: 0, repair: { body: false, suspension: false, engine: false } };
+    this.pitPlan = normalised;
+    if (this.config) this.config.pitPlan = normalised;
+    let result = null;
+    if (this.director && typeof this.director.requestPitStop === 'function') {
+      try { result = this.director.requestPitStop(this.playerIndex, normalised); }
+      catch (e) { console.warn('[web-ac] director.requestPitStop failed', e); }
+    }
+    if (!opts.quiet) {
+      const secs = result && Number.isFinite(result.durationSec)
+        ? ` (~${Math.round(result.durationSec)}s)` : '';
+      this._setMessage(this.pitState?.inPitBox
+        ? `Pit stop queued${secs} — hold still`
+        : `Pit stop requested${secs} — stop in the box`, 2.5);
+    }
+    this._emit('pitRequest', { plan: normalised, result });
+    this._hudForce = true;
+    return result || { plan: normalised };
+  }
+
+  queuePitStop(plan, opts) { return this.requestPitStop(plan, opts); }
+
+  // Normalised pit state for HUD/prompts. Director lapInfo is the source
+  // of truth when it carries the pit fields; surface geometry is the
+  // fallback so prompts still work with an older director.
+  _pitStateNow() {
+    const ps = this.playerState;
+    const surf = this._surfaces[this.playerIndex];
+    let info = null;
+    if (this.director && typeof this.director.pitInfo === 'function') {
+      try { info = this.director.pitInfo(this.playerIndex); } catch (e) { info = null; }
+    }
+    if (!info && this.director && typeof this.director.lapInfo === 'function') {
+      try { info = this.director.lapInfo(this.playerIndex); } catch (e) { info = null; }
+    }
+    const inPit = info && info.inPit !== undefined
+      ? !!info.inPit : !!(surf && surf.surface === 'pit');
+    const limit = Number(info?.pitSpeedLimitKmh ?? info?.pitSpeedKmh
+      ?? this.director?.pitSpeedKmh) || 80;
+    const remaining = Number(info?.serviceRemainingSec ?? info?.pitServiceRemainingSec);
+    const state = {
+      inPit,
+      inPitLane: inPit,
+      inPitBox: !!(info && info.inPitBox),
+      pitState: (info && info.pitState) || (inPit ? 'lane' : 'out'),
+      pitLimiter: info && info.pitLimiter !== undefined ? !!info.pitLimiter : inPit,
+      pitSpeedLimitKmh: limit,
+      pitSpeedKmh: limit,
+      speedKmh: ps ? Math.abs(ps.speedKmh || 0) : 0,
+      pitSpeeding: !!(info && info.pitSpeeding),
+      pitHold: !!(info && info.pitHold),
+      pitRelease: !!(info && info.pitRelease),
+      serviceRemainingSec: Number.isFinite(remaining) ? Math.max(0, remaining) : 0,
+      serviceTotalSec: Number(info?.serviceTotalSec ?? info?.pitServiceTotalSec) || 0,
+      serviceKind: info?.serviceKind ?? info?.pitServiceKind ?? null,
+      plan: (info && (info.plan || info.pitPlan)) || this.pitPlan,
+      stops: Number(info?.stops ?? info?.pitStops) || 0,
+      entryDistM: Number.isFinite(Number(info?.entryDistM ?? info?.pitEntryDistM))
+        ? Number(info?.entryDistM ?? info?.pitEntryDistM) : null,
+      prompt: '',
+    };
+    if (state.pitHold) {
+      state.prompt = state.serviceKind === 'stopGo' || state.serviceKind === 'penalty'
+        ? `Stop-go penalty — ${Math.ceil(state.serviceRemainingSec)}s`
+        : `Pit stop — servicing… ${Math.ceil(state.serviceRemainingSec)}s`;
+    } else if (state.pitRelease) {
+      state.prompt = 'Pit stop complete — GO';
+    } else if (state.inPitBox && state.speedKmh < 2) {
+      state.prompt = 'In pit box — T: service · Esc: Car Setup';
+    } else if (state.inPit) {
+      state.prompt = `Pit lane — limiter ${limit} km/h`;
+    }
+    this.pitState = state;
+    if (ps) {
+      ps.inPit = state.inPit;
+      ps.pitLimiter = state.pitLimiter;
+      ps.pitState = state.pitState;
+    }
+    return state;
+  }
+
+  // Per-frame pit prompts (edge-triggered; countdown ticks each second).
+  _updatePit() {
+    if (this.state !== 'race' && this.state !== 'countdown') return;
+    const st = this._pitStateNow();
+    const key = st.pitHold
+      ? `hold:${Math.ceil(st.serviceRemainingSec)}`
+      : `${st.pitState}:${st.inPitBox ? 'box' : ''}:${st.pitRelease ? 'rel' : ''}`;
+    if (key !== this._pitPromptKey) {
+      const first = this._pitPromptKey === '';
+      this._pitPromptKey = key;
+      if (!first && st.prompt) this._setMessage(st.prompt, st.pitHold ? 1.2 : 2.2);
+      if (st.inPit || st.pitHold) this._hudForce = true;
+    }
+  }
+
+  // Director events: pit prompts + applying completed service (the game
+  // owns fuel/tyres/damage). Non-pit events are re-emitted for HUD/apps.
+  _onDirectorEvent(ev) {
+    if (!ev || typeof ev !== 'object') return;
+    const isPlayer = ev.index === undefined || ev.index === this.playerIndex;
+    this._emit(ev.type || 'director', ev);
+    if (!isPlayer) return;
+    const limit = Number(this.director?.pitSpeedKmh) || 80;
+    switch (ev.type) {
+      case 'pitEnter':
+        this._setMessage(`Pit lane — limiter ${limit} km/h`, 2.2); break;
+      case 'pitBoxEnter':
+        this._setMessage('Pit box — stop for service · Esc: Car Setup', 2.5); break;
+      case 'pitServiceStart':
+        this._setMessage('Pit stop — servicing…', 2); this._sfx('click'); break;
+      case 'pitServiceComplete':
+        this._applyPitService(ev.plan || ev.service || ev.pitPlan || this.pitPlan);
+        break;
+      case 'pitRelease':
+        this._setMessage('Pit stop complete — GO', 2); this._sfx('go'); break;
+      case 'pitStopAborted':
+        this._setMessage('Pit stop aborted', 2); break;
+      case 'pitExit':
+        this._pitPromptKey = ''; break;
+      default:
+        break;
+    }
+    if (String(ev.type || '').startsWith('pit')) this._hudForce = true;
+  }
+
+  // Fuel/tyre/repair application on service completion. Tyre change or
+  // repairs go through vehicle.reset(fresh) at the current pose (clears
+  // wear/damage), restoring fuel (+added) and unrepaired damage.
+  _applyPitService(plan) {
+    const entry = this.player;
+    const vehicle = entry && entry.vehicle;
+    if (!vehicle) return;
+    const p = this._normalisePitPlan(plan) || this.pitPlan;
+    if (!p) return;
+    const ps = vehicle.state || {};
+    const phys = this._setupPhysics;
+    let tank = Number(entry.baseCarDef?.tankL || entry.carDef?.tankL
+      || entry.carDef?.fuelCapacityL) || 0;
+    if (!tank && phys && typeof phys.tankLitres === 'function') {
+      try { tank = Number(phys.tankLitres(entry.carDef?.class)) || 60; } catch (e) { tank = 60; }
+    }
+    if (!tank) tank = 60;
+    const fuelNow = clamp(Number(ps.fuel) || 0, 0, 1);
+    const fuelAfter = clamp(fuelNow + (p.fuelLiters || 0) / tank, 0, 1);
+    const repaired = !!(p.repair && (p.repair.body || p.repair.suspension || p.repair.engine));
+    if ((p.tyres || repaired) && typeof vehicle.reset === 'function') {
+      vehicle.reset(ps.x || 0, ps.z || 0, ps.heading || 0, {
+        fresh: true,
+        fuel: fuelAfter,
+        damage: repaired ? 0 : clamp(Number(ps.damage) || 0, 0, 1),
+      });
+      this._refreshEntryCaches();
+    } else if (typeof vehicle.setFuel === 'function') {
+      vehicle.setFuel(fuelAfter);
+    }
+    // New compound / pressures become the live setup.
+    if (p.tyres && p.compound) {
+      // Rebuild a purely nested setup from the live flat one (the screen
+      // payload mixes flat keys + supplements; a stale flat compound
+      // would shadow the new tyres.compound in _setupToFlat).
+      const nested = this._setupToNested(this.carSetup, null) || {};
+      if (this.setup?.pitstop) nested.pitstop = this.setup.pitstop;
+      if (this.setup?.gears) nested.gears = this.setup.gears;
+      nested.tyres = nested.tyres || {};
+      const label = {
+        street: 'Street', semi: 'Semislick', slickS: 'Slick Soft',
+        slickM: 'Slick Medium', slickH: 'Slick Hard', wet: 'Wet',
+      }[p.compound] || p.compound;
+      nested.tyres.compound = label;
+      const psi = p.pressuresPsi || (p.pressure ? {
+        lf: p.pressure, rf: p.pressure, lr: p.pressure, rr: p.pressure,
+      } : null);
+      if (psi) {
+        nested.tyres.pressureFL = psi.lf ?? psi.LF ?? nested.tyres.pressureFL;
+        nested.tyres.pressureFR = psi.rf ?? psi.RF ?? nested.tyres.pressureFR;
+        nested.tyres.pressureRL = psi.lr ?? psi.LR ?? nested.tyres.pressureRL;
+        nested.tyres.pressureRR = psi.rr ?? psi.RR ?? nested.tyres.pressureRR;
+      }
+      this.applySetup(nested, { source: 'pitService', applyFuel: false });
+    }
+    this._emit('pitServiceApplied', { plan: p, fuelAfter });
+    this._hudForce = true;
+  }
+
   togglePhoto(force) {
     const want = force !== undefined ? !!force : !this.photoActive;
     if (want === this.photoActive) return;
@@ -1701,6 +2297,7 @@ export class Game {
     if (this.state === 'results') return;
     if (!this.director && !this.entries.length) { this.toMenu(); return; }
     this._hidePause();
+    this._closeSetupOverlay();
     this._unmountHud();
     this._stopRaceAudio();
     this._setState('results');
@@ -1943,6 +2540,14 @@ export class Game {
       if (this._actionPressed('photo') || this._actionPressed('pause')) this.togglePhoto(false);
       return;
     }
+    // Setup screen owns Esc (its keydown closes back to pause); swallow
+    // the same press here so it cannot also resume the race.
+    if (this._setupOpen) { this._actionPressed('pause'); return; }
+    if (performance.now() - this._setupClosedAt < 300) this._actionPressed('pause');
+    if (this._actionPressed('setup') && (this.isRacing || this.state === 'paused')) {
+      this.showSetup();
+      return;
+    }
     if (this._actionPressed('pause')) {
       if (this.isRacing) this.pause();
       else if (this.state === 'paused') this.resume();
@@ -1965,6 +2570,10 @@ export class Game {
       }
     }
     if (this.state === 'race' && this._actionPressed('reset')) this.resetCar();
+    if (this.state === 'race'
+      && (this._actionPressed('pitStop') || this._actionPressed('pit'))) {
+      this.requestPitStop();
+    }
   }
 
   // ------------------------------------------------------------------ frame
@@ -2025,6 +2634,15 @@ export class Game {
       }
     } else {
       this.renderer.render(this.scene, this.camera);
+    }
+    // Virtual mirror (cameras.js renderMirror, F11/V): strip blit after
+    // the main/post pass. Gated to driving states so a stale rig state
+    // never draws over menus; the rig itself no-ops when off/tv/orbit.
+    if (!this.photoActive && !this._setupOpen
+      && (this.isRacing || this.state === 'paused' || this.state === 'replay')
+      && !this._disabled.has('mirror')) {
+      try { this.cameraRig?.renderMirror?.(this.renderer, this.scene); }
+      catch (e) { this._disable('mirror', e); }
     }
     if (this.state === 'paused') this._pausedRendered = true;
   }
@@ -2092,6 +2710,29 @@ export class Game {
         }
       }
     }
+    // Pit limiter + service hold (director flags, game enforces): in the
+    // lane throttle is cut above the limit (firm brake if well over);
+    // during service/stop-go the car is locked. Player and AI alike.
+    if (this.state === 'race') {
+      const limit = Number(this.director?.pitSpeedKmh) || 80;
+      for (const e of this.entries) {
+        const dst = this._aiInputs[e.index];
+        if (!dst) continue;
+        const de = this.director?.entries?.[e.index];
+        const surf = this._surfaces[e.index];
+        const inPit = de && de.inPit !== undefined
+          ? !!de.inPit : !!(surf && surf.surface === 'pit');
+        const hold = !!(de && de.pitPhase && de.pitPhase !== 'none');
+        const speed = Math.abs(e.vehicle.state.speedKmh || 0);
+        if (hold) {
+          dst.throttle = 0; dst.brake = 1; dst.handbrake = true;
+          dst.gearUp = false; dst.gearDown = false;
+        } else if (inPit && speed > limit) {
+          dst.throttle = 0;
+          if (speed > limit + 8) dst.brake = Math.max(dst.brake || 0, 0.6);
+        }
+      }
+    }
   }
 
   _surfaceAt(x, z, out) {
@@ -2153,10 +2794,26 @@ export class Game {
       if (this.cameraRig && typeof this.cameraRig.setLookBack === 'function') {
         this.cameraRig.setLookBack(!!this._playerInput.lookBack && this.cameraMode !== 'tv');
       }
+      // Glance/seat passthrough from input.poll() when provided. Glance
+      // ORs with the rig's own Z/X keys (harmless); seat is only driven
+      // from input once the rig's self-listened keys are disabled, so
+      // U/O/I/K never travel at 2x during the handover.
+      const inp = this._playerInput;
+      this.cameraRig?.setGlance?.({
+        left: !!inp.glanceLeft, right: !!inp.glanceRight, back: !!inp.glanceBack,
+      });
+      if (this.cameraMode === 'cockpit' && this.cameraRig?._keysEnabled === false
+        && (inp.seatFore || inp.seatAft || inp.seatUp || inp.seatDown)) {
+        this.cameraRig.adjustSeat?.(
+          ((inp.seatFore ? 1 : 0) - (inp.seatAft ? 1 : 0)) * 0.25 * dt,
+          ((inp.seatUp ? 1 : 0) - (inp.seatDown ? 1 : 0)) * 0.18 * dt,
+        );
+      }
       callFirst(this.cameraRig, ['update'], [dt, ps, this.track]);
       this._focus.set(ps.x, 0, ps.z);
     }
 
+    this._updatePit();
     this._updateRaceAudio(dt);
     this._updateHud(dt);
   }
@@ -2395,6 +3052,27 @@ export class Game {
     d.cameraMode = this.cameraMode;
     d.track = this.track;
     d.trackDef = this.trackDef;
+    // Round2: pit state/prompts (quick-pit app auto-show reads inPit;
+    // hud warning reads pitLimiter), setup, glance/seat/mirror state.
+    const pit = this.pitState || this._pitStateNow();
+    d.pit = pit;
+    d.pitStop = pit;
+    d.inPit = pit.inPit;
+    d.inPitBox = pit.inPitBox;
+    d.pitLimiter = pit.pitLimiter;
+    d.pitPrompt = pit.prompt;
+    d.pitPlan = pit.plan || this.pitPlan;
+    d.quickPit = { config: this.pitPlan };
+    d.setup = this.setup;
+    d.carSetup = this.carSetup;
+    d.glance = {
+      left: !!this._playerInput.glanceLeft,
+      right: !!this._playerInput.glanceRight,
+      back: !!this._playerInput.glanceBack,
+      yaw: this.cameraRig?.glanceYaw ?? 0,
+    };
+    d.seat = this.cameraRig?.getSeat?.() || null;
+    d.virtualMirror = !!this.cameraRig?.virtualMirror;
     return d;
   }
 

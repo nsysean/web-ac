@@ -2173,7 +2173,6 @@ export function createApps(opts = {}) {
     const bestSectors = Array.isArray(lapInfo.bestSectorsMs)
       ? lapInfo.bestSectorsMs : [];
     const sectorNo = num(lapInfo.sector);
-    const sectorCount = num(lapInfo.sectorCount, 3);
     sectorChips.forEach((slot, i) => {
       const t = lapMsOf(curSectors[i]);
       const b = lapMsOf(bestSectors[i]);
@@ -2182,9 +2181,11 @@ export function createApps(opts = {}) {
         setStyle(slot.val, 'color',
           Number.isFinite(b) && t <= b ? '#2ecc71'
             : Number.isFinite(b) ? '#ff8c1a' : '#ffffff');
-      } else if (!curSectors.length && i === 1 && Number.isFinite(sectorNo)) {
-        setText(slot.val, `${Math.round(sectorNo)} / ${Math.round(sectorCount)}`);
-        setStyle(slot.val, 'color', '#ffffff');
+      } else if (!curSectors.length && Number.isFinite(sectorNo)
+        && i === clamp(Math.round(sectorNo) - 1, 0, 2)) {
+        // No sector times sent: mark the sector being driven.
+        setText(slot.val, '▶');
+        setStyle(slot.val, 'color', COL.yellow);
       } else {
         setText(slot.val, '—');
         setStyle(slot.val, 'color', '#ffffff');
@@ -2699,6 +2700,13 @@ export function createApps(opts = {}) {
     updateSession(d, state, lapInfo, config, settings);
     updateGears(d, state, settings);
     updateInputs(d, state);
+    updateLapHist(d, lapInfo);
+    updateDeltaMini(d, lapInfo);
+    updateFuelErs(d, state, lapInfo, config);
+    updateTrackMini(d, state);
+    updateChatFlags(d, lapInfo);
+    updateSetupInfo(d, state, config, settings);
+    updateRaceInfo(d, lapInfo, config, settings);
   }
 
   function unmount() {

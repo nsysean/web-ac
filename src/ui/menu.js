@@ -1261,7 +1261,6 @@ export function mount(rootEl, game = {}) {
   current = handle;
   return handle;
 }
-}
 
 export function unmount() {
   if (current) current.unmount();

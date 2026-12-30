@@ -57,7 +57,7 @@ function qualityScale(q) {
     // the frame killer. Tiers now actually scale density down.
     // Round2 T10-A4 claim (low-tier density constant only): 0.12 -> 0.16.
     // Low read sparse (Monza Grande shot); measured node probe excl. grass:
-    // Monza low 105k -> ~118k tris, still ~43% under medium (208k), and
+    // Monza low 105,160 -> 113,084 tris (+7.5%), still 46% under medium, and
     // qScale<0.5 low-detail GEO / no-shadow thresholds are untouched.
     case 'low': case 'potato': return 0.16;
     case 'medium': case 'med': return 0.35;

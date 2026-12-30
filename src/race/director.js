@@ -94,14 +94,23 @@
 //             Nested per-mode config config.drift/timeattack/drag{...} and
 //             config.modeConfig{...} supply defaults; flat config wins.
 //
-// Scoring hookup (defensive): config.scorer | modeScorer | scoring |
+// Scoring hookup (defensive): pass a race/modes.js scorer
+// (createModeScorer(mode, cfg)) or any object via config.scorer |
+// modeScorer | scoring |
 // scorekeeper (object, or factory fn(config)->object; config.createScorer
 // also a factory). A scorer may implement update(dt, ctx) returning a
 // snapshot {score|points, chain|bonus, combo, level, timeRemainingMs|Sec,
 // addTimeSec|bonusTimeSec, finished|done, winnerIndex, entries:[{index,
 // score,...}], events:[{type,...}]}, and/or snapshot()/getState()/state,
-// start(ctx), onEvent(ev) (director events are forwarded), reset().
-// Scorer events are re-emitted via onEvent with source:'scorer'. A scorer
+// start(ctx), handleEvent(ev) (director events are forwarded), reset().
+// modes.js scorers are fed a flat player state {slipDeg, speedKmh,
+// progress, offTrack, wheelsOff, impactKmh, lanes:{player,opponent}},
+// their returned events + snapshot() are merged, and a DragScorer's tree
+// is synced to the director countdown (treeStart greenInSec). TA scorers
+// are only fed after the first line crossing (calibration starts there).
+// Scorer events are re-emitted via onEvent with source:'scorer' (unless
+// scorer.onEvent was already set — then the game subscribed directly).
+// A scorer
 // that throws is disabled and the fallback flow takes over — it can never
 // kill the session. config.onScore(snapshot) is called per tick, guarded.
 // director.modeState / .score / .medal / .targets / .tree / .winnerIndex /
@@ -291,13 +300,15 @@ export const PIT_SERVICE_RATES = {
 export function normalizePitPlan(plan) {
   if (plan === null || plan === undefined || plan === true) {
     return { tyres: true, compound: null, fuelLiters: 0,
-      repair: { body: false, suspension: false, engine: false }, holdSec: 0 };
+      repair: { body: false, suspension: false, engine: false }, holdSec: 0,
+      pressuresPsi: null, pressure: null };
   }
   const p = typeof plan === 'object' ? plan : {};
   const compoundRaw = p.compound ?? p.tyres ?? p.tires;
-  const tyres = compoundRaw === true
-    || (typeof compoundRaw === 'string'
-      && !['nochange', 'no change', 'none', 'false', ''].includes(compoundRaw.toLowerCase()));
+  const tyres = p.tyres === false || p.tires === false ? false
+    : compoundRaw === true
+      || (typeof compoundRaw === 'string'
+        && !['nochange', 'no change', 'none', 'false', ''].includes(compoundRaw.toLowerCase()));
   let fuel = finite(p.fuelLiters ?? p.addLiters ?? p.fuel, 0);
   if (p.fuel === true) fuel = 20;
   const rep = p.repair === true
@@ -309,10 +320,15 @@ export function normalizePitPlan(plan) {
     };
   return {
     tyres,
-    compound: typeof compoundRaw === 'string' && tyres ? compoundRaw : null,
+    compound: typeof p.compound === 'string' && tyres ? p.compound
+      : typeof compoundRaw === 'string' && tyres ? compoundRaw : null,
     fuelLiters: clamp(fuel, 0, 200),
     repair: rep,
     holdSec: clamp(finite(p.holdSec, 0), 0, 120),
+    // Passed through untouched for the game to apply on completion
+    // (director does not model pressures).
+    pressuresPsi: p.pressuresPsi ?? null,
+    pressure: finite(p.pressure),
   };
 }
 
@@ -368,6 +384,17 @@ export class RaceDirector {
     this.targets = sanitizeTargets(pick(this.config.targets,
       this.config.medals, this.modeConfig.targets, this.eventConfig?.targets,
       this.career?.targets, this.special?.targets));
+    if (this.targets?.gold !== null && this.targets?.gold !== undefined
+      && SCORE_MODES.has(mode)) {
+      // Silver/bronze inferred ratios (modes.js SPECIAL_EVENT_FAMILIES).
+      const [silverR, bronzeR] = mode === 'drift' ? [0.6, 0.3] : [0.65, 0.4];
+      if (this.targets.silver === null) {
+        this.targets.silver = Math.round(this.targets.gold * silverR);
+      }
+      if (this.targets.bronze === null) {
+        this.targets.bronze = Math.round(this.targets.gold * bronzeR);
+      }
+    }
     this.targetPoints = finite(pick(mc('targetPoints', 'targetScore'),
       SCORE_MODES.has(mode) ? this.targets?.gold : null));
     this.finishOnTarget = mc('finishOnTarget') === true;
@@ -454,7 +481,7 @@ export class RaceDirector {
 
     this.pit = resolvePitGeometry(this.track, this.config, this.lengthM);
     if (this._initialModeTimeMs === undefined) { // TA calibration allowance
-      this._initialModeTimeMs = clamp(this.lengthM / 35, 45, 240) * 1000;
+      this._initialModeTimeMs = clamp(this.lengthM / 28, 60, 300) * 1000;
     }
     if (this.mode === 'timeattack') {
       // 3 gates/lap at sector lines; the track's 4-sector checkpoints
@@ -909,6 +936,9 @@ export class RaceDirector {
           else if (this.mode === 'race') this._checkJumpStart(e, s);
         }
       });
+      if (this.mode === 'drag' && this._scorer) {
+        this._updateModeScoring(dt, list);
+      }
       if (this.mode === 'drag' && this._requireStaging && !this._staged) {
         // Start condition: every car seen and (near-)stationary in the
         // beams; stage timeout proceeds anyway (no deadlock on a no-show).
@@ -917,9 +947,9 @@ export class RaceDirector {
           (e) => e.seen && Math.abs(e.speedKmh) < 5);
         if (staged || this._stageWaitSec >= this._stageTimeoutSec) {
           this._staged = true;
-          if (this._tree) { this._tree.staged = staged; this._tree.stage = 'amber'; }
+          if (this._tree) this._tree.staged = staged;
           this._emit({ type: 'staged', staged, timeout: !staged });
-          this._emit({ type: 'tree', ...this.tree });
+          this._emit({ ...this.tree, type: 'tree', treeType: this.treeType });
         } else {
           this._refreshStandings();
           this._collectEvents = false;
@@ -959,7 +989,7 @@ export class RaceDirector {
         if (this._tree) {
           this._tree.stage = 'green'; this._tree.green = true;
           this._tree.ambers = 0;
-          this._emit({ type: 'tree', ...this.tree });
+          this._emit({ ...this.tree, type: 'tree', treeType: this.treeType });
         }
         this._emit({
           type: 'lights', lit: 0, total: this._lightsTotal, state: 'out',
@@ -1052,7 +1082,7 @@ export class RaceDirector {
     }
     // Forward director events into the mode scorer (never its own).
     if (this._scorer && !this._scorerFailed && ev?.source !== 'scorer') {
-      const fn = this._scorer.onEvent || this._scorer.handleEvent;
+      const fn = this._scorer.handleEvent;
       if (typeof fn === 'function') {
         try { fn.call(this._scorer, ev); } catch { this._disableScorer(); }
       }
@@ -2131,6 +2161,792 @@ export class RaceDirector {
     } catch { return []; }
   }
 
+  // ---- mode layer: drift / timeattack / drag / career-special ---------
+
+  _modeCfg(...keys) { return this._mc ? this._mc(...keys) : undefined; }
+
+  _initScorer() {
+    const raw = pick(this.config.scorer, this.config.modeScorer,
+      this.config.scoring, this.config.scorekeeper,
+      this.modeConfig.scorer);
+    const factory = pick(this.config.createScorer,
+      typeof raw === 'function' ? raw : undefined);
+    try {
+      const made = factory
+        ? factory({ mode: this.mode, config: this.config, director: this })
+        : raw;
+      this._scorer = isObj(made) ? made : null;
+    } catch { this._scorer = null; this._scorerFailed = true; }
+    if (raw !== undefined && !this._scorer && !this._scorerFailed) {
+      this.modeWarnings.push('config.scorer unusable; fallback scoring');
+    }
+    // modes.js scorers emit via assignable onEvent AND return events from
+    // update(); if the game already subscribed, don't re-emit duplicates.
+    this._scorerOwnsEvents = typeof this._scorer?.onEvent === 'function';
+    this._scorerWinsApplied = false;
+  }
+
+  _disableScorer() {
+    if (!this._scorerFailed) {
+      this._scorerFailed = true;
+      this.modeWarnings.push('scorer threw; disabled, fallback scoring');
+    }
+    this._scorer = null;
+  }
+
+  _scorerCtx(dt, list) {
+    return {
+      mode: this.mode, sessionKind: this.sessionKind, dt,
+      raceTimeMs: this.raceTimeMs,
+      timeRemainingMs: this.timeRemainingMs,
+      config: this.config, modeConfig: this.modeConfig,
+      targets: this.targets, targetPoints: this.targetPoints,
+      career: this.career, special: this.special,
+      eventConfig: this.eventConfig, director: this,
+      playerIndex: this.playerIndex,
+      entries: this.entries.map((e, i) => ({
+        index: e.index, isPlayer: e.isPlayer, state: list?.[i] ?? null,
+        progress: e.progress, totalProgress: e.totalProgress,
+        lateral: e.lateral, surface: e.surface, speedKmh: e.speedKmh,
+        completedLaps: e.completedLaps, bestLapMs: e.bestLapMs,
+        score: e.score, chain: e.chain, combo: e.combo, level: e.level,
+        dragDistanceM: e.dragDistanceM, rtMs: e.rtMs, etMs: e.etMs,
+        finished: e.finished, foul: e.foul,
+      })),
+    };
+  }
+
+  // GO (countdown modes) or first running tick (drift/TA spawn running):
+  // start the mode clock + scorer exactly once per session/round.
+  _ensureModeStarted() {
+    if (this._modeStarted || this.phase === 'finished') return;
+    if (this.phase === 'countdown') return;
+    this._modeStarted = true;
+    if (SCORE_MODES.has(this.mode) && this._initialModeTimeMs !== null
+      && this._modeDeadlineMs === null) {
+      this._modeDeadlineMs = this.raceTimeMs + this._initialModeTimeMs;
+    }
+    for (const e of this.entries) {
+      if (e._mode.dragStartX === null) {
+        e._mode.dragStartX = e.x; e._mode.dragStartZ = e.z;
+        e._mode.dragStartProgress = e.totalProgress;
+      }
+    }
+    if (this._scorer && !this._scorerStarted) {
+      this._scorerStarted = true;
+      const fn = this._scorer.start || this._scorer.begin;
+      if (typeof fn === 'function') {
+        try { fn.call(this._scorer, this._scorerCtx(0, [])); }
+        catch { this._disableScorer(); }
+      }
+    }
+    if (SCORE_MODES.has(this.mode)) {
+      this._emit({ type: 'go', mode: this.mode, seconds: 0 });
+    }
+  }
+
+  // Flat state for modes.js-style scorers, merged over the generic ctx so
+  // either contract works: {slipDeg, speedKmh, progress, offTrack,
+  // wheelsOff, impactKmh, lanes:{<laneId>:{distanceM,speedKmh,staged}}}.
+  _scorerState(dt, list) {
+    const ctx = this._scorerCtx(dt, list);
+    const player = this.entries[this.playerIndex];
+    const raw = isObj(list?.[this.playerIndex]) ? list[this.playerIndex] : {};
+    const offTrack = raw.offTrack === true
+      || ['grass', 'gravel', 'sand', 'runoff'].includes(player?.surface);
+    const laneIds = Array.isArray(this._scorer?.config?.lanes)
+      && this._scorer.config.lanes.length
+      ? this._scorer.config.lanes : ['player', 'opponent'];
+    const lanes = {};
+    laneIds.forEach((id, i) => {
+      const e = this.entries[i];
+      const r = isObj(list?.[i]) ? list[i] : {};
+      lanes[id] = {
+        distanceM: finite(pick(r.distanceM, r.dragDistanceM, r.distance),
+          e?.dragDistanceM ?? 0),
+        speedKmh: e?.speedKmh ?? 0,
+        staged: this._staged || undefined,
+        preStaged: this._staged || undefined,
+      };
+    });
+    return {
+      ...ctx, ...raw,
+      slipDeg: this._slipDeg(raw, player),
+      speedKmh: player?.speedKmh ?? finite(raw.speedKmh, 0),
+      progress: player?.progress ?? finite(raw.progress, 0),
+      surface: player?.surface ?? raw.surface ?? null,
+      offTrack,
+      wheelsOff: finite(raw.wheelsOff, offTrack ? 4 : 0),
+      impactKmh: finite(pick(raw.impactKmh, raw.impactSpeedKmh),
+        finite(pick(raw.impactSpeed, raw.impact), 0) * 3.6),
+      lanes,
+    };
+  }
+
+  _updateModeScoring(dt, list) {
+    const relevant = SCORE_MODES.has(this.mode) || this.mode === 'drag';
+    if (!relevant && !this._scorer
+      && typeof this.config.onScore !== 'function') return;
+    let snapshot = null;
+    // TA calibration starts at the line: feeding a scorer before the
+    // first crossing would bake the run-up into sector 1.
+    const taWaiting = this.mode === 'timeattack'
+      && this.entries[this.playerIndex]?.lapStartMs === null
+      && this.phase === 'running';
+    if (this._scorer && !taWaiting) {
+      try {
+        const state = this._scorerState(dt, list);
+        let out = typeof this._scorer.update === 'function'
+          ? this._scorer.update(dt, state) : undefined;
+        const snapFn = this._scorer.snapshot || this._scorer.getState;
+        const snap = typeof snapFn === 'function'
+          ? snapFn.call(this._scorer, state) : this._scorer.state;
+        if (Array.isArray(out)) {
+          out = { ...(isObj(snap) ? snap : {}), events: out };
+        } else if ((out === undefined || out === null) && snap) {
+          out = snap;
+        } else if (isObj(out) && isObj(snap)) {
+          out = { ...snap, ...out };
+        }
+        snapshot = this._applyScorerSnapshot(out);
+      } catch { this._disableScorer(); }
+    }
+    if (!this._scorer) {
+      // Fallback scoring / session flow (also the safety net when a
+      // scorer dies mid-session). Drag tracking always runs: RT/ET and
+      // the finish condition are director business, scorer or not.
+      if (this.mode === 'drift') this._fallbackDrift(dt, list);
+      else if (this.mode === 'timeattack') this._fallbackTimeAttack(dt, list);
+    }
+    if (this.mode === 'drag' && this.phase === 'running') {
+      this._updateDrag(dt, list);
+    }
+    if (typeof this.config.onScore === 'function') {
+      try { this.config.onScore(snapshot ?? this.modeState, this); }
+      catch { /* listener errors must not kill the session */ }
+    }
+  }
+
+  // Normalise whatever a scorer returned; returns the snapshot or null.
+  _applyScorerSnapshot(out) {
+    if (out === undefined || out === null) return null;
+    if (typeof out === 'number') out = { score: out };
+    if (Array.isArray(out)) out = { events: out };
+    if (!isObj(out)) return null;
+    this._scoreSnapshot = { ...out };
+    const player = this.entries[this.playerIndex];
+    const applyTo = (e, src) => {
+      if (!e || !isObj(src)) return;
+      const score = finite(pick(src.score, src.points));
+      if (score !== null) e.score = score;
+      const chain = finite(pick(src.chain, src.bonus, src.chainPoints));
+      if (chain !== null) e.chain = chain;
+      const combo = finite(src.combo);
+      if (combo !== null) {
+        e.combo = combo;
+        e.bestCombo = Math.max(e.bestCombo, combo);
+      }
+      const level = finite(src.level);
+      if (level !== null) e.level = Math.max(1, Math.floor(level));
+      const pp = finite(pick(src.penaltyPoints, src.penalties));
+      if (pp !== null) e.penaltyPoints = Math.abs(pp);
+      const bestCombo = finite(src.bestCombo);
+      if (bestCombo !== null) e.bestCombo = Math.max(e.bestCombo, bestCombo);
+      const rt = finite(pick(src.rtMs, src.reactionMs,
+        finite(src.reactionSec) !== null ? src.reactionSec * 1000 : null));
+      if (rt !== null) e.rtMs = rt;
+      const et = finite(pick(src.etMs,
+        finite(src.etSec) !== null ? src.etSec * 1000 : null));
+      if (et !== null) e.etMs = et;
+      if (finite(src.trapSpeedKmh) !== null) {
+        e.trapSpeedKmh = src.trapSpeedKmh;
+      }
+      if (finite(src.distanceM) !== null && this.mode === 'drag') {
+        e.dragDistanceM = Math.max(e.dragDistanceM, src.distanceM);
+      }
+      if (Array.isArray(src.splits) && src.splits.length) {
+        e.splitsList = src.splits.map((sp) => ({
+          distanceM: sp.distanceM, etMs: finite(sp.etMs,
+            finite(sp.etSec) !== null ? sp.etSec * 1000 : null),
+          speedKmh: sp.speedKmh ?? null,
+        }));
+      }
+      if (src.redLight || src.redLit || src.foul) {
+        e.redLight = true; e.foul = true;
+      }
+      if (e.rtMs !== null && e.etMs !== null) e.packageMs = e.rtMs + e.etMs;
+    };
+    applyTo(player, out);
+    const rows = pick(out.entries, out.perEntry, out.rows);
+    if (Array.isArray(rows)) {
+      rows.forEach((row, i) => applyTo(
+        this.entries[finite(row?.index, i)], row));
+    }
+    if (isObj(out.lanes)) { // DragScorer lanes, in config order
+      const laneIds = Array.isArray(this._scorer?.config?.lanes)
+        && this._scorer.config.lanes.length
+        ? this._scorer.config.lanes : Object.keys(out.lanes);
+      laneIds.forEach((id, i) => applyTo(this.entries[i], out.lanes[id]));
+      if (isObj(out.wins)) {
+        laneIds.forEach((id, i) => {
+          if (finite(out.wins[id]) !== null) this._wins[i] = out.wins[id];
+        });
+        this._scorerWinsApplied = true;
+      }
+      if (finite(out.round) !== null) this._round = out.round;
+    }
+    this._chainActive = !!(out.chainActive ?? out.drifting
+      ?? out.phase === 'drifting' ?? ((player?.chain ?? 0) > 0));
+    const remainingSec = pick(out.timeRemainingSec, out.timeLeftSec,
+      out.clockSec);
+    const remainingMs = finite(pick(out.timeRemainingMs,
+      finite(remainingSec) !== null ? remainingSec * 1000 : null));
+    if (remainingMs !== null && SCORE_MODES.has(this.mode)) {
+      this._modeDeadlineMs = this.raceTimeMs + Math.max(0, remainingMs);
+    }
+    const addMs = finite(pick(out.addTimeMs, out.bonusTimeMs,
+      finite(pick(out.addTimeSec, out.bonusTimeSec)) !== null
+        ? pick(out.addTimeSec, out.bonusTimeSec) * 1000 : null));
+    if (addMs !== null && addMs !== 0 && SCORE_MODES.has(this.mode)) {
+      this._modeDeadlineMs = (this._modeDeadlineMs ?? this.raceTimeMs)
+        + addMs;
+    }
+    let winner = finite(pick(out.winnerIndex,
+      typeof out.winner === 'number' ? out.winner : null));
+    if (winner === null && typeof out.winner === 'string') {
+      const laneIds = Array.isArray(this._scorer?.config?.lanes)
+        ? this._scorer.config.lanes : ['player', 'opponent'];
+      const idx = laneIds.indexOf(out.winner);
+      if (idx >= 0) winner = idx;
+    }
+    if (winner !== null && this.entries[winner]) this.winnerIndex = winner;
+    if (out.finished || out.done || out.complete || out.sessionOver) {
+      this._scorerFinished = true;
+    }
+    if (Array.isArray(out.events)) {
+      for (const ev of out.events) {
+        if (!ev || typeof ev !== 'object' || !ev.type) continue;
+        // Sync the director countdown to a DragScorer's tree so both
+        // greens land together (RT is measured from the scorer's green).
+        if (ev.type === 'treeStart' && this.phase === 'countdown'
+          && finite(ev.greenInSec) !== null) {
+          this._countdownRemaining = Math.max(0, ev.greenInSec);
+        }
+        if (ev.type === 'green' && this.phase === 'countdown') {
+          this._countdownRemaining = Math.min(this._countdownRemaining, 0);
+        }
+        if (!this._scorerOwnsEvents) {
+          this._emit({ source: 'scorer', mode: this.mode, ...ev });
+        }
+      }
+    }
+    return this._scoreSnapshot;
+  }
+
+  _modeSessionDone() {
+    if (this._scorerFinished) return true;
+    const player = this.entries[this.playerIndex];
+    if (this.lapCap !== null && player
+      && player.completedLaps >= this.lapCap) return true;
+    if (this.finishOnTarget && this.targetPoints !== null && player
+      && player.score >= this.targetPoints) return true;
+    if (this._hardCapMs !== null && this.raceTimeMs >= this._hardCapMs) {
+      return true;
+    }
+    // Clock 0 ends it — except drift, where a live chain survives past
+    // 0.0 and banking a level-up restores time (AC behaviour), and TA
+    // while a scorer is still calibrating (its clock is null by design).
+    if (this.mode === 'timeattack' && this._scorer
+      && this._scoreSnapshot && this._scoreSnapshot.clockSec === null
+      && !this._scoreSnapshot.finished) return false;
+    return this._modeDeadlineMs !== null
+      && this.raceTimeMs >= this._modeDeadlineMs && !this._chainActive;
+  }
+
+  // Body slip in degrees, signed, from whatever the state carries.
+  _slipDeg(state, e) {
+    if (!state || typeof state !== 'object') return 0;
+    const deg = finite(pick(state.slipAngleDeg, state.slipDeg,
+      state.bodySlipDeg, state.driftAngleDeg));
+    if (deg !== null) return deg;
+    // Vehicle: speedMs is signed longitudinal, lateralMs lateral (m/s).
+    const u = finite(pick(state.speedMs, state.longitudinalMs));
+    const lat = finite(pick(state.lateralMs, state.lateralSpeedMs));
+    if (u !== null && lat !== null && Math.abs(u) > 0.5) {
+      return Math.atan2(lat, Math.abs(u)) * 180 / Math.PI;
+    }
+    const rad = finite(pick(state.slipAngleR, state.slipAngle));
+    if (rad !== null) return rad * 180 / Math.PI;
+    const vx = finite(state.vx); const vz = finite(state.vz);
+    const heading = finite(state.heading);
+    if (vx !== null && vz !== null && heading !== null) {
+      const fwdX = Math.sin(heading); const fwdZ = -Math.cos(heading);
+      const rightX = Math.cos(heading); const rightZ = Math.sin(heading);
+      const fu = vx * fwdX + vz * fwdZ;
+      const fs = vx * rightX + vz * rightZ;
+      if (Math.abs(fu) > 0.5) return Math.atan2(fs, Math.abs(fu)) * 180 / Math.PI;
+    }
+    return 0;
+  }
+
+  // Built-in drift scorer (FITTED constants, recon drift-scoring-deep):
+  // chain accrues while sliding, banks on a controlled end, voids on
+  // spin / off-track / impact; banking past a level threshold adds time.
+  _fallbackDrift(dt, list) {
+    const k = finite(this._modeCfg('driftK', 'k'), 0.55);
+    const slipOn = finite(this._modeCfg('slipOnDeg'), 12);
+    const slipOff = finite(this._modeCfg('slipOffDeg'), 8);
+    const minSpeed = finite(this._modeCfg('minSpeedKmh'), 20);
+    this._chainActive = false;
+    this.entries.forEach((e, i) => {
+      const m = e._mode;
+      const raw = list?.[i];
+      const slip = this._slipDeg(raw, e);
+      const speed = Math.abs(e.speedKmh);
+      const offSurface = ['grass', 'gravel', 'sand', 'runoff']
+        .includes(e.surface);
+      const impact = finite(pick(raw?.impactSpeed, raw?.impact), 0);
+      if (m.drifting) {
+        this._chainActive = this._chainActive || e.isPlayer;
+        const spin = Math.abs(slip) > finite(this._modeCfg('spinDeg'), 100)
+          || Math.abs(finite(raw?.yawRate, 0)) > 2.5;
+        if (spin || (offSurface && speed > minSpeed)
+          || impact > finite(this._modeCfg('impactVoidMs'), 3)) {
+          const lost = Math.round(e.chain);
+          e.chain = 0; e.combo = 0; m.drifting = false; m.offSec = 0;
+          this._emit({
+            type: 'chainVoid', index: e.index, lost,
+            reason: spin ? 'spin' : offSurface ? 'offTrack' : 'impact',
+          });
+          return;
+        }
+        const sign = Math.sign(slip) || m.driftSign;
+        m.sideSec += dt;
+        if (sign !== m.driftSign && m.sideSec >= 0.4
+          && Math.abs(slip) >= slipOn) {
+          e.combo += 1;
+          e.bestCombo = Math.max(e.bestCombo, e.combo);
+          m.driftSign = sign; m.sideSec = 0;
+        }
+        const mult = Math.min(1 + 0.25 * Math.max(0, e.combo - 1), 10);
+        e.chain += k * Math.sin(Math.min(Math.abs(slip), 60) * Math.PI / 180)
+          * speed * mult * dt;
+        if (Math.abs(slip) < slipOff || speed < 5) {
+          m.offSec += dt;
+          if (m.offSec >= 0.5) this._bankDriftChain(e);
+        } else m.offSec = 0;
+      } else if (Math.abs(slip) >= slipOn && speed >= minSpeed
+        && !offSurface) {
+        m.drifting = true;
+        m.driftSign = Math.sign(slip) || 1;
+        m.sideSec = 0; m.offSec = 0;
+        e.combo = Math.max(1, e.combo);
+        e.bestCombo = Math.max(e.bestCombo, e.combo);
+        this._chainActive = this._chainActive || e.isPlayer;
+      }
+    });
+  }
+
+  _bankDriftChain(e) {
+    const m = e._mode;
+    const banked = Math.round(e.chain);
+    e.score += banked;
+    e.chain = 0; e.combo = 0; m.drifting = false; m.offSec = 0;
+    this._emit({
+      type: 'bank', index: e.index, points: banked, score: e.score,
+      level: e.level,
+    });
+    // Level curve FITTED: cumulative points to reach L = 70 * L^1.91.
+    while (e.score >= 70 * Math.pow(e.level + 1, 1.91)) {
+      e.level += 1;
+      const bonusSec = Math.max(10, 30 - 0.3 * e.level);
+      if (e.isPlayer && this._modeDeadlineMs !== null) {
+        this._modeDeadlineMs += bonusSec * 1000;
+      }
+      this._emit({
+        type: 'levelUp', index: e.index, level: e.level,
+        bonusTimeSec: bonusSec, score: e.score,
+      });
+    }
+  }
+
+  // Built-in Time Attack (FITTED): lap 1 calibrates sector baselines,
+  // later gates pay clamp(60+380*improvement) pts + bonus time, with
+  // off-track/contact point penalties. Gate crossings are read off the
+  // director's own checkpoint/lap counting (gates = checkpoints + line).
+  _fallbackTimeAttack(dt, list) {
+    const sectors = this.checkpoints.length + 1;
+    this.entries.forEach((e, i) => {
+      const m = e._mode;
+      const raw = list?.[i];
+      if (m.lastGateMs === null && e.lapStartMs !== null) {
+        m.lastGateMs = e.lapStartMs; // timing starts at the line
+      }
+      const gateCount = e.completedLaps * sectors + e.sectorHits;
+      if (m.lastGateMs !== null && gateCount > m.gateCount) {
+        for (let g = m.gateCount; g < gateCount; g++) {
+          const sectorIdx = g % sectors;
+          const sectorMs = this.raceTimeMs - m.lastGateMs;
+          m.lastGateMs = this.raceTimeMs;
+          if (!m.calibrated) {
+            m.sectorTimes[sectorIdx] = sectorMs;
+            this._emit({
+              type: 'checkpoint', index: e.index, gate: sectorIdx,
+              sectorTimeMs: sectorMs, points: 0, bonusTimeSec: 0,
+              calibration: true, score: e.score,
+            });
+            if (m.sectorTimes.filter((v) => v !== undefined).length
+              >= sectors) {
+              m.calibrated = true;
+              m.prevSectorTimes = [...m.sectorTimes];
+              const lapMs = m.sectorTimes.reduce((a, b) => a + b, 0);
+              if (e.isPlayer) {
+                // Calibration allowance is replaced, not stacked: the
+                // scoring clock is one lap + 10%, gates extend it.
+                this._modeDeadlineMs = this.raceTimeMs + lapMs * 1.1;
+              }
+              this._emit({
+                type: 'timeAttackCalibrated', index: e.index,
+                sectorTimesMs: [...m.sectorTimes], lapTimeMs: lapMs,
+                timeRemainingMs: this.timeRemainingMs,
+              });
+            }
+          } else {
+            const prevMs = m.prevSectorTimes[sectorIdx] ?? sectorMs;
+            const improveSec = (prevMs - sectorMs) / 1000;
+            let points = clamp(60 + 380 * improveSec, 0, 900);
+            const remainingSec = this._modeDeadlineMs !== null
+              ? (this._modeDeadlineMs - this.raceTimeMs) / 1000 : null;
+            if (remainingSec !== null && remainingSec < 2) points *= 0.6;
+            else if (remainingSec !== null && remainingSec > 8) points *= 0.7;
+            points = Math.round(points);
+            const bonusTimeSec = clamp(improveSec, 0, 3)
+              + 0.02 * (prevMs / 1000);
+            e.score += points;
+            m.prevSectorTimes[sectorIdx] = sectorMs;
+            if (e.isPlayer && this._modeDeadlineMs !== null) {
+              this._modeDeadlineMs += bonusTimeSec * 1000;
+            }
+            this._emit({
+              type: 'checkpoint', index: e.index, gate: sectorIdx,
+              sectorTimeMs: sectorMs, improveSec, points, bonusTimeSec,
+              score: e.score, timeRemainingMs: this.timeRemainingMs,
+            });
+          }
+        }
+      }
+      m.gateCount = Math.max(m.gateCount, gateCount);
+      // Point penalties (values inferred; offences documented in recon).
+      const offTrack = ['grass', 'gravel', 'sand', 'runoff']
+        .includes(e.surface) && Math.abs(e.speedKmh) > 20;
+      if (offTrack && !m.offTrack && m.calibrated) {
+        e.score = Math.max(0, e.score - 50);
+        e.penaltyPoints += 50;
+        this._emit({
+          type: 'penalty', index: e.index, reason: 'offTrack',
+          points: -50, score: e.score,
+        });
+      }
+      m.offTrack = offTrack;
+      const impact = finite(pick(raw?.impactSpeed, raw?.impact), 0);
+      if (impact > 3 && this.raceTimeMs > m.impactRefractoryMs) {
+        m.impactRefractoryMs = this.raceTimeMs + 1000;
+        e.score = Math.max(0, e.score - 100);
+        e.penaltyPoints += 100;
+        this._emit({
+          type: 'penalty', index: e.index, reason: 'contact',
+          points: -100, score: e.score,
+        });
+      }
+    });
+  }
+
+  _updateTree() {
+    if (!this._tree || this.phase !== 'countdown') return;
+    const remaining = Math.max(0, this._countdownRemaining);
+    let ambers = 0;
+    if (this.treeType === 'sportsman') {
+      ambers = remaining <= 0.5 ? 3 : remaining <= 1.0 ? 2
+        : remaining <= 1.5 ? 1 : 0;
+    } else {
+      ambers = remaining <= 0.4 ? 3 : 0;
+    }
+    const stage = ambers > 0 ? 'amber' : 'staging';
+    if (ambers !== this._tree.ambers || stage !== this._tree.stage) {
+      this._tree.ambers = ambers;
+      this._tree.stage = stage;
+      this._emit({ ...this.tree, type: 'tree', treeType: this.treeType });
+    }
+  }
+
+  _checkFalseStart(e, s) {
+    if (e.foul) return;
+    let movedM = 0;
+    if (e.gridProgress !== null) {
+      let du = s.progress - e.gridProgress;
+      if (du < -0.5) du += 1;
+      else if (du > 0.5) du -= 1;
+      movedM = du * this.lengthM;
+    }
+    if (e._mode.gridX !== null && s.x !== null) {
+      movedM = Math.max(movedM,
+        Math.hypot(s.x - e._mode.gridX, s.z - e._mode.gridZ));
+    }
+    if (movedM <= 0.5) return;
+    e.foul = true;
+    e.redLight = true;
+    e.jumpStart = true; // HUDs already render this flag
+    e.foulAtMs = -Math.max(0, this._countdownRemaining) * 1000;
+    e.rtMs = e.foulAtMs;
+    if (this._tree) { this._tree.red = true; this._tree.stage = 'red'; }
+    this._emit({
+      type: 'falseStart', index: e.index, redLight: true, rtMs: e.rtMs,
+    });
+    this._emit({ ...this.tree, type: 'tree', treeType: this.treeType });
+  }
+
+  // Drag distance / RT / ET / splits / trap. Distance source, in order:
+  // state.distanceM, progress (config.dragUseProgress), displacement
+  // from the beam along the start heading, speed integration.
+  _updateDrag(dt, list) {
+    const splitsM = [18.288, 100.584, 201.168, 304.8, 402.336]
+      .filter((d) => d <= this.dragDistanceM + 0.01);
+    const splitName = {
+      '18.288': '60ft', '100.584': '330ft', '201.168': 'eighth',
+      '304.8': '1000ft', '402.336': 'quarter',
+    };
+    const trapStartM = Math.max(0, this.dragDistanceM - 20.117); // 66 ft
+    const dialMs = finite(this._modeCfg('dialInMs',
+      finite(this._modeCfg('dialInSec')) !== null
+        ? this._modeCfg('dialInSec') * 1000 : null));
+    this.entries.forEach((e, i) => {
+      const m = e._mode;
+      const raw = list?.[i];
+      if (m.dragStartX === null && e.x !== null) {
+        m.dragStartX = e.x; m.dragStartZ = e.z;
+        m.dragStartHeading = finite(raw?.heading);
+        m.dragStartProgress = e.totalProgress;
+      }
+      let dist = finite(pick(raw?.distanceM, raw?.dragDistanceM,
+        raw?.longitudinalM, raw?.distance));
+      if (dist === null && this._modeCfg('dragUseProgress')
+        && m.dragStartProgress !== null) {
+        dist = Math.max(0,
+          (e.totalProgress - m.dragStartProgress) * this.lengthM);
+      }
+      if (dist === null && e.x !== null && m.dragStartX !== null) {
+        const dx = e.x - m.dragStartX;
+        const dz = e.z - m.dragStartZ;
+        const h = m.dragStartHeading ?? finite(raw?.heading);
+        dist = h !== null
+          ? dx * Math.sin(h) + dz * -Math.cos(h)
+          : Math.hypot(dx, dz);
+      }
+      if (dist === null) {
+        m.dragIntegratedM += Math.abs(e.speedKmh) / 3.6 * dt;
+        dist = m.dragIntegratedM;
+      }
+      dist = Math.max(e.dragDistanceM, dist, 0);
+      const prevDist = m.dragPrevDistM;
+      const prevMs = m.dragPrevMs;
+      const atDist = (target) => (dist > prevDist
+        ? prevMs + (this.raceTimeMs - prevMs)
+          * clamp((target - prevDist) / (dist - prevDist), 0, 1)
+        : this.raceTimeMs);
+      e.dragDistanceM = dist;
+      if (e.beamClearMs === null && dist > 0.3) {
+        e.beamClearMs = atDist(0.3);
+        if (!e.foul) e.rtMs = e.beamClearMs; // GO is t=0
+        this._emit({
+          type: 'dragLaunch', index: e.index, rtMs: e.rtMs, foul: e.foul,
+        });
+      }
+      if (m.trapStartMs === null && dist >= trapStartM) {
+        m.trapStartMs = atDist(trapStartM);
+      }
+      for (const splitM of splitsM) {
+        const name = splitName[String(splitM)] || `${splitM}m`;
+        if (e.splits[name] === undefined && dist >= splitM
+          && e.beamClearMs !== null) {
+          const etMs = atDist(splitM) - e.beamClearMs;
+          e.splits[name] = etMs;
+          e.splitsList.push({
+            distanceM: splitM, name, etMs, speedKmh: Math.abs(e.speedKmh),
+          });
+        }
+      }
+      if (!e.finished && dist >= this.dragDistanceM) {
+        const finishMs = atDist(this.dragDistanceM);
+        e.finished = true;
+        e.finishTimeMs = finishMs;
+        e.status = 'finished';
+        if (e.beamClearMs === null) e.beamClearMs = finishMs;
+        e.etMs = finishMs - e.beamClearMs;
+        if (e.rtMs === null) e.rtMs = e.beamClearMs;
+        e.packageMs = dialMs !== null
+          ? e.rtMs + (e.etMs - dialMs) : e.rtMs + e.etMs;
+        e.breakout = dialMs !== null && e.etMs < dialMs;
+        if (m.trapStartMs !== null && finishMs > m.trapStartMs) {
+          e.trapSpeedKmh = 20.117 / ((finishMs - m.trapStartMs) / 1000) * 3.6;
+        }
+        this._emit({
+          type: 'finish', index: e.index, finishTimeMs: finishMs,
+          rtMs: e.rtMs, etMs: e.etMs,
+        });
+        this._emit({
+          type: 'dragFinish', index: e.index, rtMs: e.rtMs, etMs: e.etMs,
+          packageMs: e.packageMs, trapSpeedKmh: e.trapSpeedKmh,
+          splits: { ...e.splits }, foul: e.foul, breakout: e.breakout,
+        });
+      }
+      m.dragPrevDistM = dist;
+      m.dragPrevMs = this.raceTimeMs;
+    });
+  }
+
+  _dragSessionDone() {
+    if (this._scorerFinished) return true;
+    if (!this.entries.length) return true;
+    if (this.entries.every((e) => e.finished)) return true;
+    const timeoutSec = finite(this._modeCfg('dragTimeoutSec',
+      'timeoutSec'), 60);
+    if (this.raceTimeMs >= timeoutSec * 1000) return true;
+    const player = this.entries[this.playerIndex];
+    if (player?.finished) {
+      const overtimeSec = finite(this._modeCfg('dragOvertimeSec'), 10);
+      const othersDone = this.entries.every(
+        (e) => e === player || e.finished || e.foul);
+      if (othersDone
+        || this.raceTimeMs >= player.finishTimeMs + overtimeSec * 1000) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _dragWinner() {
+    if (this.winnerIndex !== null && this._scorer) return this.winnerIndex;
+    const tier = (e) => (e.foul ? 2 : e.breakout ? 1 : 0);
+    const ranked = [...this.entries].sort((a, b) => {
+      if (tier(a) !== tier(b)) return tier(a) - tier(b);
+      if (a.foul && b.foul) return (b.foulAtMs ?? -Infinity)
+        - (a.foulAtMs ?? -Infinity); // both red: last to leave wins
+      if (a.finished && b.finished) {
+        return (a.packageMs ?? Infinity) - (b.packageMs ?? Infinity);
+      }
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      return b.dragDistanceM - a.dragDistanceM;
+    });
+    const top = ranked[0];
+    if (!top || top.foul) return null; // solo foul / all foul: no winner
+    return top.finished ? top.index : null;
+  }
+
+  _finishDragSession() {
+    this.winnerIndex = this._dragWinner();
+    if (this.winnerIndex !== null && !this._scorerWinsApplied) {
+      this._wins[this.winnerIndex] = (this._wins[this.winnerIndex] || 0) + 1;
+    }
+    this._emit({
+      type: 'dragResult', winnerIndex: this.winnerIndex,
+      round: this._round, rounds: this.dragRounds,
+      wins: { ...this._wins }, seriesComplete: this.seriesComplete,
+      standings: this.standings,
+    });
+    this._endSession();
+  }
+
+  // Re-arm for the next drag round (game must re-grid the cars). Returns
+  // false when there is no next round. Phase returns to 'countdown'.
+  nextRound() {
+    if (this.mode !== 'drag' || this.phase !== 'finished'
+      || this.seriesComplete) return false;
+    this._round += 1;
+    this.phase = 'countdown';
+    this.raceTimeMs = 0;
+    this._sessionEndEmitted = false;
+    this._modeStarted = false;
+    this._scorerStarted = false;
+    this._scorerFinished = false;
+    this.winnerIndex = null;
+    this._staged = false;
+    this._stageWaitSec = 0;
+    const hold = finite(pick(this.config.startHoldSec,
+      this.config.stageHoldSec));
+    this._countdownRemaining = this._countdownTotal = Math.max(0,
+      finite(this._mc('stageReadySec'), 0.5))
+      + (hold !== null ? Math.max(0, hold) : this._holdSec) + this._treeSec;
+    this._tree = {
+      type: this.treeType, stage: 'staging', ambers: 0,
+      green: false, red: false, staged: false,
+    };
+    for (const e of this.entries) {
+      e.finished = false; e.finishTimeMs = null; e.status = 'running';
+      e.foul = false; e.redLight = false; e.jumpStart = false;
+      e.foulAtMs = null; e.rtMs = null; e.etMs = null; e.packageMs = null;
+      e.trapSpeedKmh = null; e.splits = {}; e.splitsList = [];
+      e.beamClearMs = null; e.breakout = false; e.dragDistanceM = 0;
+      e.seen = false; e.completedLaps = 0; e.lapStartMs = null;
+      e.invalidLap = false; e.timerDone = false;
+      Object.assign(e._mode, {
+        dragStartX: null, dragStartZ: null, dragStartHeading: null,
+        dragStartProgress: null, dragIntegratedM: 0, dragPrevDistM: 0,
+        dragPrevMs: 0, trapStartMs: null, gridX: null, gridZ: null,
+        gateCount: 0, lastGateMs: null,
+      });
+      this._timerReset(e, 0);
+    }
+    if (this._scorer) {
+      try {
+        if (typeof this._scorer.nextRound === 'function') {
+          this._scorer.nextRound();
+        } else if (typeof this._scorer.reset === 'function') {
+          this._scorer.reset();
+        }
+      } catch { this._disableScorer(); }
+    }
+    this._refreshStandings();
+    return true;
+  }
+
+  _medalFor(e) {
+    if (!e) return null;
+    if (!this.targets) {
+      // Career/special races medal on position even without targets.
+      if (this.sessionKind && this.mode === 'race') {
+        return e.position === 1 ? 'gold' : e.position === 2 ? 'silver'
+          : e.position === 3 ? 'bronze' : null;
+      }
+      return null;
+    }
+    const t = this.targets;
+    if (this.medalMetric === 'score') {
+      return t.gold !== null && e.score >= t.gold ? 'gold'
+        : t.silver !== null && e.score >= t.silver ? 'silver'
+          : t.bronze !== null && e.score >= t.bronze ? 'bronze' : null;
+    }
+    if (this.medalMetric === 'time') {
+      const value = this.mode === 'drag' ? e.etMs : e.bestLapMs;
+      if (value === null || value === undefined) return null;
+      return t.gold !== null && value <= t.gold ? 'gold'
+        : t.silver !== null && value <= t.silver ? 'silver'
+          : t.bronze !== null && value <= t.bronze ? 'bronze' : null;
+    }
+    // position targets are finishing positions (gold 1, silver 2, ...)
+    return t.gold !== null && e.position <= t.gold ? 'gold'
+      : t.silver !== null && e.position <= t.silver ? 'silver'
+        : t.bronze !== null && e.position <= t.bronze ? 'bronze' : null;
+  }
+
+  _championshipPoints(e) {
+    if (!e || !this.sessionKind) return null;
+    const table = pick(this.config.pointsTable, this.career?.pointsTable,
+      this.eventConfig?.pointsTable);
+    const points = Array.isArray(table) && table.length
+      ? table : [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+    return finite(points[e.position - 1], 0);
+  }
+
   _refreshStandings() {
     const refLapMs = clamp(
       this.sessionBestLapMs
@@ -2161,6 +2977,21 @@ export class RaceDirector {
         if (b.finished) return 1;
         return b.totalProgress - a.totalProgress || a.index - b.index;
       }
+      if (SCORE_MODES.has(this.mode)) {
+        if (b.score !== a.score) return b.score - a.score;
+        if (b.chain !== a.chain) return b.chain - a.chain;
+        return b.totalProgress - a.totalProgress || a.index - b.index;
+      }
+      if (this.mode === 'drag') {
+        const tier = (e) => (e.foul ? 2 : e.breakout ? 1 : 0);
+        if (tier(a) !== tier(b)) return tier(a) - tier(b);
+        if (a.finished && b.finished) {
+          return (a.packageMs ?? Infinity) - (b.packageMs ?? Infinity)
+            || a.index - b.index;
+        }
+        if (a.finished !== b.finished) return a.finished ? -1 : 1;
+        return b.dragDistanceM - a.dragDistanceM || a.index - b.index;
+      }
       // practice / timetrial / quali: best valid lap decides; quali
       // no-time cars go to the back in entry order (AC grid rule).
       const aBest = a.bestLapMs ?? Infinity;
@@ -2176,7 +3007,8 @@ export class RaceDirector {
       e.position = i + 1;
       const ahead = i > 0 ? sorted[i - 1] : null;
       if (!leader || e === leader) {
-        e.gapSec = this.mode === 'race' || e.bestLapMs !== null ? 0 : null;
+        e.gapSec = this.mode === 'race' || SCORE_MODES.has(this.mode)
+          || e.bestLapMs !== null ? 0 : null;
         e.intervalSec = e.gapSec;
         e.lapsBehind = 0;
         e.intervalLaps = 0;
@@ -2197,6 +3029,19 @@ export class RaceDirector {
         }
         e.intervalLaps = Math.max(0,
           Math.floor(ahead.totalProgress - e.totalProgress));
+      } else if (SCORE_MODES.has(this.mode)) {
+        // Points behind the leader (gapSec name kept for HUD reuse).
+        e.gapSec = Math.max(0, leader.score - e.score);
+        e.intervalSec = Math.max(0, ahead.score - e.score);
+        e.lapsBehind = 0;
+        e.intervalLaps = 0;
+      } else if (this.mode === 'drag') {
+        e.gapSec = e.packageMs !== null && leader.packageMs !== null
+          ? Math.max(0, (e.packageMs - leader.packageMs) / 1000) : null;
+        e.intervalSec = e.packageMs !== null && ahead.packageMs !== null
+          ? Math.max(0, (e.packageMs - ahead.packageMs) / 1000) : null;
+        e.lapsBehind = 0;
+        e.intervalLaps = 0;
       } else {
         e.gapSec = e.bestLapMs !== null && leader.bestLapMs !== null
           ? (e.bestLapMs - leader.bestLapMs) / 1000 : null;

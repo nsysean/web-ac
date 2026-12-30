@@ -978,7 +978,11 @@ export class Environment {
   }
 
   isNightLike(t = this._timePreset) {
-    return t.el < 20 && t.sunI < 0.6; // moonlight presets, not dawn/dusk
+    // Moonlight presets only (sunI 0.32-0.38 vs dawn 2.3 / dusk 2.0).
+    // Was `el < 20 && sunI < 0.6`, which night/midnight (el 38/46) never
+    // satisfied — cloud colour, disc, env intensity and cloud shadows all
+    // treated midnight as day.
+    return t.sunI < 0.6;
   }
 
   _publishGameplay() {
@@ -1090,7 +1094,8 @@ export class Environment {
 
     // Fake cloud shadows: daytime only, strength = coverage x how much
     // direct sun survives the weather (shadowI), capped faint.
-    const sunUp = clamp((this._timePreset.el - 6) / 14, 0, 1);
+    const sunUp = this.isNightLike() ? 0
+      : clamp((this._timePreset.el - 6) / 14, 0, 1);
     const csOp = 0.2 * clamp(c.cloud, 0, 1) * Math.sqrt(clamp(c.shadowI, 0, 1)) * sunUp;
     this._cloudShadowMat.opacity = csOp;
     const csN = Math.min(this._q.cloudShadows,
