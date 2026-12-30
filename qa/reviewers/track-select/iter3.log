@@ -1,2 +1,111 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
 booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+click Drive @ 542,250 "DriveJump straight into a race"
+shot retry qa/reviewers/track-select/iter3.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+shot retry qa/reviewers/track-select/iter3.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if needed.
+SHOT FAILED qa/reviewers/track-select/iter3.png
+{
+ "url": "http://127.0.0.1:40479/",
+ "trackSection": [
+  634,
+  43,
+  346,
+  616
+ ],
+ "head": "Choose a track 3 layouts View: Grid · 2 ▾ Sort: Name ↑ Close",
+ "gridCols": "151.438px 151.438px",
+ "cards": [
+  {
+   "id": "brands-hatch-indy",
+   "rect": [
+    648,
+    131,
+    151,
+    130
+   ],
+   "cls": "sel-track",
+   "name": "Brands Hatch Indy",
+   "meta": "UK · 1929 m",
+   "badge": "2 layouts",
+   "chip": [
+    733,
+    149,
+    48,
+    48
+   ],
+   "preview": [
+    661,
+    144,
+    125,
+    58
+   ],
+   "bg": "rgb(27, 27, 32)",
+   "border": "3px rgba(0, 0, 0, 0)",
+   "radius": "15px"
+  },
+  {
+   "id": "monza",
+   "rect": [
+    810,
+    131,
+    151,
+    130
+   ],
+   "cls": "sel-track is-selected",
+   "name": "Monza",
+   "meta": "Italy · 5793 m",
+   "badge": null,
+   "chip": [
+    894,
+    149,
+    48,
+    48
+   ],
+   "preview": [
+    823,
+    144,
+    125,
+    58
+   ],
+   "bg": "rgb(27, 27, 32)",
+   "border": "3px rgb(248, 49, 80)",
+   "radius": "15px"
+  },
+  {
+   "id": "spa-francorchamps",
+   "rect": [
+    648,
+    272,
+    151,
+    130
+   ],
+   "cls": "sel-track",
+   "name": "Spa-Francorchamps",
+   "meta": "Belgium · 7004 m",
+   "badge": null,
+   "chip": [
+    733,
+    289,
+    48,
+    48
+   ],
+   "preview": [
+    661,
+    285,
+    125,
+    58
+   ],
+   "bg": "rgb(27, 27, 32)",
+   "border": "3px rgba(0, 0, 0, 0)",
+   "radius": "15px"
+  }
+ ],
+ "detail": "Track Monza Monza, Italy 5793 m · 26 pit boxes Length5793 m Pit Boxes26 Width12 m DirectionClockwise Details CountryItalyCityMonzaFoldermonza circuitoriginalItaly About The Temple of Speed: a 5.793 km parkland autodrome of long straights broken by the Variante del Rettifilo and Variante della Roggia chicanes, Curva Grande, Lesmo 1 and 2, Variante Ascari and the Parabolica (Alboreto). Slipstreaming decides races here. Corners Variante del Rettifilo · Curva Grande · Variante della Roggia · Lesmo 1 · Lesmo 2 · Curva del Serraglio · Variante Ascari · Parabolica (Alboreto)",
+ "searchPh": "Search tracks...",
+ "buttons": [
+  "View: Grid · 2 ▾",
+  "Sort: Name ↑",
+  "Close"
+ ],
+ "bodyTextHasChoose": true
+}
