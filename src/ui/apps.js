@@ -18,27 +18,54 @@
 // clutch/brake/throttle/FFB bars (stock Input monitor order) with ABS/TC
 // intervention lamps; session/fuel as Fuel l / Fuel-per-lap / laps-left
 // (floored) / top-up-to-finish, consumption measured over completed laps
-// ("--" until one lap is done, per ACC/Sidekick behaviour).
+// ("--" until one lap is done, per ACC/Sidekick behaviour); gears (stock
+// A3) as huge gear digit + speed + rev bar flashing at the shift point with
+// boost/ERS sub-bars ("--" when the car reports none); input graph as a
+// scrolling ~6 s throttle/brake/clutch/steer trace.
 //
 // Every field of `data` is optional and defensively defaulted; unknown shapes
 // degrade to placeholders rather than throwing. DOM only, no imports.
-// The stack can be dragged by its toolbar grip (double-click grip to reset),
-// each app toggles from the toolbar buttons, and each app header collapses
-// its body on click. Updates only touch the DOM when a value actually changes.
+// Stock AC chrome (recon/hud/stock-apps-deep.md §0, default-hud-layout-deep
+// §1.1): a right-edge hover app bar toggles each app, Ctrl+U cycles 4 virtual
+// desktops (per-desktop visibility / collapse / position), Ctrl+H hides the
+// app windows, headers drag apps to move them (double-click resets, x closes,
+// plain click collapses). Layout persists in localStorage
+// (options.persist=false / options.storageKey / options.resetLayout to opt
+// out); a persisted layout wins over options.visible on later loads.
+// Updates only touch the DOM when a value actually changes.
 
-export const APP_IDS = ['standings', 'relative', 'tyres', 'damage', 'pedals', 'session'];
+export const APP_IDS = ['standings', 'relative', 'tyres', 'damage', 'pedals', 'session', 'gears', 'inputs'];
 
 const STYLE_ID = 'web-ac-apps-style';
 const MAX_STANDING_ROWS = 16;
 
 const APP_META = {
-  standings: { title: 'Standings', short: 'POS' },
-  relative: { title: 'Relative', short: 'REL' },
-  tyres: { title: 'Tyres', short: 'TYR' },
-  damage: { title: 'Damage', short: 'DMG' },
-  pedals: { title: 'Pedals', short: 'PED' },
-  session: { title: 'Session', short: 'SES' },
+  standings: { title: 'Standings', short: 'POS', stock: 'Rankings' },
+  relative: { title: 'Relative', short: 'REL', stock: 'Realtime' },
+  tyres: { title: 'Tyres', short: 'TYR', stock: 'Tyres' },
+  damage: { title: 'Damage', short: 'DMG', stock: 'Damage' },
+  pedals: { title: 'Pedals', short: 'PED', stock: 'Pedals' },
+  session: { title: 'Session', short: 'SES', stock: 'Session' },
+  gears: { title: 'Gears', short: 'GEAR', stock: 'Gears' },
+  inputs: { title: 'Input Graph', short: 'INP', stock: 'Input Graph' },
 };
+
+// Original line glyphs for the app bar (drawn for WEB-AC, not stock art).
+const APP_ICONS = {
+  standings: '<path d="M5 6h14M5 12h14M5 18h9"/><circle cx="19" cy="18" r="1.6" fill="currentColor" stroke="none"/>',
+  relative: '<path d="M12 4v16M12 4L8.5 7.5M12 4l3.5 3.5M12 20l-3.5-3.5M12 20l3.5-3.5"/>',
+  tyres: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5"/>',
+  damage: '<path d="M6 20v-6l2-5h8l2 5v6M6 14h12M8.5 17h.01M15.5 17h.01M12 4l-1.5 3 3 2-2 3"/>',
+  pedals: '<path d="M6 20V9M12 20V5M18 20v-8"/><path d="M3.5 9h5M9.5 5h5M15.5 12h5"/>',
+  session: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 3h5M12 3v2.5"/>',
+  gears: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/>',
+  inputs: '<path d="M3 18l4-9 4 6 4-10 3 7h3"/><path d="M3 21h18"/>',
+};
+function appIconSvg(id) {
+  return `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" `
+    + `stroke="currentColor" stroke-width="1.8" stroke-linecap="round" `
+    + `stroke-linejoin="round" aria-hidden="true">${APP_ICONS[id] || ''}</svg>`;
+}
 
 // Canonical clone palette (recon tyres-damage-fuel-deep §2.2 / stock-apps §0).
 const COL = {
@@ -63,17 +90,49 @@ const CSS = `
   font-size:12px;line-height:1.35;-webkit-user-select:none;user-select:none}
 .wa-apps::-webkit-scrollbar{display:none}
 .wa-apps *{box-sizing:border-box}
-.wa-apps-bar{flex:none;pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px 6px;
-  background:${COL.panel};border:1px solid ${COL.border};border-radius:6px;
-  backdrop-filter:blur(6px)}
-.wa-apps-grip{cursor:grab;touch-action:none;color:${COL.label};font-size:13px;padding:0 2px;
-  letter-spacing:1px}
-.wa-apps-grip:active{cursor:grabbing;color:#fff}
-.wa-apps-toggle{flex:1;appearance:none;border:1px solid rgba(255,255,255,.16);border-radius:4px;
-  background:rgba(255,255,255,.05);color:${COL.label};font:inherit;font-size:10px;font-weight:700;
-  letter-spacing:.08em;padding:4px 0;cursor:pointer;transition:background .12s,color .12s}
-.wa-apps-toggle:hover{color:#fff;background:rgba(255,255,255,.14)}
-.wa-apps-toggle[aria-pressed="true"]{background:${COL.red};border-color:${COL.red};color:#fff}
+/* ---- right-edge hover app bar (stock AC chrome, recon §1.1) ----
+   Lives on <body>, outside the hud slot, so slot CSS cannot squash it.
+   Parked off-canvas except a 6px sliver with a red divider; hovering the
+   sliver (or keyboard-focusing a button) slides the 56px bar in. */
+.wa-appbar-wrap{position:fixed;right:0;top:0;height:100vh;height:100dvh;width:56px;z-index:90;
+  transform:translateX(calc(100% - 6px));transition:transform .18s ease-out;
+  font-family:"Arial Narrow","Segoe UI Condensed","Helvetica Neue",Arial,sans-serif;
+  -webkit-user-select:none;user-select:none}
+.wa-appbar-wrap:hover,.wa-appbar-wrap:focus-within{transform:none}
+.wa-appbar{height:100%;display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:0 0 10px;background:rgba(58,63,68,.94);border-left:1px solid rgba(225,6,0,.55);
+  box-shadow:-6px 0 18px rgba(0,0,0,.35)}
+/* no overflow clipping here: tooltips extend left out of the bar */
+@media (max-height:640px){.wa-appbar{gap:5px}.wa-appbar-btn{width:40px;height:40px}
+  .wa-appbar-head{height:30px}.wa-appbar-desk{width:22px;height:22px}}
+.wa-appbar *{box-sizing:border-box}
+.wa-appbar-head{flex:none;width:100%;height:38px;appearance:none;border:0;cursor:pointer;
+  background:#d9040b;color:#fff;font:inherit;font-size:20px;font-weight:800;line-height:1}
+.wa-appbar-head:hover{background:${COL.red}}
+.wa-appbar-btn{position:relative;flex:none;width:48px;height:48px;border-radius:50%;
+  appearance:none;border:3px solid rgba(255,255,255,.85);background:rgba(16,20,24,.35);
+  color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;
+  transition:background .12s,border-color .12s}
+.wa-appbar-btn:hover,.wa-appbar-btn[aria-pressed="true"]{background:#d9040b;border-color:#fff}
+.wa-appbar-btn[aria-pressed="false"]{color:rgba(255,255,255,.75);border-color:rgba(255,255,255,.45)}
+.wa-appbar-btn .wa-appbar-tip{position:absolute;right:calc(100% + 12px);top:50%;
+  transform:translateY(-50%);white-space:nowrap;pointer-events:none;opacity:0;
+  background:rgba(90,96,104,.96);color:#fff;font-size:15px;font-weight:600;
+  padding:8px 14px;border-right:6px solid ${COL.red};transition:opacity .12s}
+.wa-appbar-btn:hover .wa-appbar-tip,.wa-appbar-btn:focus-visible .wa-appbar-tip{opacity:1}
+.wa-appbar-desktops{margin-top:auto;flex:none;display:flex;flex-direction:column;gap:5px;
+  align-items:center;padding-top:8px}
+.wa-appbar-desk{width:26px;height:26px;border-radius:50%;appearance:none;cursor:pointer;padding:0;
+  border:2px solid rgba(255,255,255,.5);background:transparent;color:rgba(255,255,255,.8);
+  font:inherit;font-size:12px;font-weight:800;line-height:1}
+.wa-appbar-desk:hover{border-color:#fff;color:#fff}
+.wa-appbar-desk[aria-pressed="true"]{background:#d9040b;border-color:#fff;color:#fff}
+.wa-desktop-toast{position:fixed;right:68px;top:14px;z-index:91;pointer-events:none;opacity:0;
+  transform:translateX(8px);transition:opacity .18s,transform .18s;
+  background:rgba(16,20,24,.88);border:1px solid ${COL.border};border-right:6px solid ${COL.red};
+  color:#fff;padding:8px 14px;font-size:14px;font-weight:700;letter-spacing:.08em;
+  font-family:"Arial Narrow","Segoe UI Condensed","Helvetica Neue",Arial,sans-serif}
+.wa-desktop-toast.wa-show{opacity:1;transform:none}
 .wa-app{flex:none;pointer-events:auto;background:${COL.panel};border:1px solid ${COL.border};
   border-radius:6px;overflow:hidden;backdrop-filter:blur(6px);
   box-shadow:0 4px 18px rgba(0,0,0,.45)}
@@ -82,7 +141,15 @@ const CSS = `
 .wa-app.wa-flash{box-shadow:0 0 0 2px ${COL.red},0 4px 18px rgba(0,0,0,.45)}
 .wa-app-head{display:flex;align-items:center;gap:6px;width:100%;appearance:none;border:0;
   background:${COL.title};color:#fff;font:inherit;font-size:11px;font-weight:700;
-  letter-spacing:.14em;text-transform:uppercase;padding:5px 8px;cursor:pointer;text-align:left}
+  letter-spacing:.14em;text-transform:uppercase;padding:5px 8px;cursor:grab;text-align:left;
+  touch-action:none}
+.wa-app-head:active{cursor:grabbing}
+.wa-app.wa-moved{position:relative;z-index:5}
+.wa-app.wa-dragging{z-index:60;box-shadow:0 10px 28px rgba(0,0,0,.6)}
+.wa-close{margin-left:auto;padding:0 3px;color:${COL.label};font-size:14px;line-height:1;
+  letter-spacing:0}
+.wa-close:hover{color:#fff}
+.wa-close + .wa-chev{margin-left:0}
 .wa-app-head::before{content:"";width:9px;height:9px;border-radius:2px;background:${COL.red};
   flex:0 0 auto}
 .wa-app-head:hover{background:rgba(42,49,60,.85)}
@@ -185,6 +252,35 @@ const CSS = `
 .wa-good{color:#2ecc71!important}
 .wa-blink{animation:wa-blink .6s steps(2,start) infinite}
 @keyframes wa-blink{50%{opacity:.25}}
+/* ---- gears (stock A3 gear/speed mini) ---- */
+.wa-gears-main{display:flex;align-items:center;gap:10px}
+.wa-gears-digit{font-size:52px;font-weight:800;line-height:1;min-width:44px;text-align:center;
+  font-variant-numeric:tabular-nums}
+.wa-gears-digit.wa-reverse{color:#ffb300}
+.wa-gears-digit.wa-shift{color:${COL.red}}
+.wa-gears-side{flex:1;font-variant-numeric:tabular-nums}
+.wa-gears-speed{font-size:26px;font-weight:800;line-height:1.1}
+.wa-gears-speed small{font-size:10px;font-weight:700;letter-spacing:.12em;color:${COL.label}}
+.wa-gears-rpm{color:${COL.label};font-size:11px;font-weight:700}
+.wa-gears-bar{height:9px;margin-top:6px;border-radius:3px;position:relative;overflow:hidden;
+  background:rgba(255,255,255,.12)}
+.wa-gears-bar i{display:block;height:100%;width:0;background:#fff;border-radius:3px}
+.wa-gears-bar.wa-flashbar i{animation:wa-blink .18s steps(2,start) infinite}
+.wa-subbar{display:flex;align-items:center;gap:6px;margin-top:5px;
+  font-variant-numeric:tabular-nums}
+.wa-subbar label{width:34px;flex:0 0 auto;font-size:9px;font-weight:800;
+  letter-spacing:.1em;color:${COL.label}}
+.wa-subbar .wa-track2{flex:1;height:6px;border-radius:3px;overflow:hidden;
+  background:rgba(255,255,255,.12)}
+.wa-subbar .wa-track2 i{display:block;height:100%;width:0;border-radius:3px}
+.wa-subbar .wa-subval{width:52px;flex:0 0 auto;text-align:right;font-size:10px;font-weight:700}
+/* ---- input graph (scrolling pedal/steer trace) ---- */
+.wa-inputs-canvas{display:block;width:100%;height:72px;border-radius:4px;
+  background:rgba(0,0,0,.35)}
+.wa-inputs-legend{display:flex;gap:8px;margin-top:5px;font-size:10px;font-weight:800;
+  letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.wa-inputs-legend span{flex:1;text-align:center}
+@media (max-width:820px){.wa-appbar-wrap,.wa-desktop-toast{display:none}}
 @media (max-width:720px){.wa-apps{width:208px;right:8px;top:64px;font-size:11px}
   .wa-best{display:none}}
 `;
@@ -369,9 +465,64 @@ export function createApps(opts = {}) {
     }
   }
 
-  // ---- visibility / collapse state --------------------------------------
-  const visible = {};
-  const collapsed = {};
+  // ---- desktops: 4 layouts, persisted ------------------------------------
+  // Each desktop: {visible, collapsed, pos:{id:{x,y} header-drag offsets}}.
+  const DESKTOP_COUNT = 4;
+  const storageKey = str(options.storageKey, 'web-ac.apps.v1');
+  const persist = options.persist !== false;
+  function blankDesktop(visibleIds, collapsedMap) {
+    const d = { visible: {}, collapsed: {}, pos: {} };
+    for (const id of APP_IDS) {
+      d.visible[id] = visibleIds.includes(id);
+      d.collapsed[id] = isObj(collapsedMap) && collapsedMap[id] === true;
+      d.pos[id] = { x: 0, y: 0 };
+    }
+    return d;
+  }
+  function defaultDesktops() {
+    const optVisible = Array.isArray(options.visible)
+      ? options.visible.filter((id) => APP_IDS.includes(id))
+      : APP_IDS.filter((id) => !(isObj(options.apps) && options.apps[id] === false));
+    return [
+      blankDesktop(optVisible, options.collapsed), // race desktop (caller opts)
+      blankDesktop(['tyres', 'pedals', 'gears', 'inputs', 'session']), // car / inputs
+      blankDesktop(['standings', 'relative', 'session']), // timing
+      blankDesktop(['damage', 'pedals', 'tyres', 'gears']), // damage check
+    ];
+  }
+  function sanitiseDesktop(raw, fallback) {
+    if (!isObj(raw)) return fallback;
+    const d = blankDesktop([], null);
+    for (const id of APP_IDS) {
+      d.visible[id] = typeof (raw.visible || {})[id] === 'boolean'
+        ? raw.visible[id] : fallback.visible[id];
+      d.collapsed[id] = (raw.collapsed || {})[id] === true;
+      const p = (raw.pos || {})[id];
+      d.pos[id] = {
+        x: clamp(Math.round(num(p && p.x, 0)) || 0, -4000, 4000),
+        y: clamp(Math.round(num(p && p.y, 0)) || 0, -4000, 4000),
+      };
+    }
+    return d;
+  }
+  let desktops = defaultDesktops();
+  let desktop = clamp(Math.round(num(options.desktop, 1)) - 1, 0, DESKTOP_COUNT - 1);
+  if (persist && options.resetLayout !== true) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      if (isObj(raw) && Array.isArray(raw.desktops)) {
+        desktops = desktops.map((fb, i) => sanitiseDesktop(raw.desktops[i], fb));
+        if (Number.isFinite(num(raw.desktop))) {
+          desktop = clamp(Math.round(num(raw.desktop)), 0, DESKTOP_COUNT - 1);
+        }
+      }
+    } catch { /* private mode / corrupt JSON: defaults stand */ }
+  }
+  let hudHidden = false; // Ctrl+H; deliberately not persisted
+  // Live bindings the update fns read; rebound on desktop switch.
+  let visible = desktops[desktop].visible;
+  let collapsed = desktops[desktop].collapsed;
+  let appPos = desktops[desktop].pos;
   // Tower window cap: hud shrinks it on short viewports so the relative
   // widget below/above it stays on screen (12-row tower + 8-row relative
   // cannot both fit under the timing panel at 720p).
@@ -380,34 +531,51 @@ export function createApps(opts = {}) {
   // Relative window (recon 4 ahead / 3 behind; hud shrinks on short screens).
   const relAhead = Math.min(6, Math.max(1, Math.round(num(options.relativeAhead, 4))));
   const relBehind = Math.min(6, Math.max(1, Math.round(num(options.relativeBehind, 3))));
-  const visibleOpt = options.visible;
-  for (const id of APP_IDS) {
-    visible[id] = Array.isArray(visibleOpt)
-      ? visibleOpt.includes(id)
-      : !(isObj(options.apps) && options.apps[id] === false);
-    collapsed[id] = isObj(options.collapsed) ? options.collapsed[id] === true : false;
-  }
 
   // ---- DOM skeleton ------------------------------------------------------
   const root = el('div', 'wa-apps');
   root.setAttribute('role', 'region');
   root.setAttribute('aria-label', 'HUD apps');
 
-  const bar = el('div', 'wa-apps-bar');
-  const grip = el('span', 'wa-apps-grip', '⠿');
-  grip.title = 'Drag to move apps · double-click to reset';
-  bar.appendChild(grip);
+  // Right-edge app bar + desktop toast live on <body>: the hud slot that
+  // hosts `root` is a narrow left column and would squash/clip a fixed bar.
+  const barWrap = el('div', 'wa-appbar-wrap');
+  const bar = el('div', 'wa-appbar');
+  bar.setAttribute('role', 'toolbar');
+  bar.setAttribute('aria-label', 'HUD apps');
+  const barHead = el('button', 'wa-appbar-head', '‹');
+  barHead.type = 'button';
+  barHead.dataset.cycleDesktop = '1';
+  bar.appendChild(barHead);
   const toggleBtns = {};
   for (const id of APP_IDS) {
-    const btn = el('button', 'wa-apps-toggle', APP_META[id].short);
+    const btn = el('button', 'wa-appbar-btn');
     btn.type = 'button';
     btn.dataset.app = id;
-    btn.title = `Toggle ${APP_META[id].title} app`;
+    btn.setAttribute('aria-label', `Toggle ${APP_META[id].stock} app`);
     btn.setAttribute('aria-pressed', String(visible[id]));
+    btn.innerHTML = appIconSvg(id); // static, self-drawn glyphs only
+    btn.appendChild(el('span', 'wa-appbar-tip', APP_META[id].stock));
     toggleBtns[id] = btn;
     bar.appendChild(btn);
   }
-  root.appendChild(bar);
+  const deskRow = el('div', 'wa-appbar-desktops');
+  const deskBtns = [];
+  for (let i = 0; i < DESKTOP_COUNT; i++) {
+    const btn = el('button', 'wa-appbar-desk', String(i + 1));
+    btn.type = 'button';
+    btn.dataset.desktop = String(i);
+    btn.title = `Desktop ${i + 1} (Ctrl+U cycles)`;
+    deskBtns.push(btn);
+    deskRow.appendChild(btn);
+  }
+  bar.appendChild(deskRow);
+  barWrap.appendChild(bar);
+  const toast = el('div', 'wa-desktop-toast');
+  toast.setAttribute('aria-live', 'polite');
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.append(barWrap, toast);
+  }
 
   const sections = {}; // id -> {section, head, body}
   function makeSection(id) {
@@ -417,7 +585,11 @@ export function createApps(opts = {}) {
     head.type = 'button';
     head.dataset.collapse = id;
     head.setAttribute('aria-expanded', String(!collapsed[id]));
-    head.append(el('span', '', APP_META[id].title), el('span', 'wa-chev', '▾'));
+    const close = el('span', 'wa-close', '×');
+    close.dataset.close = id;
+    close.title = `Close ${APP_META[id].stock} (reopen from the right-edge app bar)`;
+    head.title = 'Drag to move · click to collapse · double-click resets position';
+    head.append(el('span', '', APP_META[id].title), close, el('span', 'wa-chev', '▾'));
     const body = el('div', 'wa-app-body');
     section.append(head, body);
     section.hidden = !visible[id];
@@ -628,65 +800,227 @@ export function createApps(opts = {}) {
     sessionLabels[key] = labelEl;
   }
 
-  // ---- interactions --------------------------------------------------------
-  let offsetX = num(options.offsetX, 0) || 0;
-  let offsetY = num(options.offsetY, 0) || 0;
-  function applyOffset() {
-    root.style.transform = offsetX || offsetY
-      ? `translate(${Math.round(offsetX)}px,${Math.round(offsetY)}px)` : '';
+  // Gears (stock A3): huge gear digit, speed, rev bar (white -> yellow ->
+  // red, flash at shift point), boost + ERS charge/lap-allowance sub-bars.
+  // Absent telemetry shows "--" with an empty bar rather than faking a value.
+  const gearsBody = makeSection('gears');
+  const gearsMain = el('div', 'wa-gears-main');
+  const gearsDigit = el('div', 'wa-gears-digit', '--');
+  const gearsSide = el('div', 'wa-gears-side');
+  const gearsSpeed = el('div', 'wa-gears-speed');
+  const gearsSpeedVal = el('span', '', '--');
+  const gearsSpeedUnit = el('small', '', ' km/h');
+  gearsSpeed.append(gearsSpeedVal, gearsSpeedUnit);
+  const gearsRpm = el('div', 'wa-gears-rpm', '-- RPM');
+  gearsSide.append(gearsSpeed, gearsRpm);
+  gearsMain.append(gearsDigit, gearsSide);
+  const gearsBar = el('div', 'wa-gears-bar');
+  const gearsBarFill = el('i');
+  gearsBar.appendChild(gearsBarFill);
+  gearsBody.append(gearsMain, gearsBar);
+  const gearsSubBars = {};
+  for (const [key, label, colour] of [
+    ['boost', 'BOOST', COL.red],
+    ['ers', 'ERS', '#2ecc71'],
+    ['ersLap', 'LAP', COL.blue],
+  ]) {
+    const row = el('div', 'wa-subbar');
+    const track = el('div', 'wa-track2');
+    const fill = el('i');
+    fill.style.background = colour;
+    track.appendChild(fill);
+    const val = el('span', 'wa-subval', '--');
+    row.append(el('label', '', label), track, val);
+    gearsBody.appendChild(row);
+    gearsSubBars[key] = { fill, val };
   }
-  applyOffset();
+
+  // Input graph: scrolling ~6 s trace of throttle (green) / brake (red) /
+  // clutch (blue) / steering (grey, centre = straight) over a 0/50/100 grid.
+  const inputsBody = makeSection('inputs');
+  const inputsCanvas = el('canvas', 'wa-inputs-canvas');
+  inputsCanvas.width = 464; // 2x for retina; CSS height fixed at 72px
+  inputsCanvas.height = 144;
+  inputsCanvas.setAttribute('aria-label', 'Pedal and steering input graph');
+  inputsBody.appendChild(inputsCanvas);
+  const inputsLegend = {};
+  const legendRow = el('div', 'wa-inputs-legend');
+  for (const [key, label, colour] of [
+    ['throttle', 'THR', '#2ecc71'], ['brake', 'BRK', '#ff5a5a'],
+    ['clutch', 'CLU', COL.blue], ['steer', 'STR', COL.label],
+  ]) {
+    const span = el('span', '', `${label} --`);
+    span.style.color = colour;
+    legendRow.appendChild(span);
+    inputsLegend[key] = { span, label };
+  }
+  inputsBody.appendChild(legendRow);
+
+  // ---- interactions: app bar / desktops / drag ----------------------------
+  let toastTimer = 0;
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add('wa-show');
+    if (typeof window !== 'undefined') {
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => toast.classList.remove('wa-show'), 1400);
+    }
+  }
+  function saveLayout() {
+    if (!persist) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ v: 1, desktop, desktops }));
+    } catch { /* private mode / quota: layout just will not persist */ }
+  }
+  function applyDesktop() {
+    root.dataset.desktop = String(desktop + 1);
+    root.style.display = hudHidden ? 'none' : '';
+    barHead.title = `Desktop ${desktop + 1} / ${DESKTOP_COUNT} — click or Ctrl+U to cycle`;
+    barHead.setAttribute('aria-label', barHead.title);
+    deskBtns.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === desktop)));
+    for (const id of APP_IDS) {
+      const { section, head } = sections[id];
+      section.hidden = hudHidden || !visible[id];
+      section.classList.toggle('wa-collapsed', collapsed[id]);
+      head.setAttribute('aria-expanded', String(!collapsed[id]));
+      const p = appPos[id];
+      section.style.transform = p.x || p.y ? `translate(${p.x}px,${p.y}px)` : '';
+      section.classList.toggle('wa-moved', !!(p.x || p.y));
+      toggleBtns[id].setAttribute('aria-pressed', String(visible[id] && !hudHidden));
+    }
+  }
+  function toggleApp(id, force) {
+    if (!APP_IDS.includes(id)) return;
+    visible[id] = typeof force === 'boolean' ? force : !visible[id];
+    if (visible[id]) hudHidden = false; // reopening from the bar un-hides
+    applyDesktop();
+    saveLayout();
+    if (typeof options.onToggle === 'function') options.onToggle(id, visible[id]);
+  }
+  function setDesktop(next, announce = true) {
+    desktop = ((Math.round(num(next, desktop)) % DESKTOP_COUNT) + DESKTOP_COUNT)
+      % DESKTOP_COUNT;
+    visible = desktops[desktop].visible;
+    collapsed = desktops[desktop].collapsed;
+    appPos = desktops[desktop].pos;
+    hudHidden = false;
+    applyDesktop();
+    saveLayout();
+    if (announce) showToast(`DESKTOP ${desktop + 1} / ${DESKTOP_COUNT}`);
+    if (typeof options.onDesktop === 'function') options.onDesktop(desktop + 1);
+  }
+  function setHudHidden(next) {
+    hudHidden = typeof next === 'boolean' ? next : !hudHidden;
+    applyDesktop();
+    showToast(hudHidden ? 'APPS HIDDEN — CTRL+H' : `DESKTOP ${desktop + 1} / ${DESKTOP_COUNT}`);
+    if (typeof options.onHudHidden === 'function') options.onHudHidden(hudHidden);
+  }
+  function resetLayout() {
+    desktops = defaultDesktops();
+    try { localStorage.removeItem(storageKey); } catch { /* noop */ }
+    setDesktop(0);
+  }
 
   function onBarClick(ev) {
-    const btn = ev.target.closest ? ev.target.closest('[data-app]') : null;
-    if (!btn || btn === grip) return;
-    const id = btn.dataset.app;
-    if (!APP_IDS.includes(id)) return;
-    visible[id] = !visible[id];
-    sections[id].section.hidden = !visible[id];
-    btn.setAttribute('aria-pressed', String(visible[id]));
-    if (typeof options.onToggle === 'function') options.onToggle(id, visible[id]);
+    const t = ev.target.closest ? ev.target : null;
+    if (!t) return;
+    const deskBtn = t.closest('[data-desktop]');
+    if (deskBtn) { setDesktop(Number(deskBtn.dataset.desktop)); return; }
+    if (t.closest('[data-cycle-desktop]')) { setDesktop(desktop + 1); return; }
+    const btn = t.closest('[data-app]');
+    if (btn && APP_IDS.includes(btn.dataset.app)) toggleApp(btn.dataset.app);
   }
   bar.addEventListener('click', onBarClick);
 
+  // Ctrl+U cycles desktops (Shift = backwards), Ctrl+H hides app windows.
+  // Stock AC semantics; note photo mode also binds Ctrl+H while active, so
+  // there both UIs hide together. Form fields keep their keys.
+  function onKeyDown(ev) {
+    if (!ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+    if (ev.code !== 'KeyH' && ev.code !== 'KeyU') return;
+    const tag = ev.target && ev.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      || (ev.target && ev.target.isContentEditable)) return;
+    ev.preventDefault();
+    if (ev.code === 'KeyH') setHudHidden();
+    else setDesktop(desktop + (ev.shiftKey ? -1 : 1));
+  }
+  if (typeof window !== 'undefined') window.addEventListener('keydown', onKeyDown);
+
+  // Header: drag moves the app (transform offset, placeholder stays in the
+  // stack), plain click collapses, double-click resets position, x closes.
+  let drag = null;
+  let suppressClickUntil = 0;
   const headHandlers = [];
   for (const id of APP_IDS) {
     const { section, head } = sections[id];
-    const handler = () => {
+    const onClick = (ev) => {
+      if (ev.target.closest && ev.target.closest('[data-close]')) {
+        toggleApp(id, false);
+        return;
+      }
+      if (performance.now() < suppressClickUntil) return; // was a drag
       collapsed[id] = !collapsed[id];
-      section.classList.toggle('wa-collapsed', collapsed[id]);
-      head.setAttribute('aria-expanded', String(!collapsed[id]));
+      applyDesktop();
+      saveLayout();
       if (typeof options.onCollapse === 'function') options.onCollapse(id, collapsed[id]);
     };
-    head.addEventListener('click', handler);
-    headHandlers.push([head, handler]);
-  }
-
-  // Drag the whole stack by the grip; clamp so it stays reachable.
-  let drag = null;
-  function onGripDown(ev) {
-    drag = { x: ev.clientX - offsetX, y: ev.clientY - offsetY };
-    if (grip.setPointerCapture && ev.pointerId !== undefined) {
-      try { grip.setPointerCapture(ev.pointerId); } catch { /* noop */ }
-    }
-    ev.preventDefault();
+    const onDblClick = (ev) => {
+      if (ev.target.closest && ev.target.closest('[data-close]')) return;
+      appPos[id] = { x: 0, y: 0 };
+      applyDesktop();
+      saveLayout();
+    };
+    const onPointerDown = (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      if (ev.target.closest && ev.target.closest('[data-close]')) return;
+      const rect = section.getBoundingClientRect();
+      drag = {
+        id, startX: ev.clientX, startY: ev.clientY, moved: false,
+        origX: appPos[id].x, origY: appPos[id].y,
+        baseLeft: rect.left - appPos[id].x, baseTop: rect.top - appPos[id].y,
+        width: rect.width,
+      };
+    };
+    head.addEventListener('click', onClick);
+    head.addEventListener('dblclick', onDblClick);
+    head.addEventListener('pointerdown', onPointerDown);
+    headHandlers.push([head, onClick, onDblClick, onPointerDown]);
   }
   function onDragMove(ev) {
     if (!drag) return;
+    const dx = ev.clientX - drag.startX;
+    const dy = ev.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
     const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const h = typeof window !== 'undefined' ? window.innerHeight : 800;
-    offsetX = clamp(ev.clientX - drag.x, -(w - 280), 0);
-    offsetY = clamp(ev.clientY - drag.y, -64, h - 160);
-    applyOffset();
+    // Keep at least a grabbable slice of the header on screen.
+    appPos[drag.id] = {
+      x: Math.round(clamp(drag.origX + dx,
+        -(drag.baseLeft + drag.width - 60), w - drag.baseLeft - 60)),
+      y: Math.round(clamp(drag.origY + dy, -drag.baseTop, h - drag.baseTop - 30)),
+    };
+    const { section } = sections[drag.id];
+    section.classList.add('wa-dragging');
+    section.style.transform = `translate(${appPos[drag.id].x}px,${appPos[drag.id].y}px)`;
+    section.classList.toggle('wa-moved', !!(appPos[drag.id].x || appPos[drag.id].y));
   }
-  function onDragEnd() { drag = null; }
-  function onGripReset() { offsetX = 0; offsetY = 0; applyOffset(); }
-  grip.addEventListener('pointerdown', onGripDown);
-  grip.addEventListener('dblclick', onGripReset);
+  function onDragEnd() {
+    if (!drag) return;
+    sections[drag.id].section.classList.remove('wa-dragging');
+    if (drag.moved) {
+      suppressClickUntil = performance.now() + 250;
+      saveLayout();
+    }
+    drag = null;
+  }
   if (typeof window !== 'undefined') {
     window.addEventListener('pointermove', onDragMove);
     window.addEventListener('pointerup', onDragEnd);
+    window.addEventListener('pointercancel', onDragEnd);
   }
+  applyDesktop();
 
   // ---- standings tower -----------------------------------------------------
   const prevPositions = new Map(); // entry key -> {pos, delta}
@@ -1418,6 +1752,156 @@ export function createApps(opts = {}) {
     }
   }
 
+  // ---- gears ---------------------------------------------------------------
+  const RPM_STOPS = [
+    [0, 255, 255, 255], [0.78, 255, 255, 255], [0.9, 255, 210, 31],
+    [0.97, 255, 122, 0], [1, 225, 6, 0],
+  ];
+  function updateGears(data, state, settings) {
+    if (!visible.gears || collapsed.gears) return;
+    const carDef = isObj(data.carDef) ? data.carDef : {};
+
+    const gearRaw = num(pick(state, ['gear', 'currentGear']));
+    const gear = Number.isFinite(gearRaw) ? Math.round(gearRaw) : NaN;
+    setText(gearsDigit, !Number.isFinite(gear) ? '--'
+      : gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear));
+    setClass(gearsDigit, 'wa-reverse', gear < 0);
+
+    let kmh = num(pick(state, ['speedKmh', 'speedKPH']));
+    if (!Number.isFinite(kmh) && Number.isFinite(num(state.speed))) {
+      kmh = num(state.speed) * 3.6;
+    }
+    if (!Number.isFinite(kmh)
+      && Number.isFinite(num(state.vx)) && Number.isFinite(num(state.vz))) {
+      kmh = Math.hypot(num(state.vx), num(state.vz)) * 3.6;
+    }
+    const units = str(pick(settings, ['units'])).toLowerCase();
+    const mph = units.includes('mph') || units.includes('imperial') || units === 'mi';
+    setText(gearsSpeedVal, Number.isFinite(kmh)
+      ? String(Math.round(Math.abs(mph ? kmh * 0.621371 : kmh))) : '--');
+    setText(gearsSpeedUnit, mph ? ' mph' : ' km/h');
+
+    const redline = num(pick(carDef, ['redlineRpm', 'maxRpm'])
+      ?? pick(state, ['redlineRpm', 'maxRpm']), 8000);
+    const shiftRpm = num(pick(carDef, ['shiftRpm']) ?? pick(state, ['shiftRpm']),
+      redline * 0.97);
+    const rpm = num(pick(state, ['rpm', 'engineRpm', 'revs']));
+    const rpmFrac = Number.isFinite(rpm) && shiftRpm > 0
+      ? clamp(rpm / shiftRpm, 0, 1) : 0;
+    setText(gearsRpm, Number.isFinite(rpm) ? `${Math.round(rpm)} RPM` : '-- RPM');
+    setStyle(gearsBarFill, 'width', `${Math.round(rpmFrac * 100)}%`);
+    setStyle(gearsBarFill, 'background', ramp(RPM_STOPS, rpmFrac));
+    const atShift = Number.isFinite(rpm) && rpmFrac >= 0.99
+      && Number.isFinite(gear) && gear > 0;
+    setClass(gearsBar, 'wa-flashbar', atShift);
+    setClass(gearsDigit, 'wa-shift', atShift);
+
+    // Boost: bar / psi / kPa depending on which field the producer sends;
+    // bar scaled to a 2.0 bar gauge, psi to 29, kPa to 200.
+    const boostBar = num(pick(state, ['boostBar', 'turboBoostBar']));
+    const boostPsi = num(pick(state, ['boostPsi', 'turboBoostPsi']));
+    const boostKpa = num(pick(state, ['boostKpa', 'turboBoostKpa']));
+    const boostRaw = num(pick(state, ['boost', 'turboBoost']));
+    let boostFrac = 0;
+    let boostText = '--';
+    if (Number.isFinite(boostBar)) {
+      boostFrac = clamp(boostBar / 2, 0, 1); boostText = `${boostBar.toFixed(2)} bar`;
+    } else if (Number.isFinite(boostPsi)) {
+      boostFrac = clamp(boostPsi / 29, 0, 1); boostText = `${boostPsi.toFixed(1)} psi`;
+    } else if (Number.isFinite(boostKpa)) {
+      boostFrac = clamp(boostKpa / 200, 0, 1); boostText = `${Math.round(boostKpa)} kPa`;
+    } else if (Number.isFinite(boostRaw)) {
+      boostFrac = frac(boostRaw) || 0; boostText = `${Math.round(boostFrac * 100)}%`;
+    }
+    setStyle(gearsSubBars.boost.fill, 'width', `${Math.round(boostFrac * 100)}%`);
+    setText(gearsSubBars.boost.val, boostText);
+
+    // ERS battery charge + per-lap deployment allowance (0..1 or %).
+    const ers = frac(pick(state, ['ersCharge', 'batteryCharge', 'ers', 'batteryPct', 'kersCharge']));
+    setStyle(gearsSubBars.ers.fill, 'width',
+      Number.isFinite(ers) ? `${Math.round(ers * 100)}%` : '0%');
+    setText(gearsSubBars.ers.val,
+      Number.isFinite(ers) ? `${Math.round(ers * 100)}%` : '--');
+    const ersLap = frac(pick(state,
+      ['ersLapAllowance', 'ersLapRemaining', 'lapEnergyRemaining', 'ersAllowance']));
+    setStyle(gearsSubBars.ersLap.fill, 'width',
+      Number.isFinite(ersLap) ? `${Math.round(ersLap * 100)}%` : '0%');
+    setText(gearsSubBars.ersLap.val,
+      Number.isFinite(ersLap) ? `${Math.round(ersLap * 100)}%` : '--');
+  }
+
+  // ---- input graph -----------------------------------------------------------
+  const INPUT_HISTORY = 180; // ~6 s at the 30 Hz sample rate below
+  const inputHist = { throttle: [], brake: [], clutch: [], steer: [] };
+  let inputLastSample = 0;
+  function updateInputs(data, state) {
+    if (!visible.inputs || collapsed.inputs) return;
+    const input = isObj(data.input) ? data.input
+      : isObj(state.input) ? state.input : {};
+    const read = (keys) => {
+      const v = pick(input, keys);
+      const w = v !== undefined ? v : pick(state, keys);
+      return frac(w); // NaN when absent -> legend "--", trace holds 0
+    };
+    const throttle = read(['throttle', 'gas', 'accelerator']);
+    const brake = read(['brake']);
+    const clutch = read(['clutch']);
+    let steer = num(pick(input, ['steer', 'steering']) ?? pick(state, ['steer', 'steering']));
+    if (!Number.isFinite(steer) || Math.abs(steer) > 1.2) steer = NaN;
+    else steer = clamp(steer, -1, 1);
+
+    const legend = (key, v, isSteer) => setText(inputsLegend[key].span,
+      `${inputsLegend[key].label} ${Number.isFinite(v)
+        ? `${isSteer && v > 0 ? '+' : ''}${Math.round(v * 100)}%` : '--'}`);
+    legend('throttle', throttle, false);
+    legend('brake', brake, false);
+    legend('clutch', clutch, false);
+    legend('steer', steer, true);
+
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - inputLastSample < 33 && inputHist.throttle.length) return;
+    inputLastSample = now;
+    const push = (arr, v) => {
+      arr.push(Number.isFinite(v) ? v : 0);
+      if (arr.length > INPUT_HISTORY) arr.shift();
+    };
+    push(inputHist.throttle, throttle);
+    push(inputHist.brake, brake);
+    push(inputHist.clutch, clutch);
+    push(inputHist.steer, steer);
+
+    const ctx = inputsCanvas.getContext ? inputsCanvas.getContext('2d') : null;
+    if (!ctx) return;
+    const W = inputsCanvas.width;
+    const H = inputsCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,.14)';
+    ctx.lineWidth = 1;
+    for (const f of [0, 0.5, 1]) {
+      const y = H - 4 - f * (H - 8);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    const trace = (arr, colour, centre) => {
+      if (arr.length < 2) return;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      arr.forEach((v, i) => {
+        const x = (i / (INPUT_HISTORY - 1)) * W
+          + (INPUT_HISTORY - arr.length) / (INPUT_HISTORY - 1) * W;
+        const y = centre
+          ? H / 2 - v * (H / 2 - 4)
+          : H - 4 - clamp(v, 0, 1) * (H - 8);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    trace(inputHist.steer, 'rgba(154,163,173,.8)', true);
+    trace(inputHist.clutch, COL.blue, false);
+    trace(inputHist.brake, COL.red, false);
+    trace(inputHist.throttle, '#2ecc71', false);
+  }
+
   // ---- public API ------------------------------------------------------------
 
   let mounted = true;
@@ -1434,19 +1918,28 @@ export function createApps(opts = {}) {
     updateDamage(state);
     updatePedals(d, state);
     updateSession(d, state, lapInfo, config, settings);
+    updateGears(d, state, settings);
+    updateInputs(d, state);
   }
 
   function unmount() {
     if (!mounted) return;
     mounted = false;
     bar.removeEventListener('click', onBarClick);
-    for (const [head, handler] of headHandlers) head.removeEventListener('click', handler);
-    grip.removeEventListener('pointerdown', onGripDown);
-    grip.removeEventListener('dblclick', onGripReset);
+    for (const [head, onClick, onDblClick, onPointerDown] of headHandlers) {
+      head.removeEventListener('click', onClick);
+      head.removeEventListener('dblclick', onDblClick);
+      head.removeEventListener('pointerdown', onPointerDown);
+    }
     if (typeof window !== 'undefined') {
       window.removeEventListener('pointermove', onDragMove);
       window.removeEventListener('pointerup', onDragEnd);
+      window.removeEventListener('pointercancel', onDragEnd);
+      window.removeEventListener('keydown', onKeyDown);
+      window.clearTimeout(toastTimer);
     }
+    barWrap.remove();
+    toast.remove();
     root.remove();
     cache.clear();
     styleCache.clear();
@@ -1455,7 +1948,10 @@ export function createApps(opts = {}) {
   }
 
   update({}); // paint placeholders immediately
-  return { element: root, update, unmount };
+  return {
+    element: root, update, unmount, toggleApp, setDesktop, setHudHidden,
+    resetLayout, getDesktop: () => desktop + 1, isHudHidden: () => hudHidden,
+  };
 }
 
 export default createApps;

@@ -5,7 +5,24 @@ const dir = 'qa/round2/verify/settings';
 const s = await launchGame();
 const page = s.page;
 const log = (...a) => console.log('[settings-r2]', ...a);
-const results = { clicks: [], panels: {}, errorsAtStart: null };
+const results = { clicks: [], panels: {}, errorsAtStart: null, shotFails: [] };
+// Settings screen is opaque (own gradient, inset:0); menu WebGL loop behind it
+// pegs SwiftShader and Page.captureScreenshot timed out at 180s on run 1.
+// Freeze renderer + hide canvas: zero visual change to settings shots.
+async function freeze() {
+  const r = await page.evaluate(() => {
+    let stopped = false;
+    try { window.__webac?.renderer?.setAnimationLoop?.(null); stopped = true; } catch {}
+    document.querySelectorAll('canvas').forEach((c) => { c.style.display = 'none'; });
+    return stopped;
+  }).catch(() => false);
+  log('freeze renderer loop ->', r); await sleep(300);
+}
+async function safeShot(name) {
+  const t0 = Date.now();
+  try { await shot(page, `${dir}/${name}`); log('shot', name, `${Date.now()-t0}ms`); }
+  catch (e) { log('SHOT FAIL', name, String(e).slice(0,160)); results.shotFails.push(name); }
+}
 
 async function realClick(sel, text) {
   const box = await page.evaluate((sel, text) => {
@@ -92,30 +109,31 @@ try {
   results.errorsAtStart = [...s.errors];
 
   if (!await openSettings('first')) throw new Error('Settings did not open via real click');
-  await shot(page, `${dir}/01-video-display.png`); await panelInfo('video-display');
+  await freeze();
+  await safeShot('01-video-display.png'); await panelInfo('video-display');
   for (const t of ['Effects', 'View', 'Reflections']) {
     await realClick('.ac-set-toptabs button', t);
-    await shot(page, `${dir}/02-video-${t.toLowerCase()}.png`); await panelInfo(`video-${t.toLowerCase()}`);
+    await safeShot(`02-video-${t.toLowerCase()}.png`); await panelInfo(`video-${t.toLowerCase()}`);
   }
   await realClick('.ac-set-toptabs button', 'Display');
   await realClick('.ac-set-subtab', 'Audio');
-  await shot(page, `${dir}/03-audio.png`); await panelInfo('audio');
+  await safeShot('03-audio.png'); await panelInfo('audio');
 
   await realClick('.ac-set-subtab', 'Controls');
-  await shot(page, `${dir}/04-controls-main.png`); await panelInfo('controls-main');
+  await safeShot('04-controls-main.png'); await panelInfo('controls-main');
   for (const t of ['Shifters', 'Secondary', 'Advanced']) {
     await realClick('.ac-set-pillrow button', t);
-    await shot(page, `${dir}/05-controls-${t.toLowerCase()}.png`); await panelInfo(`controls-${t.toLowerCase()}`);
+    await safeShot(`05-controls-${t.toLowerCase()}.png`); await panelInfo(`controls-${t.toLowerCase()}`);
   }
 
   await realClick('.ac-set-subtab', 'Profile');
-  await shot(page, `${dir}/06-profile.png`); await panelInfo('profile');
+  await safeShot('06-profile.png'); await panelInfo('profile');
 
   await realClick('.ac-set-subtab', 'Realism');
-  await shot(page, `${dir}/07-assists-realism.png`); await panelInfo('assists');
+  await safeShot('07-assists-realism.png'); await panelInfo('assists');
 
   await realClick('.ac-set-subtab', 'General');
-  await shot(page, `${dir}/08-general.png`); await panelInfo('general');
+  await safeShot('08-general.png'); await panelInfo('general');
 
   // ---- persistence round-trip: change FOV, master volume, profile name, ABS
   await realClick('.ac-set-subtab', 'Video');
@@ -137,7 +155,7 @@ try {
   }
   await realClick('.ac-set-subtab', 'Realism');
   const abs = await sliderClick('ABS', 0.02);
-  await shot(page, `${dir}/09-assists-changed.png`);
+  await safeShot('09-assists-changed.png');
   const before = await page.evaluate(() => ({
     ls: localStorage.getItem('webac.settings.v1'),
     settings: window.__webac?.settings ? JSON.parse(JSON.stringify(window.__webac.settings)) : null,
@@ -151,21 +169,22 @@ try {
   await page.waitForFunction(() => Boolean(window.__webac), { timeout: 30000 }).catch(() => {});
   await sleep(1500);
   if (!await openSettings('after-reload')) throw new Error('Settings did not reopen after reload');
+  await freeze();
   await realClick('.ac-set-toptabs button', 'View');
-  await shot(page, `${dir}/10-video-view-after-reload.png`);
+  await safeShot('10-video-view-after-reload.png');
   const uiAfter = await page.evaluate(() => ({
     fovInput: document.querySelector('input[aria-label="Field of view"]')?.value,
     ls: localStorage.getItem('webac.settings.v1'),
     settings: window.__webac?.settings ? JSON.parse(JSON.stringify(window.__webac.settings)) : null,
   }));
   await realClick('.ac-set-subtab', 'Profile');
-  await shot(page, `${dir}/11-profile-after-reload.png`);
+  await safeShot('11-profile-after-reload.png');
   const profileUi = await page.evaluate(() =>
     document.querySelector('input[aria-label="Driver name"]')?.value);
   await realClick('.ac-set-subtab', 'Realism');
-  await shot(page, `${dir}/12-assists-after-reload.png`); await panelInfo('assists-after-reload');
+  await safeShot('12-assists-after-reload.png'); await panelInfo('assists-after-reload');
   await realClick('.ac-set-subtab', 'Audio');
-  await shot(page, `${dir}/13-audio-after-reload.png`);
+  await safeShot('13-audio-after-reload.png');
   const volUi = await page.evaluate(() =>
     document.querySelector('input[aria-label="Master volume"]')?.value);
 
@@ -181,7 +200,7 @@ try {
   results.persist = persist;
 
   await page.keyboard.press('Escape'); await sleep(700);
-  await shot(page, `${dir}/14-back-to-menu.png`);
+  await safeShot('14-back-to-menu.png');
   log('settings closed after Esc?', await page.evaluate(() => !document.querySelector('.ac-set')));
   log('ERRORS', s.errors.length ? s.errors : 'none');
   log('WARNINGS', s.warnings.slice(0, 10));

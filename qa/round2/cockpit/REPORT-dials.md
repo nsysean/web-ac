@@ -52,7 +52,10 @@ needle, plain dark hub. Road LCD bottom row drawn at y=356 on a
 - Node probe (vendor three, no canvas → fallback path): all 5 classes
   build + update at redline — road 223 meshes/0 LEDs, gt3 162/12,
   formula 138/15, classic 198/1, drift 252/1.
-- After-shot: see addendum below.
+- After-shot: attempted via harness (`drive2.mjs round2dials road
+  classic`), browser flock busy for the full 280 s timeout — no shot
+  taken, not re-queued. Dial orientation rests on the UV/sweep maths
+  above; first teammate in the browser should eyeball road+classic.
 
 ## Gaps / notes
 - Aux needles: only needles.aux is driven (classic oil-P, road fuel,

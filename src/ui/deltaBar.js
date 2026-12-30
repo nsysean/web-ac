@@ -13,6 +13,11 @@
 //   delta.update(456, { invalid: true });   // greyed + INVALID tag (cut lap)
 //   delta.update(456, { outLap: true });    // hide (out lap: no delta shown)
 //   delta.update(-123, { reference: 'PB' });// label the reference (default 'Best')
+//   delta.update(-123, { lap });            // lapInfo: enables PB trace graph,
+//                                           // T-key reference cycling
+//                                           // (best/last/session-best),
+//                                           // lap-end splash + invalid pill
+//   delta.cycleMode(); delta.mode;          // programmatic cycling / current mode
 //   delta.unmount();
 //
 //   const toasts = createToasts();
@@ -196,6 +201,75 @@ const CSS = `
 .wac-delta-scale span:nth-child(4){left:75%}
 .wac-delta-scale span:nth-child(5){left:100%;transform:translateX(-100%)}
 
+
+/* --- PB trace graph (delta vs lap distance) ------------------------------ */
+.wac-delta{position:relative}
+.wac-delta-invalid-tag{display:none;background:var(--wac-red);color:#fff;
+  font-size:9px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;
+  padding:1px 6px;border-radius:2px;white-space:nowrap}
+.wac-delta.is-invalid .wac-delta-invalid-tag{display:inline-block}
+.wac-delta-trace{display:none;margin-top:5px}
+.wac-delta.has-trace .wac-delta-trace{display:block}
+.wac-delta-trace svg{display:block;width:100%;height:44px;
+  background:rgba(255,255,255,.045);box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+.wac-trace-zero{stroke:rgba(255,255,255,.5);stroke-width:1}
+.wac-trace-sector{stroke:rgba(255,255,255,.16);stroke-width:1;stroke-dasharray:2 3}
+.wac-trace-ghost{fill:none;stroke:rgba(255,255,255,.35);stroke-width:1.2}
+.wac-trace-line{fill:none;stroke:var(--wac-green);stroke-width:1.8;
+  stroke-linejoin:round;stroke-linecap:round}
+.wac-delta.is-slower .wac-trace-line{stroke:var(--wac-red)}
+.wac-delta.is-even .wac-trace-line{stroke:rgba(255,255,255,.75)}
+.wac-delta.is-invalid .wac-trace-line{stroke:var(--wac-muted);stroke-dasharray:4 3}
+.wac-trace-dot{fill:#fff;stroke:rgba(0,0,0,.6);stroke-width:1}
+.wac-delta-trace-cap{display:flex;justify-content:space-between;gap:12px;margin-top:2px;
+  font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--wac-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.wac-delta-modes b{color:var(--wac-text)}
+/* --- lap-end splash ------------------------------------------------------- */
+.wac-lap-splash{position:absolute;left:50%;top:calc(100% + 10px);
+  transform:translate(-50%,-6px);width:max-content;max-width:88vw;text-align:center;
+  padding:10px 26px 9px;background:linear-gradient(180deg,rgba(28,28,34,.95),var(--wac-panel));
+  border:1px solid var(--wac-border);border-top:3px solid var(--wac-muted);
+  clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .45s ease,transform .45s ease,visibility 0s .45s}
+.wac-lap-splash.is-in{opacity:1;visibility:visible;transform:translate(-50%,0);
+  transition:opacity .18s ease,transform .18s ease,visibility 0s}
+.wac-lap-splash.tone-best{border-top-color:var(--wac-green)}
+.wac-lap-splash.tone-session{border-top-color:var(--wac-purple)}
+.wac-lap-splash.tone-invalid{border-top-color:var(--wac-red)}
+.wac-splash-title{font-size:12px;font-weight:900;font-style:italic;
+  letter-spacing:.22em;text-transform:uppercase;color:var(--wac-muted)}
+.wac-lap-splash.tone-best .wac-splash-title{color:var(--wac-green)}
+.wac-lap-splash.tone-session .wac-splash-title{color:var(--wac-purple)}
+.wac-lap-splash.tone-invalid .wac-splash-title{color:var(--wac-red)}
+.wac-splash-time{font-size:34px;font-weight:800;font-style:italic;line-height:1.05;
+  font-variant-numeric:tabular-nums;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+.wac-lap-splash.tone-invalid .wac-splash-time{color:var(--wac-muted);
+  text-decoration:line-through;text-decoration-color:var(--wac-red);text-decoration-thickness:3px}
+.wac-splash-delta{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.wac-splash-delta.is-faster{color:var(--wac-green)}
+.wac-splash-delta.is-slower{color:var(--wac-red)}
+.wac-splash-delta.is-even,.wac-splash-delta.is-invalid{color:var(--wac-muted)}
+.wac-splash-sectors{display:flex;gap:5px;justify-content:center;margin-top:7px}
+.wac-splash-sector{font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;
+  padding:2px 8px;border-radius:3px;background:rgba(255,255,255,.12);color:var(--wac-muted)}
+.wac-splash-sector.tone-purple{background:var(--wac-purple);color:#fff}
+.wac-splash-sector.tone-green{background:#00c853;color:#04150a}
+.wac-splash-sector.tone-yellow{background:#ffd400;color:#000}
+.wac-splash-sector.tone-invalid{background:rgba(255,42,31,.25);color:#ff8a80;
+  text-decoration:line-through}
+.wac-splash-note{margin-top:5px;font-size:10px;font-weight:700;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--wac-muted)}
+/* Splash must show even when the bar itself is hidden (e.g. invalid first
+   lap: no reference, delta null) — keep the box, hide the bar parts. */
+.wac-delta.is-hidden.is-splash-only{opacity:1;transform:none;visibility:visible;
+  background:none;border-color:transparent;box-shadow:none}
+.wac-delta.is-splash-only .wac-delta-head,.wac-delta.is-splash-only .wac-delta-track,
+.wac-delta.is-splash-only .wac-delta-scale,.wac-delta.is-splash-only .wac-delta-trace{
+  visibility:hidden}
+@media (prefers-reduced-motion:reduce){.wac-lap-splash{transition:none}}
+
 /* --- toasts -------------------------------------------------------------- */
 .wac-toasts{
   position:absolute;top:16%;left:50%;transform:translateX(-50%);
@@ -286,6 +360,200 @@ export function formatDeltaMs(ms) {
   return `${sign}${(Math.abs(rounded) / 1000).toFixed(3)}s`;
 }
 
+
+// ---------------------------------------------------------------------------
+// Pure helpers: reference modes, trace geometry, lap splash (node-tested)
+// ---------------------------------------------------------------------------
+
+/** Delta reference modes, in T-key cycle order. */
+export const DELTA_MODES = ['best', 'last', 'session'];
+export const DELTA_MODE_LABELS = { best: 'Best', last: 'Last', session: 'Session Best' };
+/** Key that cycles the delta reference (free in-race; photo mode reuses it). */
+export const DELTA_CYCLE_KEY = 'KeyT';
+
+const finiteMs = (v) => (v != null && Number.isFinite(+v) && +v > 0 ? +v : null);
+
+/** Reference lap time (ms) for a mode from {bestMs,lastMs,sessionMs}, or null. */
+export function referenceMsForMode(mode, refs) {
+  if (!refs || typeof refs !== 'object') return null;
+  if (mode === 'last') return finiteMs(refs.lastMs ?? refs.lastLapMs);
+  if (mode === 'session') return finiteMs(refs.sessionMs ?? refs.sessionBestLapMs);
+  return finiteMs(refs.bestMs ?? refs.bestLapMs);
+}
+
+/**
+ * Next mode in the cycle, skipping modes with no reference lap yet
+ * (e.g. 'last' before any lap completes). With no refs argument every
+ * mode is considered available. Unknown mode -> 'best'.
+ */
+export function nextDeltaMode(mode, refs, dir = 1) {
+  const start = DELTA_MODES.indexOf(mode);
+  const step = dir < 0 ? -1 : 1;
+  for (let i = 1; i <= DELTA_MODES.length; i++) {
+    const cand = DELTA_MODES[(((start < 0 ? 0 : start) + step * i) % 3 + 3) % 3];
+    if (!refs || referenceMsForMode(cand, refs) !== null) return cand;
+  }
+  return 'best';
+}
+
+/** Mode actually displayed: chosen mode if it has a reference, else best/first. */
+export function effectiveDeltaMode(mode, refs) {
+  if (referenceMsForMode(mode, refs) !== null) return mode;
+  if (referenceMsForMode('best', refs) !== null) return 'best';
+  return DELTA_MODES.find((m) => referenceMsForMode(m, refs) !== null) ?? 'best';
+}
+
+/** 'Best 1:00.000' / 'Last 1:02.345' / 'Session Best --:--.---'. */
+export function deltaModeLabel(mode, refs) {
+  const m = DELTA_MODES.includes(mode) ? mode : 'best';
+  return `${DELTA_MODE_LABELS[m]} ${formatLapMs(referenceMsForMode(m, refs))}`;
+}
+
+/**
+ * Re-express a delta measured vs the best lap as a delta vs another
+ * reference lap. Only the best lap has a recorded trace (timing.js), so
+ * other references are scaled proportionally: refElapsed(p) is estimated
+ * as bestElapsed(p) * refMs/bestMs, where bestElapsed = elapsed - delta.
+ * Exact at the line (progress 1) and when ref == best. Without elapsed,
+ * falls back to progress-linear: delta + (bestMs-refMs)*progress.
+ * Missing/invalid inputs return the delta unchanged (never invent one).
+ */
+export function convertDeltaMs(deltaBestMs, { elapsedMs, bestMs, refMs, progress } = {}) {
+  if (deltaBestMs == null || !Number.isFinite(deltaBestMs)) return null;
+  const best = finiteMs(bestMs); const ref = finiteMs(refMs);
+  if (best === null || ref === null || ref === best) return deltaBestMs;
+  if (elapsedMs != null && Number.isFinite(elapsedMs)) {
+    const bestAtProgress = Math.max(0, elapsedMs - deltaBestMs);
+    return Math.round((elapsedMs - bestAtProgress * (ref / best)) * 10) / 10;
+  }
+  if (progress != null && Number.isFinite(progress)) {
+    return Math.round((deltaBestMs + (best - ref) * Math.min(1, Math.max(0, progress))) * 10) / 10;
+  }
+  return deltaBestMs;
+}
+
+/**
+ * Append a {p:0..1 progress, d:deltaMs, e:elapsedMs} sample to a trace.
+ * Only forward progress (step, default 0.5% of lap) extends the trace, so
+ * wrong-way excursions never scribble backwards. Returns true if added.
+ */
+export function appendTraceSample(samples, sample, step = 0.005) {
+  if (!Array.isArray(samples) || !sample) return false;
+  const p = +sample.p; const d = +sample.d;
+  if (!Number.isFinite(p) || !Number.isFinite(d) || p < 0 || p > 1) return false;
+  const last = samples[samples.length - 1];
+  if (last && p - last.p < step) return false;
+  samples.push({ p, d, e: Number.isFinite(+sample.e) ? +sample.e : null });
+  return true;
+}
+
+/** Trace y-scale: at least ±0.5 s, rounded up to the next 0.5 s. */
+export function traceScaleMs(samples, ghost) {
+  let max = 500;
+  for (const list of [samples, ghost]) {
+    if (!Array.isArray(list)) continue;
+    for (const s of list) if (Number.isFinite(s?.d)) max = Math.max(max, Math.abs(s.d));
+  }
+  return Math.ceil(max / 500) * 500;
+}
+
+/**
+ * Map trace samples to SVG points in a width x height box: x = lap
+ * distance (progress), y = delta (positive/slower down, negative/faster
+ * up, zero line at mid-height), clamped to ±scaleMs.
+ */
+export function tracePoints(samples, { width = 392, height = 44, scaleMs } = {}) {
+  if (!Array.isArray(samples)) return [];
+  const scale = Number.isFinite(scaleMs) && scaleMs > 0 ? scaleMs : traceScaleMs(samples);
+  return samples
+    .filter((s) => Number.isFinite(s?.p) && Number.isFinite(s?.d))
+    .map((s) => ({
+      x: Math.min(1, Math.max(0, s.p)) * width,
+      y: height / 2 + (Math.min(scale, Math.max(-scale, s.d)) / scale) * (height / 2 - 2),
+    }));
+}
+
+export const pointsToPolyline = (points) =>
+  points.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
+
+/**
+ * Fill the final sector from the lap time when every earlier sector is
+ * known (the last sector completes at the line, after the HUD's last
+ * pre-crossing snapshot). Returns a new array; never mutates input.
+ */
+export function completeSectors(sectorsMs, lapTimeMs) {
+  const out = Array.isArray(sectorsMs) ? [...sectorsMs] : [];
+  if (!out.length || !Number.isFinite(lapTimeMs)) return out;
+  const last = out.length - 1;
+  if (finiteMs(out[last]) !== null) return out;
+  let sum = 0;
+  for (let i = 0; i < last; i++) {
+    if (finiteMs(out[i]) === null) return out;
+    sum += out[i];
+  }
+  const rest = lapTimeMs - sum;
+  if (rest > 0) out[last] = rest;
+  return out;
+}
+
+/**
+ * Sector chip tone for the splash: purple = session-fastest lap + sector
+ * improved own best, green = improved/no prior best sector, yellow =
+ * slower than (or equal to) own best sector, invalid/grey otherwise.
+ * (Session sector bests are not supplied by the director; purple is the
+ * fastestLap approximation the timing panel already uses.)
+ */
+export function classifySector(sectorMs, bestSectorMs, { valid = true, fastestLap = false } = {}) {
+  if (!valid) return finiteMs(sectorMs) !== null ? 'invalid' : 'grey';
+  if (finiteMs(sectorMs) === null) return 'grey';
+  const best = finiteMs(bestSectorMs);
+  if (best === null || sectorMs < best - 0.5) return fastestLap ? 'purple' : 'green';
+  return 'yellow';
+}
+
+/**
+ * Pure lap-end splash model. deltaMs is vs the best lap *before* this lap
+ * (negative = beat it); null when there was no prior best.
+ */
+export function lapSplashModel({
+  lap = null, lapTimeMs = null, deltaMs = null, sectorsMs = [],
+  bestSectorsMs = [], valid = true, fastestLap = false,
+} = {}) {
+  const isBest = valid && finiteMs(lapTimeMs) !== null &&
+    (deltaMs === null || deltaMs < -0.5);
+  const tone = !valid ? 'invalid' : fastestLap && isBest ? 'session'
+    : isBest ? 'best' : 'normal';
+  const title = !valid ? 'Lap Invalid'
+    : tone === 'session' ? 'Session Best'
+    : tone === 'best' ? 'Personal Best'
+    : lap != null ? `Lap ${lap}` : 'Lap Complete';
+  const sectors = completeSectors(sectorsMs, lapTimeMs).map((t, i) => ({
+    label: `S${i + 1}`,
+    timeText: finiteMs(t) !== null ? formatLapMs(t).replace(/^0:/, '') : '--.---',
+    tone: classifySector(t, bestSectorsMs?.[i], { valid, fastestLap: tone === 'session' }),
+  }));
+  return {
+    title, tone, isBest, valid: !!valid,
+    lapTimeText: formatLapMs(lapTimeMs),
+    deltaText: !valid ? 'Invalid — no credit'
+      : deltaMs === null || !Number.isFinite(deltaMs) ? 'First timed lap'
+      : `${formatDeltaMs(deltaMs)} vs Best`,
+    deltaTone: !valid ? 'invalid'
+      : deltaMs === null || !Number.isFinite(deltaMs) || Math.abs(deltaMs) < 30 ? 'even'
+      : deltaMs < 0 ? 'faster' : 'slower',
+    sectors,
+    note: !valid ? 'Track limits / invalid lap' : '',
+  };
+}
+
+/** Splash fade: 1 during hold, linear to 0 over fade, then 0. */
+export function splashOpacity(ageMs, holdMs = 3500, fadeMs = 600) {
+  if (!Number.isFinite(ageMs) || ageMs < 0) return 0;
+  if (ageMs <= holdMs) return 1;
+  if (fadeMs <= 0 || ageMs >= holdMs + fadeMs) return 0;
+  return 1 - (ageMs - holdMs) / fadeMs;
+}
+
 // ---------------------------------------------------------------------------
 // Delta bar
 // ---------------------------------------------------------------------------
@@ -325,7 +593,10 @@ export function createDeltaBar() {
   const num = document.createElement('span');
   num.className = 'wac-delta-num';
   num.textContent = formatDeltaMs(0);
-  head.append(label, num);
+  const invalidTag = document.createElement('span');
+  invalidTag.className = 'wac-delta-invalid-tag';
+  invalidTag.textContent = '✕ Invalid lap';
+  head.append(label, invalidTag, num);
 
   const track = document.createElement('div');
   track.className = 'wac-delta-track';
@@ -342,7 +613,48 @@ export function createDeltaBar() {
     scale.append(tick);
   }
 
-  element.append(head, track, scale);
+  // PB trace: delta (y, faster up) vs lap distance (x), ghost = last lap.
+  const traceWrap = document.createElement('div');
+  traceWrap.className = 'wac-delta-trace';
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 392 44');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const mkSvg = (tag, cls) => {
+    const el = document.createElementNS(SVGNS, tag);
+    el.setAttribute('class', cls);
+    svg.append(el);
+    return el;
+  };
+  const sectorLines = mkSvg('g', 'wac-trace-sectors');
+  const zeroLine = mkSvg('line', 'wac-trace-zero');
+  zeroLine.setAttribute('x1', '0'); zeroLine.setAttribute('x2', '392');
+  zeroLine.setAttribute('y1', '22'); zeroLine.setAttribute('y2', '22');
+  const ghostLine = mkSvg('polyline', 'wac-trace-ghost');
+  const traceLine = mkSvg('polyline', 'wac-trace-line');
+  const traceDot = mkSvg('circle', 'wac-trace-dot');
+  traceDot.setAttribute('r', '3');
+  const traceCap = document.createElement('div');
+  traceCap.className = 'wac-delta-trace-cap';
+  const modeCap = document.createElement('span');
+  modeCap.className = 'wac-delta-modes';
+  const scaleCap = document.createElement('span');
+  traceCap.append(modeCap, scaleCap);
+  traceWrap.append(svg, traceCap);
+
+  // Lap-end splash (lap time, delta vs prior best, sector chips, fade).
+  const splash = document.createElement('div');
+  splash.className = 'wac-lap-splash';
+  splash.setAttribute('aria-live', 'polite');
+  const splashTitle = document.createElement('div'); splashTitle.className = 'wac-splash-title';
+  const splashTime = document.createElement('div'); splashTime.className = 'wac-splash-time';
+  const splashDelta = document.createElement('div'); splashDelta.className = 'wac-splash-delta';
+  const splashSectors = document.createElement('div'); splashSectors.className = 'wac-splash-sectors';
+  const splashNote = document.createElement('div'); splashNote.className = 'wac-splash-note';
+  splash.append(splashTitle, splashTime, splashDelta, splashSectors, splashNote);
+
+  element.append(head, track, scale, traceWrap, splash);
 
   let mounted = true;
   let visible = false;
@@ -361,6 +673,184 @@ export function createDeltaBar() {
   const reducedMotion =
     typeof matchMedia === 'function' &&
     matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Reference cycling / trace / splash state (lapInfo-driven; inert without it).
+  let mode = 'best'; // chosen mode; effective mode may fall back (no ref yet)
+  let refs = { bestMs: null, lastMs: null, sessionMs: null };
+  let hasLap = false;
+  let trace = []; // current lap samples {p,d,e} vs best
+  let ghost = []; // previous lap's trace
+  let ghostBestMs = null; // best the ghost was measured against
+  let lastTraceSig = '';
+  let lastModeCap = '';
+  let prevCompleted = null;
+  let prevLapNo = null;
+  let prevBestMs = null; // best before the lap in progress (splash delta)
+  let lapStartBestSectors = [];
+  let sectorSnapshot = []; // sectors completed so far this lap
+  let sectorCountSeen = 0;
+  let splashTimer = 0;
+  let splashHideTimer = 0;
+  let splashOn = false;
+
+
+  // --- reference modes / trace / splash -----------------------------------
+  const effMode = () => effectiveDeltaMode(mode, refs);
+  const effRefMs = () => referenceMsForMode(effMode(), refs);
+  const convertSample = (sm, againstBestMs = refs.bestMs) =>
+    (effMode() === 'best' ? sm : {
+      ...sm,
+      d: convertDeltaMs(sm.d, {
+        elapsedMs: sm.e, bestMs: againstBestMs, refMs: effRefMs(), progress: sm.p,
+      }),
+    });
+
+  function drawTrace(force = false) {
+    if (!hasLap) return;
+    const sig = `${trace.length}|${ghost.length}|${effMode()}|${effRefMs()}|${invalid}`;
+    if (!force && sig === lastTraceSig) return;
+    lastTraceSig = sig;
+    const cur = trace.map(convertSample);
+    const old = ghost.map((sm) => convertSample(sm, ghostBestMs ?? refs.bestMs));
+    const scaleMs = traceScaleMs(cur, old);
+    const curPts = tracePoints(cur, { scaleMs });
+    traceLine.setAttribute('points', pointsToPolyline(curPts));
+    ghostLine.setAttribute('points',
+      pointsToPolyline(tracePoints(old, { scaleMs })));
+    const dot = curPts[curPts.length - 1];
+    traceDot.style.display = dot ? '' : 'none';
+    if (dot) {
+      traceDot.setAttribute('cx', dot.x.toFixed(1));
+      traceDot.setAttribute('cy', dot.y.toFixed(1));
+    }
+    scaleCap.textContent = `±${(scaleMs / 1000).toFixed(1)}s · distance →`;
+    const capSig = effMode();
+    if (capSig !== lastModeCap) {
+      lastModeCap = capSig;
+      modeCap.replaceChildren();
+      DELTA_MODES.forEach((m, i) => {
+        if (i) modeCap.append(document.createTextNode(' · '));
+        const el = document.createElement(m === effMode() ? 'b' : 'span');
+        el.textContent = DELTA_MODE_LABELS[m];
+        modeCap.append(el);
+      });
+      modeCap.append(document.createTextNode(' — T cycles'));
+    }
+  }
+
+  function showSplash(model, holdMs = 3500) {
+    splashTitle.textContent = model.title;
+    splashTime.textContent = model.lapTimeText;
+    splashDelta.textContent = model.deltaText;
+    splashDelta.className = `wac-splash-delta is-${model.deltaTone}`;
+    splashNote.textContent = model.note || '';
+    splashNote.style.display = model.note ? '' : 'none';
+    splashSectors.replaceChildren();
+    for (const sec of model.sectors || []) {
+      const chip = document.createElement('span');
+      chip.className = `wac-splash-sector tone-${sec.tone}`;
+      chip.textContent = `${sec.label} ${sec.timeText}`;
+      splashSectors.append(chip);
+    }
+    splash.className = `wac-lap-splash tone-${model.tone} is-in`;
+    splashOn = true;
+    element.classList.toggle('is-splash-only', !visible);
+    clearTimeout(splashTimer); clearTimeout(splashHideTimer);
+    const hold = reducedMotion ? Math.min(holdMs, 2500) : holdMs;
+    splashTimer = setTimeout(() => { // fade out (CSS .45s), then release box
+      splash.classList.remove('is-in');
+      splashHideTimer = setTimeout(() => {
+        splashOn = false;
+        element.classList.remove('is-splash-only');
+      }, 500);
+    }, hold);
+  }
+
+  function cycleMode(dir = 1) {
+    mode = nextDeltaMode(mode, hasLap ? refs : null, dir);
+    if (hasLap) reference = deltaModeLabel(effMode(), refs);
+    lastTraceSig = '';
+    if (visible) { render(); drawTrace(true); }
+    else if (hasLap) {
+      showSplash({
+        title: 'Delta Reference', tone: 'normal',
+        lapTimeText: formatLapMs(effRefMs()),
+        deltaText: `${DELTA_MODE_LABELS[effMode()]} · T cycles Best / Last / Session`,
+        deltaTone: 'even', sectors: [], note: '',
+      }, 1400);
+    }
+    return mode;
+  }
+
+  const onCycleKey = (e) => {
+    if (!mounted || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code !== DELTA_CYCLE_KEY) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || ''))) return;
+    cycleMode(e.shiftKey ? -1 : 1);
+  };
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('keydown', onCycleKey);
+  }
+
+  // Consume director lapInfo: refs, trace samples, lap-end splash.
+  // Runs even when delta is null (invalid first lap still splashes).
+  function processLap(lap, deltaBestMs) {
+    if (!lap || typeof lap !== 'object') return;
+    hasLap = true;
+    element.classList.add('has-trace');
+    refs = {
+      bestMs: finiteMs(lap.bestLapMs ?? lap.bestMs),
+      lastMs: finiteMs(lap.lastLapMs ?? lap.lastMs),
+      sessionMs: finiteMs(lap.sessionBestLapMs ?? lap.sessionMs),
+    };
+    const sectorCount = Math.max(1, Math.round(
+      lap.sectorCount || lap.bestSectorsMs?.length ||
+      lap.currentSectorsMs?.length || 3));
+    if (sectorCount !== sectorCountSeen) {
+      sectorCountSeen = sectorCount;
+      sectorLines.replaceChildren();
+      for (let i = 1; i < sectorCount; i++) {
+        const line = document.createElementNS(SVGNS, 'line');
+        line.setAttribute('class', 'wac-trace-sector');
+        const x = (i / sectorCount) * 392;
+        line.setAttribute('x1', x); line.setAttribute('x2', x);
+        line.setAttribute('y1', '0'); line.setAttribute('y2', '44');
+        sectorLines.append(line);
+      }
+    }
+    const completed = Number.isFinite(+lap.completedLaps) && lap.completedLaps != null
+      ? Math.round(+lap.completedLaps) : null;
+    const lastLapMs = finiteMs(lap.lastLapMs ?? lap.lastMs);
+    if (prevCompleted === null) {
+      prevBestMs = refs.bestMs;
+      lapStartBestSectors = [...(lap.bestSectorsMs || [])];
+    } else if (completed !== null && completed > prevCompleted && lastLapMs !== null) {
+      const sectors = [...sectorSnapshot];
+      while (sectors.length < sectorCount) sectors.push(null);
+      showSplash(lapSplashModel({
+        lap: completed, lapTimeMs: lastLapMs,
+        deltaMs: prevBestMs !== null ? lastLapMs - prevBestMs : null,
+        sectorsMs: sectors, bestSectorsMs: lapStartBestSectors,
+        valid: lap.lastLapValid !== false, fastestLap: !!lap.fastestLap,
+      }));
+      ghost = trace; ghostBestMs = prevBestMs; trace = []; sectorSnapshot = [];
+      lapStartBestSectors = [...(lap.bestSectorsMs || [])];
+      prevBestMs = refs.bestMs;
+      lastTraceSig = '';
+    }
+    if (completed !== null) prevCompleted = completed;
+    (lap.currentSectorsMs || []).forEach((v, i) => {
+      if (finiteMs(v) !== null) sectorSnapshot[i] = +v;
+    });
+    const progress = lap.progress != null && Number.isFinite(+lap.progress)
+      ? ((+lap.progress % 1) + 1) % 1 : null;
+    if (progress !== null && Number.isFinite(deltaBestMs) &&
+        !lap.awaitingStart && !lap.outLap) {
+      if (appendTraceSample(trace, {
+        p: progress, d: deltaBestMs, e: lap.currentLapMs,
+      })) lastTraceSig = '';
+    }
+  }
 
   function render() {
     const clamped = Math.max(-SCALE_MS, Math.min(SCALE_MS, shown));
@@ -398,7 +888,8 @@ export function createDeltaBar() {
     element.classList.toggle('is-evenpace', pacing !== null && Math.abs(pacing) <= 10);
     const paceTag = pacing === null ? '' : pacing < -10 ? ' ▲ gaining'
       : pacing > 10 ? ' ▼ losing' : ' ● even pace';
-    const labelText = `Delta · ${reference}${invalid ? ' · Invalid' : paceTag}`;
+    // Invalid state is the red pill in the head; label keeps the reference.
+    const labelText = `Delta · ${reference}${invalid ? '' : paceTag}`;
     if (labelText !== lastLabel) {
       lastLabel = labelText;
       label.textContent = labelText;
@@ -411,6 +902,7 @@ export function createDeltaBar() {
       lastAria = aria;
       element.setAttribute('aria-label', aria);
     }
+    drawTrace();
   }
 
   function tick(ts) {
@@ -453,13 +945,24 @@ export function createDeltaBar() {
      * @param {object} [opts]  Pass on every update while it applies:
      *   outLap: hide even if a number is supplied (out/pit lap);
      *   invalid: grey the bar + INVALID tag (cut lap, delta still shown);
-     *   reference: label for the reference trace (default 'Best').
+     *   reference: label for the reference trace (default 'Best');
+     *   lap: director lapInfo — enables trace graph, T-key cycling
+     *     (best/last/session-best; deltaMs is vs best and is converted),
+     *     lap-end splash. Flat lap fields on opts work too.
      */
     update(deltaMs, opts) {
       if (!mounted) return;
       const o = opts && typeof opts === 'object' ? opts : null;
       const outLap = !!(o && (o.outLap || o.outlap || o.hidden));
+      // Lap context first: splash/trace must land even when delta is null
+      // (invalid first lap) or the bar is about to hide.
+      const lapCtx = o?.lap || (o && ['bestLapMs', 'lastLapMs', 'sessionBestLapMs',
+        'completedLaps', 'progress', 'currentSectorsMs'].some((k) => k in o) ? o : null);
+      processLap(lapCtx, Number.isFinite(deltaMs) ? deltaMs : null);
       if (outLap || deltaMs == null || !Number.isFinite(deltaMs)) {
+        invalid = !!(o && o.invalid);
+        element.classList.toggle('is-invalid', invalid);
+        element.classList.toggle('is-splash-only', splashOn);
         if (visible) {
           visible = false;
           element.classList.add('is-hidden');
@@ -478,16 +981,27 @@ export function createDeltaBar() {
       pacing = o && Number.isFinite(o.pacingMsPerSec) ? o.pacingMsPerSec : null;
       const ref =
         o && typeof o.reference === 'string' ? o.reference.trim().slice(0, 24) : '';
-      reference = ref || 'Best';
+      // With lapInfo the T-key mode owns the label; else caller's reference.
+      reference = hasLap && effRefMs() !== null
+        ? deltaModeLabel(effMode(), refs) : (ref || 'Best');
+      // deltaMs arrives vs best; convert when cycling to last/session.
+      const lap = lapCtx;
+      const displayMs = hasLap && effMode() !== 'best'
+        ? convertDeltaMs(deltaMs, {
+          elapsedMs: lap?.currentLapMs, bestMs: refs.bestMs,
+          refMs: effRefMs(), progress: lap?.progress,
+        })
+        : deltaMs;
       // Discontinuity (crossing the line onto a new reference, teleport,
       // long stall): snap rather than sweep through misleading values.
-      const jump = visible && Math.abs(deltaMs - target) > SNAP_MS;
-      target = deltaMs;
+      const jump = visible && Math.abs(displayMs - target) > SNAP_MS;
+      target = displayMs;
       if (!visible) {
         // Reappearing: snap to the true value instead of sweeping from a
         // stale one, then fade in.
         visible = true;
         shown = target;
+        element.classList.remove('is-splash-only');
         render();
         element.classList.remove('is-hidden');
       } else { // render() is change-cached; pacing/label must land live
@@ -497,11 +1011,19 @@ export function createDeltaBar() {
       ensureLoop();
     },
 
+    /** Cycle delta reference best -> last -> session-best (T key). */
+    cycleMode,
+    get mode() { return effMode(); },
+
     unmount() {
       if (!mounted) return;
       mounted = false;
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
+      clearTimeout(splashTimer); clearTimeout(splashHideTimer);
+      if (typeof window !== 'undefined' && window.removeEventListener) {
+        window.removeEventListener('keydown', onCycleKey);
+      }
       element.remove();
       releaseStyles();
     },

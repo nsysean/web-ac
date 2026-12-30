@@ -1,0 +1,632 @@
+// src/ui/setupScreen.js — WEB-AC pit car-setup screen (round2 T6-A2).
+// Original UI in the house style of src/ui/select.js (dark #252525/#1b1b1b
+// surfaces, square corners, Inter/system sans, red accent), laid out after
+// the recon setup screens (recon/physics/setup-screens-deep.md): slate tab
+// bar with red active tab, translucent charcoal edit panel of
+// "label  − [ value unit ] +" stepper rows with a red range-fill bar, live
+// Car Status panel on the right, BACK / LOAD-SAVE / APPLY footer.
+// DOM only, injects its own <style> (removed on unmount), no three.js.
+//
+// Contract: mount(root, game, ctx) -> { unmount, getSetup, apply, setTab }
+//           unmount()                 (module-level, single instance)
+//           openSetup(root, game, ctx)  (alias; root may be omitted)
+// ctx (all optional): {
+//   car / carDef / carId,        // car being set up (else game/settings)
+//   setup / values,              // initial values, nested or flat dot-keys
+//   schema,                      // external schema (see normalizeSchema)
+//   trackId / trackName,         // header + preset scoping label
+//   onApply(nestedSetup, meta),  // meta {flat, carId, preset, changed}
+//   onBack(), onChange(flat, key),
+//   closeOnApply: bool,          // default false: stay, show "Applied"
+// }
+// Fallbacks when callbacks are absent: game.applySetup(setup, meta),
+// game.setup = nestedSetup, game.events.emit('setup:apply'|'setup:back'),
+// game.closeSetup() for Back; otherwise Back just unmounts.
+//
+// Schema source, in order: ctx.schema / game.setupSchema -> dynamic import
+// of ../physics/setup.js (teammate module; adopted if it lands and exports
+// a recognisable schema/defaults — a missing file is silently ignored) ->
+// the built-in fallback schema below. Values are kept as a flat map of
+// dot-keys ("tyres.pressureFL"); onApply receives the unflattened object.
+
+import { CARS } from '../data/cars.js';
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const num = (v, fb) => (Number.isFinite(+v) ? +v : fb);
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const storeGet = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
+const storeSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+
+export const PRESET_STORE_KEY = 'web-ac.setup.presets.v1';
+export const LAST_STORE_KEY = 'web-ac.setup.last.v1';
+
+// Flatten {tyres:{pressureFL:25}} -> {'tyres.pressureFL':25}; flat maps and
+// {values:{...}} wrappers pass through. Arrays/scalars are leaf values.
+export function flattenSetup(obj, prefix = '', out = {}) {
+  if (!isObj(obj)) return out;
+  const src = isObj(obj.values) && !prefix ? obj.values : obj;
+  for (const [k, v] of Object.entries(src)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (isObj(v)) flattenSetup(v, key, out);
+    else if (v !== undefined) out[key] = v;
+  }
+  return out;
+}
+export function unflattenSetup(flat) {
+  const out = {};
+  for (const [key, v] of Object.entries(flat || {})) {
+    const parts = key.split('.');
+    let node = out;
+    for (let i = 0; i < parts.length - 1; i++) node = node[parts[i]] ??= {};
+    node[parts[parts.length - 1]] = v;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Fallback schema (seeded from recon/physics/setup-screens-deep.md §3–5:
+// AC1 tab order, ACC click ranges, per-class Safe defaults). Ranges are
+// typical spans, not one car's homologation list.
+// Field: {key,label,unit,min,max,step,def,dec} | {key,label,options,def}
+//        | {key,label,type:'bool',def}
+// ---------------------------------------------------------------------------
+
+const CLASS_DEFAULTS = {
+  road:    { psi: 30, camF: -1.5, camR: -1.3, toeF: -0.02, toeR: 0.10, wingF: 0, wingR: 2, tc: 4, abs: 4, bias: 62, fuel: 20, tank: 70, compound: 'Semislick', springF: 35, springR: 40, heightF: 110, heightR: 120, caster: 7 },
+  gt3:     { psi: 25, camF: -3.3, camR: -2.4, toeF: -0.04, toeR: 0.15, wingF: 1, wingR: 8, tc: 5, abs: 5, bias: 58, fuel: 60, tank: 120, compound: 'Slick Medium', springF: 150, springR: 160, heightF: 62, heightR: 80, caster: 10.5 },
+  formula: { psi: 21, camF: -3.8, camR: -1.8, toeF: -0.05, toeR: 0.15, wingF: 12, wingR: 14, tc: 0, abs: 0, bias: 56, fuel: 30, tank: 110, compound: 'Slick Soft', springF: 120, springR: 95, heightF: 32, heightR: 50, caster: 7 },
+  classic: { psi: 28, camF: -1.2, camR: -1.0, toeF: -0.02, toeR: 0.08, wingF: 0, wingR: 3, tc: 0, abs: 0, bias: 60, fuel: 30, tank: 80, compound: 'Semislick', springF: 45, springR: 50, heightF: 95, heightR: 105, caster: 6 },
+  drift:   { psi: 28, camF: -5.5, camR: -1.0, toeF: -0.15, toeR: -0.05, wingF: 0, wingR: 2, tc: 0, abs: 2, bias: 60, fuel: 20, tank: 60, compound: 'Street', springF: 60, springR: 45, heightF: 90, heightR: 95, caster: 8 },
+};
+const COMPOUNDS = ['Street', 'Semislick', 'Slick Soft', 'Slick Medium', 'Slick Hard', 'Wet'];
+
+export function fallbackSchema(car) {
+  const cls = CLASS_DEFAULTS[car?.class] || CLASS_DEFAULTS.gt3;
+  const gears = (Array.isArray(car?.gears) && car.gears.length) ? car.gears : [3.1, 2.3, 1.8, 1.45, 1.2, 1.0];
+  const f = (key, label, unit, min, max, step, def, dec = 0, hint = '') =>
+    ({ key, label, unit, min, max, step, def, dec, hint });
+  const e = (key, label, options, def) => ({ key, label, options, def, unit: '' });
+  const b = (key, label, def) => ({ key, label, type: 'bool', def, unit: '' });
+  const corners = (base, label, unit, min, max, step, def, dec) =>
+    ['FL', 'FR', 'RL', 'RR'].map((c) => f(`${base}${c}`, `${label} ${c}`, unit, min, max, step, def, dec));
+  const tabs = [
+    { id: 'gears', label: 'GEARS', help: 'Shorter gearing (higher ratio) accelerates harder but tops out earlier. Final drive moves every gear at once.', fields: [
+      ...gears.map((g, i) => f(`gears.gear${i + 1}`, `Gear ${i + 1}`, ':1', 0.4, 4.5, 0.01, +g, 2)),
+      f('gears.finalDrive', 'Final drive', ':1', 2.5, 5.5, 0.01, num(car?.finalDrive, 3.8), 2),
+    ] },
+    { id: 'tyres', label: 'TYRES', help: 'Cold pressures are set here; hot pressure on track runs roughly 1.5 psi higher. Softer compounds grip more and wear faster.', fields: [
+      e('tyres.compound', 'Compound', COMPOUNDS, cls.compound),
+      ...corners('tyres.pressure', 'Pressure', 'psi', 15, 40, 0.1, cls.psi, 1),
+    ] },
+    { id: 'fuel', label: 'FUEL', help: 'Every 10 L is roughly 7 kg. Carry race distance plus a lap; the status panel estimates laps from consumption.', fields: [
+      f('fuel.load', 'Fuel load', 'L', 1, cls.tank, 1, cls.fuel),
+      f('fuel.lowWarning', 'Low-fuel warning', 'L', 0, 20, 1, 5),
+      f('fuel.perLap', 'Consumption override (0 = auto)', 'L/lap', 0, 8, 0.1, 0, 1),
+    ] },
+    { id: 'electronics', label: 'ELECTRONICS', help: 'Higher TC/ABS levels intervene earlier. Brake bias forward is stable but locks fronts; rearward rotates the car.', fields: [
+      f('electronics.tc', 'Traction control', 'level', 0, 11, 1, cls.tc),
+      f('electronics.abs', 'ABS', 'level', 0, 11, 1, cls.abs),
+      f('electronics.engineMap', 'Engine map', 'map', 1, 8, 1, 1),
+      f('electronics.engineBrake', 'Engine braking', 'level', 0, 10, 1, 5),
+      f('electronics.turboBoost', 'Turbo boost', '%', 0, 100, 5, 100),
+      f('electronics.brakeBias', 'Brake bias (front)', '%', 47, 70, 0.2, cls.bias, 1),
+      f('electronics.brakePower', 'Brake power', '%', 80, 100, 1, 100),
+    ] },
+    { id: 'aero', label: 'AERO', help: 'Rear wing is grip in fast corners paid for on straights. Brake ducts cool the discs but add drag.', fields: [
+      f('aero.frontWing', 'Front wing / splitter', 'clicks', 0, car?.class === 'formula' ? 30 : 9, 1, cls.wingF),
+      f('aero.rearWing', 'Rear wing', 'clicks', 0, car?.class === 'formula' ? 30 : 12, 1, cls.wingR),
+      f('aero.brakeDuctF', 'Brake ducts front', 'clicks', 0, 6, 1, 3),
+      f('aero.brakeDuctR', 'Brake ducts rear', 'clicks', 0, 6, 1, 2),
+    ] },
+    { id: 'alignment', label: 'ALIGNMENT', help: 'Negative camber keeps the tyre flat while cornering. Toe-out front sharpens turn-in; toe-in rear stabilises exits. Caster is a readout (status panel).', fields: [
+      f('alignment.camberFL', 'Camber FL', '°', -7, 0, 0.1, cls.camF, 1),
+      f('alignment.camberFR', 'Camber FR', '°', -7, 0, 0.1, cls.camF, 1),
+      f('alignment.camberRL', 'Camber RL', '°', -5, 0, 0.1, cls.camR, 1),
+      f('alignment.camberRR', 'Camber RR', '°', -5, 0, 0.1, cls.camR, 1),
+      f('alignment.toeF', 'Toe front (per wheel)', '°', -0.3, 0.2, 0.01, cls.toeF, 2),
+      f('alignment.toeR', 'Toe rear (per wheel)', '°', -0.1, 0.4, 0.01, cls.toeR, 2),
+      f('alignment.steerRatio', 'Steer ratio', ':1', 9, 18, 1, 13),
+    ] },
+    { id: 'dampers', label: 'DAMPERS', help: 'Bump controls compression over kerbs, rebound controls how fast the wheel returns. Fast settings only act on sharp hits.', fields: [
+      f('dampers.bumpF', 'Bump front', 'clicks', 0, 20, 1, 7),
+      f('dampers.bumpR', 'Bump rear', 'clicks', 0, 20, 1, 8),
+      f('dampers.reboundF', 'Rebound front', 'clicks', 0, 20, 1, 10),
+      f('dampers.reboundR', 'Rebound rear', 'clicks', 0, 20, 1, 11),
+      f('dampers.fastBumpF', 'Fast bump front', 'clicks', 0, 20, 1, 5),
+      f('dampers.fastBumpR', 'Fast bump rear', 'clicks', 0, 20, 1, 6),
+      f('dampers.fastReboundF', 'Fast rebound front', 'clicks', 0, 20, 1, 8),
+      f('dampers.fastReboundR', 'Fast rebound rear', 'clicks', 0, 20, 1, 9),
+    ] },
+    { id: 'drivetrain', label: 'DRIVETRAIN', help: 'Power lock drives both wheels on throttle (traction, some push); coast lock stabilises braking. Preload is the always-on lock.', fields: [
+      f('drivetrain.diffPower', 'Diff power lock', '%', 0, 100, 5, 40),
+      f('drivetrain.diffCoast', 'Diff coast lock', '%', 0, 100, 5, 40),
+      f('drivetrain.diffPreload', 'Diff preload', 'Nm', 0, 300, 10, 80),
+      ...(car?.drivetrain === 'AWD'
+        ? [f('drivetrain.awdSplitFront', 'AWD torque split (front)', '%', 0, 70, 5, 40)] : []),
+    ] },
+    { id: 'suspensions', label: 'SUSPENSIONS', help: 'Stiffer front springs/ARB push the nose wide; stiffer rear frees rotation. Lower ride height helps aero until it bottoms out.', fields: [
+      f('suspensions.springF', 'Wheel rate front', 'N/mm', 15, 280, 5, cls.springF),
+      f('suspensions.springR', 'Wheel rate rear', 'N/mm', 15, 280, 5, cls.springR),
+      f('suspensions.arbF', 'Anti-roll bar front', 'clicks', 0, 10, 1, 4),
+      f('suspensions.arbR', 'Anti-roll bar rear', 'clicks', 0, 10, 1, 2),
+      f('suspensions.rideHeightF', 'Ride height front', 'mm', 25, 180, 1, cls.heightF),
+      f('suspensions.rideHeightR', 'Ride height rear', 'mm', 25, 200, 1, cls.heightR),
+      f('suspensions.bumpstopRangeF', 'Bumpstop range front', 'mm', 0, 40, 1, 20),
+      f('suspensions.bumpstopRangeR', 'Bumpstop range rear', 'mm', 0, 40, 1, 25),
+    ] },
+    { id: 'pitstop', label: 'PITSTOP', help: 'What the crew does at your next stop. Repairs and a tyre change cost stationary time — fuel only is fastest.', fields: [
+      f('pitstop.fuelToAdd', 'Fuel to add', 'L', 0, cls.tank, 1, 0),
+      b('pitstop.changeTyres', 'Change tyres', false),
+      e('pitstop.compound', 'Pit compound', COMPOUNDS, cls.compound),
+      f('pitstop.pressure', 'Pit pressures (all)', 'psi', 15, 40, 0.1, cls.psi, 1),
+      b('pitstop.repairBody', 'Repair bodywork', false),
+      b('pitstop.repairSuspension', 'Repair suspension', false),
+      b('pitstop.repairEngine', 'Repair engine', false),
+    ] },
+  ];
+  return { tabs, casterDeg: cls.caster, tankL: cls.tank, source: 'fallback' };
+}
+
+// ---------------------------------------------------------------------------
+// External schema normalisation — accepts, defensively:
+//   [{id|key,label|title,fields|rows|options:[field...]}, ...]
+//   {tabs:[...]}  |  {gears:[field...], tyres:[...]}  (tab-id -> fields)
+// field: {key|id|name, label|title, unit, min, max, step, def|default|value,
+//         dec|decimals, options|values|list (enum), type:'bool'|'enum'}
+// A field key without a dot is namespaced under its tab id.
+// Returns null when nothing recognisable is found.
+// ---------------------------------------------------------------------------
+
+export function normalizeSchema(raw) {
+  if (!raw) return null;
+  let tabList = null;
+  if (Array.isArray(raw)) tabList = raw;
+  else if (Array.isArray(raw.tabs)) tabList = raw.tabs;
+  else if (isObj(raw)) {
+    tabList = Object.entries(raw)
+      .filter(([, v]) => Array.isArray(v) && v.length && isObj(v[0]))
+      .map(([id, fields]) => ({ id, fields }));
+  }
+  if (!tabList?.length) return null;
+  const tabs = [];
+  for (const t of tabList) {
+    const id = String(t.id || t.key || t.label || t.title || '').toLowerCase().replace(/\s+/g, '-');
+    const rawFields = t.fields || t.rows || t.options || t.items || [];
+    if (!id || !Array.isArray(rawFields)) continue;
+    const fields = [];
+    for (const rf of rawFields) {
+      if (!isObj(rf)) continue;
+      let key = String(rf.key || rf.id || rf.name || '');
+      if (!key) continue;
+      if (!key.includes('.')) key = `${id}.${key}`;
+      const options = rf.options || rf.values || rf.list || rf.choices;
+      const def = rf.def ?? rf.default ?? rf.value ?? rf.initial;
+      if (rf.type === 'bool' || rf.type === 'boolean' || typeof def === 'boolean') {
+        fields.push({ key, label: rf.label || rf.title || key, type: 'bool', def: !!def, unit: '' });
+      } else if (Array.isArray(options) && options.length && typeof options[0] !== 'number') {
+        const opts = options.map((o) => String(isObj(o) ? (o.value ?? o.label ?? o.id) : o));
+        fields.push({ key, label: rf.label || rf.title || key, options: opts, def: String(def ?? opts[0]), unit: rf.unit || '' });
+      } else {
+        const list = Array.isArray(options) ? options.map(Number).filter(Number.isFinite) : null;
+        fields.push({
+          key, label: rf.label || rf.title || key, unit: rf.unit || '',
+          min: num(rf.min, list ? Math.min(...list) : 0),
+          max: num(rf.max, list ? Math.max(...list) : 100),
+          step: Math.abs(num(rf.step, 1)) || 1,
+          def: num(def, list ? list[Math.floor(list.length / 2)] : num(rf.min, 0)),
+          dec: num(rf.dec ?? rf.decimals, 0), list, hint: rf.hint || rf.help || '',
+        });
+      }
+    }
+    if (fields.length) tabs.push({ id, label: String(t.label || t.title || id).toUpperCase(), help: t.help || t.description || '', fields });
+  }
+  return tabs.length ? { tabs, source: 'external' } : null;
+}
+
+const schemaFields = (schema) => schema.tabs.flatMap((t) => t.fields);
+export function schemaDefaults(schema) {
+  const out = {};
+  for (const fld of schemaFields(schema)) out[fld.key] = fld.def;
+  return out;
+}
+// Clamp/snap one value into its field definition.
+function coerce(fld, v) {
+  if (fld.type === 'bool') return !!v;
+  if (fld.options) return fld.options.includes(String(v)) ? String(v) : fld.def;
+  let n = clamp(num(v, fld.def), fld.min, fld.max);
+  if (fld.list?.length) n = fld.list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
+  else n = fld.min + Math.round((n - fld.min) / fld.step) * fld.step;
+  return +clamp(n, fld.min, fld.max).toFixed(Math.max(fld.dec || 0, 4));
+}
+function coerceAll(schema, flat) {
+  const out = {};
+  for (const fld of schemaFields(schema)) {
+    out[fld.key] = coerce(fld, flat && fld.key in flat ? flat[fld.key] : fld.def);
+  }
+  return out;
+}
+
+// Built-in presets derived from the schema defaults (key-based tweaks are
+// skipped when an external schema does not carry that key).
+function builtinPresets(schema) {
+  const base = schemaDefaults(schema);
+  const byKey = Object.fromEntries(schemaFields(schema).map((f) => [f.key, f]));
+  const tweak = (vals, key, delta) => {
+    if (byKey[key] && typeof vals[key] === 'number') vals[key] = coerce(byKey[key], vals[key] + delta);
+  };
+  const set = (vals, key, v) => { if (byKey[key]) vals[key] = coerce(byKey[key], v); };
+  const aggressive = { ...base };
+  tweak(aggressive, 'electronics.tc', -2); tweak(aggressive, 'electronics.abs', -2);
+  tweak(aggressive, 'aero.rearWing', -3); tweak(aggressive, 'alignment.camberFL', -0.5);
+  tweak(aggressive, 'alignment.camberFR', -0.5); tweak(aggressive, 'alignment.camberRL', -0.5);
+  tweak(aggressive, 'alignment.camberRR', -0.5); tweak(aggressive, 'electronics.brakeBias', -1.5);
+  tweak(aggressive, 'suspensions.rideHeightF', -6); tweak(aggressive, 'suspensions.rideHeightR', -8);
+  for (const c of ['FL', 'FR', 'RL', 'RR']) tweak(aggressive, `tyres.pressure${c}`, -0.4);
+  const wet = { ...base };
+  set(wet, 'tyres.compound', 'Wet'); set(wet, 'pitstop.compound', 'Wet');
+  tweak(wet, 'electronics.tc', 1); tweak(wet, 'electronics.abs', 1);
+  tweak(wet, 'aero.rearWing', 1); tweak(wet, 'suspensions.rideHeightF', 5);
+  tweak(wet, 'suspensions.rideHeightR', 5);
+  for (const c of ['FL', 'FR', 'RL', 'RR']) tweak(wet, `tyres.pressure${c}`, 2);
+  return { Default: base, Safe: { ...base }, Aggressive: aggressive, Wet: wet };
+}
+
+// ---------------------------------------------------------------------------
+// Mount
+// ---------------------------------------------------------------------------
+
+let current = null;
+export function unmount() {
+  if (!current) return;
+  const c = current; current = null; c.teardown();
+}
+
+export function mount(root, game, ctx = {}) {
+  unmount();
+  if (!root) return { unmount() {}, getSetup: () => ({}), apply: () => null, setTab() {} };
+  game = game || {}; ctx = ctx || {};
+  const settings = isObj(game.settings) ? game.settings : {};
+  const carIdWanted = ctx.carId || ctx.car?.id || game.carId || game.currentCar?.id
+    || settings.lastConfig?.carId || null;
+  const car = ctx.car || ctx.carDef || game.currentCar || game.carDef
+    || CARS.find((c) => c.id === carIdWanted) || CARS[0] || { id: 'car', name: 'Car', class: 'gt3' };
+  const carId = car.id || carIdWanted || 'car';
+  const carLabel = [car.brand, car.name].filter(Boolean).join(' ') || carId;
+  const trackLabel = ctx.trackName || ctx.track?.name || ctx.trackId || '';
+
+  let schema = normalizeSchema(ctx.schema || game.setupSchema) || fallbackSchema(car);
+  const defaultsOf = () => schemaDefaults(schema);
+  // Initial values: ctx.setup > last applied for this car > schema defaults.
+  const lastApplied = storeGet(LAST_STORE_KEY, {})?.[carId];
+  let values = coerceAll(schema, { ...flattenSetup(lastApplied), ...flattenSetup(ctx.setup || ctx.values) });
+  let appliedSnapshot = { ...values };
+  let presetName = ctx.presetName || (lastApplied ? 'Last applied' : 'Safe');
+  let activeTab = schema.tabs[0].id;
+  const touched = new Set();
+  let notice = '';
+
+  const style = document.createElement('style');
+  style.textContent = CSS;
+  document.head.appendChild(style);
+  root.innerHTML = `
+  <div class="stp" role="dialog" aria-label="Car setup">
+    <header class="stp-head">
+      <div class="stp-title"><span class="stp-pits">PITS / SETUP</span>
+        <span class="stp-car">${esc(carLabel)}</span>
+        ${trackLabel ? `<span class="stp-track">${esc(trackLabel)}</span>` : ''}</div>
+      <div class="stp-headmeta" data-el="headmeta"></div>
+    </header>
+    <nav class="stp-tabs" data-el="tabs" role="tablist"></nav>
+    <div class="stp-body">
+      <section class="stp-panel">
+        <p class="stp-help" data-el="help"></p>
+        <div class="stp-rows" data-el="rows"></div>
+      </section>
+      <aside class="stp-status" data-el="status" aria-label="Car status"></aside>
+    </div>
+    <footer class="stp-foot">
+      <button class="stp-btn" data-act="back">‹ BACK</button>
+      <button class="stp-btn" data-act="reset">RESET</button>
+      <div class="stp-presets">
+        <select class="stp-select" data-el="presetSelect" aria-label="Preset"></select>
+        <input class="stp-input" data-el="presetName" placeholder="Preset name" maxlength="40" aria-label="New preset name">
+        <button class="stp-btn" data-act="save">SAVE</button>
+        <button class="stp-btn" data-act="load">LOAD</button>
+        <button class="stp-btn" data-act="delete">DELETE</button>
+      </div>
+      <span class="stp-notice" data-el="notice" role="status"></span>
+      <button class="stp-btn stp-apply" data-act="apply">APPLY</button>
+    </footer>
+  </div>`;
+  const el = (n) => root.querySelector(`[data-el="${n}"]`);
+  const tabsEl = el('tabs'), rowsEl = el('rows'), statusEl = el('status');
+
+  const fmt = (fld, v) => fld.type === 'bool' ? (v ? 'ON' : 'OFF')
+    : fld.options ? String(v) : (+v).toFixed(fld.dec || 0);
+  const changedKeys = () => Object.keys(values).filter((k) => values[k] !== appliedSnapshot[k]);
+
+  function renderTabs() {
+    tabsEl.innerHTML = schema.tabs.map((t) =>
+      `<button role="tab" aria-selected="${t.id === activeTab}" data-tab="${esc(t.id)}"
+        class="stp-tab${t.id === activeTab ? ' is-active' : ''}">${esc(t.label)}</button>`).join('');
+  }
+  function renderRows() {
+    const tab = schema.tabs.find((t) => t.id === activeTab) || schema.tabs[0];
+    el('help').textContent = tab.help || '';
+    rowsEl.innerHTML = tab.fields.map((fld) => {
+      const v = values[fld.key];
+      const pct = (!fld.options && fld.type !== 'bool' && fld.max > fld.min)
+        ? clamp(((v - fld.min) / (fld.max - fld.min)) * 100, 0, 100) : null;
+      const isDefault = v === fld.def;
+      return `<div class="stp-row${isDefault ? '' : ' is-changed'}" data-key="${esc(fld.key)}" tabindex="0"
+          aria-label="${esc(fld.label)}">
+        <span class="stp-label">${esc(fld.label)}</span>
+        <span class="stp-stepper">
+          <button class="stp-step" data-step="-1" aria-label="Decrease ${esc(fld.label)}">−</button>
+          <span class="stp-value">${pct !== null ? `<i class="stp-fill" style="width:${pct}%"></i>` : ''}
+            <b>${esc(fmt(fld, v))}</b>${fld.unit ? `<small>${esc(fld.unit)}</small>` : ''}</span>
+          <button class="stp-step" data-step="1" aria-label="Increase ${esc(fld.label)}">+</button>
+        </span></div>`;
+    }).join('');
+  }
+  function renderStatus() {
+    const v = values;
+    const g = (k, fb = null) => (k in v ? v[k] : fb);
+    const corner = (c, camberKey, toe) => {
+      const cold = g(`tyres.pressure${c}`);
+      return `<div class="stp-corner"><h4>${c}</h4>
+        <div>Camber <b>${g(camberKey, '—')}${g(camberKey) !== null ? '°' : ''}</b></div>
+        <div>Toe <b>${toe !== null ? (+toe).toFixed(2) + '°' : '—'}</b></div>
+        <div>Pressure <b>${cold !== null ? `Cold ${(+cold).toFixed(1)} · Hot ~${(+cold + 1.5).toFixed(1)} psi` : '—'}</b></div>
+      </div>`;
+    };
+    const perLap = num(g('fuel.perLap'), 0) > 0 ? +g('fuel.perLap')
+      : num(ctx.fuelPerLap ?? car.fuelPerLap, car.class === 'formula' ? 2.4 : car.class === 'road' ? 1.6 : 2.9);
+    const fuel = num(g('fuel.load'), 0);
+    const topGear = Math.max(...Object.keys(v).filter((k) => /^gears\.gear\d+$/.test(k))
+      .map((k) => +k.slice(10)), 0);
+    const ratio = topGear ? num(v[`gears.gear${topGear}`], 0) * num(v['gears.finalDrive'], 0) : 0;
+    const wheelR = num(car.wheelRadiusM ?? car.wheelRadius, 0.34);
+    const topSpeed = ratio > 0 && car.redlineRpm
+      ? Math.round((car.redlineRpm / 60) * 2 * Math.PI * wheelR / ratio * 3.6) : null;
+    const powerWeight = car.powerHp && car.massKg
+      ? Math.round(car.powerHp / ((car.massKg + fuel * 0.74) / 1000)) : null;
+    const changed = changedKeys().length;
+    statusEl.innerHTML = `<h3>CAR STATUS</h3>
+      <div class="stp-corners">
+        ${corner('FL', 'alignment.camberFL', g('alignment.toeF'))}
+        ${corner('FR', 'alignment.camberFR', g('alignment.toeF'))}
+        ${corner('RL', 'alignment.camberRL', g('alignment.toeR'))}
+        ${corner('RR', 'alignment.camberRR', g('alignment.toeR'))}
+      </div>
+      <dl class="stp-readouts">
+        <div><dt>Caster (front)</dt><dd>${schema.casterDeg ?? '—'}${schema.casterDeg ? '°' : ''}</dd></div>
+        <div><dt>Ride height F / R</dt><dd>${g('suspensions.rideHeightF', '—')} / ${g('suspensions.rideHeightR', '—')} mm</dd></div>
+        <div><dt>Rake</dt><dd>${g('suspensions.rideHeightR') !== null ? (+g('suspensions.rideHeightR') - +g('suspensions.rideHeightF', 0)) + ' mm' : '—'}</dd></div>
+        <div><dt>Compound</dt><dd>${esc(g('tyres.compound', '—'))}</dd></div>
+        <div><dt>Fuel</dt><dd>${fuel} L · ~${perLap > 0 ? (fuel / perLap).toFixed(1) : '—'} laps (est. ${perLap} L/lap)</dd></div>
+        <div><dt>Brake bias</dt><dd>${g('electronics.brakeBias', '—')}% front</dd></div>
+        <div><dt>Wings F / R</dt><dd>${g('aero.frontWing', '—')} / ${g('aero.rearWing', '—')} clicks</dd></div>
+        <div><dt>Diff power / coast</dt><dd>${g('drivetrain.diffPower', '—')}% / ${g('drivetrain.diffCoast', '—')}%</dd></div>
+        ${topSpeed ? `<div><dt>Gearing top speed</dt><dd>~${topSpeed} km/h at redline</dd></div>` : ''}
+        ${powerWeight ? `<div><dt>Power / weight</dt><dd>${powerWeight} hp/t incl. fuel</dd></div>` : ''}
+      </dl>
+      <p class="stp-dirty">${changed ? `${changed} change${changed > 1 ? 's' : ''} not applied` : 'Setup applied / unchanged'}</p>`;
+    el('headmeta').innerHTML =
+      `<span>Preset <b>${esc(presetName)}</b></span>` +
+      (car.class ? `<span>${esc(String(car.class).toUpperCase())}</span>` : '') +
+      `<span>${schema.source === 'external' ? 'physics schema' : 'built-in schema'}</span>`;
+    el('notice').textContent = notice;
+  }
+  function renderPresets() {
+    const saved = storeGet(PRESET_STORE_KEY, {})?.[carId] || {};
+    const names = Object.keys(saved).sort();
+    el('presetSelect').innerHTML =
+      `<optgroup label="Built-in">${Object.keys(builtinPresets(schema))
+        .map((n) => `<option value="builtin:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` +
+      (names.length ? `<optgroup label="Saved for this car">${names
+        .map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '');
+  }
+  const renderAll = () => { renderTabs(); renderRows(); renderStatus(); };
+
+  function setValue(key, next, { silent = false } = {}) {
+    const fld = schemaFields(schema).find((f) => f.key === key);
+    if (!fld) return;
+    values[key] = coerce(fld, next);
+    touched.add(key);
+    if (!silent) { notice = ''; renderRows(); renderStatus(); }
+    try { ctx.onChange?.({ ...values }, key); } catch (e) { console.warn(e); }
+  }
+  function stepValue(key, dir, mult = 1) {
+    const fld = schemaFields(schema).find((f) => f.key === key);
+    if (!fld) return;
+    if (fld.type === 'bool') return setValue(key, dir > 0);
+    if (fld.options) {
+      const i = clamp(fld.options.indexOf(String(values[key])) + dir, 0, fld.options.length - 1);
+      return setValue(key, fld.options[i]);
+    }
+    if (fld.list?.length) {
+      const i = clamp(fld.list.indexOf(values[key]) + dir * mult, 0, fld.list.length - 1);
+      return setValue(key, fld.list[i]);
+    }
+    setValue(key, values[key] + dir * fld.step * mult);
+  }
+
+  function apply() {
+    const nested = unflattenSetup(values);
+    const meta = { flat: { ...values }, carId, preset: presetName, changed: changedKeys() };
+    const all = storeGet(LAST_STORE_KEY, {}); all[carId] = nested; storeSet(LAST_STORE_KEY, all);
+    appliedSnapshot = { ...values };
+    notice = 'Applied ✓';
+    try {
+      if (ctx.onApply) ctx.onApply(nested, meta);
+      else if (typeof game.applySetup === 'function') game.applySetup(nested, meta);
+      else game.setup = nested;
+      game.events?.emit?.('setup:apply', nested, meta);
+    } catch (e) { console.warn(e); notice = 'Apply callback failed — setup kept locally'; }
+    renderStatus();
+    if (ctx.closeOnApply) unmount();
+    return nested;
+  }
+  function back() {
+    try {
+      if (ctx.onBack) ctx.onBack();
+      else if (typeof game.closeSetup === 'function') game.closeSetup();
+      game.events?.emit?.('setup:back');
+    } catch (e) { console.warn(e); }
+    if (current) unmount(); // no-op if the callback already remounted a screen
+  }
+
+  // --- events -------------------------------------------------------------
+  let repeatTimer = null;
+  const stopRepeat = () => { clearInterval(repeatTimer); repeatTimer = null; };
+  const onPointerDown = (e) => {
+    const btn = e.target.closest?.('[data-step]');
+    if (!btn) return;
+    const row = btn.closest('[data-key]');
+    const dir = +btn.dataset.step, mult = e.shiftKey ? 10 : 1;
+    stepValue(row.dataset.key, dir, mult);
+    stopRepeat();
+    let ticks = 0;
+    repeatTimer = setInterval(() => { if (++ticks > 2) stepValue(row.dataset.key, dir, mult); }, 90);
+  };
+  const onClick = (e) => {
+    const tab = e.target.closest?.('[data-tab]');
+    if (tab) { activeTab = tab.dataset.tab; renderTabs(); renderRows(); return; }
+    const act = e.target.closest?.('[data-act]')?.dataset.act;
+    if (!act) return;
+    if (act === 'back') back();
+    else if (act === 'apply') apply();
+    else if (act === 'reset') {
+      values = coerceAll(schema, defaultsOf()); presetName = 'Default';
+      notice = 'Reset to defaults (not applied)'; renderRows(); renderStatus();
+    } else if (act === 'save') {
+      const name = el('presetName').value.trim() || presetName;
+      if (!name || ['Default', 'Safe', 'Aggressive', 'Wet'].includes(name)) {
+        notice = 'Type a preset name first'; renderStatus(); return;
+      }
+      const all = storeGet(PRESET_STORE_KEY, {});
+      (all[carId] ??= {})[name] = { savedAt: Date.now(), values: { ...values } };
+      storeSet(PRESET_STORE_KEY, all);
+      presetName = name; notice = `Saved “${name}”`; renderPresets(); renderStatus();
+    } else if (act === 'load') {
+      const sel = el('presetSelect').value || '';
+      const [kind, ...rest] = sel.split(':'); const name = rest.join(':');
+      const src = kind === 'builtin' ? builtinPresets(schema)[name]
+        : storeGet(PRESET_STORE_KEY, {})?.[carId]?.[name]?.values;
+      if (!src) { notice = 'Nothing to load'; renderStatus(); return; }
+      values = coerceAll(schema, flattenSetup(src));
+      presetName = name; notice = `Loaded “${name}” (not applied)`;
+      renderRows(); renderStatus();
+    } else if (act === 'delete') {
+      const sel = el('presetSelect').value || '';
+      if (!sel.startsWith('saved:')) { notice = 'Built-in presets cannot be deleted'; renderStatus(); return; }
+      const name = sel.slice(6);
+      const all = storeGet(PRESET_STORE_KEY, {});
+      if (all[carId]) delete all[carId][name];
+      storeSet(PRESET_STORE_KEY, all);
+      notice = `Deleted “${name}”`; renderPresets(); renderStatus();
+    }
+  };
+  const onKeydown = (e) => {
+    if (e.target.matches?.('input,select,textarea')) {
+      if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+    const row = e.target.closest?.('[data-key]');
+    if (e.key === 'Escape') { e.preventDefault(); back(); }
+    else if (row && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      stepValue(row.dataset.key, e.key === 'ArrowRight' ? 1 : -1, e.shiftKey ? 10 : 1);
+      rowsEl.querySelector(`[data-key="${CSS.escape(row.dataset.key)}"]`)?.focus();
+    } else if (row && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      const rows = [...rowsEl.querySelectorAll('[data-key]')];
+      const i = rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1);
+      rows[clamp(i, 0, rows.length - 1)]?.focus();
+    } else if (e.key === '[' || e.key === ']') {
+      const ids = schema.tabs.map((t) => t.id);
+      activeTab = ids[(ids.indexOf(activeTab) + (e.key === ']' ? 1 : ids.length - 1)) % ids.length];
+      renderTabs(); renderRows();
+    }
+  };
+  root.addEventListener('pointerdown', onPointerDown);
+  root.addEventListener('pointerup', stopRepeat);
+  root.addEventListener('pointerleave', stopRepeat);
+  root.addEventListener('click', onClick);
+  document.addEventListener('keydown', onKeydown);
+
+  renderPresets();
+  renderAll();
+
+  // Adopt the physics team's schema/defaults if that module lands; a 404 or
+  // an unrecognisable shape leaves the fallback schema in place. Keys the
+  // user already touched keep their edited values.
+  if (!ctx.schema && !game.setupSchema && !ctx.noDynamicSetup) {
+    import('../physics/setup.js').then((mod) => {
+      if (!current) return;
+      const ext = normalizeSchema(mod.SETUP_SCHEMA || mod.SCHEMA || mod.setupSchema
+        || mod.TABS || mod.default?.schema);
+      const makeDefaults = mod.createDefaultSetup || mod.defaultSetup || mod.getDefaultSetup
+        || mod.DEFAULT_SETUP || mod.default?.defaults;
+      let extDefaults = null;
+      try { extDefaults = flattenSetup(typeof makeDefaults === 'function' ? makeDefaults(car) : makeDefaults); }
+      catch { extDefaults = null; }
+      if (ext) {
+        const keep = {};
+        for (const k of touched) keep[k] = values[k];
+        schema = ext;
+        if (!schema.tabs.some((t) => t.id === activeTab)) activeTab = schema.tabs[0].id;
+        values = coerceAll(schema, { ...extDefaults, ...keep });
+        appliedSnapshot = { ...values };
+        renderPresets(); renderAll();
+      } else if (extDefaults && Object.keys(extDefaults).length) {
+        const merged = { ...values };
+        for (const [k, v] of Object.entries(extDefaults)) if (!touched.has(k) && k in merged) merged[k] = v;
+        values = coerceAll(schema, merged);
+        appliedSnapshot = { ...values };
+        renderRows(); renderStatus();
+      }
+    }).catch(() => { /* setup.js not landed yet — fallback schema stands */ });
+  }
+
+  const handle = {
+    unmount,
+    getSetup: () => unflattenSetup(values),
+    getFlatSetup: () => ({ ...values }),
+    apply,
+    setTab(id) { if (schema.tabs.some((t) => t.id === id)) { activeTab = id; renderTabs(); renderRows(); } },
+    root,
+  };
+  current = {
+    teardown() {
+      stopRepeat();
+      document.removeEventListener('keydown', onKeydown);
+      style.remove();
+      root.innerHTML = '';
+    },
+  };
+  return handle;
+}
+
+// Convenience opener: openSetup(root, game, ctx) or openSetup(game, ctx)
+// (creates its own full-screen overlay root in the latter form).
+export function openSetup(rootOrGame, gameOrCtx, maybeCtx) {
+  if (rootOrGame && typeof rootOrGame.appendChild === 'function') {
+    return mount(rootOrGame, gameOrCtx, maybeCtx);
+  }
+  const root = document.createElement('div');
+  root.className = 'web-ac-setup-root';
+  root.style.cssText = 'position:absolute;inset:0;pointer-events:auto;z-index:35;';
+  (gameOrCtx?.overlayRoot || document.body).appendChild(root);
+  const handle = mount(root, rootOrGame, gameOrCtx);
+  const origUnmount = handle.unmount;
+  handle.unmount = () => { origUnmount(); root.remove(); };
+  return handle;
+}

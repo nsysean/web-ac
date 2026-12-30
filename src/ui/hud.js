@@ -743,6 +743,7 @@ class Hud {
         // Reference always named + timed (recon anti-pattern: unlabelled bar).
         reference: has(lap.bestLapMs) ? `Best ${fmtTime(lap.bestLapMs)}` : 'Best',
         pacingMsPerSec: has(lap.pacingMsPerSec) ? +lap.pacingMsPerSec : null,
+        lap, // PB trace / T-cycle modes / lap splash (deltaBar.js)
       });
     } catch { /* decorative */ }
   }

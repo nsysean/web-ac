@@ -67,6 +67,52 @@ function makeProfile(entries, valueKey) {
   };
 }
 
+// Monotone-cubic (periodic Fritsch-Carlson / PCHIP) profile over lap
+// progress, for ELEVATION. Smoothstep would force grade to zero at every
+// authored point and peak at 1.5x the segment secant between them (Spa's
+// Raidillon secant is already ~15%, so smoothstep peaked at 22.7% and
+// pulsed flat at each control point on the Kemmel climb). PCHIP keeps
+// grade continuous and non-zero through authored points, never overshoots
+// the authored extremes (relief stays exactly as authored), and gives
+// grade 0 only at true summits/valleys. Same entry shape as makeProfile.
+function makeMonotoneProfile(entries, valueKey) {
+  if (!Array.isArray(entries)) return null;
+  const pts = entries
+    .map((e) => (e && typeof e === 'object'
+      ? { p: wrap01(Number(e.progress)), v: Number(e[valueKey]) }
+      : null))
+    .filter((e) => e && Number.isFinite(e.p) && Number.isFinite(e.v))
+    .sort((a, b) => a.p - b.p)
+    .filter((e, i, arr) => i === 0 || e.p - arr[i - 1].p > 1e-9);
+  if (pts.length === 0) return null;
+  if (pts.length === 1) return () => pts[0].v;
+  const n = pts.length;
+  const h = new Float64Array(n); // span to next point (progress units)
+  const d = new Float64Array(n); // secant slope dv/dp
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    h[i] = Math.max(wrap01(b.p - a.p), 1e-9);
+    d[i] = (b.v - a.v) / h[i];
+  }
+  const m = new Float64Array(n); // tangent slope at each point
+  for (let i = 0; i < n; i++) {
+    const prev = (i - 1 + n) % n;
+    if (d[prev] * d[i] <= 0) { m[i] = 0; continue; } // summit/valley/flat
+    const w1 = 2 * h[i] + h[prev], w2 = h[i] + 2 * h[prev];
+    m[i] = (w1 + w2) / (w1 / d[prev] + w2 / d[i]); // weighted harmonic mean
+  }
+  return (progress) => {
+    const p = wrap01(progress);
+    let i = n - 1;
+    for (let k = 0; k < n; k++) if (pts[k].p <= p) i = k;
+    const a = pts[i], b = pts[(i + 1) % n];
+    const t = clamp(wrap01(p - a.p) / h[i], 0, 1);
+    const t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * a.v + (t3 - 2 * t2 + t) * h[i] * m[i]
+      + (-2 * t3 + 3 * t2) * b.v + (t3 - t2) * h[i] * m[(i + 1) % n];
+  };
+}
+
 // Dilate a boolean ring by `radius` samples each way (fills small gaps too).
 function dilateCircular(flags, radius) {
   const n = flags.length;
@@ -97,52 +143,40 @@ function dilateCircular(flags, radius) {
  *
  * Elevation sources, in priority order (all optional, y defaults to 0):
  *   1. trackDef.elevation = [{ progress, y }] profile (start-relative)
- *   2. trackDef.elevation = [y, ...] parallel to controlPoints
- *   3. controlPoints as [x, y, z] triples (y = middle coordinate)
+ *   2. trackDef.elevation = [y, ...] parallel to controlPoints (preferred:
+ *      controlPoints stay [x, z] for minimap/select/scenery consumers)
+ *   3. controlPoints as [x, z, y] triples (third element = elevation
+ *      hint, as authored for Silverstone/Imola)
+ * Elevation interpolates with a monotone cubic (makeMonotoneProfile);
+ * per-control-point y is keyed by the control point's true arc-length
+ * progress on the spline, not chord fraction. lengthM / s / progress are
+ * HORIZONTAL (plan) measures — elevation does not stretch the lap — and
+ * grade = dy per horizontal metre, so grade% reads as road gradient.
  * Width sources: trackDef.widthProfile = [{ progress, width }], else the
- * nominal trackDef.width everywhere. Profiles smoothstep-interpolate.
+ * nominal trackDef.width everywhere (smoothstep-interpolated).
+ * Also returns elevation: { minY, maxY, reliefM } over the samples.
  */
 export function computeSpline(trackDef, stepM = 4) {
   if (!trackDef || !Array.isArray(trackDef.controlPoints) || trackDef.controlPoints.length < 4) {
     throw new Error('computeSpline: trackDef.controlPoints needs >= 4 [x,z] points');
   }
-  // [x, z] pairs, or [x, y, z] triples when a circuit carries elevation in
-  // its control points (detected per point; mixed input degrades to y=0
-  // for the pairs rather than misreading z as y).
+  // [x, z] pairs, or [x, z, y] triples when a circuit carries its
+  // elevation hint as the third element (Silverstone/Imola). x/z are
+  // always elements 0/1, so existing [x, z] consumers stay correct.
   const rawPts = trackDef.controlPoints;
-  const pts = rawPts.map((p) => (Array.isArray(p) && p.length >= 3
-    ? [Number(p[0]), Number(p[2])]
-    : [Number(p[0]), Number(p[1])]));
+  const pts = rawPts.map((p) => [Number(p[0]), Number(p[1])]);
   const width = Number(trackDef.width) > 0 ? Number(trackDef.width) : 12;
   const halfWidth = width / 2;
   const startProgress = wrap01(Number(trackDef.startProgress) || 0);
   const m = pts.length;
 
-  // Per-control-point y (sources 2/3) becomes a profile keyed by raw
-  // chord-fraction progress, shifted to start-relative progress.
-  const chordProfile = (ys) => {
-    if (!ys || ys.every((v) => !Number.isFinite(v))) return null;
-    const cum = [0];
-    for (let i = 0; i < m; i++) {
-      const a = pts[i], b = pts[(i + 1) % m];
-      cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
-    }
-    const total = cum[m] || 1;
-    return makeProfile(ys.map((y, i) => ({
-      progress: wrap01(cum[i] / total - startProgress),
-      y: Number.isFinite(y) ? y : 0,
-    })), 'y');
-  };
-  const elevAt = makeProfile(trackDef.elevation, 'y')
-    || (Array.isArray(trackDef.elevation) && trackDef.elevation.length === m
-      ? chordProfile(trackDef.elevation.map(Number)) : null)
-    || chordProfile(rawPts.map((p) => (Array.isArray(p) && p.length >= 3 ? Number(p[1]) : NaN)))
-    || (() => 0);
   const widthAt = makeProfile(trackDef.widthProfile, 'width') || (() => width);
 
   // Dense evaluation of the closed uniform Catmull-Rom spline.
   const dense = []; // {x,z,dx,dz} derivative wrt segment parameter
+  const cpDenseIdx = new Array(m); // dense index where control point i sits
   for (let i = 0; i < m; i++) {
+    cpDenseIdx[i] = dense.length;
     const p0 = pts[(i - 1 + m) % m], p1 = pts[i], p2 = pts[(i + 1) % m], p3 = pts[(i + 2) % m];
     const chord = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     const sub = clamp(Math.round(chord / 2), 8, 96);
@@ -170,6 +204,22 @@ export function computeSpline(trackDef, stepM = 4) {
   }
   const lengthM = cum[dn];
   if (!(lengthM > 50)) throw new Error('computeSpline: track spline is degenerate');
+
+  // Elevation profile (see header for sources). Per-control-point y is
+  // keyed by that point's true arc-length progress (dense segment starts
+  // sit exactly on the control points), shifted to start-relative.
+  const cpProfile = (ys) => {
+    if (!ys || ys.every((v) => !Number.isFinite(v))) return null;
+    return makeMonotoneProfile(ys.map((y, i) => ({
+      progress: wrap01(cum[cpDenseIdx[i]] / lengthM - startProgress),
+      y: Number.isFinite(y) ? y : 0,
+    })), 'y');
+  };
+  const elevAt = makeMonotoneProfile(trackDef.elevation, 'y')
+    || (Array.isArray(trackDef.elevation) && trackDef.elevation.length === m
+      ? cpProfile(trackDef.elevation.map(Number)) : null)
+    || cpProfile(rawPts.map((p) => (Array.isArray(p) && p.length >= 3 ? Number(p[2]) : NaN)))
+    || (() => 0);
 
   const atRawS = (s) => {
     // Position + unit tangent at raw arc length s (0 = controlPoints[0] area).
@@ -204,7 +254,8 @@ export function computeSpline(trackDef, stepM = 4) {
       isCorner: false, gravelSide: 0,
     };
   }
-  // Grade dy/ds (central difference; smoothstep profile => smooth grade).
+  // Grade dy/ds, horizontal metres (central difference of the monotone
+  // profile; continuous, zero only at authored summits/valleys).
   for (let i = 0; i < count; i++) {
     const prev = samples[(i - 1 + count) % count], next = samples[(i + 1) % count];
     samples[i].grade = (next.y - prev.y) / (2 * spacing);
@@ -254,7 +305,13 @@ export function computeSpline(trackDef, stepM = 4) {
   };
 
   const racingLine = computeRacingLine(samples, spacing, halfWidth);
-  return { samples, lengthM, width, halfWidth, spacing, startProgress, racingLine, pointAt, trackDef };
+  let minY = Infinity, maxY = -Infinity;
+  for (const s of samples) { if (s.y < minY) minY = s.y; if (s.y > maxY) maxY = s.y; }
+  const elevation = { minY, maxY, reliefM: maxY - minY };
+  return {
+    samples, lengthM, width, halfWidth, spacing, startProgress,
+    racingLine, pointAt, trackDef, elevation,
+  };
 }
 
 /**
@@ -262,7 +319,9 @@ export function computeSpline(trackDef, stepM = 4) {
  * curvature, which naturally gives out-in-out through a corner, then a target
  * speed per point from v = sqrt(mu*g/|k|) with a braking-zone backward pass
  * and an acceleration forward pass. Pure; exported for AI/tests.
- * -> [{ x, z, speed (m/s), heading, progress, curvature, lateral }]
+ * -> [{ x, z, y, grade, speed (m/s), heading, progress, curvature, lateral }]
+ * y/grade are the centreline elevation/gradient at that point (the line's
+ * lateral offset does not change height: no banking model).
  */
 export function computeRacingLine(samples, spacing, halfWidth) {
   const n = samples.length;
@@ -283,6 +342,7 @@ export function computeRacingLine(samples, spacing, halfWidth) {
     x: s.x + s.rx * offset[i],
     z: s.z + s.rz * offset[i],
     y: Number.isFinite(s.y) ? s.y : 0,
+    grade: Number.isFinite(s.grade) ? s.grade : 0,
     speed: 0, heading: s.heading, progress: s.progress, curvature: 0, lateral: offset[i],
   }));
   // Heading/curvature of the offset line itself (what the car actually drives).
@@ -566,19 +626,20 @@ function applyPbrSet(mat, set, {
 // Geometry helpers (merged ribbons / quad soups; no per-segment meshes)
 // ---------------------------------------------------------------------------
 
-// Flat ribbon through points [{lx,lz,rx,rz,v}] (left/right edge, v along).
+// Ribbon through points [{lx,lz,rx,rz,v,ly?,ry?}] (left/right edge, v
+// along). ly/ry are the per-point edge elevations (centreline y); the `y`
+// argument is a constant offset added on top (paint/kerb height). Normals
+// are computed, so a climbing ribbon shades as a slope, not a flat plane.
 function ribbonGeometry(points, y, closed = false) {
   const pts = closed && points.length > 1
     ? [...points, { ...points[0], v: points[points.length - 1].v + (points[1].v - points[0].v) }]
     : points;
   const n = pts.length;
   const pos = new Float32Array(n * 2 * 3);
-  const nor = new Float32Array(n * 2 * 3);
   const uv = new Float32Array(n * 2 * 2);
   for (let i = 0; i < n; i++) {
     const p = pts[i];
-    pos.set([p.lx, y, p.lz, p.rx, y, p.rz], i * 6);
-    nor.set([0, 1, 0, 0, 1, 0], i * 6);
+    pos.set([p.lx, (p.ly ?? 0) + y, p.lz, p.rx, (p.ry ?? 0) + y, p.rz], i * 6);
     uv.set([p.uL ?? 0, p.v, p.uR ?? 1, p.v], i * 4);
   }
   const idx = [];
@@ -588,14 +649,15 @@ function ribbonGeometry(points, y, closed = false) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(idx);
+  geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
 }
 
-// Vertical ribbon (barrier / wall / fence): points [{x,z,v}], y0..y1.
+// Vertical ribbon (barrier / wall / fence): points [{x,z,v,y?}], heights
+// y0..y1 above each point's base elevation y (default 0).
 function wallGeometry(points, y0, y1, closed = false) {
   const pts = closed && points.length > 1
     ? [...points, { ...points[0], v: points[points.length - 1].v + (points[1].v - points[0].v) }]
@@ -604,7 +666,8 @@ function wallGeometry(points, y0, y1, closed = false) {
   const pos = new Float32Array(n * 2 * 3);
   const uv = new Float32Array(n * 2 * 2);
   for (let i = 0; i < n; i++) {
-    pos.set([pts[i].x, y0, pts[i].z, pts[i].x, y1, pts[i].z], i * 6);
+    const by = pts[i].y ?? 0;
+    pos.set([pts[i].x, by + y0, pts[i].z, pts[i].x, by + y1, pts[i].z], i * 6);
     uv.set([pts[i].v, 0, pts[i].v, 1], i * 4);
   }
   const idx = [];
@@ -629,8 +692,10 @@ class QuadSoup {
     const u = uvs || [[0, 0], [0, 1], [1, 1], [1, 0]];
     this.uv.push(...u[0], ...u[2], ...u[1], ...u[0], ...u[3], ...u[2]);
   }
-  // Flat quad from centre + forward/right axes: half-length hl, half-width hw.
-  flatRect(cx, cz, fx, fz, rx, rz, hl, hw, y, uvScale = null) {
+  // Quad from centre + forward/right axes: half-length hl, half-width hw.
+  // y is the centre height; grade (dy per forward metre) slopes the quad
+  // so painted markings hug a climbing road instead of clipping it.
+  flatRect(cx, cz, fx, fz, rx, rz, hl, hw, y, uvScale = null, grade = 0) {
     const c = [
       [cx - fx * hl - rx * hw, cz - fz * hl - rz * hw],
       [cx + fx * hl - rx * hw, cz + fz * hl - rz * hw],
@@ -640,7 +705,8 @@ class QuadSoup {
     const uvs = uvScale
       ? [[0, 0], [0, uvScale[1]], [uvScale[0], uvScale[1]], [uvScale[0], 0]]
       : null;
-    this.quad(c[0][0], y, c[0][1], c[1][0], y, c[1][1], c[2][0], y, c[2][1], c[3][0], y, c[3][1], uvs);
+    const yb = y - grade * hl, yf = y + grade * hl;
+    this.quad(c[0][0], yb, c[0][1], c[1][0], yf, c[1][1], c[2][0], yf, c[2][1], c[3][0], yb, c[3][1], uvs);
   }
   get empty() { return this.pos.length === 0; }
   build() {
@@ -651,6 +717,38 @@ class QuadSoup {
     geo.computeBoundingSphere();
     return geo;
   }
+}
+
+// Multi-column closed strip following the samples (grass verge /
+// embankment beside an elevated road). cols left-to-right:
+// [{ lat: (sample) => lateralMetres, dy: heightOffsetFromCentrelineY }].
+// UVs are in metres/6.5 both ways, matching the grass tile size.
+function stripGeometry(samples, spacing, cols) {
+  const n = samples.length, c = cols.length;
+  const pos = new Float32Array((n + 1) * c * 3);
+  const uv = new Float32Array((n + 1) * c * 2);
+  for (let i = 0; i <= n; i++) {
+    const s = samples[i % n];
+    for (let j = 0; j < c; j++) {
+      const lat = cols[j].lat(s);
+      pos.set([s.x + s.rx * lat, s.y + cols[j].dy, s.z + s.rz * lat], (i * c + j) * 3);
+      uv.set([lat / 6.5, (i * spacing) / 6.5], (i * c + j) * 2);
+    }
+  }
+  const idx = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < c - 1; j++) {
+      const a = i * c + j, b = a + c;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 // ---------------------------------------------------------------------------
@@ -689,7 +787,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
   const n = samples.length;
   const barrierLateral = halfWidth + 13; // nominal; collision/grass key off this
   const kerbW = clamp(Number(trackDef.kerbWidth) || KERB_W_DEFAULT, 0.4, 2.5);
-  const pitSide = Number(trackDef.pitSide) < 0 ? -1 : 1; // +1 right, -1 left
+  // pitSide data: +1/'right' or -1/'left' (both spellings are in tracks.js).
+  const pitSide = (Number(trackDef.pitSide) < 0
+    || String(trackDef.pitSide).toLowerCase() === 'left') ? -1 : 1;
   // Pit lane laterals, signed by pitSide (pitLat0 = track-side edge). The
   // start-straight local width anchors them so a width flare there cannot
   // swallow the pit entry line.
@@ -804,14 +904,21 @@ export function buildTrack(trackDef, scene, opts = {}) {
       const row = Math.floor(i / 2);
       const side = i % 2 === 0 ? -1 : 1; // pole on the left, staggered pairs
       const behind = 14 + row * 8 + (i % 2) * 4;
-      const p = pointAt(1 - behind / lengthM, side * width * 0.24);
-      slots.push({ x: p.x, z: p.z, heading: p.heading });
+      const centre = pointAt(1 - behind / lengthM);
+      const p = pointAt(centre.progress, side * centre.width * 0.24);
+      slots.push({ x: p.x, z: p.z, y: p.y, grade: p.grade, heading: p.heading });
     }
     return slots;
   }
 
   const pitPoint = pointAt(20 / lengthM, (pitLat0 + pitLat1) / 2);
-  const pitBox = { x: pitPoint.x, z: pitPoint.z, heading: pitPoint.heading, progress: pitPoint.progress };
+  const pitBox = {
+    x: pitPoint.x, z: pitPoint.z, y: pitPoint.y, grade: pitPoint.grade,
+    heading: pitPoint.heading, progress: pitPoint.progress,
+  };
+  let elevMin = Infinity, elevMax = -Infinity;
+  for (const s of samples) { elevMin = Math.min(elevMin, s.y); elevMax = Math.max(elevMax, s.y); }
+  const elevationRange = { min: elevMin, max: elevMax, relief: elevMax - elevMin };
   const startPose = gridSlots(1)[0];
   const checkpoints = [0.25, 0.5, 0.75];
 
@@ -892,19 +999,45 @@ export function buildTrack(trackDef, scene, opts = {}) {
     const edge = (s, latL, latR, v, uMetres = false) => ({
       lx: s.x + s.rx * latL, lz: s.z + s.rz * latL,
       rx: s.x + s.rx * latR, rz: s.z + s.rz * latR,
+      ly: s.y, ry: s.y, // ribbon follows centreline elevation (no banking)
       v, uL: uMetres ? latL / 8 : 0, uR: uMetres ? latR / 8 : 1,
     });
 
-    // Grass ground: one huge plane under everything.
+    // Grass ground: one huge plane under everything, at the circuit's low
+    // point when the road carries elevation (flat circuits keep y = 0).
     const ground = addMesh(new THREE.PlaneGeometry(groundSize, groundSize), matGrass);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+    ground.position.set((minX + maxX) / 2,
+      elevationRange.relief > 1 ? elevationRange.min - 0.02 : 0, (minZ + maxZ) / 2);
+
+    // Grass verge/embankment hugging the elevated road out past the Armco,
+    // so the ribbon never floats over the low ground plane. Flat circuits
+    // skip it (the plane already meets the road edge). This is a shoulder,
+    // not terrain: beyond ~25 m the low plane + scenery hills take over.
+    if (elevationRange.relief > 1) {
+      const matVerge = matGrass.clone();
+      for (const key of ['map', 'normalMap', 'roughnessMap', 'aoMap']) {
+        if (matVerge[key]) {
+          matVerge[key] = matVerge[key].clone();
+          matVerge[key].repeat.set(1, 1); // strip UVs are already metres/6.5
+          matVerge[key].needsUpdate = true;
+        }
+      }
+      const vergeCols = (side) => (side < 0
+        ? [{ lat: () => -(barrierLateral + 6), dy: -1.8 },
+           { lat: () => -(barrierLateral + 1), dy: -0.05 },
+           { lat: (s) => -s.halfWidth, dy: -0.01 }]
+        : [{ lat: (s) => s.halfWidth, dy: -0.01 },
+           { lat: () => barrierLateral + 1, dy: -0.05 },
+           { lat: () => barrierLateral + 6, dy: -1.8 }]);
+      for (const side of [-1, 1]) addMesh(stripGeometry(samples, spacing, vergeCols(side)), matVerge);
+    }
 
     // Asphalt ribbon (closed; v repeats every 12 m). Per-sample local
     // half width, so chicane pinches / entry flares show in the mesh.
-    // NOTE: ribbon Y stays flat this round — elevation is sampled data
-    // (samples[].y) until terrain + car Y follow it; lifting the ribbon
-    // alone would bury/float the planar-physics cars.
+    // Ribbon Y follows samples[].y (edge ly/ry): the road mesh, kerbs,
+    // barriers and markings all climb. Cars/camera/physics consuming y is
+    // the game layer's job — see qa/round2/tracks/REPORT-spa-elev.md.
     addRoadMesh(
       ribbonGeometry(samples.map((s, i) => edge(s, -s.halfWidth, s.halfWidth, (i * spacing) / 12)), 0.02, true),
       { y: 0 },
@@ -932,7 +1065,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
           const ku = [[0, v0], [0, v1], [1, v1], [1, v0]];
           // Flat kerb profile 0.02 -> 0.05 m (FIA build-spec, recon
           // gap-monza-spa §3; was 0.03 -> 0.09, too tall).
-          const ky = [0.02, 0.02, 0.05, 0.05];
+          const ky = [0.02 + a.y, 0.02 + b.y, 0.05 + b.y, 0.05 + a.y];
           if (side < 0) { kc.reverse(); ku.reverse(); ky.reverse(); }
           // Outside of the turn = exit kerb: tricolore at Monza.
           const outside = Math.sign(a.curvature || 1) === -side;
@@ -949,26 +1082,29 @@ export function buildTrack(trackDef, scene, opts = {}) {
             [b.x + b.rx * a1b, b.z + b.rz * a1b], [a.x + a.rx * a1a, a.z + a.rz * a1a],
           ];
           const au = [[0, v0], [0, v1], [1, v1], [1, v0]];
-          if (side < 0) { ac.reverse(); au.reverse(); }
+          const ay = [a.y + 0.028, b.y + 0.028, b.y + 0.028, a.y + 0.028];
+          if (side < 0) { ac.reverse(); au.reverse(); ay.reverse(); }
           apronSoup.quad(
-            ac[0][0], 0.028, ac[0][1], ac[1][0], 0.028, ac[1][1],
-            ac[2][0], 0.028, ac[2][1], ac[3][0], 0.028, ac[3][1], au,
+            ac[0][0], ay[0], ac[0][1], ac[1][0], ay[1], ac[1][1],
+            ac[2][0], ay[2], ac[2][1], ac[3][0], ay[3], ac[3][1], au,
           );
         }
       }
-      if (a.gravelSide !== 0 && !(a.gravelSide > 0 && inPitZone)) {
+      if (a.gravelSide !== 0 && !(a.gravelSide === pitSide && inPitZone)) {
         const side = a.gravelSide;
-        const l0 = side * (halfWidth + KERB_W + APRON_W), l1 = side * (halfWidth + GRAVEL_W);
+        const l0a = side * (a.halfWidth + kerbW + APRON_W), l1a = side * (a.halfWidth + GRAVEL_W);
+        const l0b = side * (b.halfWidth + kerbW + APRON_W), l1b = side * (b.halfWidth + GRAVEL_W);
         const gv0 = (i * spacing) / 8, gv1 = ((i + 1) * spacing) / 8;
         const gc = [
-          [a.x + a.rx * l0, a.z + a.rz * l0], [b.x + b.rx * l0, b.z + b.rz * l0],
-          [b.x + b.rx * l1, b.z + b.rz * l1], [a.x + a.rx * l1, a.z + a.rz * l1],
+          [a.x + a.rx * l0a, a.z + a.rz * l0a], [b.x + b.rx * l0b, b.z + b.rz * l0b],
+          [b.x + b.rx * l1b, b.z + b.rz * l1b], [a.x + a.rx * l1a, a.z + a.rz * l1a],
         ];
-        const gu = [[l0 / 8, gv0], [l0 / 8, gv1], [l1 / 8, gv1], [l1 / 8, gv0]];
-        if (side < 0) { gc.reverse(); gu.reverse(); }
+        const gu = [[l0a / 8, gv0], [l0b / 8, gv1], [l1b / 8, gv1], [l1a / 8, gv0]];
+        const gy = [a.y + 0.012, b.y + 0.012, b.y + 0.012, a.y + 0.012];
+        if (side < 0) { gc.reverse(); gu.reverse(); gy.reverse(); }
         gravelSoup.quad(
-          gc[0][0], 0.012, gc[0][1], gc[1][0], 0.012, gc[1][1],
-          gc[2][0], 0.012, gc[2][1], gc[3][0], 0.012, gc[3][1], gu,
+          gc[0][0], gy[0], gc[0][1], gc[1][0], gy[1], gc[1][1],
+          gc[2][0], gy[2], gc[2][1], gc[3][0], gy[3], gc[3][1], gu,
         );
       }
     }
@@ -990,29 +1126,29 @@ export function buildTrack(trackDef, scene, opts = {}) {
       .sort((i, j) => signedDs(samples[i].progress) - signedDs(samples[j].progress));
     if (pitOrdered.length > 1) {
       addMesh(
-        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat0, pitLat1, (k * spacing) / 12)), 0.025),
+        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], Math.min(pitLat0, pitLat1), Math.max(pitLat0, pitLat1), (k * spacing) / 12)), 0.025),
         matPit,
       );
       // White pit-entry line + pit wall with a cap.
       addMesh(
-        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat0 - 0.18, pitLat0, k)), 0.04),
+        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], Math.min(pitLat0 - pitSide * 0.18, pitLat0), Math.max(pitLat0 - pitSide * 0.18, pitLat0), k)), 0.04),
         matWhite,
       );
       const wallPts = pitOrdered.map((i, k) => {
-        const s = samples[i], lat = pitLat1 + 0.7;
-        return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, v: k * spacing };
+        const s = samples[i], lat = pitLat1 + pitSide * 0.7;
+        return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, y: s.y, v: k * spacing };
       });
       addMesh(wallGeometry(wallPts, 0, 0.95), matConcrete, { cast: quality > 0 });
       addMesh(
-        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], pitLat1 + 0.45, pitLat1 + 0.95, k)), 0.95),
+        ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], Math.min(pitLat1 + pitSide * 0.45, pitLat1 + pitSide * 0.95), Math.max(pitLat1 + pitSide * 0.45, pitLat1 + pitSide * 0.95), k)), 0.95),
         matConcrete,
       );
       // Red/white nose caps on both wall ends + catch fence above the wall.
       const noseMats = [std({ color: 0xc1272d, roughness: 0.8 }), matWhite];
       [pitOrdered[0], pitOrdered[pitOrdered.length - 1]].forEach((i, e) => {
-        const s = samples[i], lat = pitLat1 + 0.7;
+        const s = samples[i], lat = pitLat1 + pitSide * 0.7;
         const nose = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.98, 1.6), noseMats[e]);
-        nose.position.set(s.x + s.rx * lat, 0.49, s.z + s.rz * lat);
+        nose.position.set(s.x + s.rx * lat, s.y + 0.49, s.z + s.rz * lat);
         nose.rotation.y = -s.heading;
         group.add(nose);
       });
@@ -1022,8 +1158,8 @@ export function buildTrack(trackDef, scene, opts = {}) {
           roughness: 0.6, metalness: 0.4, depthWrite: false,
         });
         const fencePts = pitOrdered.map((i, k) => {
-          const s = samples[i], lat = pitLat1 + 0.85;
-          return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, v: (k * spacing) / 3 };
+          const s = samples[i], lat = pitLat1 + pitSide * 0.85;
+          return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, y: s.y, v: (k * spacing) / 3 };
         });
         addMesh(wallGeometry(fencePts, 0.95, 3.6), fenceMat, { receive: false });
       }
@@ -1033,13 +1169,13 @@ export function buildTrack(trackDef, scene, opts = {}) {
         const steps = 14;
         for (let k = 0; k < steps; k++) {
           const t0 = k / steps, t1 = (k + 1) / steps;
-          const p0 = pointAt((ds0 + (ds1 - ds0) * t0) / lengthM, lerp(halfWidth + 0.3, pitLat0, ds0 < 0 ? t0 : 1 - t0));
-          const p1 = pointAt((ds0 + (ds1 - ds0) * t1) / lengthM, lerp(halfWidth + 0.3, pitLat0, ds0 < 0 ? t1 : 1 - t1));
+          const p0 = pointAt((ds0 + (ds1 - ds0) * t0) / lengthM, lerp(pitSide * (pitHalf + 0.3), pitLat0, ds0 < 0 ? t0 : 1 - t0));
+          const p1 = pointAt((ds0 + (ds1 - ds0) * t1) / lengthM, lerp(pitSide * (pitHalf + 0.3), pitLat0, ds0 < 0 ? t1 : 1 - t1));
           const rx0 = Math.cos(p0.heading), rz0 = Math.sin(p0.heading);
           const rx1 = Math.cos(p1.heading), rz1 = Math.sin(p1.heading);
           blendSoup.quad(
-            p0.x - rx0 * 0.15, 0.04, p0.z - rz0 * 0.15, p1.x - rx1 * 0.15, 0.04, p1.z - rz1 * 0.15,
-            p1.x + rx1 * 0.15, 0.04, p1.z + rz1 * 0.15, p0.x + rx0 * 0.15, 0.04, p0.z + rz0 * 0.15,
+            p0.x - rx0 * 0.15, p0.y + 0.04, p0.z - rz0 * 0.15, p1.x - rx1 * 0.15, p1.y + 0.04, p1.z - rz1 * 0.15,
+            p1.x + rx1 * 0.15, p1.y + 0.04, p1.z + rz1 * 0.15, p0.x + rx0 * 0.15, p0.y + 0.04, p0.z + rz0 * 0.15,
           );
         }
       }
@@ -1051,47 +1187,46 @@ export function buildTrack(trackDef, scene, opts = {}) {
     const sfx = Math.sin(start.heading), sfz = -Math.cos(start.heading);
     const srx = Math.cos(start.heading), srz = Math.sin(start.heading);
     const checkerSoup = new QuadSoup();
-    checkerSoup.flatRect(start.x, start.z, sfx, sfz, srx, srz, 1.6, halfWidth, 0.045,
-      [Math.max(2, Math.round(width / 1.4)), 1]);
+    checkerSoup.flatRect(start.x, start.z, sfx, sfz, srx, srz, 1.6, halfWidth,
+      start.y + 0.045, [Math.max(2, Math.round(width / 1.4)), 1], start.grade);
     addMesh(checkerSoup.build(),
       flat({ map: tex.checker, color: tex.checker ? 0xffffff : 0x222222, roughness: 0.85 }));
 
     const markSoup = new QuadSoup();
-    const outline = (cx, cz, heading, hl, hw) => {
+    const outline = (cx, cy, cz, heading, grade, hl, hw) => {
       const fx = Math.sin(heading), fz = -Math.cos(heading);
       const rx = Math.cos(heading), rz = Math.sin(heading);
       const t = 0.09; // half thickness of the painted line
-      markSoup.flatRect(cx + fx * hl, cz + fz * hl, fx, fz, rx, rz, t, hw, 0.045);
-      markSoup.flatRect(cx - fx * hl, cz - fz * hl, fx, fz, rx, rz, t, hw, 0.045);
-      markSoup.flatRect(cx + rx * hw, cz + rz * hw, fx, fz, rx, rz, hl, t, 0.045);
-      markSoup.flatRect(cx - rx * hw, cz - rz * hw, fx, fz, rx, rz, hl, t, 0.045);
+      markSoup.flatRect(cx + fx * hl, cz + fz * hl, fx, fz, rx, rz, t, hw, cy + grade * hl + 0.045, null, grade);
+      markSoup.flatRect(cx - fx * hl, cz - fz * hl, fx, fz, rx, rz, t, hw, cy - grade * hl + 0.045, null, grade);
+      markSoup.flatRect(cx + rx * hw, cz + rz * hw, fx, fz, rx, rz, hl, t, cy + 0.045, null, grade);
+      markSoup.flatRect(cx - rx * hw, cz - rz * hw, fx, fz, rx, rz, hl, t, cy + 0.045, null, grade);
     };
-    for (const slot of gridSlots(20)) outline(slot.x, slot.z, slot.heading, 2.6, 1.35);
+    for (const slot of gridSlots(20)) outline(slot.x, slot.y, slot.z, slot.heading, slot.grade, 2.6, 1.35);
     // Row of pit boxes along the working lane.
     for (let ds = -90; ds <= 90; ds += 15) {
-      const pb = pointAt(ds / lengthM, (pitLat0 + pitLat1) / 2 + 1.6);
-      outline(pb.x, pb.z, pb.heading, 3.4, 1.7);
+      const pb = pointAt(ds / lengthM, (pitLat0 + pitLat1) / 2 + pitSide * 1.6);
+      outline(pb.x, pb.y, pb.z, pb.heading, pb.grade, 3.4, 1.7);
     }
-    outline(pitBox.x, pitBox.z, pitBox.heading, 3.4, 1.7);
+    outline(pitBox.x, pitBox.y, pitBox.z, pitBox.heading, pitBox.grade, 3.4, 1.7);
     addMesh(markSoup.build(), matWhite);
 
-    // Armco barriers both sides at barrierLateral (gap on the right at pits).
+    // Armco barriers both sides at barrierLateral (gap on the pit side).
     for (const side of [-1, 1]) {
       const pts = [];
       for (let i = 0; i < n; i++) {
         const s = samples[i];
         const ds = signedDs(s.progress);
-        if (side > 0 && ds >= PIT_DS_MIN - 6 && ds <= PIT_DS_MAX + 6) {
+        if (side === pitSide && ds >= PIT_DS_MIN - 6 && ds <= PIT_DS_MAX + 6) {
           if (pts.length > 1) addMesh(wallGeometry(pts, 0.12, 0.92), matArmco);
           pts.length = 0;
           continue;
         }
-        pts.push({ x: s.x + s.rx * side * barrierLateral, z: s.z + s.rz * side * barrierLateral, v: (i * spacing) / 8 });
+        pts.push({ x: s.x + s.rx * side * barrierLateral, z: s.z + s.rz * side * barrierLateral, y: s.y, v: (i * spacing) / 8 });
       }
       if (pts.length > 1) {
-        // Left side (and right if the pit gap somehow never triggered) is a
-        // closed loop; the right side remainder is one open run.
-        addMesh(wallGeometry(pts, 0.12, 0.92, side < 0), matArmco);
+        // Non-pit side is a closed loop; the pit side remainder is one open run.
+        addMesh(wallGeometry(pts, 0.12, 0.92, side !== pitSide), matArmco);
       }
     }
 
@@ -1102,15 +1237,15 @@ export function buildTrack(trackDef, scene, opts = {}) {
     for (let i = 0; i < n; i += postStep) {
       const s = samples[i], ds = signedDs(s.progress);
       for (const side of [-1, 1]) {
-        if (side > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
+        if (side === pitSide && inPitSpan(ds)) continue;
         const lat = side * (barrierLateral + 0.35);
-        postMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
+        postMats.push([s.x + s.rx * lat, s.y, s.z + s.rz * lat, s.heading]);
       }
     }
     if (postMats.length) {
       const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.95, 0.18), matSteel, postMats.length);
-      postMats.forEach(([x, z, h], i) => {
-        dummy.position.set(x, 0.47, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
+      postMats.forEach(([x, y, z, h], i) => {
+        dummy.position.set(x, y + 0.47, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
         dummy.updateMatrix(); posts.setMatrixAt(i, dummy.matrix);
       });
       posts.instanceMatrix.needsUpdate = true;
@@ -1127,9 +1262,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
       const sides = [s.gravelSide || -Math.sign(s.curvature || 1)];
       if (Math.abs(s.curvature) > 0.025) sides.push(-sides[0]);
       for (const side of sides) {
-        if (side > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
+        if (side === pitSide && inPitSpan(ds)) continue;
         const lat = side * (barrierLateral - 0.85);
-        tyreMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
+        tyreMats.push([s.x + s.rx * lat, s.y, s.z + s.rz * lat, s.heading]);
       }
     }
     if (tyreMats.length) {
@@ -1137,9 +1272,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
       const tyres = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.6, 0.66, 1.05, seg),
         std({ map: tex.tyre, color: tex.tyre ? 0xffffff : 0x24262a, roughness: 0.95 }), tyreMats.length);
-      tyreMats.forEach(([x, z, h], i) => {
+      tyreMats.forEach(([x, y, z, h], i) => {
         // Elongated along the track so stacks read as a continuous tyre wall.
-        dummy.position.set(x, 0.52, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 3.1);
+        dummy.position.set(x, y + 0.52, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 3.1);
         dummy.updateMatrix(); tyres.setMatrixAt(i, dummy.matrix);
       });
       tyres.instanceMatrix.needsUpdate = true;
@@ -1165,17 +1300,17 @@ export function buildTrack(trackDef, scene, opts = {}) {
       })) continue;
       const side = Math.sign(s.curvature); // inside of the turn
       const ds = signedDs(s.progress);
-      if (side > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
-      const lat = side * (halfWidth + 0.6);
-      sausageMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
+      if (side === pitSide && inPitSpan(ds)) continue;
+      const lat = side * (s.halfWidth + kerbW / 2); // centred on the kerb
+      sausageMats.push([s.x + s.rx * lat, s.y, s.z + s.rz * lat, s.heading]);
     }
     if (sausageMats.length) {
       const sausages = new THREE.InstancedMesh(
         new THREE.SphereGeometry(0.55, quality === 0 ? 8 : 12, 8),
         std({ color: 0xffffff, roughness: 0.8 }), sausageMats.length);
       const cols = palette.sausage.map((c) => new THREE.Color(c));
-      sausageMats.forEach(([x, z, h], i) => {
-        dummy.position.set(x, 0.02, z); dummy.rotation.set(0, -h, 0);
+      sausageMats.forEach(([x, y, z, h], i) => {
+        dummy.position.set(x, y + 0.02, z); dummy.rotation.set(0, -h, 0);
         dummy.scale.set(1, 0.22, 2.6); // ~0.12 m high, ~2.9 m long dome
         dummy.updateMatrix(); sausages.setMatrixAt(i, dummy.matrix);
         sausages.setColorAt(i, cols[i % cols.length]);
@@ -1202,15 +1337,15 @@ export function buildTrack(trackDef, scene, opts = {}) {
       for (const side of [-1, 1]) {
         const pts = fenceIdx.map((i, k) => {
           const s = samples[i], lat = side * (barrierLateral + 0.6);
-          if (k % 3 === 0) fencePostMats.push([s.x + s.rx * lat, s.z + s.rz * lat, s.heading]);
-          return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, v: (k * spacing) / 3 };
+          if (k % 3 === 0) fencePostMats.push([s.x + s.rx * lat, s.y, s.z + s.rz * lat, s.heading]);
+          return { x: s.x + s.rx * lat, z: s.z + s.rz * lat, y: s.y, v: (k * spacing) / 3 };
         });
         if (pts.length > 1) addMesh(wallGeometry(pts, 0.3, 3.7), fenceMat, { receive: false });
       }
       if (fencePostMats.length) {
         const fp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.06, 3.8, 6), matSteel, fencePostMats.length);
-        fencePostMats.forEach(([x, z, h], i) => {
-          dummy.position.set(x, 1.9, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
+        fencePostMats.forEach(([x, y, z, h], i) => {
+          dummy.position.set(x, y + 1.9, z); dummy.rotation.set(0, -h, 0); dummy.scale.set(1, 1, 1);
           dummy.updateMatrix(); fp.setMatrixAt(i, dummy.matrix);
         });
         fp.instanceMatrix.needsUpdate = true;
@@ -1229,7 +1364,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
   function buildGantry(tex, matDark, matSteel) {
     const start = pointAt(0);
     const gantry = new THREE.Group();
-    gantry.position.set(start.x, 0, start.z);
+    gantry.position.set(start.x, start.y, start.z);
     gantry.rotation.y = -start.heading; // yaw=-h: local +X = right, +Z = back toward grid
     const span = halfWidth + 2.6, beamY = 7.1;
     for (const side of [-1, 1]) {
@@ -1315,11 +1450,11 @@ export function buildTrack(trackDef, scene, opts = {}) {
               map: tex.board[label], color: tex.board[label] ? 0xffffff : 0xf2f2f0,
               roughness: 0.8, side: THREE.DoubleSide,
             }));
-          board.position.set(p.x, 1.35, p.z);
+          board.position.set(p.x, p.y + 1.35, p.z);
           board.rotation.y = -p.heading;
           group.add(board);
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.1), matSteel);
-          post.position.set(p.x, 0.7, p.z);
+          post.position.set(p.x, p.y + 0.7, p.z);
           group.add(post);
         }
       }
@@ -1341,9 +1476,9 @@ export function buildTrack(trackDef, scene, opts = {}) {
         const outside = -Math.sign(cur.curvature || 1);
         const hutP = pointAt(cur.progress, outside * (barrierLateral + 3.4));
         const hutDs = signedDs(hutP.progress);
-        if (!(outside > 0 && hutDs >= PIT_DS_MIN && hutDs <= PIT_DS_MAX)) {
+        if (!(outside === pitSide && inPitSpan(hutDs))) {
           const hut = new THREE.Group();
-          hut.position.set(hutP.x, 0, hutP.z);
+          hut.position.set(hutP.x, hutP.y, hutP.z);
           hut.rotation.y = -hutP.heading;
           const hutBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.3, 2),
             new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.9 }));
@@ -1357,7 +1492,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
         for (const dist of (peakK > 0.016 ? [200, 150, 100, 50] : [150, 100, 50])) {
           const p = pointAt(cur.progress - dist / lengthM, outside * (halfWidth + 3.2));
           const ds = signedDs(p.progress);
-          if (outside > 0 && ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) continue;
+          if (outside === pitSide && inPitSpan(ds)) continue;
           const label = String(dist);
           const board = new THREE.Mesh(
             new THREE.PlaneGeometry(1.5, 1.5),
@@ -1365,11 +1500,11 @@ export function buildTrack(trackDef, scene, opts = {}) {
               map: tex.board[label], color: tex.board[label] ? 0xffffff : 0xf2f2f0,
               roughness: 0.8, side: THREE.DoubleSide,
             }));
-          board.position.set(p.x, 1.35, p.z);
+          board.position.set(p.x, p.y + 1.35, p.z);
           board.rotation.y = -p.heading; // front (+Z) faces oncoming cars
           group.add(board);
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.1), matSteel);
-          post.position.set(p.x, 0.7, p.z);
+          post.position.set(p.x, p.y + 0.7, p.z);
           group.add(post);
           boards++;
         }
@@ -1401,6 +1536,7 @@ export function buildTrack(trackDef, scene, opts = {}) {
   return {
     group, sampleSurface, racingLine, checkpoints, gridSlots,
     pitBox, startPose, pointAt, width, barrierLateral, lengthM,
+    kerbWidth: kerbW, pitSide, elevationRange,
     trackDef, samples, materials, roadMeshes, dispose,
   };
 }

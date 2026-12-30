@@ -30,20 +30,19 @@
 // Elevation / width / kerb / pit-side data (round 2, 30 Dec 2026):
 //   elevation:    [{ progress, y }] — metres above the circuit's lowest
 //                 point, progress = start-relative lap fraction (same
-//                 convention as corners). track.js smoothstep-interpolates
-//                 it (wrapping) into per-sample y + grade, exposed via
-//                 samples[].y, pointAt().y and sampleSurface().y. Mesh Y
-//                 and car Y do NOT follow it yet (terrain + physics Y are
-//                 a later round); do not read a flat render as flat data.
-//                 track.js also accepts [x, y, z] control points or a
-//                 parallel number array as elevation sources, so a future
-//                 [x,y,z] conversion needs no sampler change — the
-//                 profile below is the [x,y,z]-ready form (y per progress).
+//                 convention as corners). track.js monotone-cubic
+//                 interpolates it (wrapping) into per-sample y + grade,
+//                 exposed via samples[].y, pointAt().y and
+//                 sampleSurface().y. Mesh Y and car Y do NOT follow it
+//                 yet (terrain + physics Y are a later round); do not
+//                 read a flat render as flat data. track.js also accepts
+//                 a parallel number array (Spa) or [x, z, y] control
+//                 points (Silverstone/Imola) as elevation sources.
 //   widthProfile: [{ progress, width }] — per-corner road width in metres,
 //                 smoothstep-interpolated per sample; `width` stays the
 //                 nominal width for UI/collision/grass consumers.
 //   kerbWidth:    kerb ribbon width in metres (default 1.2 in track.js).
-//   pitSide:      +1 = pit lane right of travel, -1 = left (default +1).
+//   pitSide:      +1/'right' or -1/'left' of travel (default right).
 
 export const TRACKS = [
   {
@@ -243,8 +242,8 @@ export const TRACKS = [
     ],
     // Centreline elevation per control point (m above Paul Frere).
     elevation: [
-      55, 57, 59, 60, 60, 59, 57, 53.5, 47.5, 41.5, 36.5, 35,
-      57, 73, 81, 91, 99, 102, 96, 88, 80, 74, 69, 64,
+      55, 57, 59, 60, 60, 59, 56.5, 53, 47.5, 42, 36.5, 35,
+      53, 73, 81, 91, 99, 102, 96, 88, 80, 74, 69, 64,
       59, 54.5, 51, 46.5, 42, 38, 34, 30.5, 28, 22, 14, 7,
       0, 5, 13, 23, 32, 37.5, 41.5, 44, 45, 47, 50, 53,
       54,
@@ -281,13 +280,13 @@ export const TRACKS = [
     pitSide: 1, // inside/right of Brabham Straight (recon silent; assumed)
     // Bowl profile (recon build-spec, no surveyed elevation): Paddock
     // plunge -12..-15 m from the crest, Druids hairpin at the top of the
-    // rise. Crest (0.130, y 13) -> bottom (0.210, y 0.5) = -12.5 m over
-    // ~154 m (~8%); total relief 13.5 m (Druids y 14 over bottom y 0.5).
+    // rise. Crest (0.120, y 13) -> bottom (0.210, y 0.5) = -12.5 m over
+    // ~174 m; total relief 13.5 m (Druids y 14 over bottom y 0.5).
     elevation: [
       { progress: 0.000, y: 11.0 }, // start/finish, Brabham Straight
       { progress: 0.080, y: 12.0 }, // Brabham Straight crest
-      { progress: 0.130, y: 13.0 }, // Paddock Hill entry crest
-      { progress: 0.160, y: 7.0 }, // Paddock Hill Bend, plunging
+      { progress: 0.120, y: 13.0 }, // Paddock Hill entry crest
+      { progress: 0.160, y: 8.0 }, // Paddock Hill Bend, plunging
       { progress: 0.210, y: 0.5 }, // bottom of the plunge (low point)
       { progress: 0.300, y: 6.0 }, // climb toward Druids
       { progress: 0.420, y: 14.0 }, // Druids, top of the rise (high point)
@@ -507,6 +506,462 @@ export const TRACKS = [
       { name: 'Variante Alta', progress: 0.717 },
       { name: 'Rivazza 1', progress: 0.842 },
       { name: 'Rivazza 2', progress: 0.882 },
+    ],
+  },
+  {
+    // Circuit Zandvoort, modern GP layout, CLOCKWISE (round2 T4-A5,
+    // 30 Dec 2026). NOTE spec change vs recon: recon/tracks describes the
+    // AC-era pre-2020 circuit (4.307 km, unbanked); this entry is the
+    // current 4.259 km / 14-turn layout with steep banking added for F1's
+    // 2021 return -- Hugenholtzbocht (T3) ~19 deg, Arie Luyendykbocht
+    // (T14) ~18 deg, recorded in `banking` below. The spline itself is
+    // flat (no camber in the world builder yet), so banking is data only.
+    // Original curvature-profile centreline authored for web-ac (not
+    // traced): pit straight -> Tarzanbocht (R170 hairpin) -> Gerlachbocht
+    // (R55) -> Hugenholtzbocht (banked L165 bowl) -> Hunserug (R25) ->
+    // Slotemakerbocht (L35) -> T6 (R37) -> Scheivlak (fast R110) ->
+    // Mastersbocht (R75) -> Bocht 9 (R120) -> Bocht 10 (L135) -> Hans
+    // Ernst chicane (R80/L140) -> Bocht 13 (R80) -> Arie Luyendykbocht
+    // (banked R83) onto the pit straight. 10 right / 4 left. Closure
+    // solved on the Scheivlak->Masters (320->464 m) and Bocht 10->Hans
+    // Ernst (200->131 m) straights, uniformly scaled x0.9828, sampled
+    // every ~20 m (217 pts). Measured on the shipped uniform Catmull-Rom
+    // spline: 4,259.0 m, net +360 deg, 0 self-intersections, closest
+    // non-adjacent sections 41 m apart (Hunserug run vs pit straight).
+    // Third element of each point is a relative elevation hint y in
+    // metres (dune relief 15 m, crest at Scheivlak) -- current spline
+    // consumers read only [x, z], so y is inert until the world builder
+    // grows elevation support. Pit lane on the RIGHT of travel (engine
+    // currently hardcodes a right-side pit lane, matching here).
+    id: 'zandvoort',
+    name: 'Circuit Zandvoort',
+    shortName: 'Zandvoort', venue: 'Circuit Zandvoort',
+    country: 'Netherlands', city: 'Zandvoort', folder: 'zandvoort',
+    lengthM: 4259, pitBoxes: 18, run: 'clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'Netherlands'], outlineOrient: 0,
+    lengthKm: 4.259,
+    width: 12,
+    pitSide: 'right',
+    elevationM: 15,
+    banking: [
+      { corner: 'Hugenholtzbocht', progress: 0.230, degrees: 19 },
+      { corner: 'Arie Luyendykbocht', progress: 0.934, degrees: 18 },
+    ],
+    startProgress: 0,
+    scenery: 'coastal',
+    desc: 'The 4.259 km dune circuit on the North Sea coast: the Tarzan ' +
+      'hairpin, the 19-degree banked Hugenholtz bowl, flat-out Scheivlak, ' +
+      'Masters, the Hans Ernst chicane and the 18-degree banked Arie ' +
+      'Luyendyk final corner. Narrow, undulating, gravel at every exit.',
+    controlPoints: [
+      [-487, 82.6, 4], [-487, 62.9, 4], [-487, 43.3, 4], [-487, 23.7, 4],
+      [-487, 4, 4.1], [-487, -15.6, 4.1], [-487, -35.2, 4.1], [-487, -54.9, 4.2],
+      [-487, -74.5, 4.2], [-487, -94.1, 4.3], [-487, -113.8, 4.3], [-487, -133.4, 4.4],
+      [-487, -153, 4.4], [-487, -172.7, 4.5], [-487, -192.3, 4.6], [-487, -211.9, 4.6],
+      [-487, -231.6, 4.7], [-487, -251.2, 4.7], [-487, -270.8, 4.8], [-487, -290.5, 4.8],
+      [-487, -310.1, 4.9], [-487, -329.7, 4.9], [-486.3, -349.3, 4.9], [-480.5, -368, 5],
+      [-469.4, -384.1, 5], [-453.9, -396, 5], [-435.6, -402.7, 5], [-416, -403.5, 5],
+      [-397.2, -398.4, 5.1], [-380.7, -387.8, 5.2], [-368.3, -372.7, 5.4], [-361, -354.6, 5.6],
+      [-357.4, -335.3, 5.9], [-354, -316, 6.1], [-350.6, -296.7, 6.4], [-347.2, -277.3, 6.6],
+      [-343.8, -258, 6.8], [-340.6, -238.6, 6.9], [-340.7, -219, 7], [-345.1, -199.9, 7],
+      [-353.6, -182.3, 7.1], [-365.8, -167, 7.2], [-379.7, -153.1, 7.4], [-393.6, -139.2, 7.6],
+      [-407.5, -125.3, 7.9], [-421.4, -111.4, 8.2], [-434.7, -97, 8.4], [-443.3, -79.5, 8.7],
+      [-445.7, -60.1, 8.9], [-441.7, -41, 9], [-431.7, -24.3, 9], [-416.7, -11.7, 9.1],
+      [-398.5, -4.8, 9.2], [-378.9, -4.2, 9.4], [-360.3, -9.9, 9.8], [-343.2, -19.6, 10.2],
+      [-326.2, -29.5, 10.6], [-309.2, -39.3, 11.1], [-292.2, -49.1, 11.7], [-275.2, -58.9, 12.2],
+      [-258.2, -68.7, 12.8], [-241.2, -78.5, 13.4], [-224.2, -88.4, 13.9], [-207.2, -98.2, 14.4],
+      [-190.2, -108, 14.9], [-173.2, -117.8, 15.3], [-156.2, -127.6, 15.6], [-139.2, -137.4, 15.8],
+      [-121.8, -146.6, 16], [-103.6, -153.7, 16], [-84.6, -158.8, 15.9], [-65.2, -161.6, 15.8],
+      [-45.6, -163.3, 15.5], [-26.1, -165, 15.2], [-6.5, -166.8, 14.9], [13.1, -168.5, 14.6],
+      [32.6, -170.2, 14.3], [52, -173.2, 14.1], [70.8, -178.9, 14], [88.6, -187, 14],
+      [105.1, -197.6, 14.2], [120.4, -210, 14.4], [135.4, -222.6, 14.8], [150.4, -235.2, 15.1],
+      [165.5, -247.8, 15.5], [180.8, -260.2, 15.7], [197.3, -270.8, 15.9], [214.9, -279.3, 16],
+      [233.5, -285.7, 16], [252.7, -289.7, 16.2], [272.2, -291.5, 16.4], [291.8, -292.5, 16.6],
+      [311.4, -293.5, 16.9], [331.1, -294.5, 17.3], [350.7, -293.7, 17.6], [370, -290.4, 18],
+      [388.8, -284.7, 18.3], [406.6, -276.6, 18.6], [423.3, -266.2, 18.8], [438.5, -253.8, 18.9],
+      [452, -239.6, 19], [463.5, -223.7, 19], [473, -206.5, 18.9], [480.1, -188.3, 18.9],
+      [484.8, -169.2, 18.7], [487, -149.7, 18.6], [486.7, -130.1, 18.4], [483.9, -110.7, 18.1],
+      [478.8, -91.8, 17.9], [473, -73, 17.6], [467.3, -54.2, 17.2], [461.5, -35.4, 16.9],
+      [455.8, -16.7, 16.5], [450.1, 2.1, 16.1], [444.3, 20.9, 15.7], [438.6, 39.7, 15.3],
+      [432.8, 58.4, 14.9], [427.1, 77.2, 14.5], [421.4, 96, 14.1], [415.6, 114.8, 13.6],
+      [409.9, 133.5, 13.2], [404.1, 152.3, 12.8], [398.4, 171.1, 12.4], [392.7, 189.9, 12.1],
+      [386.9, 208.6, 11.7], [381.2, 227.4, 11.4], [375.4, 246.2, 11.1], [369.7, 265, 10.9],
+      [364, 283.7, 10.6], [358.2, 302.5, 10.4], [352.5, 321.3, 10.3], [346.7, 340.1, 10.1],
+      [338.4, 357.8, 10.1], [326.2, 373.1, 10], [310.7, 385.1, 10], [292.9, 393.3, 10],
+      [273.7, 397, 9.9], [254.1, 396.8, 9.8], [234.4, 396.1, 9.7], [214.8, 395.5, 9.5],
+      [195.2, 394.8, 9.4], [175.6, 394.1, 9.3], [156.3, 390.6, 9.1], [138.8, 381.9, 9.1],
+      [124.3, 368.8, 9], [113.9, 352.1, 9], [108.5, 333.3, 9], [108.5, 313.8, 8.9],
+      [113.8, 294.9, 8.8], [123.6, 277.9, 8.7], [134, 261.3, 8.6], [144.4, 244.6, 8.4],
+      [154.8, 228, 8.3], [165.2, 211.3, 8.2], [172.8, 193.3, 8.1], [174.1, 173.8, 8],
+      [169, 155, 8], [158, 138.8, 8], [142.3, 127.2, 7.9], [123.7, 121.3, 7.8],
+      [104.2, 121.8, 7.6], [85, 126.1, 7.3], [65.9, 130.5, 7.1], [46.8, 135, 6.8],
+      [27.6, 139.4, 6.5], [8.5, 143.8, 6.3], [-10.6, 148.2, 6.1], [-29.8, 151.9, 6],
+      [-48.6, 147.2, 6], [-61.7, 133, 6], [-69.6, 115, 6], [-77.2, 97, 6],
+      [-87, 80.2, 6], [-104.1, 71.2, 6], [-123.2, 73.6, 6], [-137.6, 86.4, 6],
+      [-144.3, 104.8, 6], [-150.1, 123.6, 5.9], [-155.8, 142.3, 5.9], [-161.6, 161.1, 5.8],
+      [-167.3, 179.9, 5.7], [-173, 198.7, 5.6], [-178.8, 217.4, 5.6], [-184.5, 236.2, 5.5],
+      [-190.3, 255, 5.4], [-196, 273.8, 5.3], [-201.7, 292.5, 5.2], [-207.5, 311.3, 5.2],
+      [-213.2, 330.1, 5.1], [-219.7, 348.6, 5.1], [-229.5, 365.6, 5], [-242.6, 380.1, 5],
+      [-258.5, 391.6, 5], [-276.4, 399.5, 5], [-295.6, 403.5, 5.1], [-315.2, 403.4, 5.2],
+      [-334.7, 401, 5.3], [-354.1, 398.7, 5.5], [-373.6, 396.3, 5.6], [-392.9, 392.5, 5.7],
+      [-411.4, 385.9, 5.9], [-428.6, 376.6, 5.9], [-444.2, 364.7, 6], [-457.8, 350.6, 6],
+      [-469.1, 334.5, 6], [-477.8, 317, 5.9], [-483.7, 298.3, 5.7], [-486.7, 278.9, 5.6],
+      [-487, 259.3, 5.4], [-487, 239.6, 5.2], [-487, 220, 5], [-487, 200.4, 4.7],
+      [-487, 180.7, 4.5], [-487, 161.1, 4.4], [-487, 141.5, 4.2], [-487, 121.8, 4.1],
+      [-487, 102.2, 4],
+    ],
+    corners: [
+      { name: 'Tarzanbocht', progress: 0.121 },
+      { name: 'Gerlachbocht', progress: 0.179 },
+      { name: 'Hugenholtzbocht', progress: 0.230 },
+      { name: 'Hunserug', progress: 0.318 },
+      { name: 'Slotemakerbocht', progress: 0.361 },
+      { name: 'Turn 6', progress: 0.401 },
+      { name: 'Scheivlak', progress: 0.462 },
+      { name: 'Mastersbocht', progress: 0.616 },
+      { name: 'Bocht 9', progress: 0.667 },
+      { name: 'Bocht 10', progress: 0.721 },
+      { name: 'Hans Ernst 11', progress: 0.774 },
+      { name: 'Hans Ernst 12', progress: 0.799 },
+      { name: 'Bocht 13', progress: 0.884 },
+      { name: 'Arie Luyendykbocht', progress: 0.934 },
+    ],
+  },
+  {
+    // Red Bull Ring, GP layout, CLOCKWISE (round2 T4-A5, 30 Dec 2026).
+    // Length 4.318 km is the F1 re-measured figure (recon/tracks AC-era
+    // value 4.326 km, same layout; the MotoGP T2 chicane is NOT used).
+    // Original curvature-profile centreline authored for web-ac (not
+    // traced): pit straight -> Niki Lauda Kurve (R80, uphill) -> T2 left
+    // kink -> Remus (R130 hairpin at the top of the climb) -> downhill
+    // straight -> Schlossgold (R135) -> T5 (fast R45) -> Rauch (L125) ->
+    // Wuerth (L110) -> T8 (fast R50) -> Jochen Rindt Kurve (R75) -> Red
+    // Bull Mobile (R90) onto the pit straight. 7 right / 3 left.
+    // Closure solved on the Remus->Schlossgold downhill (560->658 m) and
+    // Wuerth->T8 (240->132 m) straights, uniformly scaled x1.0257,
+    // sampled every ~20 m (211 pts). Measured on the shipped uniform
+    // Catmull-Rom spline: 4,318.0 m, net +360 deg, 0 self-intersections,
+    // closest non-adjacent sections 75 m apart. Third element of each
+    // point is a relative elevation hint y in metres: 65 m relief, low
+    // at the pit straight, crest at Remus, matching the real max
+    // gradients (12% climb to Remus, 9.3% descent) in profile -- current
+    // spline consumers read only [x, z], so y is inert until the world
+    // builder grows elevation support. Pit lane on the RIGHT of travel
+    // (engine currently hardcodes a right-side pit lane, matching here).
+    id: 'red-bull-ring',
+    name: 'Red Bull Ring',
+    shortName: 'Red Bull Ring', venue: 'Red Bull Ring',
+    country: 'Austria', city: 'Spielberg', folder: 'red_bull_ring',
+    lengthM: 4318, pitBoxes: 24, run: 'clockwise', layoutCount: 2,
+    tags: ['circuit', 'dlc', 'Austria'], outlineOrient: 0,
+    lengthKm: 4.318,
+    width: 13,
+    pitSide: 'right',
+    elevationM: 65,
+    startProgress: 0,
+    scenery: 'alpine',
+    desc: 'The 4.318 km Styrian rollercoaster: three long straights ' +
+      'separated by the uphill Niki Lauda Kurve and Remus hairpin, then a ' +
+      '65 m descent through Schlossgold, Rauch, Wuerth and the Jochen ' +
+      'Rindt Kurve. Short lap, huge gradients, heavy braking zones.',
+    controlPoints: [
+      [-486, 194.9, 0], [-486, 174.4, 0], [-486, 153.9, 0.1], [-486, 133.5, 0.3],
+      [-486, 113, 0.5], [-486, 92.5, 0.8], [-486, 72.1, 1.1], [-486, 51.6, 1.4],
+      [-486, 31.1, 1.8], [-486, 10.7, 2.2], [-486, -9.8, 2.6], [-486, -30.3, 3.1],
+      [-486, -50.8, 3.5], [-486, -71.2, 3.9], [-486, -91.7, 4.3], [-486, -112.2, 4.7],
+      [-486, -132.6, 5], [-486, -153.1, 5.3], [-486, -173.6, 5.6], [-486, -194, 5.8],
+      [-485.2, -214.5, 5.9], [-478.8, -233.8, 6], [-466.5, -250, 6], [-449.6, -261.3, 6.1],
+      [-429.9, -266.7, 6.4], [-409.7, -270.2, 6.8], [-389.6, -273.8, 7.4], [-369.4, -277.3, 8.1],
+      [-349.3, -280.9, 8.9], [-329.1, -284.4, 9.9], [-309, -288, 11], [-288.8, -291.6, 12.2],
+      [-268.6, -295.1, 13.5], [-248.5, -298.7, 14.9], [-228.3, -302.2, 16.4], [-208.2, -305.8, 17.9],
+      [-188, -309.3, 19.5], [-167.9, -312.9, 21.2], [-147.7, -316.4, 22.8], [-127.5, -320, 24.5],
+      [-107.4, -323.5, 26.1], [-87.2, -327.1, 27.8], [-67.1, -330.7, 29.4], [-46.9, -334.2, 30.9],
+      [-26.8, -337.8, 32.4], [-6.6, -341.3, 33.9], [13.6, -344.9, 35.2], [33.7, -348.4, 36.5],
+      [53.9, -352, 37.6], [74, -355.5, 38.7], [94.2, -359.1, 39.6], [114.3, -362.6, 40.3],
+      [134.5, -366.2, 41], [154.7, -369.8, 41.4], [174.8, -373.3, 41.8], [194.8, -377.5, 42],
+      [214.7, -382.7, 42], [234.2, -388.7, 42.5], [253.5, -395.5, 43.6], [272.7, -402.5, 45.1],
+      [292, -409.5, 47.1], [311.2, -416.5, 49.5], [330.4, -423.5, 52], [349.7, -430.5, 54.7],
+      [368.9, -437.5, 57.2], [388.1, -444.5, 59.6], [407.4, -451.5, 61.6], [426.6, -458.5, 63.3],
+      [446.7, -461.5, 64.4], [465.9, -455.2, 64.9], [480, -440.7, 65], [486, -421.3, 64.9],
+      [482.6, -401.3, 64.7], [475.6, -382.1, 64.4], [468.6, -362.9, 64], [461.6, -343.6, 63.5],
+      [454.6, -324.4, 63], [447.6, -305.2, 62.3], [440.6, -285.9, 61.6], [433.6, -266.7, 60.8],
+      [426.6, -247.5, 59.9], [419.6, -228.2, 59], [412.6, -209, 58], [405.6, -189.8, 56.9],
+      [398.6, -170.5, 55.9], [391.6, -151.3, 54.7], [384.6, -132.1, 53.6], [377.6, -112.8, 52.4],
+      [370.6, -93.6, 51.2], [363.6, -74.4, 49.9], [356.6, -55.1, 48.7], [349.6, -35.9, 47.5],
+      [342.6, -16.7, 46.3], [335.6, 2.6, 45.1], [328.6, 21.8, 44], [321.6, 41, 42.8],
+      [314.6, 60.3, 41.8], [307.6, 79.5, 40.7], [300.6, 98.7, 39.7], [293.6, 118, 38.8],
+      [286.6, 137.2, 38], [279.6, 156.4, 37.2], [272.6, 175.7, 36.5], [265.6, 194.9, 35.9],
+      [258.6, 214.1, 35.3], [251.5, 233.3, 34.9], [241.2, 251, 34.5], [226.6, 265.3, 34.3],
+      [208.9, 275.2, 34.1], [189.1, 280.2, 34], [168.7, 279.7, 34], [149.1, 274, 33.9],
+      [131.8, 263.3, 33.7], [117.8, 248.4, 33.4], [108, 230.4, 33.1], [99.4, 211.9, 32.8],
+      [90.7, 193.3, 32.4], [82.1, 174.8, 32], [73.4, 156.2, 31.5], [64.8, 137.7, 31.2],
+      [56.1, 119.1, 30.8], [47.6, 100.5, 30.5], [40.5, 81.3, 30.3], [35.5, 61.5, 30.1],
+      [32.6, 41.2, 30], [31.9, 20.8, 30], [33.2, 0.4, 29.9], [36.8, -19.8, 29.7],
+      [42.4, -39.4, 29.4], [49.3, -58.7, 29], [56.3, -77.9, 28.5], [63.3, -97.2, 28.1],
+      [70.3, -116.4, 27.6], [76, -136, 27.1], [77.9, -156.4, 26.7], [75.8, -176.7, 26.4],
+      [69.8, -196.2, 26.2], [60.1, -214.2, 26], [47.1, -229.9, 26], [31.2, -242.9, 25.9],
+      [13.2, -252.5, 25.7], [-6.4, -258.4, 25.5], [-26.7, -260.4, 25.1], [-47, -258.3, 24.6],
+      [-66.9, -253.3, 24.1], [-86.6, -248, 23.6], [-106.4, -242.7, 23], [-126.2, -237.4, 22.4],
+      [-145.9, -232.1, 21.9], [-165.7, -226.8, 21.4], [-185.5, -221.4, 20.9], [-204.2, -213.4, 20.6],
+      [-220.9, -201.6, 20.3], [-234.6, -186.4, 20.1], [-244.7, -168.7, 20], [-250.7, -149.2, 20],
+      [-252.4, -128.8, 19.8], [-249.7, -108.6, 19.5], [-242.7, -89.4, 19.1], [-231.9, -72, 18.7],
+      [-220.2, -55.3, 18.1], [-208.5, -38.5, 17.5], [-196.7, -21.7, 16.9], [-185, -5, 16.3],
+      [-173.2, 11.8, 15.7], [-161.5, 28.6, 15.2], [-150.2, 45.6, 14.7], [-140.7, 63.7, 14.4],
+      [-133.1, 82.7, 14.1], [-127.5, 102.4, 14], [-124.1, 122.6, 14], [-122.8, 143, 13.9],
+      [-123.6, 163.4, 13.6], [-126.6, 183.7, 13.3], [-131.5, 203.5, 12.8], [-136.8, 223.3, 12.3],
+      [-142.1, 243.1, 11.7], [-147.4, 262.9, 11.1], [-152.6, 282.6, 10.4], [-157.9, 302.4, 9.8],
+      [-163.2, 322.2, 9.2], [-168.5, 341.9, 8.6], [-173.8, 361.7, 8.1], [-179.4, 381.4, 7.6],
+      [-187.6, 400.1, 7.3], [-198.9, 417.1, 7.1], [-213, 432, 7], [-229.4, 444.1, 7],
+      [-247.7, 453.3, 6.8], [-267.3, 459.1, 6.6], [-287.6, 461.5, 6.2], [-308.1, 461.5, 5.8],
+      [-328.5, 461.5, 5.3], [-349, 461.5, 4.8], [-369.5, 461.5, 4.3], [-389.9, 461.5, 3.8],
+      [-410.4, 461.3, 3.5], [-430.4, 457.1, 3.2], [-448.7, 448.2, 3], [-464.3, 435, 3],
+      [-476.2, 418.4, 2.9], [-483.5, 399.3, 2.8], [-486, 379.1, 2.5], [-486, 358.6, 2.2],
+      [-486, 338.1, 1.8], [-486, 317.7, 1.5], [-486, 297.2, 1.1], [-486, 276.7, 0.7],
+      [-486, 256.3, 0.4], [-486, 235.8, 0.2], [-486, 215.3, 0],
+    ],
+    corners: [
+      { name: 'Niki Lauda Kurve', progress: 0.103 },
+      { name: 'Turn 2', progress: 0.264 },
+      { name: 'Remus', progress: 0.329 },
+      { name: 'Schlossgold', progress: 0.518 },
+      { name: 'Turn 5', progress: 0.590 },
+      { name: 'Rauch', progress: 0.653 },
+      { name: 'Würth', progress: 0.731 },
+      { name: 'Turn 8', progress: 0.803 },
+      { name: 'Jochen Rindt Kurve', progress: 0.883 },
+      { name: 'Red Bull Mobile', progress: 0.942 },
+    ],
+  },
+  {
+    // Nürburgring GP-Strecke, GP layout (with Mercedes Arena), CLOCKWISE
+    // (round2 T4-A4, 30 Dec 2026). Curvature-profile centreline designed
+    // from recon sequence (gap-remaining-scenery: Haug-Haken T1, Mercedes
+    // Arena T2-4 omega, Ford-Kurve T5, Dunlop-Kehre T7 hairpin,
+    // Michael-Schumacher-S T8-9, Warsteiner T12, NGK-Schikane T14-15,
+    // Coca-Cola-Kurve T16; T6/T10/T11/T13 kinks unnamed in recon, Michelin
+    // and Bit names from base-tracks-layouts-deep), closure solved on
+    // straights, sampled every ~20 m. Measured on shipped spline:
+    // 5,148.5 m (real/AC 5,148 m), net +360 deg, 0 self-intersections,
+    // min centreline clearance 28.8 m, min radius ~43 m (Arena/NGK).
+    // Pit lane RIGHT of travel (pit building on the main straight);
+    // pit exit rejoins after T1, entry after Coca-Cola (recon).
+    id: 'nurburgring-gp',
+    name: 'Nürburgring GP-Strecke',
+    shortName: 'Nürburgring GP', venue: 'Nürburgring',
+    country: 'Germany', city: 'Nürburg', folder: 'nurburgring',
+    lengthM: 5148, pitBoxes: 24, run: 'clockwise', layoutCount: 4,
+    tags: ['circuit', 'original', 'Germany'], outlineOrient: 0,
+    lengthKm: 5.148,
+    width: 14,
+    kerbWidth: 1.2,
+    pitSide: 1, // pit lane right of travel, main straight
+    // Elevation hints (no surveyed profile in recon): stadium/Arena low,
+    // climb through Ford-Kurve to the Dunlop-Kehre high point, fast
+    // descent through Schumacher-S/Warsteiner to the NGK low point.
+    // Relief 16 m in this hint profile.
+    elevation: [
+      { progress: 0.000, y: 8 }, // start/finish, pit straight
+      { progress: 0.074, y: 7 }, // Haug-Haken (T1)
+      { progress: 0.132, y: 5 }, // Mercedes Arena low point
+      { progress: 0.279, y: 14 }, // Ford-Kurve (T5), climbing
+      { progress: 0.378, y: 20 }, // Dunlop-Kehre (T7), high point
+      { progress: 0.466, y: 16 }, // Schumacher-S, descending
+      { progress: 0.629, y: 11 }, // Michelin-Kurve (T10)
+      { progress: 0.745, y: 7 }, // Warsteiner-Kurve (T12)
+      { progress: 0.874, y: 4 }, // NGK-Schikane, low point
+      { progress: 0.926, y: 6 }, // Coca-Cola-Kurve (T16)
+    ],
+    // Width: 14 m nominal (AC database), Arena omega and NGK chicane
+    // pinched, Coca-Cola entry flared.
+    widthProfile: [
+      { progress: 0.000, width: 14 }, // pit straight
+      { progress: 0.074, width: 13 }, // Haug-Haken
+      { progress: 0.132, width: 11.5 }, // Mercedes Arena pinch
+      { progress: 0.279, width: 14 }, // Ford-Kurve
+      { progress: 0.378, width: 12.5 }, // Dunlop-Kehre hairpin
+      { progress: 0.466, width: 14 }, // Schumacher-S
+      { progress: 0.745, width: 14 }, // Warsteiner-Kurve
+      { progress: 0.874, width: 11 }, // NGK-Schikane pinch
+      { progress: 0.926, width: 15 }, // Coca-Cola-Kurve flare
+      { progress: 0.985, width: 14 },
+    ],
+    startProgress: 0,
+    scenery: 'forest',
+    desc: 'The 5.148 km Eifel Grand Prix circuit: the Haug-Haken and ' +
+      'Mercedes Arena omega, the climb to the Ford-Kurve and Dunlop-Kehre ' +
+      'hairpin, the fast Michael-Schumacher-S and Warsteiner-Kurve, then ' +
+      'the NGK-Schikane and Coca-Cola-Kurve. Vast run-off, astroturf ' +
+      'aprons and forest all round.',
+    controlPoints: [
+      [0, 0], [0, -21.3], [0, -42.5], [0, -63.8], [0, -85.1], [0, -106.3],
+      [0, -127.6], [0, -148.8], [0, -170.1], [0, -191.4], [0, -212.6], [0, -233.9],
+      [0, -255.2], [0, -276.4], [0, -297.7], [0, -318.9], [0, -340.2], [4.8, -361.2],
+      [17.7, -377.4], [37.1, -386.8], [58.2, -387], [78.7, -383.4], [101.2, -379.4], [121.7, -375.8],
+      [141.8, -372.4], [162.8, -375.9], [179, -388.6], [187.5, -408.1], [188.1, -429.5], [188.1, -450.6],
+      [188.1, -471.7], [191.2, -493], [202.7, -510.3], [221.1, -521.4], [242.1, -523.4], [262.9, -521.5],
+      [285.8, -519.5], [305.6, -518.3], [326.2, -523.6], [343, -536.5], [353.1, -554.1], [355.9, -575.1],
+      [350.2, -595.5], [339.3, -614.6], [328.7, -633], [318.1, -651.4], [307.4, -669.8], [296.8, -688.2],
+      [286.2, -706.6], [275.5, -725], [264.9, -743.5], [254.3, -761.9], [243.6, -780.3], [233, -798.7],
+      [222.4, -817.1], [211.7, -835.5], [201.1, -853.9], [190.5, -872.4], [179.9, -890.8], [169.2, -909.2],
+      [158.6, -927.6], [148, -946], [137.3, -964.4], [126.7, -982.8], [116.1, -1001.3], [105.4, -1019.7],
+      [94, -1036.6], [78.3, -1052.6], [61.6, -1064.3], [41.2, -1073.6], [21.3, -1078.6], [0.4, -1082.3],
+      [-20.5, -1086], [-41.5, -1089.6], [-62.4, -1093.3], [-83.3, -1097], [-104.2, -1100.7], [-125.1, -1104.4],
+      [-145.5, -1108], [-166.6, -1112.7], [-187.3, -1119.2], [-207.3, -1127.3], [-225.3, -1136.3], [-245.2, -1147.7],
+      [-263.3, -1158.1], [-281.5, -1168.6], [-299.6, -1179.1], [-317.7, -1189.6], [-335.9, -1200], [-351.9, -1214.1],
+      [-359.6, -1233.5], [-357.3, -1255], [-345.8, -1272.4], [-327.7, -1282.7], [-306.9, -1283.6], [-287.5, -1275.2],
+      [-269.1, -1264.6], [-250.7, -1254], [-232.3, -1243.3], [-213.9, -1232.7], [-195.4, -1222.1], [-177, -1211.4],
+      [-158.6, -1200.8], [-140.2, -1190.2], [-121.8, -1179.5], [-103.4, -1168.9], [-85, -1158.3], [-66.5, -1147.6],
+      [-48.1, -1137], [-29.7, -1126.4], [-9.8, -1116.1], [9.9, -1109.4], [30.2, -1105.4], [52.3, -1104.4],
+      [73, -1106.4], [93.1, -1111.2], [113.6, -1119.4], [131.9, -1129.5], [150, -1140], [170, -1151.5],
+      [188.6, -1160.3], [208.3, -1165.5], [230.5, -1166.6], [250.6, -1163.6], [271.5, -1156], [288.9, -1145.4],
+      [304.6, -1131.1], [319.6, -1116.1], [334.6, -1101.1], [349.6, -1086.1], [364.6, -1071.1], [379.6, -1056.1],
+      [394.6, -1041.1], [409.6, -1026.1], [424.6, -1011.1], [439.6, -996.1], [454.6, -981.1], [469.6, -966.2],
+      [484.6, -951.2], [499.6, -936.2], [516.1, -919.7], [531.1, -904.7], [546.1, -889.7], [561.1, -874.7],
+      [576.1, -859.7], [591, -844.7], [606, -829.7], [621, -814.7], [636, -799.7], [651, -784.7],
+      [665, -770.4], [678.2, -753.2], [688.1, -735.3], [695.5, -714.9], [699.6, -693.6], [700.5, -671.6],
+      [700.5, -650.5], [700.5, -629.4], [700.5, -608.3], [700.5, -587.2], [700.5, -566.1], [700.5, -544.9],
+      [701.2, -524.3], [703.6, -502.8], [707.7, -481.5], [712.9, -461.8], [718.9, -439.4], [724.3, -419],
+      [729.8, -398.5], [735.3, -378.1], [740.7, -357.7], [746.2, -337.3], [751.7, -316.9], [757.1, -296.5],
+      [762.6, -276.1], [768.1, -255.7], [773.5, -235.3], [778.9, -215], [781.8, -192.8], [780.8, -172.4],
+      [775.5, -150.6], [767.2, -132], [755.8, -115.1], [740.1, -99.1], [723.4, -87.4], [705.1, -76.8],
+      [686.7, -66.2], [668.3, -55.6], [649.9, -45], [631.6, -34.4], [613.2, -23.8], [594.8, -13.2],
+      [576.5, -2.6], [558.1, 8], [539.7, 18.6], [519.5, 30.3], [501.1, 40.9], [483.8, 51.1],
+      [467, 63.3], [450.8, 78.6], [436.7, 95], [423.1, 111.2], [409.4, 127.4], [395.8, 143.7],
+      [382.2, 159.9], [368.6, 176.1], [355, 192.4], [341.4, 208.6], [327.7, 224.8], [314.1, 241],
+      [300.5, 257.3], [286.7, 272.4], [267.1, 280.2], [245.2, 277.6], [224.9, 274], [204.4, 271.9],
+      [184.9, 279.9], [168.6, 295.9], [153.7, 310.8], [138.8, 325.7], [123.9, 340.6], [108.7, 354.3],
+      [89.3, 363.8], [69.1, 366.8], [47.8, 363.4], [28.5, 353.6], [13.9, 339.3], [3.8, 320.2],
+      [0, 298.9], [0, 278.5], [0, 257.3], [0, 236], [0, 214.8], [0, 193.5],
+      [0, 172.2], [0, 151], [0, 129.7], [0, 108.4], [0, 87.2], [0, 65.9],
+      [0, 44.7], [0, 23.4], [0, 2.1],
+    ],
+    corners: [
+      { name: 'Haug-Haken (T1)', progress: 0.074 },
+      { name: 'Mercedes Arena (T2)', progress: 0.106 },
+      { name: 'Mercedes Arena (T3)', progress: 0.132 },
+      { name: 'Mercedes Arena (T4)', progress: 0.163 },
+      { name: 'Ford-Kurve (T5)', progress: 0.279 },
+      { name: 'T6', progress: 0.331 },
+      { name: 'Dunlop-Kehre (T7)', progress: 0.378 },
+      { name: 'Michael-Schumacher-S (T8)', progress: 0.466 },
+      { name: 'Michael-Schumacher-S (T9)', progress: 0.506 },
+      { name: 'Michelin-Kurve (T10)', progress: 0.629 },
+      { name: 'T11', progress: 0.672 },
+      { name: 'Warsteiner-Kurve (T12)', progress: 0.745 },
+      { name: 'Bit-Kurve (T13)', progress: 0.818 },
+      { name: 'NGK-Schikane (T14)', progress: 0.874 },
+      { name: 'NGK-Schikane (T15)', progress: 0.889 },
+      { name: 'Coca-Cola-Kurve (T16)', progress: 0.926 },
+    ],
+  },
+  {
+    // WeatherTech Raceway Laguna Seca, GP layout, ANTI-CLOCKWISE
+    // (round2 T4-A4, 30 Dec 2026). Curvature-profile centreline from
+    // recon sequence (remaining-tracks-scenery-deep: T1 kink, Andretti
+    // Hairpin T2, T3, T4, T5, T6, Rahal Straight, T7, Corkscrew T8/8A,
+    // Rainey Curve T9, T10, T11), closure solved on straights, sampled
+    // every ~20 m. Measured on shipped spline: 3,602.7 m (real/AC
+    // 3,602 m), net -360 deg, 0 self-intersections, min centreline
+    // clearance 26.9 m, min radius ~33 m (Andretti/Corkscrew).
+    // Pit lane LEFT of travel (infield paddock along the front
+    // straight) — GAP: track.js still hardcodes a right-side pit lane,
+    // so the built lane sits on the wrong side until it honours pitSide.
+    id: 'laguna-seca',
+    name: 'WeatherTech Raceway Laguna Seca',
+    shortName: 'Laguna Seca', venue: 'WeatherTech Raceway Laguna Seca',
+    country: 'USA', city: 'Monterey', folder: 'laguna_seca',
+    lengthM: 3602, pitBoxes: 24, run: 'anti-clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'USA'], outlineOrient: -55,
+    lengthKm: 3.602,
+    width: 11,
+    kerbWidth: 1.5, // flat, wide blue/white kerbs (recon: unique in AC)
+    pitSide: -1, // pit lane left of travel, front straight infield
+    // Elevation hints: front straight and Andretti low, sustained climb
+    // T5-T6-Rahal Straight to the Corkscrew crest (high point), the
+    // signature 18 m drop through the Corkscrew (recon: 18 m in 137 m),
+    // then Rainey/T10/T11 descending back to the start. Relief 52 m.
+    elevation: [
+      { progress: 0.000, y: 6 }, // start/finish, front straight
+      { progress: 0.101, y: 8 }, // Turn 1 kink crest
+      { progress: 0.197, y: 4 }, // Andretti Hairpin (T2)
+      { progress: 0.257, y: 3 }, // Turn 3, low point
+      { progress: 0.342, y: 5 }, // Turn 4
+      { progress: 0.468, y: 14 }, // Turn 5, climb begins
+      { progress: 0.561, y: 26 }, // Turn 6, uphill crest
+      { progress: 0.677, y: 48 }, // Turn 7, Rahal Straight climb
+      { progress: 0.708, y: 55 }, // Corkscrew crest, high point
+      { progress: 0.756, y: 37 }, // Corkscrew exit (-18 m drop)
+      { progress: 0.796, y: 28 }, // Rainey Curve (T9), descending
+      { progress: 0.867, y: 16 }, // Turn 10
+      { progress: 0.912, y: 8 }, // Turn 11
+    ],
+    // Width: 11 m nominal (AC database, narrow/pressure), hairpins and
+    // Corkscrew pinched to 10 m, Rahal Straight flared to 12 m.
+    widthProfile: [
+      { progress: 0.000, width: 11 }, // front straight
+      { progress: 0.197, width: 10 }, // Andretti Hairpin pinch
+      { progress: 0.342, width: 11 }, // Turn 4
+      { progress: 0.561, width: 11 }, // Turn 6
+      { progress: 0.677, width: 12 }, // Rahal Straight flare
+      { progress: 0.720, width: 10 }, // Corkscrew pinch
+      { progress: 0.796, width: 11 }, // Rainey Curve
+      { progress: 0.912, width: 10 }, // Turn 11 pinch
+      { progress: 0.985, width: 11 },
+    ],
+    startProgress: 0,
+    scenery: 'desert',
+    desc: 'The 3.602 km anti-clockwise dry-lake circuit: the Andretti ' +
+      'Hairpin, the climb through Turns 5 and 6 and up the Rahal ' +
+      'Straight, the blind 18 m Corkscrew drop, Rainey Curve and the ' +
+      'Turn 11 hairpin. Blue-and-white kerbs, sandy run-off, dry hills.',
+    controlPoints: [
+      [0, 0], [11.7, -16.6], [22.3, -31.8], [32.8, -46.9], [43.4, -62], [54, -77.2],
+      [64.6, -92.3], [75.2, -107.4], [85.8, -122.6], [96.4, -137.7], [107, -152.8], [117.6, -168],
+      [128.2, -183.1], [138.8, -198.2], [149.4, -213.4], [160, -228.5], [170.6, -243.6], [181.2, -258.8],
+      [191.8, -274], [201.7, -289.6], [210.6, -305.7], [218.7, -322.2], [226.6, -340.7], [233.8, -357.7],
+      [241.1, -374.8], [248.3, -391.9], [255.6, -409], [262.8, -426], [270.1, -443.1], [277.3, -460.2],
+      [284.6, -477.3], [291.8, -494.3], [299.1, -511.4], [306.3, -528.5], [313.6, -545.6], [320.8, -562.6],
+      [323.2, -579.8], [316, -596.7], [301.5, -607.1], [283.1, -608.4], [266.9, -599.7], [257.7, -583.8],
+      [256, -564.6], [255.1, -546.4], [254.1, -528.1], [253.2, -509.8], [252.2, -491.5], [250.9, -472.9],
+      [246.4, -455], [237.5, -437.2], [225.9, -422.9], [211.6, -411.3], [195.2, -402.9], [177.4, -398.1],
+      [159.6, -395.9], [141.2, -393.6], [122.9, -391.4], [104.5, -389.1], [86.1, -386.9], [67.7, -384.6],
+      [49.3, -382.3], [30.9, -380.1], [12.5, -377.8], [-7.1, -375.7], [-25.8, -376.5], [-42.3, -380.3],
+      [-59.5, -387.7], [-74.8, -398.3], [-87.9, -411.6], [-98.2, -427.2], [-105.4, -444.5], [-110.8, -462.2],
+      [-116.2, -479.9], [-121.6, -497.6], [-127, -515.3], [-132.5, -533], [-137.9, -550.7], [-143.3, -568.4],
+      [-148.7, -586.1], [-154.1, -603.9], [-159.5, -621.6], [-165, -639.3], [-170.4, -657], [-175.8, -674.7],
+      [-181.2, -692.4], [-186.6, -710.1], [-192, -727.8], [-197.4, -745.5], [-203, -763.1], [-212, -780.1],
+      [-223.9, -793.5], [-239.6, -804.5], [-256.2, -811.1], [-275.3, -813.7], [-293, -812], [-311.2, -808.2],
+      [-329.3, -804.3], [-347.4, -800.5], [-365.6, -796.6], [-383.7, -792.8], [-401.9, -788.9], [-420, -785],
+      [-438.1, -781.2], [-456.3, -777.3], [-474.4, -773.5], [-492.6, -769.6], [-510.2, -764], [-527.4, -755],
+      [-542.1, -743.8], [-554.7, -730.4], [-564.9, -715.1], [-572.5, -698.3], [-577.2, -680.4], [-579, -661.4],
+      [-580, -642.8], [-581, -624.3], [-582, -605.8], [-582.9, -587.3], [-583.9, -568.7], [-584.9, -550.2],
+      [-585.8, -531.7], [-586.8, -513.1], [-587.8, -494.6], [-588.8, -476.1], [-589.7, -457.5], [-590.7, -439],
+      [-591.7, -420.5], [-592.6, -402], [-593.6, -383.4], [-594.9, -365.2], [-596.9, -347.5], [-600.1, -328.3],
+      [-603.9, -310.9], [-609.1, -292.2], [-614.6, -275.3], [-621.2, -257.6], [-627.8, -240.4], [-634.4, -223.2],
+      [-641, -206], [-643.8, -188], [-637.3, -170.9], [-622.6, -159.2], [-604.6, -153.8], [-587.1, -148.8],
+      [-570.8, -140.5], [-561.6, -124.6], [-561.5, -106.2], [-562.8, -88], [-564.2, -68], [-565.4, -51],
+      [-565, -31.6], [-562.2, -13.6], [-557.2, 3.9], [-549.3, 21.6], [-539.7, 37.1], [-528.2, 51.2],
+      [-514.9, 63.7], [-499.1, 74.9], [-483, 83.4], [-465.9, 89.7], [-446.3, 94], [-428.1, 96.9],
+      [-409.9, 99.8], [-391.6, 102.7], [-373.4, 105.6], [-355.1, 108.5], [-337, 111.4], [-319.8, 116],
+      [-302.1, 124.4], [-287.7, 134.9], [-274.3, 149], [-264.1, 164.1], [-254, 179.6], [-243.9, 195.1],
+      [-233.8, 210.6], [-223.7, 226.2], [-211.1, 238.3], [-193.8, 243.8], [-175.2, 240.5], [-160.8, 229.5],
+      [-149.6, 213.6], [-139, 198.5], [-128.4, 183.3], [-117.8, 168.2], [-107.2, 153], [-96.5, 137.9],
+      [-85.9, 122.7], [-75.3, 107.6], [-64.7, 92.4], [-54.1, 77.3], [-43.5, 62.1], [-32.9, 47],
+      [-22.3, 31.8], [-11.7, 16.7], [-1.1, 1.5],
+    ],
+    corners: [
+      { name: 'Turn 1', progress: 0.101 },
+      { name: 'Andretti Hairpin (T2)', progress: 0.197 },
+      { name: 'Turn 3', progress: 0.257 },
+      { name: 'Turn 4', progress: 0.342 },
+      { name: 'Turn 5', progress: 0.468 },
+      { name: 'Turn 6', progress: 0.561 },
+      { name: 'Turn 7', progress: 0.677 },
+      { name: 'Corkscrew (T8)', progress: 0.720 },
+      { name: 'Corkscrew (T8A)', progress: 0.744 },
+      { name: 'Rainey Curve (T9)', progress: 0.796 },
+      { name: 'Turn 10', progress: 0.867 },
+      { name: 'Turn 11', progress: 0.912 },
     ],
   },
 ];

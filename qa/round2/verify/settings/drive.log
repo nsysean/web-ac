@@ -1,3 +1,1 @@
-[settings-r2] booted true {"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
-[settings-r2] click button, [role="button"], a, .ac-btn, [data-action] Settings -> SettingsAssists, camera, controls @542,532
-[settings-r2] first settings open? true
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
