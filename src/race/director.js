@@ -2395,8 +2395,9 @@ export class RaceDirector {
       }
       if (finite(out.round) !== null) this._round = out.round;
     }
-    this._chainActive = !!(out.chainActive ?? out.drifting
-      ?? out.phase === 'drifting' ?? ((player?.chain ?? 0) > 0));
+    this._chainActive = !!(out.chainActive || out.drifting
+      || out.phase === 'drifting' || out.overtime
+      || (player?.chain ?? 0) > 0);
     const remainingSec = pick(out.timeRemainingSec, out.timeLeftSec,
       out.clockSec);
     const remainingMs = finite(pick(out.timeRemainingMs,

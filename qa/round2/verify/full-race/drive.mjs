@@ -17,14 +17,14 @@ const note = (m) => {
   console.log(line); appendFileSync(LOG, line + '\n');
 };
 
-const s = await launchGame({ width: 960, height: 540 });
+const s = await launchGame({ width: 640, height: 360 });
 note(`booted=${s.booted} state=${JSON.stringify(await gameState(s.page))}`);
 
 async function shotSafe(name) {
   const before = await probe().catch(() => null);
   try {
     await Promise.race([shot(s.page, `${DIR}/${name}.png`),
-      sleep(45000).then(() => { throw new Error('shot timeout 45s'); })]);
+      sleep(150000).then(() => { throw new Error('shot timeout 150s'); })]);
     const after = await probe().catch(() => null);
     note(`shot ${name}.png ok state=${before?.state}->${after?.state} raceT=${before?.raceTime}->${after?.raceTime} lit=${before?.lit}->${after?.lit}`);
     return true;
@@ -100,7 +100,6 @@ try {
     return { quality: g.settings.quality, assists: g.settings.assists };
   });
   note(`quality set ${JSON.stringify(q)}`);
-  await shotSafe('01-menu');
 
   note(`click Quick Race -> ${await clickText(s.page, 'Quick Race')}`);
   await sleep(1800);
@@ -118,7 +117,6 @@ try {
   });
   note(`setup ${JSON.stringify(setup)}`);
   await sleep(800);
-  await shotSafe('02-setup');
 
   note(`click Go! -> ${await clickText(s.page, 'Go!')}`);
   // Hold W through countdown (locked-grid / false-start check).
@@ -147,7 +145,7 @@ try {
   // ---- Race: closed-loop keys. Stages inside: standings shot, pause, finish.
   let shotStandings = false, shotLap1 = false, paused = false, shotChequered = false;
   let lastLog = 0, lastShift = 0, stuckSince = null, resets = 0, lastProgress = null;
-  const raceDeadline = Date.now() + 18 * 60 * 1000;
+  const raceDeadline = Date.now() + 25 * 60 * 1000;
   let final = null;
   while (Date.now() < raceDeadline) {
     const p = await probe();

@@ -1,0 +1,20 @@
+[387.8s] booted=true state={"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
+[388.5s] quality set {"quality":"low","assists":{"abs":true,"tc":true,"absMode":"factory","tcMode":"factory","autoGear":false,"autoClutch":true,"autoBlip":true,"idealLine":false,"stability":0.5,"damage":0.5,"fuelConsumption":true,"tyreWear":1,"tyreBlankets":true,"slipstream":1,"penalties":true}}
+[433.8s] shot 01-menu ERR shot timeout 45s
+[483.2s] click Quick Race -> Quick RaceGrid start against AI
+[589.6s] setup {"clicked":"2 layouts\n        \n    \n    \n  \n      \n      Brands Hatch In","lapsVal":"2","lapsLabel":"Race duration: 2 laps","oppVal":"11","oppLabel":"11 opponents (max 11 · 24 pit boxes)","strength":"Opponents strength: 90.0±5.0%"}
+[635.5s] shot 02-setup ERR shot timeout 45s
+[637.1s] click Go! -> Go!
+[788.1s] FATAL TargetCloseError: Protocol error (Runtime.callFunctionOn): Target closed
+    at CallbackRegistry.clear (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:88:36)
+    at CdpCDPSession.onClosed (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:121:25)
+    at #onClose (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:223:21)
+    at WebSocket.<anonymous> (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/node/NodeWebSocketTransport.js:85:30)
+    at callListener (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/event-target.js:290:14)
+    at WebSocket.onClose (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/event-target.js:220:9)
+    at WebSocket.emit (node:events:514:28)
+    at WebSocket.emitClose (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/websocket.js:300:10)
+    at Socket.socketOnClose (/home/hatch/workspace/web-ac/qa-tools/node_modules/ws/lib/websocket.js:1450:15)
+    at Socket.emit (node:events:514:28)
+[788.1s] errors: none
+[788.2s] closed, lock released
