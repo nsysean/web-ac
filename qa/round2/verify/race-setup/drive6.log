@@ -1,0 +1,675 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+NAV [
+ [
+  "buttons@start",
+  [
+   "Main Menu",
+   "Career",
+   "Special Events",
+   "Custom Championships"
+  ]
+ ],
+ [
+  "Main Menu",
+  "Main Menu"
+ ],
+ [
+  "buttons@home",
+  [
+   "DriveChoose a session type",
+   "Quick RaceGrid start against AI",
+   "Time TrialHotlap against the clock",
+   "PracticeFree running, no pressure",
+   "Race WeekendQualifying, then the race",
+   "CareerSeries ladder · medals & points",
+   "SettingsAssists, camera, controls",
+   "How to PlayControls and driving basics",
+   "DriverWEB-AC v1.0",
+   "›",
+   "Credits"
+  ]
+ ],
+ [
+  "Drive",
+  "DriveChoose a session type"
+ ],
+ [
+  "buttons@drive",
+  [
+   "GO",
+   "Practice",
+   "Hotlap",
+   "Time Attack",
+   "Drift",
+   "Drag",
+   "Quick Race",
+   "Race Weekend",
+   "Championship",
+   "Online (unavailable)",
+   "Special Events",
+   "‹ Back",
+   "DriverWEB-AC v1.0",
+   "›",
+   "Credits"
+  ]
+ ],
+ [
+  "Quick Race strip",
+  "Quick Race"
+ ],
+ [
+  "GO",
+  "GO"
+ ]
+]
+hasPanel true
+BEFORE {
+ "panel": {
+  "x": 864,
+  "y": 43,
+  "w": 250,
+  "h": 677
+ },
+ "scroll": {
+  "scrollTop": 0,
+  "scrollHeight": 1107,
+  "clientHeight": 506
+ },
+ "labels": [
+  "Race duration: 5 laps",
+  "Distance:",
+  "Start tree:",
+  "Series:",
+  "Qualifying duration: 10 min",
+  "Opponents strength: 90.0±5.0%",
+  "Strength variation: ±5.0%",
+  "11 opponents (max 11 · 26 pit boxes)",
+  "Opponents aggression: 50±10%",
+  "Aggression variation: ±10%",
+  "Grid type:",
+  "Starting position:",
+  "Penalty for jump start",
+  "Drift clock: 60 seconds",
+  "Time: 14:00",
+  "Weather:",
+  "Track:",
+  "Temperature: 22.0 °C",
+  "Wind: 16.0 km/h SW",
+  "Wind direction:",
+  "Preset:",
+  "Stability control: 50%"
+ ],
+ "controls": [
+  {
+   "role": "laps",
+   "value": "5",
+   "min": "1",
+   "max": "50"
+  },
+  {
+   "role": "drag-distance",
+   "value": "402.336"
+  },
+  {
+   "role": "drag-tree",
+   "value": "pro"
+  },
+  {
+   "role": "drag-bestof",
+   "value": "1"
+  },
+  {
+   "role": "quali-minutes",
+   "value": "10",
+   "min": "1",
+   "max": "60"
+  },
+  {
+   "role": "ai-strength",
+   "value": "90",
+   "min": "80",
+   "max": "100"
+  },
+  {
+   "role": "ai-variation",
+   "value": "5",
+   "min": "0",
+   "max": "15"
+  },
+  {
+   "role": "opp",
+   "value": "11",
+   "min": "0",
+   "max": "11"
+  },
+  {
+   "role": "ai-aggression",
+   "value": "50",
+   "min": "0",
+   "max": "100"
+  },
+  {
+   "role": "ai-aggression-variation",
+   "value": "10",
+   "min": "0",
+   "max": "25"
+  },
+  {
+   "role": "grid-type",
+   "value": "sameCar"
+  },
+  {
+   "role": "startpos",
+   "value": "last"
+  },
+  {
+   "role": "jump-start",
+   "value": "driveThrough"
+  },
+  {
+   "role": "drift-clock",
+   "value": "60"
+  },
+  {
+   "role": "time",
+   "value": "14",
+   "min": "8",
+   "max": "18"
+  },
+  {
+   "role": "weather",
+   "value": "midClear"
+  },
+  {
+   "role": "grip",
+   "value": "fast"
+  },
+  {
+   "role": "air-temp",
+   "value": "22",
+   "min": "10",
+   "max": "36"
+  },
+  {
+   "role": "wind",
+   "value": "16",
+   "min": "0",
+   "max": "40"
+  },
+  {
+   "role": "wind-dir",
+   "value": "225"
+  },
+  {
+   "role": "assist-preset",
+   "value": "racer"
+  },
+  {
+   "role": "stability",
+   "value": "50",
+   "min": "0",
+   "max": "100"
+  }
+ ],
+ "penalties": {
+  "pressed": "true",
+  "cls": "sel-toggle is-on"
+ },
+ "go": {
+  "text": "Go!",
+  "color": "rgb(139, 195, 74)",
+  "disabled": false
+ },
+ "summary": "Abarth 500 Assetto Corse/Monza/Race · 5 laps · 12 cars · AI 90% · 14:00 · Mid Clear · Fast · 22°C"
+}
+scroll0 { scrollTop: 0, scrollHeight: 1107, clientHeight: 506 }
+shot(clip) qa/round2/verify/race-setup/02b-setup-top-clip.png
+scrollMid { scrollTop: 301, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED(clip) qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTime
+scrollBot { scrollTop: 601, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED(clip) qa/round2/verify/race-setup/04-setup-bottom.png Page.captureScreenshot timed out. Increase the 'protocolTime
+STEPS [
+ {
+  "role": "ai-strength",
+  "frac": 0.75,
+  "before": "90",
+  "after": "95.5",
+  "min": "80",
+  "max": "100"
+ },
+ {
+  "role": "ai-variation",
+  "frac": 0.4,
+  "before": "5",
+  "after": "6",
+  "min": "0",
+  "max": "15"
+ },
+ {
+  "role": "ai-aggression",
+  "frac": 0.3,
+  "before": "50",
+  "after": "29",
+  "min": "0",
+  "max": "100"
+ },
+ {
+  "role": "ai-aggression-variation",
+  "frac": 0.5,
+  "before": "10",
+  "after": "13",
+  "min": "0",
+  "max": "25"
+ },
+ {
+  "role": "grid-type",
+  "want": "sameClass",
+  "before": "sameCar",
+  "after": "sameClass",
+  "options": [
+   "sameCar",
+   "sameClass"
+  ]
+ },
+ {
+  "role": "grip",
+  "want": "dusty",
+  "before": "fast",
+  "after": "dusty",
+  "options": [
+   "dusty",
+   "old",
+   "slow",
+   "green",
+   "fast",
+   "optimum"
+  ]
+ },
+ {
+  "role": "air-temp",
+  "frac": 0.7,
+  "before": "22",
+  "after": "28.5",
+  "min": "10",
+  "max": "36"
+ },
+ {
+  "role": "wind",
+  "frac": 0.8,
+  "before": "16",
+  "after": "32.5",
+  "min": "0",
+  "max": "40"
+ },
+ {
+  "role": "wind-dir",
+  "want": "45",
+  "before": "225",
+  "after": "45",
+  "options": [
+   "0",
+   "45",
+   "90",
+   "135",
+   "180",
+   "225",
+   "270",
+   "315"
+  ]
+ }
+]
+AFTER {
+ "panel": {
+  "x": 864,
+  "y": 43,
+  "w": 250,
+  "h": 677
+ },
+ "scroll": {
+  "scrollTop": 596,
+  "scrollHeight": 1107,
+  "clientHeight": 506
+ },
+ "labels": [
+  "Race duration: 5 laps",
+  "Distance:",
+  "Start tree:",
+  "Series:",
+  "Qualifying duration: 10 min",
+  "Opponents strength: 95.5±6.0%",
+  "Strength variation: ±6.0%",
+  "11 opponents (max 11 · 26 pit boxes)",
+  "Opponents aggression: 29±13%",
+  "Aggression variation: ±13%",
+  "Grid type:",
+  "Starting position:",
+  "Penalty for jump start",
+  "Drift clock: 60 seconds",
+  "Time: 14:00",
+  "Weather:",
+  "Track:",
+  "Temperature: 28.5 °C",
+  "Wind: 32.5 km/h NE",
+  "Wind direction:",
+  "Preset:",
+  "Stability control: 50%"
+ ],
+ "controls": [
+  {
+   "role": "laps",
+   "value": "5",
+   "min": "1",
+   "max": "50"
+  },
+  {
+   "role": "drag-distance",
+   "value": "402.336"
+  },
+  {
+   "role": "drag-tree",
+   "value": "pro"
+  },
+  {
+   "role": "drag-bestof",
+   "value": "1"
+  },
+  {
+   "role": "quali-minutes",
+   "value": "10",
+   "min": "1",
+   "max": "60"
+  },
+  {
+   "role": "ai-strength",
+   "value": "95.5",
+   "min": "80",
+   "max": "100"
+  },
+  {
+   "role": "ai-variation",
+   "value": "6",
+   "min": "0",
+   "max": "15"
+  },
+  {
+   "role": "opp",
+   "value": "11",
+   "min": "0",
+   "max": "11"
+  },
+  {
+   "role": "ai-aggression",
+   "value": "29",
+   "min": "0",
+   "max": "100"
+  },
+  {
+   "role": "ai-aggression-variation",
+   "value": "13",
+   "min": "0",
+   "max": "25"
+  },
+  {
+   "role": "grid-type",
+   "value": "sameClass"
+  },
+  {
+   "role": "startpos",
+   "value": "last"
+  },
+  {
+   "role": "jump-start",
+   "value": "driveThrough"
+  },
+  {
+   "role": "drift-clock",
+   "value": "60"
+  },
+  {
+   "role": "time",
+   "value": "14",
+   "min": "8",
+   "max": "18"
+  },
+  {
+   "role": "weather",
+   "value": "midClear"
+  },
+  {
+   "role": "grip",
+   "value": "dusty"
+  },
+  {
+   "role": "air-temp",
+   "value": "28.5",
+   "min": "10",
+   "max": "36"
+  },
+  {
+   "role": "wind",
+   "value": "32.5",
+   "min": "0",
+   "max": "40"
+  },
+  {
+   "role": "wind-dir",
+   "value": "45"
+  },
+  {
+   "role": "assist-preset",
+   "value": "racer"
+  },
+  {
+   "role": "stability",
+   "value": "50",
+   "min": "0",
+   "max": "100"
+  }
+ ],
+ "penalties": {
+  "pressed": "false",
+  "cls": "sel-toggle"
+ },
+ "go": {
+  "text": "Go!",
+  "color": "rgb(139, 195, 74)",
+  "disabled": false
+ },
+ "summary": "Abarth 500 Assetto Corse/Monza/Race · 5 laps · 12 cars · AI 96% · 14:00 · Mid Clear · Dusty · 29°C"
+}
+scroll0b { scrollTop: 0, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED(clip) qa/round2/verify/race-setup/05-setup-changed-top.png Page.captureScreenshot timed out. Increase the 'protocolTime
+scrollBotb { scrollTop: 601, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED(clip) qa/round2/verify/race-setup/06-setup-changed-bottom.png Page.captureScreenshot timed out. Increase the 'protocolTime
+click Go -> Go!
+poll 0 {"state":"loading","phase":"countdown","entries":12}
+poll 1 {"state":"countdown","phase":"countdown","entries":12}
+shot retry qa/round2/verify/race-setup/07-grid.png Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in laun
+shot FAILED qa/round2/verify/race-setup/07-grid.png
+RACE {
+ "state": "countdown",
+ "phase": "countdown",
+ "config": {
+  "aiStrength": 95.5,
+  "aiAggression": 29,
+  "aiVariation": 6,
+  "aiAggressionVariation": 13,
+  "startRule": "driveThrough",
+  "windKmh": 32.5,
+  "windDirDeg": 45,
+  "timeClock": 14,
+  "weatherPreset": "midClear",
+  "gripPreset": "dusty",
+  "ambientC": 28.5,
+  "penalties": "off",
+  "gridType": "sameClass",
+  "qualiMinutes": 10,
+  "startPos": "last",
+  "mode": "race",
+  "carId": "abarth-500-assetto-corse",
+  "trackId": "monza",
+  "color": "#f2f2f2",
+  "opponents": 11,
+  "laps": 5,
+  "timeOfDay": "noon",
+  "weather": "clear",
+  "playerName": "You",
+  "gridPosition": 11
+ },
+ "env": {
+  "clockHour": 14,
+  "weatherPreset": "midClear",
+  "weather": "clear",
+  "gripPreset": "dusty",
+  "gripPercent": 86,
+  "ambientC": 28.5,
+  "windMs": 9.027777777777777,
+  "windDirDeg": 45
+ },
+ "entryCount": 12,
+ "entryCarIds": [
+  "abarth-500-assetto-corse",
+  "audi-sport-quattro",
+  "audi-sport-quattro",
+  "audi-sport-quattro",
+  "toyota-gt86",
+  "nissan-gt-r-nismo",
+  "ktm-x-bow-r",
+  "audi-sport-quattro",
+  "bmw-1m-coupe",
+  "abarth-500-assetto-corse",
+  "ktm-x-bow-r",
+  "ktm-x-bow-r"
+ ],
+ "entries": [
+  {
+   "name": "You",
+   "carId": "abarth-500-assetto-corse",
+   "skill": 1,
+   "aggression": null,
+   "isPlayer": true
+  },
+  {
+   "name": "M. Voss",
+   "carId": "audi-sport-quattro",
+   "skill": 0.931,
+   "aggression": 0.202,
+   "isPlayer": false
+  },
+  {
+   "name": "K. Tanaka",
+   "carId": "audi-sport-quattro",
+   "skill": 0.932,
+   "aggression": 0.266,
+   "isPlayer": false
+  },
+  {
+   "name": "L. Moreau",
+   "carId": "audi-sport-quattro",
+   "skill": 0.917,
+   "aggression": 0.349,
+   "isPlayer": false
+  },
+  {
+   "name": "J. Novak",
+   "carId": "toyota-gt86",
+   "skill": 0.929,
+   "aggression": 0.259,
+   "isPlayer": false
+  },
+  {
+   "name": "S. Lindqvist",
+   "carId": "nissan-gt-r-nismo",
+   "skill": 0.937,
+   "aggression": 0.176,
+   "isPlayer": false
+  },
+  {
+   "name": "R. Costa",
+   "carId": "ktm-x-bow-r",
+   "skill": 0.899,
+   "aggression": 0.356,
+   "isPlayer": false
+  },
+  {
+   "name": "A. Petrov",
+   "carId": "audi-sport-quattro",
+   "skill": 0.899,
+   "aggression": 0.37,
+   "isPlayer": false
+  },
+  {
+   "name": "T. Walsh",
+   "carId": "bmw-1m-coupe",
+   "skill": 0.901,
+   "aggression": 0.235,
+   "isPlayer": false
+  },
+  {
+   "name": "N. Haddad",
+   "carId": "abarth-500-assetto-corse",
+   "skill": 0.929,
+   "aggression": 0.284,
+   "isPlayer": false
+  },
+  {
+   "name": "E. Fischer",
+   "carId": "ktm-x-bow-r",
+   "skill": 0.935,
+   "aggression": 0.185,
+   "isPlayer": false
+  },
+  {
+   "name": "P. Duarte",
+   "carId": "ktm-x-bow-r",
+   "skill": 0.921,
+   "aggression": 0.204,
+   "isPlayer": false
+  }
+ ],
+ "skillRange": [
+  0.8993488552384649,
+  1
+ ],
+ "aggressionRange": [
+  0.17586982243317573,
+  0.37025882564507867
+ ],
+ "directorPenalties": "off",
+ "startRule": "driveThrough",
+ "lastConfig": {
+  "mode": "race",
+  "carId": "abarth-500-assetto-corse",
+  "trackId": "monza",
+  "color": "#f2f2f2",
+  "opponents": 11,
+  "laps": 5,
+  "timeOfDay": "noon",
+  "weather": "clear",
+  "timeClock": "14:00",
+  "weatherPreset": "midClear",
+  "startPos": "last",
+  "aiStrength": 95.5,
+  "aiVariation": 6,
+  "aiAggression": 29,
+  "aiAggressionVariation": 13,
+  "startRule": "driveThrough",
+  "windKmh": 32.5,
+  "windDirDeg": 45,
+  "gridType": "sameClass",
+  "penalties": "off",
+  "qualiMinutes": 10,
+  "gripPreset": "dusty",
+  "ambientC": 28.5,
+  "driftTimeSec": 60,
+  "dragDistanceM": 402.336,
+  "tree": "pro",
+  "bestOf": 1
+ }
+}
+ERRORS []
+WARNINGS []
+RESULT_JSON {"steps":[{"role":"ai-strength","frac":0.75,"before":"90","after":"95.5","min":"80","max":"100"},{"role":"ai-variation","frac":0.4,"before":"5","after":"6","min":"0","max":"15"},{"role":"ai-aggression","frac":0.3,"before":"50","after":"29","min":"0","max":"100"},{"role":"ai-aggression-variation","frac":0.5,"before":"10","after":"13","min":"0","max":"25"},{"role":"grid-type","want":"sameClass","before":"sameCar","after":"sameClass","options":["sameCar","sameClass"]},{"role":"grip","want":"dusty","before":"fast","after":"dusty","options":["dusty","old","slow","green","fast","optimum"]},{"role":"air-temp","frac":0.7,"before":"22","after":"28.5","min":"10","max":"36"},{"role":"wind","frac":0.8,"before":"16","after":"32.5","min":"0","max":"40"},{"role":"wind-dir","want":"45","before":"225","after":"45","options":["0","45","90","135","180","225","270","315"]}],"errors":[],"booted":true,"nav":[["buttons@start",["Main Menu","Career","Special Events","Custom Championships"]],["Main Menu","Main Menu"],["buttons@home",["DriveChoose a session type","Quick RaceGrid start against AI","Time TrialHotlap against the clock","PracticeFree running, no pressure","Race WeekendQualifying, then the race","CareerSeries ladder · medals & points","SettingsAssists, camera, controls","How to PlayControls and driving basics","DriverWEB-AC v1.0","›","Credits"]],["Drive","DriveChoose a session type"],["buttons@drive",["GO","Practice","Hotlap","Time Attack","Drift","Drag","Quick Race","Race Weekend","Championship","Online (unavailable)","Special Events","‹ Back","DriverWEB-AC v1.0","›","Credits"]],["Quick Race strip","Quick Race"],["GO","GO"]],"before":{"panel":{"x":864,"y":43,"w":250,"h":677},"scroll":{"scrollTop":0,"scrollHeight":1107,"clientHeight":506},"labels":["Race duration: 5 laps","Distance:","Start tree:","Series:","Qualifying duration: 10 min","Opponents strength: 90.0±5.0%","Strength variation: ±5.0%","11 opponents (max 11 · 26 pit boxes)","Opponents aggression: 50±10%","Aggression variation: ±10%","Grid type:","Starting position:","Penalty for jump start","Drift clock: 60 seconds","Time: 14:00","Weather:","Track:","Temperature: 22.0 °C","Wind: 16.0 km/h SW","Wind direction:","Preset:","Stability control: 50%"],"controls":[{"role":"laps","value":"5","min":"1","max":"50"},{"role":"drag-distance","value":"402.336"},{"role":"drag-tree","value":"pro"},{"role":"drag-bestof","value":"1"},{"role":"quali-minutes","value":"10","min":"1","max":"60"},{"role":"ai-strength","value":"90","min":"80","max":"100"},{"role":"ai-variation","value":"5","min":"0","max":"15"},{"role":"opp","value":"11","min":"0","max":"11"},{"role":"ai-aggression","value":"50","min":"0","max":"100"},{"role":"ai-aggression-variation","value":"10","min":"0","max":"25"},{"role":"grid-type","value":"sameCar"},{"role":"startpos","value":"last"},{"role":"jump-start","value":"driveThrough"},{"role":"drift-clock","value":"60"},{"role":"time","value":"14","min":"8","max":"18"},{"role":"weather","value":"midClear"},{"role":"grip","value":"fast"},{"role":"air-temp","value":"22","min":"10","max":"36"},{"role":"wind","value":"16","min":"0","max":"40"},{"role":"wind-dir","value":"225"},{"role":"assist-preset","value":"racer"},{"role":"stability","value":"50","min":"0","max":"100"}],"penalties":{"pressed":"true","cls":"sel-toggle is-on"},"go":{"text":"Go!","color":"rgb(139, 195, 74)","disabled":false},"summary":"Abarth 500 Assetto Corse/Monza/Race · 5 laps · 12 cars · AI 90% · 14:00 · Mid Clear · Fast · 22°C"},"penaltiesClick":"Penalties","after":{"panel":{"x":864,"y":43,"w":250,"h":677},"scroll":{"scrollTop":596,"scrollHeight":1107,"clientHeight":506},"labels":["Race duration: 5 laps","Distance:","Start tree:","Series:","Qualifying duration: 10 min","Opponents strength: 95.5±6.0%","Strength variation: ±6.0%","11 opponents (max 11 · 26 pit boxes)","Opponents aggression: 29±13%","Aggression variation: ±13%","Grid type:","Starting position:","Penalty for jump start","Drift clock: 60 seconds","Time: 14:00","Weather:","Track:","Temperature: 28.5 °C","Wind: 32.5 km/h NE","Wind direction:","Preset:","Stability control: 50%"],"controls":[{"role":"laps","value":"5","min":"1","max":"50"},{"role":"drag-distance","value":"402.336"},{"role":"drag-tree","value":"pro"},{"role":"drag-bestof","value":"1"},{"role":"quali-minutes","value":"10","min":"1","max":"60"},{"role":"ai-strength","value":"95.5","min":"80","max":"100"},{"role":"ai-variation","value":"6","min":"0","max":"15"},{"role":"opp","value":"11","min":"0","max":"11"},{"role":"ai-aggression","value":"29","min":"0","max":"100"},{"role":"ai-aggression-variation","value":"13","min":"0","max":"25"},{"role":"grid-type","value":"sameClass"},{"role":"startpos","value":"last"},{"role":"jump-start","value":"driveThrough"},{"role":"drift-clock","value":"60"},{"role":"time","value":"14","min":"8","max":"18"},{"role":"weather","value":"midClear"},{"role":"grip","value":"dusty"},{"role":"air-temp","value":"28.5","min":"10","max":"36"},{"role":"wind","value":"32.5","min":"0","max":"40"},{"role":"wind-dir","value":"45"},{"role":"assist-preset","value":"racer"},{"role":"stability","value":"50","min":"0","max":"100"}],"penalties":{"pressed":"false","cls":"sel-toggle"},"go":{"text":"Go!","color":"rgb(139, 195, 74)","disabled":false},"summary":"Abarth 500 Assetto Corse/Monza/Race · 5 laps · 12 cars · AI 96% · 14:00 · Mid Clear · Dusty · 29°C"},"clickGo":"Go!","stateAfterGo":{"booted":true,"state":"countdown","phase":"countdown","entries":12,"player":{"speedKmh":0,"gear":1,"rpm":900,"x":49,"z":31},"config":{"aiStrength":95.5,"aiAggression":29,"aiVariation":6,"aiAggressionVariation":13,"startRule":"driveThrough","windKmh":32.5,"windDirDeg":45,"timeClock":14,"weatherPreset":"midClear","gripPreset":"dusty","ambientC":28.5,"penalties":"off","gridType":"sameClass","qualiMinutes":10,"startPos":"last","mode":"race","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","playerName":"You","gridPosition":11}},"race":{"state":"countdown","phase":"countdown","config":{"aiStrength":95.5,"aiAggression":29,"aiVariation":6,"aiAggressionVariation":13,"startRule":"driveThrough","windKmh":32.5,"windDirDeg":45,"timeClock":14,"weatherPreset":"midClear","gripPreset":"dusty","ambientC":28.5,"penalties":"off","gridType":"sameClass","qualiMinutes":10,"startPos":"last","mode":"race","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","playerName":"You","gridPosition":11},"env":{"clockHour":14,"weatherPreset":"midClear","weather":"clear","gripPreset":"dusty","gripPercent":86,"ambientC":28.5,"windMs":9.027777777777777,"windDirDeg":45},"entryCount":12,"entryCarIds":["abarth-500-assetto-corse","audi-sport-quattro","audi-sport-quattro","audi-sport-quattro","toyota-gt86","nissan-gt-r-nismo","ktm-x-bow-r","audi-sport-quattro","bmw-1m-coupe","abarth-500-assetto-corse","ktm-x-bow-r","ktm-x-bow-r"],"entries":[{"name":"You","carId":"abarth-500-assetto-corse","skill":1,"aggression":null,"isPlayer":true},{"name":"M. Voss","carId":"audi-sport-quattro","skill":0.931,"aggression":0.202,"isPlayer":false},{"name":"K. Tanaka","carId":"audi-sport-quattro","skill":0.932,"aggression":0.266,"isPlayer":false},{"name":"L. Moreau","carId":"audi-sport-quattro","skill":0.917,"aggression":0.349,"isPlayer":false},{"name":"J. Novak","carId":"toyota-gt86","skill":0.929,"aggression":0.259,"isPlayer":false},{"name":"S. Lindqvist","carId":"nissan-gt-r-nismo","skill":0.937,"aggression":0.176,"isPlayer":false},{"name":"R. Costa","carId":"ktm-x-bow-r","skill":0.899,"aggression":0.356,"isPlayer":false},{"name":"A. Petrov","carId":"audi-sport-quattro","skill":0.899,"aggression":0.37,"isPlayer":false},{"name":"T. Walsh","carId":"bmw-1m-coupe","skill":0.901,"aggression":0.235,"isPlayer":false},{"name":"N. Haddad","carId":"abarth-500-assetto-corse","skill":0.929,"aggression":0.284,"isPlayer":false},{"name":"E. Fischer","carId":"ktm-x-bow-r","skill":0.935,"aggression":0.185,"isPlayer":false},{"name":"P. Duarte","carId":"ktm-x-bow-r","skill":0.921,"aggression":0.204,"isPlayer":false}],"skillRange":[0.8993488552384649,1],"aggressionRange":[0.17586982243317573,0.37025882564507867],"directorPenalties":"off","startRule":"driveThrough","lastConfig":{"mode":"race","carId":"abarth-500-assetto-corse","trackId":"monza","color":"#f2f2f2","opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","timeClock":"14:00","weatherPreset":"midClear","startPos":"last","aiStrength":95.5,"aiVariation":6,"aiAggression":29,"aiAggressionVariation":13,"startRule":"driveThrough","windKmh":32.5,"windDirDeg":45,"gridType":"sameClass","penalties":"off","qualiMinutes":10,"gripPreset":"dusty","ambientC":28.5,"driftTimeSec":60,"dragDistanceM":402.336,"tree":"pro","bestOf":1}},"warnings":[]}
+closed, lock released
+EXIT:0

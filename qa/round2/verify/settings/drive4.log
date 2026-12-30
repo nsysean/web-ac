@@ -18,3 +18,13 @@
 [settings-r2d] slider after ABS 0
 [settings-r2d] BEFORE {"fov":{"before":"56","after":"36"},"vol":{"before":"1","after":"0.3"},"abs":{"before":"1","after":"0"},"fovS":36,"volS":0.3,"assists":{"abs":false,"tc":true,"absMode":"off","tcMode":"factory","autoGear":false,"autoClutch":true,"autoBlip":true,"idealLine":false,"stability":0.5,"damage":0.5,"fuelConsumption":true,"tyreWear":1,"tyreBlankets":true,"slipstream":1,"penalties":true,"preset":"racer","damageMultiplier":1,"fuelMultiplier":1,"tyreWearMultiplier":1},"profile":{"name":"CosmicR2","nationality":"","team":""}}
 [settings-r2d] reload slow TimeoutError: Navigation timeout of 120000 ms exceeded
+[settings-r2d] click eval fail Settings TimeoutError: Timed out after waiting 30000ms
+[settings-r2d] CLICK MISS button, [role="button"], a, .ac-btn, [data-action] Settings
+[settings-r2d] after-reload attempt 1 open? false
+[settings-r2d] click eval fail Main Menu TimeoutError: Timed out after waiting 30000ms
+[settings-r2d] CLICK MISS button, [role="button"], a, .ac-btn, [data-action] Main Menu
+[settings-r2d] click eval fail Settings TimeoutError: Timed out after waiting 30000ms
+[settings-r2d] CLICK MISS button, [role="button"], a, .ac-btn, [data-action] Settings
+[settings-r2d] after-reload attempt 2 open? false
+[settings-r2d] click eval fail Main Menu TimeoutError: Timed out after waiting 30000ms
+[settings-r2d] CLICK MISS button, [role="button"], a, .ac-btn, [data-action] Main Menu

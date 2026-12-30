@@ -59,8 +59,12 @@ async function visibleButtons(page) {
     .map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean));
 }
 
-async function safeShot(page, path) {
-  for (let i = 0; i < 2; i++) {
+async function safeShot(page, path, clip = null) {
+  if (clip) {
+    try { await page.screenshot({ path, clip }); console.log('shot(clip)', path); return true; }
+    catch (e) { console.log('shot FAILED(clip)', path, String(e.message).slice(0, 60)); return false; }
+  }
+  for (let i = 0; i < 1; i++) {
     try { await shot(page, path); console.log('shot', path); return true; }
     catch (e) { console.log('shot retry', path, String(e.message).slice(0, 80)); await sleep(2000); }
   }
@@ -136,11 +140,11 @@ try {
 
   // Full panel: top / middle / bottom of the scrollable setup column.
   console.log('scroll0', await scrollPanel(s.page, 0)); await sleep(400);
-  await safeShot(s.page, `${dir}/02-setup-top.png`);
+  await safeShot(s.page, `${dir}/02b-setup-top-clip.png`, { x: 850, y: 0, width: 430, height: 720 });
   console.log('scrollMid', await scrollPanel(s.page, 0.5)); await sleep(400);
-  await safeShot(s.page, `${dir}/03-setup-mid.png`);
+  await safeShot(s.page, `${dir}/03-setup-mid.png`, { x: 850, y: 0, width: 430, height: 720 });
   console.log('scrollBot', await scrollPanel(s.page, 1)); await sleep(400);
-  await safeShot(s.page, `${dir}/04-setup-bottom.png`);
+  await safeShot(s.page, `${dir}/04-setup-bottom.png`, { x: 850, y: 0, width: 430, height: 720 });
   await scrollPanel(s.page, 0); await sleep(300);
 
   // Distinctive non-default values, real mouse/keyboard input only.
@@ -161,9 +165,9 @@ try {
   out.after = await panelState(s.page);
   console.log('AFTER', JSON.stringify(out.after, null, 1));
   console.log('scroll0b', await scrollPanel(s.page, 0)); await sleep(400);
-  await safeShot(s.page, `${dir}/05-setup-changed-top.png`);
+  await safeShot(s.page, `${dir}/05-setup-changed-top.png`, { x: 850, y: 0, width: 430, height: 720 });
   console.log('scrollBotb', await scrollPanel(s.page, 1)); await sleep(400);
-  await safeShot(s.page, `${dir}/06-setup-changed-bottom.png`);
+  await safeShot(s.page, `${dir}/06-setup-changed-bottom.png`, { x: 850, y: 0, width: 430, height: 720 });
 
   out.clickGo = await realClickText(s.page, 'Go!');
   console.log('click Go ->', out.clickGo);

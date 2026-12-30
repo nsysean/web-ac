@@ -1,0 +1,129 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+[settings-r2e] booted true
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] first attempt 1 open? false
+[settings-r2e] click Main Menu -> Main Menu
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] first attempt 2 open? false
+[settings-r2e] click Main Menu -> ←Backreturn to main menu
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] first attempt 3 open? false
+[settings-r2e] click Main Menu -> Main Menu
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] first attempt 4 open? true
+[settings-r2e] click Video -> Video
+[settings-r2e] click View -> View
+[settings-r2e] slider before Field of view { x: 479.421875, y: 96.90625, w: 113.265625, h: 7, val: '56' }
+[settings-r2e] slider after Field of view 36
+[settings-r2e] click Audio -> Audio
+[settings-r2e] slider before Master volume { x: 527.421875, y: 95.40625, w: 113.265625, h: 7, val: '1' }
+[settings-r2e] slider after Master volume 0.3
+[settings-r2e] click Profile -> Profile
+[settings-r2e] click Realism -> Realism
+[settings-r2e] slider before ABS { x: 817.59375, y: 215.921875, w: 90, h: 7, val: '1' }
+[settings-r2e] slider after ABS 0
+[settings-r2e] BEFORE-LS {"assists":{"abs":false,"tc":true,"absMode":"off","tcMode":"factory","autoGear":false,"autoClutch":true,"autoBlip":true,"idealLine":false,"stability":0.5,"damage":0.5,"fuelConsumption":true,"tyreWear":1,"tyreBlankets":true,"slipstream":1,"penalties":true,"preset":"custom","damageMultiplier":1,"fuelMultiplier":1,"tyreWearMultiplier":1},"camera":"chase","fov":36,"volume":0.3,"musicVolume":0.5,"engineVolume":1,"sfxVolume":0.8,"ambientVolume":0.5,"surfacesVolume":0.9,"opponentsVolume":0.8,"uiVolume":0.7,"tyreSkidOnset":133,"muted":false,"shadows":true,"photoFov":null,"photoRoll":0,"photoGrid":false,"photoLetterbox":false,"photoCaptureScale":1,"photoFlySpeed":14,"video":{"resolution":"native","renderingMode":"single","fullscreen":true,"vsync":false,"framerateLimit":0,"anisotropic":8,"msaa":2,"worldDetail":"medium","shadowResolution":"ultra","smoke":"medium","smokeInMirrors":false,"postProcessing":true,"effectPreset":"default","overallQuality":"high","glareQuality":"high","dofQuality":"off","saturation":100,"motionBlur":0,"crepuscularRays":true,"heatShimmering":false,"fxaa":false,"mirrorResolution":"256x1024","highQualityMirror":true,"reflectionResolution":512,"renderingFrequency":6,"renderingDistance":500,"glanceSpeed":0.5,"gForceLateral":1.4,"gForceVertical":1.4,"gForceLongitudinal":1.4,"cameraShake":1,"appOverlapping":false,"timeGap":true,"lockHorizon":false,"hideArms":false,"lockVirtualWheel":false,"hideVirtualWheel":false,"virtualWheelLimit":270,"refreshRateHz":0,"fixResolutionAutomatically":false,"renderScale":100,"shadows":true,"maxFrameLatency":0,"mipLodBias":0,"skidmarks":"high","skidmarkLifetime":240,"exposure":100,"virtualMirror":false,"tripleScreenWidth":60,"tripleBezel":1,"tripleSideAngle":45,"tripleDistance":60,"skyboxReflection":150,"carReflections":true,"mirrorFov":60},"profile":{"name":"CosmicR2","nationality":"","team":""},"general":{"language":"en","ignoreDisplayScaling":false,"showDriverNames":true,"uiModules":{"standings":true,"relative":true,"tyres":true,"damage":true,"pedals":true,"session":true,"gears":true,"inputs":true}},"minimap":{"size":1,"opacity":1,"rotationMode":"north","sectorColors":true},"input":{"method":"keyboard","steerRate":1,"steerSensitivity":1,"steerExpo":0.6,"gamepadDeadzone":0.12,"rumble":1,"mouseSteering":false,"mouseSpeed":0.1,"steerDeadzone":0,"throttleDeadzone":0,"brakeDeadzone":0,"triggerDeadzone":0.05,"triggerSaturation":0.98,"speedSensitivity":0,"steerFilter":0,"brakeGamma":1,"throttleGamma":1,"pedalRate":1,"oppositeLockSpeed":2.5,"steerReturnRate":1.8,"wheelRotation":900,"ffbGain":100,"ffbFilter":0,"ffbDamper":100,"ffbMinForce":0,"ffbKerb":0,"ffbRoad":0,"ffbSlip":0,"ffbAbs":0,"ffbInvert":false,"ffbEnhancedUndersteer":false,"ffbHalfRate":false,"combineKeyboard":true,"mousePedals":false},"quality":"low","timeOfDay":"noon","weather":"clear","units":"kmh","showHud":true,"bindings":{"throttle":"KeyW","brake":"KeyS","left":"KeyA","right":"KeyD","handbrake":"Space","gearUp":"KeyE","gearDown":"KeyQ","clutch":"ShiftLeft","lookBack":"KeyB","pause":"Escape","camera":"KeyC","reset":"KeyR","photo":"F8","lookLeft":"ArrowLeft","lookRight":"ArrowRight","headlights":"KeyL","horn":"KeyH","gear1":"Digit1","gear2":"Digit2","gear3":"Digit3","gear4":"Digit4","gear5":"Digit5","gear6":"Digit6","gear7":"Digit7","reverse":"Digit0","pitLimiter":"KeyP","kers":"KeyK","drs":"KeyJ","brakeBalanceFront":"BracketLeft","brakeBalanceRear":"BracketRight","turboUp":"Equal","turboDown":"Minus","absUp":"Semicolon","absDown":"Quote","tcUp":"Comma","tcDown":"Period","engineBrakeUp":"Slash","engineBrakeDown":"Backslash","mgukRecoveryUp":"Numpad7","mgukRecoveryDown":"Numpad4","mgukDeliveryUp":"Numpad8","mgukDeliveryDown":"Numpad5","mguhUp":"Numpad9","mguhDown":"Numpad6"},"lastConfig":{"mode":"race","carId":null,"trackId":null,"color":null,"opponents":11,"laps":5,"timeOfDay":"noon","weather":"clear","timeClock":14,"weatherPreset":"midClear","startPos":"last","aiStrength":90,"aiVariation":5,"aiAggression":50,"aiAggressionVariation":10,"startRule":"driveThrough","windKmh":16,"windDirDeg":225,"gridType":"sameCar","penalties":"casual","qualiMinutes":10,"gripPreset":"fast","ambientC":22}}
+[settings-r2e] BEFORE {"fov":{"before":"56","after":"36"},"vol":{"before":"1","after":"0.3"},"abs":{"before":"1","after":"0"},"fovS":36,"volS":0.3,"assists":{"abs":false,"tc":true,"absMode":"off","tcMode":"factory","autoGear":false,"autoClutch":true,"autoBlip":true,"idealLine":false,"stability":0.5,"damage":0.5,"fuelConsumption":true,"tyreWear":1,"tyreBlankets":true,"slipstream":1,"penalties":true,"preset":"custom","damageMultiplier":1,"fuelMultiplier":1,"tyreWearMultiplier":1},"profile":{"name":"CosmicR2","nationality":"","team":""}}
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] after-reload attempt 1 open? false
+[settings-r2e] click Main Menu -> Main Menu
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] after-reload attempt 2 open? false
+[settings-r2e] click Main Menu -> ←Backreturn to main menu
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] after-reload attempt 3 open? false
+[settings-r2e] click Main Menu -> Main Menu
+[settings-r2e] click Settings -> SettingsAssists, camera, controls
+[settings-r2e] after-reload attempt 4 open? true
+[settings-r2e] click View -> View
+[settings-r2e] SHOT FAIL 26-video-view-after-reload.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if need
+[settings-r2e] click Profile -> Profile
+[settings-r2e] click Audio -> Audio
+[settings-r2e] PERSIST {
+ "lsEqual": true,
+ "settingsEqual": true,
+ "fov": {
+  "changedTo": "36",
+  "settingsAfter": 36,
+  "uiAfter": "36"
+ },
+ "volume": {
+  "changedTo": "0.3",
+  "settingsAfter": 0.3,
+  "uiAfter": "0.3"
+ },
+ "profile": {
+  "typed": "CosmicR2",
+  "settingsAfter": {
+   "name": "CosmicR2",
+   "nationality": "",
+   "team": ""
+  },
+  "uiAfter": "CosmicR2"
+ },
+ "assistsAfter": {
+  "abs": false,
+  "tc": true,
+  "absMode": "off",
+  "tcMode": "factory",
+  "autoGear": false,
+  "autoClutch": true,
+  "autoBlip": true,
+  "idealLine": false,
+  "stability": 0.5,
+  "damage": 0.5,
+  "fuelConsumption": true,
+  "tyreWear": 1,
+  "tyreBlankets": true,
+  "slipstream": 1,
+  "penalties": true,
+  "preset": "custom",
+  "damageMultiplier": 1,
+  "fuelMultiplier": 1,
+  "tyreWearMultiplier": 1
+ }
+}
+[settings-r2e] click Audio -> Audio
+[settings-r2e] SHOT FAIL 21-audio.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if need
+[settings-r2e] audio {"panel":[442,22,704,619],"scrollH":619,"clientH":619,"rows":10,"selectBg":null,"checkBg":"rgb(192, 0, 0)","sliderW":113,"text":"Audio | 0.3 | Master volume | Mute | Persisted in settings.muted (game.js M key toggles the same value in session) | 0.8 | Tyres | 133% | Tyre skid volume onset | 1 | Engine | 0.9 | Surfaces | 0.5 | Wind | 0.8 | Opponents | 0.5 | UI music and video cutscenes | 0.7 | UI Sounds | Mute silences every bus without touching the volume sliders (M toggles it in session; opening Options re-applies this row)."}
+[settings-r2e] click Controls -> Controls
+[settings-r2e] SHOT FAIL 22-controls-main.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if need
+[settings-r2e] controls-main {"panel":[442,22,704,619],"scrollH":668,"clientH":619,"rows":83,"selectBg":null,"checkBg":"rgb(192, 0, 0)","sliderW":0,"text":"input method | wheel / custom | xbox 360 gamepad | keyboard / mouse | Main Controls | Shifters | Secondary | Advanced | Fixed Keys | W | Throttle | S | Brake | A | Steer Left | D | Steer Right | E | Gear Up | Q | Gear Down | L Shift | Clutch | Space | Handbrake | ← | Look Left | → | Look Right | B | Look Back | L | Headlights | H | Horn | C | Change Camera | R | Reset Car | Esc | Pause | F8 | Photo Mode | Reset Bindings | Defaults | Click a slot, then press the new key — Esc cancels. If the key is already used elsewhere, the two bindings swap. Gamepad and touch controls are always active."}
+[settings-r2e] click Shifters -> Shifters
+[settings-r2e] controls-shifters {"error":"ProtocolError: Runtime.callFunctionOn timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a hi"}
+[settings-r2e] click Secondary -> Secondary
+[settings-r2e] controls-secondary {"panel":[442,22,704,619],"scrollH":719,"clientH":619,"rows":83,"selectBg":null,"checkBg":"rgb(192, 0, 0)","sliderW":0,"text":"input method | wheel / custom | xbox 360 gamepad | keyboard / mouse | Main Controls | Shifters | Secondary | Advanced | Fixed Keys | P | Pit Limiter | K | KERS activation | J | DRS activation | [ | Brake Balance Front | ] | Brake Balance Rear | = | Turbo Pressure + | - | Turbo Pressure − | ; | ABS Level + | ' | ABS Level − | , | Traction Control Level + | . | Traction Control Level − | / | Engine Brake Level + | \\ | Engine Brake Level − | Num 7 | MGU-K Recovery Level + | Num 4 | MGU-K Recovery Level − | Num 8 | MGU-K Delivery Mode + | Num 5 | MGU-K Delivery Mode − | Num 9 | MGU-H Mode + | Num 6 | MGU-H Mode − | Reset Bindings | Defaults | Click a slot, then press the new key — Esc cancels. If the key is already used elsewhere, the two bindings swap. Gamepad and touch controls are always active."}
+[settings-r2e] click Advanced -> Advanced
+[settings-r2e] controls-advanced {"panel":[442,22,704,619],"scrollH":901,"clientH":619,"rows":83,"selectBg":null,"checkBg":"rgb(192, 0, 0)","sliderW":90,"text":"input method | wheel / custom | xbox 360 gamepad | keyboard / mouse | Main Controls | Shifters | Secondary | Advanced | Fixed Keys | 1x | Keyboard steering speed | 2.5x | Opposite lock speed | 1.8x | Steering return rate | 1x | Steering sensitivity | 0.6 | Steering gamma | 0% | Steering filter | 0% | Speed sensitivity | 0% | Steering deadzone | 12% | Gamepad steering deadzone | 0% | Throttle deadzone | 0% | Brake deadzone | 5% | Trigger deadzone | 98% | Trigger saturation | 1.00 | Brake gamma | 1.00 | Throttle gamma | 1x | Pedal rate | 900° | Wheel rotation | 1 | Rumble intensity | Mouse steering | 0.1 | Mouse speed | Mouse accelerator/brake | ✓ | Combine with keyboard input | 100% | FFB gain | 0% | FFB filter | 100% | FFB damper | 0% | Minimum force | 0% | Kerb effects | 0% | Road effects | 0% | Slip effects | 0% | ABS effects | Force Feedback: invert | Enhanced understeer effect | Half FFB update rate | Reset Bindings | Defaults | Click a slot, then press the new key — Esc cancels. If the key is already used elsewhere, the two bindings swap. Gamepad and touch controls are always ac"}
+[settings-r2e] click Profile -> Profile
+[settings-r2e] SHOT FAIL 23-profile.png ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher timeout if need
+[settings-r2e] profile {"panel":[442,22,704,619],"scrollH":619,"clientH":619,"rows":3,"selectBg":"rgb(192, 0, 0)","checkBg":null,"sliderW":null,"text":"Profile | Driver name | — | Hong Kong | China | United Kingdom | Germany | Italy | France | Spain | Japan | Australia | United States | Canada | Netherlands | Brazil | Finland | Nationality | Team"}
+[settings-r2e] click Realism -> Realism
+[settings-r2e] SHOT FAIL 24-assists-realism.png TargetCloseError: Protocol error (Page.captureScreenshot): Target closed
+[settings-r2e] assists {"error":"Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'."}
+[settings-r2e] click eval fail General Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'.
+[settings-r2e] CLICK MISS .ac-set-subtab General
+[settings-r2e] SHOT FAIL 25-general.png TargetCloseError: Protocol error (Page.captureScreenshot): Session closed. Most likely the page has been closed.
+[settings-r2e] general {"error":"Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'."}
+[settings-r2e] click eval fail Video Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'.
+[settings-r2e] CLICK MISS .ac-set-subtab Video
+[settings-r2e] click eval fail Effects Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'.
+[settings-r2e] CLICK MISS .ac-set-toptabs button Effects
+[settings-r2e] video-effects {"error":"Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'."}
+[settings-r2e] click eval fail View Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'.
+[settings-r2e] CLICK MISS .ac-set-toptabs button View
+[settings-r2e] video-view {"error":"Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'."}
+[settings-r2e] click eval fail Reflections Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'.
+[settings-r2e] CLICK MISS .ac-set-toptabs button Reflections
+[settings-r2e] video-reflections {"error":"Error: Attempted to use detached Frame '9E1FD5F13CD5C53FDD1DE29058EA2A47'."}
+file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:69
+            return Promise.reject(new TargetCloseError(`Protocol error (${method}): Session closed. Most likely the ${this.#targetType} has been closed.`));
+                                  ^
+
+TargetCloseError: Protocol error (Input.dispatchKeyEvent): Session closed. Most likely the page has been closed.
+    at CdpCDPSession.send (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/CdpSession.js:69:35)
+    at CdpKeyboard.down (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Input.js:34:28)
+    at CdpKeyboard.press (file:///home/hatch/workspace/web-ac/qa-tools/node_modules/puppeteer-core/lib/puppeteer/cdp/Input.js:150:20)
+    at file:///home/hatch/workspace/web-ac/qa/round2/verify/settings/drive5.mjs:186:23
+
+Node.js v24.22.1

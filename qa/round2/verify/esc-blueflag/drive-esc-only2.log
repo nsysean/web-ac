@@ -1,1 +1,16 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+select poll 0 {"state":"menu","btn":null}
+select poll 1 {"state":"menu","btn":null}
+select poll 2 {"state":"menu","btn":null}
+select poll 3 {"state":"menu","btn":null}
+select poll 4 {"state":"menu","btn":null}
+element-click fallback
+select poll 5 {"state":"select","btn":{"x":479.796875,"y":301.1875}}
+showroom open (DOM): {"hidden":false,"crumb":"Showroom / Standard showroom"}
+after ONE real Escape (DOM): {"state":"select","showroomHidden":true,"heroCanvasBack":true,"selectVisible":true}
+shot attempt 1 FAIL ProtocolError: Page.captureScreenshot timed out. Increase the 'protocolTimeout' setting in launch/co
+shot ok after-esc.png: true
+errors none
+closed, lock released
+EXIT:0

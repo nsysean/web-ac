@@ -1,0 +1,8 @@
+[harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+select poll 0 {"state":"menu","btn":null}
+select poll 1 {"state":"menu","btn":null}
+select poll 2 {"state":"menu","btn":null}
+select poll 3 {"state":"menu","btn":null}
+select poll 4 {"state":"menu","btn":null}
+element-click fallback

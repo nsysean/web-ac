@@ -46,12 +46,27 @@ try {
     selectVisible: !!document.querySelector('.sel-root')?.getClientRects().length,
   }))));
   await sleep(3000); // hero re-render settle before capture
+  // Prior captures returned a stale menu frame while DOM said state=select
+  // (SwiftShader compositor wedge on hero canvas). Try fromSurface:false
+  // first, then normal; probe DOM after each to prove state at capture.
+  const probeState = async (tag) => console.log(tag, JSON.stringify(await s.page.evaluate(() => ({
+    state: window.__webac?.state,
+    showroomHidden: document.querySelector('.sel-showroom')?.hidden,
+    selectVisible: !!document.querySelector('.sel-root')?.getClientRects().length,
+    heroName: document.querySelector('.sel-hero-name')?.textContent.trim(),
+  }))));
+  try {
+    await s.page.screenshot({ path: `${OUT}/after-esc-surface.png`, fromSurface: false });
+    console.log('shot ok after-esc-surface.png (fromSurface:false)');
+  } catch (e) { console.log('surface shot FAIL', String(e).slice(0, 100)); }
+  await probeState('DOM after surface shot:');
   let shotOk = false;
   for (let i = 0; i < 3 && !shotOk; i++) {
     try { await shot(s.page, `${OUT}/after-esc.png`); shotOk = true; }
     catch (e) { console.log('shot attempt', i + 1, 'FAIL', String(e).slice(0, 100)); await sleep(3000); }
   }
   console.log('shot ok after-esc.png:', shotOk);
+  await probeState('DOM after normal shot:');
   console.log('errors', s.errors.length ? s.errors : 'none');
 } finally { await s.close(); }
 console.log('closed, lock released');
