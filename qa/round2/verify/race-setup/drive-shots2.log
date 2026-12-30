@@ -1,0 +1,18 @@
+booted true
+Main Menu Main Menu
+Drive DriveChoose a session type
+Quick Race Quick Race
+GO GO
+hasPanel true
+03-setup-mid.png { scrollTop: 301, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED qa/round2/verify/race-setup/03-setup-mid.png Page.captureScreenshot timed out. Increase the 'protocolTime
+04-setup-bottom.png { scrollTop: 601, scrollHeight: 1107, clientHeight: 506 }
+shot FAILED qa/round2/verify/race-setup/04-setup-bottom.png Page.captureScreenshot timed out. Increase the 'protocolTime
+Go! Go!
+poll 0 loading countdown 12
+poll 1 countdown countdown 12
+shot FAILED qa/round2/verify/race-setup/07-grid.png Page.captureScreenshot timed out. Increase the 'protocolTime
+errors []
+warnings []
+closed, lock released
+EXIT:0

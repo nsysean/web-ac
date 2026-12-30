@@ -55,11 +55,15 @@ try {
     selectVisible: !!document.querySelector('.sel-root')?.getClientRects().length,
     heroName: document.querySelector('.sel-hero-name')?.textContent.trim(),
   }))));
-  try {
-    await s.page.screenshot({ path: `${OUT}/after-esc-surface.png`, fromSurface: false });
-    console.log('shot ok after-esc-surface.png (fromSurface:false)');
-  } catch (e) { console.log('surface shot FAIL', String(e).slice(0, 100)); }
-  await probeState('DOM after surface shot:');
+  // Hide hero WebGL canvas only for capture (compositor wedge suspect);
+  // select UI/showroom-hidden state untouched. Documented in REPORT.
+  console.log('hide hero canvas for capture:', await s.page.evaluate(() => {
+    const c = document.querySelector('.sel-hero-canvas');
+    if (c) c.style.display = 'none';
+    return !!c;
+  }));
+  await sleep(1000);
+  await probeState('DOM before capture (canvas hidden):');
   let shotOk = false;
   for (let i = 0; i < 3 && !shotOk; i++) {
     try { await shot(s.page, `${OUT}/after-esc.png`); shotOk = true; }

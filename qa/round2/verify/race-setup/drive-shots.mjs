@@ -1,6 +1,7 @@
 // Lean shots-only pass: panel mid/bottom clips + grid (config already
 // verified in drive6.log; captureScreenshot timed out under swarm load).
 import { launchGame, sleep, gameState } from '../../../reviewers/harness.mjs';
+import { writeFile } from 'node:fs/promises';
 const dir = 'qa/round2/verify/race-setup';
 async function clickText(page, text) {
   const box = await page.evaluate((t) => {
@@ -18,10 +19,17 @@ async function clickText(page, text) {
   return box.label;
 }
 async function shot(page, path, clip = null) {
+  // CDP fromSurface:false + jpeg: puppeteer screenshot (fromSurface) times
+  // out on this SwiftShader page after the first capture (drive5/6).
   try {
-    await page.screenshot(clip ? { path, clip } : { path });
-    console.log('shot', path); return true;
-  } catch (e) { console.log('shot FAILED', path, String(e.message).slice(0, 60)); return false; }
+    const cdp = await page.createCDPSession();
+    const { data } = await cdp.send('Page.captureScreenshot', {
+      format: 'jpeg', quality: 72, fromSurface: false,
+      ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
+    });
+    await writeFile(path.replace(/\.png$/, '.jpg'), Buffer.from(data, 'base64'));
+    console.log('shot(cdp)', path.replace(/\.png$/, '.jpg')); return true;
+  } catch (e) { console.log('shot FAILED(cdp)', path, String(e.message).slice(0, 80)); return false; }
 }
 const clip = { x: 850, y: 0, width: 430, height: 720 };
 const s = await launchGame();
