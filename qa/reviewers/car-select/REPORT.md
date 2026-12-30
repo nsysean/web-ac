@@ -122,3 +122,13 @@ with a huge black interior box — assets/models has only ferrari.glb and
 carMesh uses it for every closed-body car (Sean GLB baseline / rev10
 carMesh+cockpit scope). Select-side stage, framing and chrome are correct;
 per-car body identity is not.
+- Esc final check (drive-esc.mjs, dispatched KeyboardEvent, no screenshots)
+  queued 84m in flock and was killed by runtime restart before acquiring;
+  Esc close therefore remains NOT live-verified (handler is the same
+  onKeydown path as L, which verified; closeShowroom is the Confirm path).
+  Re-run drive-esc.mjs when lock is free to close this out.
+Verdict round2: select hero/list/filter/kv/tags/swatches and showroom
+open/env(5)/L verified by screenshot+DOM on merged tree; Esc unverified
+(queue), env/lights screenshots timed out (DOM verified), per-car body
+identity wrong due single ferrari.glb (rev10/Sean), combined-layout hero
+width and 4-swatch strip remain deliberate/data deviations vs CM modal.
