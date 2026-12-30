@@ -320,7 +320,11 @@ export function buildCockpit(carDef, colorHex) {
 
   const eye = COCKPIT_EYES[cls];
   const driverX = eye.x;
-  const wheelY = isFormula ? 0.84 : isClassic ? 0.90 : isGT3 ? 0.88 : 0.95;
+  // Wheel centres lowered ~0.08-0.10 m (round2 T3-A1): iter7 centres read
+  // y~58-66%screen vs recon wheel boxes centred 71-77% (road 74, GT3 77,
+  // formula 75, classic 71, drift 73); ~0.09 m at the eye distance is
+  // ~8-10 screen points. Column/shroud/stalks derive from wheelY below.
+  const wheelY = isFormula ? 0.75 : isClassic ? 0.82 : isGT3 ? 0.80 : 0.85;
   const group = new THREE.Group();          // car-space authoring group
   group.name = 'cockpitCarSpace';
   group.position.set(-eye.x, -eye.y, -eye.z);
@@ -473,14 +477,17 @@ export function buildCockpit(carDef, colorHex) {
 
   // ============================================================== dashboard
   // Display geometry per class (also drives binnacle / bezel size).
-  const disp = isGT3 ? { w: 0.44, h: 0.24, x: driverX, y: 0.94, z: -0.72 } // recon TFT 38,52,24,17: was ~14x15%screen, now ~19x19%
+  // Cluster/LCD centres dropped with the wheel (T3-A1) toward recon box
+  // centres: GT3 TFT 60.5%screen, road cluster 62, drift 60. Classic tach
+  // already projects ~57.5 (recon panel centre 58) — left alone.
+  const disp = isGT3 ? { w: 0.44, h: 0.24, x: driverX, y: 0.92, z: -0.72 } // recon TFT 38,52,24,17: was ~14x15%screen, now ~19x19%
     // In-wheel LCD: recon 43,60,14,13%screen. Iter7 read ~9% wide inside a
     // ~20%-wide wheel; 0.168x0.110 (+bezel) fills the plate between the
     // button columns, nudged up/flush (z 0.040 floated proud of buttons).
     : isFormula ? { w: 0.168, h: 0.110, x: 0, y: 0.008, z: 0.034 }
     : isClassic ? { w: 0.20, h: 0.09, x: 0.44, y: 0.79, z: -0.84 }
-    : isDrift ? { w: 0.26, h: 0.16, x: -0.18, y: 0.95, z: -0.85 }
-    : { w: 0.31, h: 0.18, x: driverX, y: 0.99, z: -0.85 };
+    : isDrift ? { w: 0.26, h: 0.16, x: -0.18, y: 0.90, z: -0.85 }
+    : { w: 0.31, h: 0.18, x: driverX, y: 0.93, z: -0.85 };
 
   const needles = { rpm: null, speed: null, aux: null };
 
@@ -721,7 +728,9 @@ export function buildCockpit(carDef, colorHex) {
     box(group, 1.54, 0.32, 0.32, M.dash, 0, 0.84, -0.94);
     box(group, 1.56, 0.10, 0.44, M.dashTop, 0, 0.985, -0.93, -0.08, 0, 0);
     box(group, 1.50, 0.32, 0.18, M.trim, 0, 0.62, -0.95);
-    box(group, 1.46, 0.035, 0.02, isDrift ? M.carbon : M.accent, 0, 0.905, -0.775);
+    // Trim strip sits between the lowered cluster rows (main dials y0.93,
+    // aux y~0.79) so it no longer paints across the dial faces (T3-A1).
+    box(group, 1.46, 0.035, 0.02, isDrift ? M.carbon : M.accent, 0, 0.84, -0.775);
     for (const s of [-1, 1]) {
       box(group, 0.16, 0.34, 0.36, M.dash, s * 0.72, 0.82, -0.90, 0, -s * 0.35, 0);
     }
@@ -750,18 +759,18 @@ export function buildCockpit(carDef, colorHex) {
       }
     }
     if (isRoad) { // twin analogue cluster flanking the centre LCD
-      needles.speed = buildDial(group, -0.545, 0.99, -0.845, 0.078, M.dialDark, 13,
+      needles.speed = buildDial(group, -0.545, 0.93, -0.845, 0.078, M.dialDark, 13,
         { kind: 'speed' });
-      needles.rpm = buildDial(group, -0.175, 0.99, -0.845, 0.078, M.dialDark, 13,
+      needles.rpm = buildDial(group, -0.175, 0.93, -0.845, 0.078, M.dialDark, 13,
         { kind: 'rpm' });
-      needles.aux = buildDial(group, -0.545, 0.845, -0.845, 0.034, M.dialDark, 7,
+      needles.aux = buildDial(group, -0.545, 0.785, -0.845, 0.034, M.dialDark, 7,
         { label: 'FUEL', lo: 'E', hi: 'F', red: 'low' });
-      buildDial(group, -0.175, 0.845, -0.845, 0.034, M.dialDark, 7,
+      buildDial(group, -0.175, 0.785, -0.845, 0.034, M.dialDark, 7,
         { label: 'TEMP', lo: 'C', hi: 'H', red: 'high' });
     } else { // drift: dominant tach, speedo deleted on pro cars
-      needles.rpm = buildDial(group, -0.52, 0.99, -0.845, 0.088, M.dialDark, 14,
+      needles.rpm = buildDial(group, -0.52, 0.93, -0.845, 0.088, M.dialDark, 14,
         { kind: 'rpm' });
-      needles.speed = buildDial(group, -0.52, 0.835, -0.845, 0.040, M.dialDark, 9,
+      needles.speed = buildDial(group, -0.52, 0.79, -0.845, 0.040, M.dialDark, 9,
         { kind: 'speed' });
     }
     for (let i = 0; i < 3; i++) {
@@ -990,13 +999,14 @@ export function buildCockpit(carDef, colorHex) {
   // ============================================================ steering wheel
   // Column + shroud + stalks (static), then a tilted mount whose child is
   // the returned spin group: steeringWheel.rotation.z steers the rim.
-  bar(group, driverX, wheelY - 0.08, -0.88, driverX, wheelY - 0.005, -0.58, 0.032, M.trim, 12);
-  box(group, 0.13, 0.11, 0.24, M.plastic, driverX, wheelY - 0.045, -0.72, -0.22, 0, 0);
+  // Column/shroud reach the mount (GT3 mount sits closer, z-0.46).
+  bar(group, driverX, wheelY - 0.08, -0.88, driverX, wheelY - 0.005, isGT3 ? -0.50 : -0.58, 0.032, M.trim, 12);
+  box(group, 0.13, 0.11, 0.24, M.plastic, driverX, wheelY - 0.045, isGT3 ? -0.64 : -0.72, -0.22, 0, 0);
   if (isRoad || isDrift) {
-    bar(group, -0.41, 0.92, -0.66, -0.53, 0.95, -0.63, 0.009, M.trim, 8); // indicator stalk
-    ball(group, 0.016, M.trim, -0.545, 0.952, -0.628);
-    bar(group, -0.31, 0.92, -0.66, -0.20, 0.90, -0.63, 0.009, M.trim, 8); // wiper stalk
-    ball(group, 0.016, M.trim, -0.19, 0.898, -0.628);
+    bar(group, -0.41, wheelY - 0.03, -0.66, -0.53, wheelY, -0.63, 0.009, M.trim, 8); // indicator stalk
+    ball(group, 0.016, M.trim, -0.545, wheelY + 0.002, -0.628);
+    bar(group, -0.31, wheelY - 0.03, -0.66, -0.20, wheelY - 0.05, -0.63, 0.009, M.trim, 8); // wiper stalk
+    ball(group, 0.016, M.trim, -0.19, wheelY - 0.052, -0.628);
   }
 
   const wheelMount = new THREE.Group();
