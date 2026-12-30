@@ -4,3 +4,5 @@ booted true
 after V View: Grid · 3 ▾
 after V x3 (back to 2) View: Grid · 2 ▾
 after Enter on Spa, selected= spa-francorchamps state {"booted":true,"state":"select","phase":null,"entries":0,"player":null,"config":null}
+errors none
+closed

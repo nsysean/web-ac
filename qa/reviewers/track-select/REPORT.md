@@ -55,3 +55,47 @@ harness allows) and finalise. Remaining known deviations: track picker is a
 2-col column inside shared Quick Drive screen, not CM-Linux full-viewport
 5-col (audit P0 #1 — needs surface split coordinated with rev2/4); only
 3 layouts shipped vs AC 45; Spa width 12 m (rev12 real) vs AC metadata 15 m.
+
+### Round 2 (merged 232adf7 → iter2/3/4/5, 03:40–09:32 HKT)
+Queue starvation dominated: ~10 flock/RAM-gate attempts timed out or were
+SIGTERM'd; 3 sessions that got the lock died on screenshot protocol timeout /
+target-closed under RAM saturation (safeShot retry added to drive.mjs;
+drive-lite.mjs = 2-shot short session). Iterations completed on merged tree:
+
+- Iter2 (iter2.png VIEWED): prior fixes verified — grid no longer crushed,
+  header 2 rows, cards 151×143 2-col, Monza selected 3px rgb(248,49,80)
+  #F83150 + glow on #1B1B20 radius 15, chip 48×48, Brands "2 layouts" badge,
+  meta UK·1929 / Italy·5793 / Belgium·7004 m (no separator). Real clicks:
+  Spa card → detail Spa/Francorchamps/7004 m/24 pits ✓, search "brands" → 1
+  card ✓, Sort → Length ↓ Spa/Monza/Brands ✓. Bugs seen: names truncated
+  ("Brands Hatch…", "Spa-Francorc…"), Spa meta below grid fold, Monza outline
+  chip tall/narrow (rev11 geometry heads NW; real map pit straight bottom),
+  red start dot barely visible.
+  Fixes: header/detail compaction (detail max-height 37%, stat 20px, card
+  padding 10, preview 2.15:1, badge 11px), dot r 4.5→6.5, trackSvg numeric
+  rotation + Monza outlineOrient -35 (chip now 2094×1504 wide, start at
+  bottom edge), sort persisted (webac.trackSort, button + X), stale
+  "2px #FF2E4D" comment corrected — deep recon §4/FIDELITY: 3px@1080
+  (2px source) #F83150 is exact; wave-1 #FF2E4D was approximate.
+- Iter3 (iter3.png VIEWED): Monza chip wide, pit straight bottom, red dot
+  visible; all 3 cards + metas fully visible (130px cards). Names still
+  truncated (scroll 128/137 > client 125). BUG: click Spa then Enter LAUNCHED
+  race (state loading) — click didn't focus card, Enter fell through to
+  start(). V key cycles 2→3→1→2 ✓.
+  Fix: track-card click selectTrack({focus:true}); name 14.5→13.5px.
+- Iter4: Enter still launched + console `CSS.escape is not a function` —
+  bare `CSS` in select.js is the stylesheet string shadowing window.CSS, so
+  selectTrack focus path always threw. Fix: find card by dataset loop.
+  Name 13.5→13px. NOTE for rev2: identical CSS.escape bug at select.js:1058
+  (carList focus) — not edited, outside track claim.
+- Iter5 (iter5.png + iter5-spa-selected.png VIEWED): all names fit
+  (scroll=client=125), Monza selected red border/glow, Spa click+Enter =
+  Pick (selected spa-francorchamps, state stays "select", detail/summary/
+  opponents-cap 23 update), V cycle ✓, zero console errors. Tests 51/51.
+
+Remaining known deviations (unchanged): 2-col column inside shared Quick
+Drive screen, not CM-Linux full-viewport 5-col 359×277 cards (needs surface
+split with rev2/4); 3 layouts vs AC 45; Spa width 12 m (real) vs AC
+metadata 15 m; preview art procedural, not photos; empty-search clear button
++ Brands-selected shot not captured (browser died in iter2/3 full drives;
+clear-search code path present, unverified live).
