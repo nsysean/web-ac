@@ -2982,6 +2982,7 @@ export class Game {
         return { index, name, isPlayer, carDef, color, mesh, vehicle: { state } };
       });
       this._refreshEntryCaches();
+      this._syncCockpitVisibility();
       this.cameraRig?.setCarClass?.(this.player.carDef.class);
       this.cameraRig?.reset?.(this.playerState);
       this.replayRecorder = null;
@@ -3154,10 +3155,18 @@ export class Game {
 
   // ---------------------------------------------------------------- camera
 
+  _syncCockpitVisibility() {
+    const showCockpit = this.cameraMode === 'cockpit';
+    for (const e of this.entries) {
+      e.mesh?.userData?.setCockpitVisible?.(Boolean(e.isPlayer && showCockpit));
+    }
+  }
+
   setCamera(mode) {
     if (!CAMERA_MODES.includes(mode)) return this.cameraMode;
     const previous = this.cameraMode;
     this.cameraMode = mode;
+    this._syncCockpitVisibility();
     callFirst(this.cameraRig, ['setMode'], [mode]);
     this._emit('cameraChange', { mode, previous });
     return mode;
@@ -3499,6 +3508,7 @@ export class Game {
 
     const states = this._states;
     for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt, e.isPlayer ? this.settings.video : undefined);
+    this._syncCockpitVisibility();
     this._updateGhostMesh();
 
     if (this.skidmarks && !this._disabled.has('skidmarks')) {

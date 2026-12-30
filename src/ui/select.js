@@ -222,6 +222,12 @@ const classLabel = (c) => {
   return CLASS_LABEL[cls]
     || (/^[a-z]+\d/.test(cls) ? cls.toUpperCase() : titleCase(cls));
 };
+// Class filter pills: the five shipped roster classes lead in this order;
+// any future class in the data is appended alphabetically so the pills never
+// hide a runnable group. Counts are computed live on every render.
+const CLASS_FILTER_ORDER = ['road', 'gt3', 'formula', 'classic', 'drift'];
+const classFilterLabel = (id) => (id === 'all' ? 'All'
+  : CLASS_LABEL[id] || (/^[a-z]+\d/.test(id) ? id.toUpperCase() : titleCase(id)));
 const carCountry = (c) => c?.country || BRAND_COUNTRY[c?.brand] || '';
 const PACK_BY_ID = { 'abarth-500-assetto-corse': 'Dream Pack 3', 'ferrari-sf15-t': 'Red Pack' };
 const packOf = (c) => c?.pack || (typeof c?.dlc === 'string' ? c.dlc : '')
@@ -320,6 +326,169 @@ export function unmount() {
 }
 
 // ---------------------------------------------------------------------------
+// Showroom studio helpers — procedural softbox environment + satin turntable
+// ---------------------------------------------------------------------------
+
+/** Soft-edged white softbox card (alpha falloff), tinted HDR by material color. */
+function makeSoftboxTexture() {
+  if (typeof document === 'undefined') return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.clearRect(0, 0, 128, 128);
+    const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.52, 'rgba(255,255,255,.96)');
+    grad.addColorStop(0.8, 'rgba(255,255,255,.5)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  } catch { return null; }
+}
+
+/** Dark satin studio disc: radial pool + subtle concentric rings, alpha rim. */
+function makeTurntableTexture(maxAniso = 1) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const mid = size / 2;
+    g.clearRect(0, 0, size, size);
+    const base = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
+    base.addColorStop(0, 'rgba(34,40,52,0.98)');
+    base.addColorStop(0.30, 'rgba(22,27,36,0.96)');
+    base.addColorStop(0.60, 'rgba(12,15,21,0.92)');
+    base.addColorStop(0.82, 'rgba(6,8,12,0.74)');
+    base.addColorStop(0.93, 'rgba(3,5,8,0.3)');
+    base.addColorStop(1, 'rgba(3,5,8,0)');
+    g.fillStyle = base;
+    g.fillRect(0, 0, size, size);
+    // Subtle concentric machining rings catch specular sheen while orbiting.
+    for (let i = 1; i <= 22; i++) {
+      const r = (i / 22) * (mid * 0.9);
+      g.beginPath();
+      g.arc(mid, mid, r, 0, Math.PI * 2);
+      g.lineWidth = i % 4 === 0 ? 1.4 : 0.8;
+      g.strokeStyle = i % 2
+        ? `rgba(214,228,248,${(0.028 + (i % 4) * 0.009).toFixed(3)})`
+        : 'rgba(0,0,0,0.11)';
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(mid, mid, mid * 0.9, 0, Math.PI * 2);
+    g.lineWidth = 2;
+    g.strokeStyle = 'rgba(190,208,232,0.1)';
+    g.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = Math.min(8, Math.max(1, maxAniso));
+    return tex;
+  } catch { return null; }
+}
+
+/**
+ * Build the procedural studio env scene (bright overhead key strip, warm/cool
+ * side softboxes, dark matte room) and compile it once through PMREMGenerator.
+ * Returns references for disposal; envRT is null if PMREM fails (headless).
+ */
+function buildStudioEnvironment(renderer) {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x04060a);
+  const softboxTex = makeSoftboxTexture();
+  // Matte studio shell (inverted box): dark walls/floor keep reflections
+  // contrasty around the bright softbox panels.
+  const room = new THREE.Mesh(
+    new THREE.BoxGeometry(42, 24, 42),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setRGB(0.032, 0.039, 0.052),
+      side: THREE.BackSide,
+      toneMapped: false,
+    }));
+  room.position.set(0, 8, 0);
+  envScene.add(room);
+  // Low horizon band adds a faint cool gradient behind the car silhouette.
+  const horizon = new THREE.Mesh(
+    new THREE.CylinderGeometry(16, 16, 1.7, 48, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setRGB(0.06, 0.075, 0.11),
+      side: THREE.BackSide,
+      toneMapped: false,
+    }));
+  horizon.position.set(0, 1.5, 0);
+  envScene.add(horizon);
+
+  const addSoftbox = (w, h, pos, rgb, level = 1) => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setRGB(rgb[0] * level, rgb[1] * level, rgb[2] * level),
+      map: softboxTex || null,
+      transparent: !!softboxTex,
+      opacity: 1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.lookAt(0, 0.8, 0);
+    mesh.renderOrder = 2;
+    envScene.add(mesh);
+  };
+  // Overhead key strip + crisp cool overhead line.
+  addSoftbox(9.5, 2.1, [0, 7.2, 0.4], [1.0, 0.94, 0.84], 5.6);
+  addSoftbox(7.6, 0.55, [0, 6.9, -2.8], [0.84, 0.93, 1.0], 4.2);
+  // Cool left-rear softbox, warm right-front softbox, front fill, rear rim.
+  addSoftbox(5.4, 3.6, [-8.6, 3.2, 2.2], [0.44, 0.68, 1.0], 3.7);
+  addSoftbox(4.8, 3.0, [8.2, 2.9, -3.4], [1.0, 0.78, 0.55], 2.35);
+  addSoftbox(6.4, 2.2, [0.5, 1.9, -9.0], [0.68, 0.82, 1.0], 1.55);
+  addSoftbox(5.6, 2.4, [0, 3.5, 8.6], [0.58, 0.77, 1.0], 2.1);
+
+  let pmrem = null;
+  let envRT = null;
+  try {
+    if (typeof THREE.PMREMGenerator === 'function') {
+      pmrem = new THREE.PMREMGenerator(renderer);
+      envRT = pmrem.fromScene(envScene, 0.04);
+    }
+  } catch {
+    envRT = null;
+    try { pmrem?.dispose?.(); } catch { /* ignore */ }
+    pmrem = null;
+  }
+  return { envScene, envRT, pmrem, softboxTex };
+}
+
+// Hook the async GLB swap on a built car mesh: the stage renders on demand, so
+// mark it dirty once the real model lands (guarded against stale meshes /
+// disposed stages) and let the rAF loop draw the next frame.
+function hookGlbRefresh(st, mesh) {
+  const glb = mesh?.userData?.glbPromise;
+  if (!glb || typeof glb.then !== 'function') return;
+  glb.then(() => {
+    if (!st || st.disposed || st.mesh !== mesh) return;
+    // The loader hides sibling fallback parts (including the blob contact
+    // shadow) when the GLB attaches; restore the shadow so the real model
+    // stays planted on the showroom turntable.
+    if (mesh.userData?.hasRealGLB) {
+      const shadow = mesh.getObjectByName?.('blobShadow');
+      if (shadow) shadow.visible = true;
+    }
+    st.dirty = true;
+  }).catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
 // mount(rootEl, game, opts={mode,carId,trackId,...}) -> { unmount() }
 // ---------------------------------------------------------------------------
 
@@ -402,6 +571,7 @@ export function mount(rootEl, game, opts = {}) {
     ambientC: clamp(num(opts.ambientC ?? last.ambientC, 22), 10, 36),
     groupMode: 'categories', // CM grouping tab (§7)
     carQuery: '',
+    classFilter: 'all', // class filter pill (all | road | gt3 | formula | classic | drift)
     trackQuery: '',
     trackSort: storeGet('webac.trackSort','name')==='length'?'length':'name', // name|length, persisted (deep §9)
     trackCols: clamp(Math.round(num(storeGet('webac.trackCols', 2), 2)), 1, 3),
@@ -409,6 +579,15 @@ export function mount(rootEl, game, opts = {}) {
   state.color = validColor(pickCar, opts.color ?? last.color);
   const favCars = new Set(storeGet('webac.favCars', []));
   const carRatings = storeGet('webac.carRatings', {});
+  // Class filter pill ids are built once from the live roster in the five
+  // shipped class order (extras appended alphabetically); their counts are
+  // refreshed on every renderCars() pass so the 48-car roster stays accurate.
+  const rosterClasses = [...new Set(cars.map((c) => carClass(c)).filter(Boolean))];
+  const classFilterIds = [
+    ...CLASS_FILTER_ORDER.filter((id) => rosterClasses.includes(id)),
+    ...rosterClasses.filter((id) => !CLASS_FILTER_ORDER.includes(id))
+      .sort((a, b) => a.localeCompare(b)),
+  ];
   let stage = null;       // hero/showroom 3D stage (lazy, one renderer)
   let showroomEl = null;  // full-screen showroom overlay (lazy)
   const showroom = { open: false, env: 'standard' };
@@ -487,8 +666,16 @@ export function mount(rootEl, game, opts = {}) {
               <button type="button" class="sel-group-tab" data-group="${id}"
                 aria-pressed="${id === 'categories'}">${label}</button>`).join('')}
           </div>
+          <div class="sel-class-pills" data-role="class-pills" role="group"
+            aria-label="Filter cars by class">
+            ${['all', ...classFilterIds].map((id) => `
+              <button type="button" class="sel-class-pill${id === 'all' ? ' is-on' : ''}"
+                data-class-filter="${esc(id)}" data-label="${esc(classFilterLabel(id))}"
+                aria-pressed="${id === 'all'}">${esc(classFilterLabel(id))} (${id === 'all' ? cars.length : 0})</button>`).join('')}
+          </div>
           <label class="sel-car-filter">Filter:
-            <input type="search" data-role="car-search" aria-label="Filter cars by name, brand or tag">
+            <input type="search" data-role="car-search"
+              aria-label="Filter cars by name, brand, class, year or id">
           </label>
         </div>
         <div class="sel-scroll sel-car-list" data-role="car-list" role="listbox"
@@ -830,13 +1017,48 @@ export function mount(rootEl, game, opts = {}) {
     }
   }
 
-  function renderCars() {
-    const visible = cars.filter((c) => matchesQuery(
-      [carName(c), c.brand, c.id, classLabel(c), carClass(c), carCountry(c),
+  function filteredCarSets() {
+    const searchMatches = cars.filter((c) => matchesQuery(
+      [carName(c), c.brand, c.name, c.id, classLabel(c), carClass(c), carCountry(c),
        c.year, c.drivetrain, packOf(c), carTags(c).join(' ')].join(' '),
       state.carQuery));
+    if (state.classFilter !== 'all' && !classFilterIds.includes(state.classFilter)) {
+      state.classFilter = 'all';
+    }
+    const visible = state.classFilter === 'all'
+      ? searchMatches
+      : searchMatches.filter((c) => carClass(c) === state.classFilter);
+    return { searchMatches, visible };
+  }
+
+  function renderCars({ resetScroll = false } = {}) {
+    const prevTop = carList.scrollTop;
+    // Search first: the class pills show live counts for the current query
+    // (All (48) on the unfiltered roster; per-class totals while typing).
+    const { searchMatches, visible } = filteredCarSets();
+    const classCounts = new Map();
+    for (const c of searchMatches) {
+      const cls = carClass(c);
+      classCounts.set(cls, (classCounts.get(cls) || 0) + 1);
+    }
+    qa('[data-class-filter]').forEach((b) => {
+      const id = b.dataset.classFilter;
+      const count = id === 'all' ? searchMatches.length : (classCounts.get(id) || 0);
+      b.textContent = `${b.dataset.label} (${count})`;
+      const on = id === state.classFilter;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     if (!visible.length) {
-      carList.innerHTML = `<p class="sel-empty">No cars match &ldquo;${esc(state.carQuery)}&rdquo;.</p>`;
+      const filtered = !!state.carQuery.trim() || state.classFilter !== 'all';
+      const target = state.carQuery.trim()
+        ? `&ldquo;${esc(state.carQuery)}&rdquo;`
+        : (state.classFilter !== 'all' ? 'this class' : '');
+      carList.innerHTML = `<p class="sel-empty sel-empty-cars">${filtered
+        ? `No cars match ${target}.`
+        : 'No cars available.'}${filtered
+        ? '<button type="button" class="sel-head-btn" data-act="clear-car-filters">Clear filters</button>'
+        : ''}</p>`;
     } else {
       const groups = new Map();
       for (const c of visible) for (const k of groupKeysFor(c)) {
@@ -866,6 +1088,8 @@ export function mount(rootEl, game, opts = {}) {
     q('[data-role="car-count"]').textContent = visible.length === cars.length
       ? `${cars.length} car${cars.length === 1 ? '' : 's'}`
       : `${visible.length} of ${cars.length} cars`;
+    if (resetScroll) carList.scrollTop = 0;
+    else if (carList.scrollTop !== prevTop) carList.scrollTop = prevTop;
   }
 
   // ---- track cards (CM-Linux grid) + detail strip ---------------------------
@@ -1109,101 +1333,169 @@ export function mount(rootEl, game, opts = {}) {
   function renderAll() { renderHero(); renderCars(); renderTracks(); renderSetup(); }
 
   // ---- 3D hero stage + showroom -------------------------------------------
-  // CM hero: front-3/4 car in a black void (deep §2; preview camera ~44.6°
-  // azimuth, 30° vFOV). Vanilla showroom envs (§9): Standard showroom /
-  // The Beach / Hangar / Industrial / Sunset as gradient + light rigs over
-  // the same renderer/canvas (reparented). game.previewCar() swaps a mesh
-  // in the main scene behind this opaque screen, so the visible hero needs
-  // its own stage here. SVG silhouette stays underneath as no-WebGL fallback.
+  // CM hero: front-3/4 car in a black void (deep §2; hero camera ~39°
+  // azimuth, 35° vFOV, damped orbit). One procedural studio PMREM per stage
+  // lights the car and satin turntable. Vanilla showroom envs (§9): Standard
+  // showroom / The Beach / Hangar / Industrial / Sunset as gradient + light
+  // rigs over the same renderer/canvas (reparented). game.previewCar() swaps
+  // a mesh in the main scene behind this opaque screen, so the visible hero
+  // needs its own stage here. SVG silhouette stays underneath as no-WebGL
+  // fallback; async GLB swaps dirty the on-demand stage when they land.
   const SHOWROOM_ENVS = [
-    { id: 'standard', label: 'Standard showroom', hemi: [0xdfe8ff, 0x14161c, 0.85], key: [0xffffff, 2.6], rim: [0x9fc4ff, 1.5] },
-    { id: 'beach', label: 'The Beach', hemi: [0xcfe8ff, 0xd8c39a, 1.25], key: [0xfff2d8, 2.8], rim: [0xbfe0ff, 0.9] },
-    { id: 'hangar', label: 'Hangar', hemi: [0xe8ecf2, 0x2a2d33, 1.0], key: [0xffffff, 2.2], rim: [0xc8d4e8, 1.1] },
-    { id: 'industrial', label: 'Industrial', hemi: [0xf2e2cc, 0x241c14, 0.8], key: [0xffd9a8, 2.4], rim: [0xff9a5c, 1.2] },
-    { id: 'sunset', label: 'Sunset', hemi: [0xffc9a3, 0x2c1a24, 0.75], key: [0xffa668, 2.7], rim: [0x7a86ff, 1.0] },
+    { id: 'standard', label: 'Standard showroom',
+      hemi: [0xdfe8ff, 0x12151c, 0.52], key: [0xfff2e2, 2.15],
+      rim: [0x86bcff, 1.55], fill: [0xffca94, 0.52],
+      floor: 0xffffff, exposure: 1.05, env: 0.95 },
+    { id: 'beach', label: 'The Beach',
+      hemi: [0xcfe8ff, 0xd8c39a, 0.82], key: [0xfff2d8, 2.3],
+      rim: [0xbfe0ff, 0.95], fill: [0xffd7a8, 0.7],
+      floor: 0xd9c39c, exposure: 1.08, env: 0.82 },
+    { id: 'hangar', label: 'Hangar',
+      hemi: [0xe8ecf2, 0x2a2d33, 0.66], key: [0xffffff, 2.05],
+      rim: [0xc8d4e8, 1.25], fill: [0xe4ecff, 0.55],
+      floor: 0xb9c2cf, exposure: 1.02, env: 0.92 },
+    { id: 'industrial', label: 'Industrial',
+      hemi: [0xf2e2cc, 0x241c14, 0.58], key: [0xffd9a8, 2.15],
+      rim: [0xff9a5c, 1.3], fill: [0xffc07a, 0.62],
+      floor: 0xcbb292, exposure: 1.01, env: 0.88 },
+    { id: 'sunset', label: 'Sunset',
+      hemi: [0xffc9a3, 0x2c1a24, 0.55], key: [0xffa668, 2.25],
+      rim: [0x7a86ff, 1.15], fill: [0xff8f6a, 0.64],
+      floor: 0xc9a3ae, exposure: 1.02, env: 0.88 },
   ];
+  const CAMERA_FOV = 35;
+  const CAMERA_DIST = 5.7;
+  const SHOWROOM_DIST = 6.2;
   const CAMERA_PRESETS = [ // az/el around nose=-Z; +az = front-right, nose-right
-    { az: 0.78, el: 0.16 }, { az: 1.57, el: 0.13 },
-    { az: 2.36, el: 0.26 }, { az: 0, el: 0.18 },
+    { az: 0.68, el: 0.15 }, { az: 1.45, el: 0.12 },
+    { az: 2.38, el: 0.24 }, { az: 0.08, el: 0.17 },
   ];
 
   function ensureStage() {
     if (stage) return stage;
     let renderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
-    catch { return null; }
-    renderer.setPixelRatio(1);
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true, alpha: true, powerPreference: 'high-performance',
+      });
+    } catch { return null; }
+    const dpr = (typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio))
+      ? window.devicePixelRatio : 1;
+    renderer.setPixelRatio(clamp(dpr, 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.05;
+    renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 120);
-    const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x14161c, 0.85);
-    const key = new THREE.DirectionalLight(0xffffff, 2.6);
-    key.position.set(4.5, 6.5, -3.5);
-    const rim = new THREE.DirectionalLight(0x9fc4ff, 1.5);
-    rim.position.set(-5.5, 3.2, 4.5);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.55);
-    fill.position.set(-3.5, 2.0, -5.0);
+    // One procedural studio PMREM per stage: metallic/clearcoat paint and the
+    // satin floor pick up crisp softbox reflections instead of going flat.
+    const studio = buildStudioEnvironment(renderer);
+    if (studio.envRT?.texture) {
+      scene.environment = studio.envRT.texture;
+      if ('environmentIntensity' in scene) scene.environmentIntensity = 0.95;
+    }
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 2, 0.1, 120);
+    const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x12151c, 0.52);
+    const key = new THREE.DirectionalLight(0xfff2e2, 2.15);
+    key.position.set(4.8, 6.8, -4.2);
+    const rim = new THREE.DirectionalLight(0x86bcff, 1.55);
+    rim.position.set(-5.6, 3.8, 4.6);
+    const fill = new THREE.DirectionalLight(0xffca94, 0.52);
+    fill.position.set(-4.2, 2.4, -5.6);
     scene.add(hemi, key, rim, fill);
+    const floorTex = makeTurntableTexture(
+      renderer.capabilities?.getMaxAnisotropy?.() || 1);
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(3.0, 56),
-      new THREE.MeshStandardMaterial({ color: 0x070a0e, roughness: 0.88, metalness: 0.0 }));
+      new THREE.CircleGeometry(3.4, 72),
+      new THREE.MeshStandardMaterial({
+        color: floorTex ? 0xffffff : 0x12161d,
+        map: floorTex,
+        transparent: true,
+        opacity: 1,
+        roughness: 0.42,
+        metalness: 0.34,
+        envMapIntensity: 0.7,
+      }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.012;
     scene.add(floor);
     const canvas = renderer.domElement;
     canvas.className = 'sel-hero-canvas';
     canvas.setAttribute('aria-label', 'Car preview — drag to orbit, scroll to zoom');
-    stage = {
-      renderer, scene, camera, hemi, key, rim, floor, canvas,
-      mesh: null, meshKey: '', az: CAMERA_PRESETS[0].az, el: CAMERA_PRESETS[0].el,
-      dist: 6.3, camIdx: 0, lights: false, dirty: true, raf: 0, w: 0, h: 0,
+    const st = {
+      renderer, scene, camera, hemi, key, rim, fill, floor, canvas,
+      envScene: studio.envScene, envRT: studio.envRT, pmrem: studio.pmrem,
+      softboxTex: studio.softboxTex,
+      mesh: null, meshKey: '', camIdx: 0, lights: false, dirty: true,
+      raf: 0, w: 0, h: 0, disposed: false,
+      az: CAMERA_PRESETS[0].az, el: CAMERA_PRESETS[0].el, dist: CAMERA_DIST,
+      azTarget: CAMERA_PRESETS[0].az, elTarget: CAMERA_PRESETS[0].el,
+      distTarget: CAMERA_DIST,
     };
+    stage = st;
     let drag = null;
     canvas.addEventListener('pointerdown', (e) => {
+      if (st.disposed) return;
       drag = { x: e.clientX, y: e.clientY };
-      canvas.setPointerCapture?.(e.pointerId);
+      try { canvas.setPointerCapture?.(e.pointerId); } catch { /* optional */ }
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      stage.az -= (e.clientX - drag.x) * 0.008;
-      stage.el = clamp(stage.el + (e.clientY - drag.y) * 0.005, 0.03, 1.15);
+      if (!drag || st.disposed) return;
+      st.azTarget -= (e.clientX - drag.x) * 0.0075;
+      st.elTarget = clamp(st.elTarget + (e.clientY - drag.y) * 0.005, 0.03, 1.15);
       drag = { x: e.clientX, y: e.clientY };
-      stage.dirty = true;
+      st.dirty = true;
     });
     const endDrag = () => { drag = null; };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('wheel', (e) => {
+      if (st.disposed) return;
       e.preventDefault();
-      stage.dist = clamp(stage.dist * (e.deltaY > 0 ? 1.09 : 0.92), 4.6, 13);
-      stage.dirty = true;
+      st.distTarget = clamp(st.distTarget * (e.deltaY > 0 ? 1.08 : 0.93), 4.3, 12.5);
+      st.dirty = true;
     }, { passive: false });
-    const loop = () => {
-      stage.raf = requestAnimationFrame(loop);
+    let lastTs = 0;
+    const loop = (ts) => {
+      if (st.disposed || stage !== st) return;
+      st.raf = requestAnimationFrame(loop);
       const host = canvas.parentElement;
       if (!host || !canvas.isConnected) return;
       const w = host.clientWidth; const h = host.clientHeight;
       if (!w || !h) return;
-      if (w !== stage.w || h !== stage.h) {
-        stage.w = w; stage.h = h;
+      if (w !== st.w || h !== st.h) {
+        st.w = w; st.h = h;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        stage.dirty = true;
+        st.dirty = true;
       }
-      if (!stage.dirty) return; // static hero: render on demand only
-      stage.dirty = false;
-      const dist = stage.dist * clamp(Math.sqrt(2.15 / camera.aspect), 0.8, 1.3);
+      // Smooth orbit / zoom damping toward the pointer or preset target.
+      const now = Number.isFinite(ts) ? ts : performance.now();
+      const dt = clamp((now - (lastTs || now)) / 1000, 0, 0.05);
+      lastTs = now;
+      const k = 1 - Math.exp(-dt * 13);
+      const dAz = st.azTarget - st.az;
+      const dEl = st.elTarget - st.el;
+      const dDist = st.distTarget - st.dist;
+      if (Math.abs(dAz) > 1e-4 || Math.abs(dEl) > 1e-4 || Math.abs(dDist) > 1e-3) {
+        st.az += dAz * k; st.el += dEl * k; st.dist += dDist * k;
+        if (Math.abs(st.azTarget - st.az) < 1e-4) st.az = st.azTarget;
+        if (Math.abs(st.elTarget - st.el) < 1e-4) st.el = st.elTarget;
+        if (Math.abs(st.distTarget - st.dist) < 1e-3) st.dist = st.distTarget;
+        st.dirty = true;
+      }
+      if (!st.dirty) return; // static hero: render on demand only
+      st.dirty = false;
+      const dist = st.dist * clamp(Math.sqrt(1.6 / camera.aspect), 0.82, 1.4);
       camera.position.set(
-        Math.sin(stage.az) * Math.cos(stage.el) * dist,
-        Math.sin(stage.el) * dist + 0.42,
-        -Math.cos(stage.az) * Math.cos(stage.el) * dist);
-      camera.lookAt(0, 0.42, 0);
+        Math.sin(st.az) * Math.cos(st.el) * dist,
+        Math.sin(st.el) * dist + 0.46,
+        -Math.cos(st.az) * Math.cos(st.el) * dist);
+      camera.lookAt(0, 0.46, 0);
       renderer.render(scene, camera);
     };
-    loop();
+    loop(0);
     return stage;
   }
 
@@ -1215,7 +1507,11 @@ export function mount(rootEl, game, opts = {}) {
     st.hemi.intensity = env.hemi[2];
     st.key.color.setHex(env.key[0]); st.key.intensity = env.key[1];
     st.rim.color.setHex(env.rim[0]); st.rim.intensity = env.rim[1];
-    st.floor.material.color.setHex(showroom.open && env.id === 'beach' ? 0xcbb489 : 0x070a0e);
+    st.fill.color.setHex(env.fill[0]); st.fill.intensity = env.fill[1];
+    st.floor.material.color.setHex(env.floor ?? 0xffffff);
+    st.floor.material.envMapIntensity = 0.7 * (env.env ?? 1);
+    st.renderer.toneMappingExposure = env.exposure ?? 1.05;
+    if ('environmentIntensity' in st.scene) st.scene.environmentIntensity = env.env ?? 0.95;
     st.dirty = true;
   }
 
@@ -1225,13 +1521,19 @@ export function mount(rootEl, game, opts = {}) {
     const c = car(); if (!c) return;
     const meshKey = `${c.id}|${state.color}`;
     if (meshKey !== st.meshKey) {
-      st.meshKey = meshKey;
       const old = st.mesh;
+      let next = null;
       try {
-        st.mesh = buildCarMesh(c, state.color, { quality: 'medium', headlights: st.lights });
-        st.scene.add(st.mesh);
-      } catch { st.mesh = null; }
+        next = buildCarMesh(c, state.color, { quality: 'medium', headlights: st.lights });
+        st.scene.add(next);
+        st.meshKey = meshKey;
+      } catch { next = null; }
+      st.mesh = next;
       if (old) { st.scene.remove(old); disposeCarMesh(old); }
+      // Real GLB model attaches asynchronously after the procedural base is
+      // shown; mark the on-demand stage dirty when it lands so both the hero
+      // and the full-screen showroom swap away from the fallback mesh.
+      if (next) hookGlbRefresh(st, next);
     }
     const host = showroom.open
       ? showroomEl?.querySelector('[data-role="showroom-stage"]')
@@ -1287,15 +1589,15 @@ export function mount(rootEl, game, opts = {}) {
     ensureShowroom();
     showroom.open = true;
     showroomEl.hidden = false;
-    if (stage) stage.dist = 6.6;
     renderShowroomInfo();
     syncStage();
+    if (stage) { stage.distTarget = SHOWROOM_DIST; stage.dirty = true; }
   }
   function closeShowroom() {
     showroom.open = false;
     if (showroomEl) showroomEl.hidden = true;
-    if (stage) stage.dist = 6.3;
     syncStage();
+    if (stage) { stage.distTarget = CAMERA_DIST; stage.dirty = true; }
   }
   function cycleColour(delta) {
     const palette = carColors(car());
@@ -1306,8 +1608,8 @@ export function mount(rootEl, game, opts = {}) {
   function cycleCamera() {
     const st = ensureStage(); if (!st) return;
     st.camIdx = (st.camIdx + 1) % CAMERA_PRESETS.length;
-    st.az = CAMERA_PRESETS[st.camIdx].az;
-    st.el = CAMERA_PRESETS[st.camIdx].el;
+    st.azTarget = CAMERA_PRESETS[st.camIdx].az;
+    st.elTarget = CAMERA_PRESETS[st.camIdx].el;
     st.dirty = true;
   }
   function toggleLights() {
@@ -1318,12 +1620,37 @@ export function mount(rootEl, game, opts = {}) {
     renderShowroomInfo();
   }
   function disposeStage() {
-    if (!stage) return;
-    cancelAnimationFrame(stage.raf);
-    if (stage.mesh) disposeCarMesh(stage.mesh);
-    stage.renderer.dispose();
-    stage.canvas.remove();
+    const st = stage;
+    if (!st) return;
     stage = null;
+    st.disposed = true;
+    cancelAnimationFrame(st.raf);
+    if (st.mesh) {
+      try { st.scene.remove(st.mesh); } catch { /* ignore */ }
+      try { disposeCarMesh(st.mesh); } catch { /* ignore */ }
+      st.mesh = null;
+    }
+    // Turntable floor: canvas texture, material and geometry.
+    try { st.floor?.material?.map?.dispose?.(); } catch { /* ignore */ }
+    try { st.floor?.material?.dispose?.(); } catch { /* ignore */ }
+    try { st.floor?.geometry?.dispose?.(); } catch { /* ignore */ }
+    // Studio env scene geometries/materials + softbox canvas texture.
+    try {
+      st.envScene?.traverse?.((o) => {
+        if (o.geometry) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+        for (const m of mats) m.dispose();
+      });
+    } catch { /* ignore */ }
+    try { st.softboxTex?.dispose?.(); } catch { /* ignore */ }
+    try { if (st.scene) st.scene.environment = null; } catch { /* ignore */ }
+    try { if (st.envScene) st.envScene.background = null; } catch { /* ignore */ }
+    // PMREM render target + generator, then renderer/context teardown.
+    try { st.envRT?.dispose?.(); } catch { /* ignore */ }
+    try { st.pmrem?.dispose?.(); } catch { /* ignore */ }
+    try { st.renderer?.dispose?.(); } catch { /* ignore */ }
+    try { st.renderer?.forceContextLoss?.(); } catch { /* ignore */ }
+    try { st.canvas?.remove(); } catch { /* ignore */ }
   }
 
   // ---- actions ----------------------------------------------------------------
@@ -1343,9 +1670,14 @@ export function mount(rootEl, game, opts = {}) {
     }
   }
   function stepCar(delta) {
-    if (!cars.length) return;
-    const i = Math.max(0, cars.findIndex((c) => c.id === state.carId));
-    selectCar(cars[(i + delta + cars.length) % cars.length].id);
+    const { visible } = filteredCarSets();
+    const pool = visible.length ? visible : cars;
+    if (!pool.length) return;
+    const idx = pool.findIndex((c) => c.id === state.carId);
+    const nextIdx = idx < 0
+      ? (delta >= 0 ? 0 : pool.length - 1)
+      : (idx + delta + pool.length) % pool.length;
+    selectCar(pool[nextIdx].id);
   }
   function selectTrack(id, { focus = false } = {}) {
     if (!tracks.some((t) => t.id === id)) return;
@@ -1439,15 +1771,22 @@ export function mount(rootEl, game, opts = {}) {
       storeSet('webac.carRatings', carRatings);
       renderHero(); renderCars(); return;
     }
+    const classBtn = e.target.closest('[data-class-filter]');
+    if (classBtn) {
+      const id = classBtn.dataset.classFilter;
+      state.classFilter = id === 'all' || classFilterIds.includes(id) ? id : 'all';
+      renderCars({ resetScroll: true });
+      return;
+    }
     const groupBtn = e.target.closest('[data-group]');
-    if (groupBtn) { state.groupMode = groupBtn.dataset.group; renderCars(); return; }
+    if (groupBtn) { state.groupMode = groupBtn.dataset.group; renderCars({ resetScroll: true }); return; }
     const swatch = e.target.closest('[data-swatch]');
     if (swatch) { selectCar(state.carId, swatch.dataset.swatch); return; }
     const step = e.target.closest('[data-car-step]');
     if (step) { stepCar(+step.dataset.carStep); return; }
 
     const carEl = e.target.closest('[data-car-card]');
-    if (carEl) { selectCar(carEl.dataset.carCard); return; }
+    if (carEl) { selectCar(carEl.dataset.carCard, null, { focus: true }); return; }
     const trackEl = e.target.closest('[data-track-card]');
     if (trackEl) { selectTrack(trackEl.dataset.trackCard, { focus: true }); return; } // focus so Enter=Pick, not launch
 
@@ -1485,12 +1824,22 @@ export function mount(rootEl, game, opts = {}) {
       state.trackQuery = '';
       q('[data-role="track-search"]').value = '';
       renderTracks();
+    } else if (act?.dataset.act === 'clear-car-filters') {
+      state.carQuery = '';
+      state.classFilter = 'all';
+      const input = q('[data-role="car-search"]');
+      if (input) input.value = '';
+      renderCars({ resetScroll: true });
     }
   }
 
   function onInput(e) {
     const role = e.target.dataset?.role;
-    if (role === 'car-search') { state.carQuery = e.target.value; renderCars(); return; }
+    if (role === 'car-search') {
+      state.carQuery = e.target.value;
+      renderCars({ resetScroll: true });
+      return;
+    }
     if (role === 'opp') {
       // Drag locks opponents to 1 (heads-up); ignore slider input there.
       if (state.mode !== 'drag') {
@@ -1579,10 +1928,10 @@ export function mount(rootEl, game, opts = {}) {
       else if (e.key === 'PageUp') { e.preventDefault(); cycleColour(-1); }
       else if (e.key.startsWith('Arrow') && stage) {
         e.preventDefault();
-        if (e.key === 'ArrowLeft') stage.az += 0.14;
-        if (e.key === 'ArrowRight') stage.az -= 0.14;
-        if (e.key === 'ArrowUp') stage.el = clamp(stage.el + 0.06, 0.03, 1.15);
-        if (e.key === 'ArrowDown') stage.el = clamp(stage.el - 0.06, 0.03, 1.15);
+        if (e.key === 'ArrowLeft') stage.azTarget += 0.14;
+        if (e.key === 'ArrowRight') stage.azTarget -= 0.14;
+        if (e.key === 'ArrowUp') stage.elTarget = clamp(stage.elTarget + 0.06, 0.03, 1.15);
+        if (e.key === 'ArrowDown') stage.elTarget = clamp(stage.elTarget - 0.06, 0.03, 1.15);
         stage.dirty = true;
       }
       return;
@@ -1593,6 +1942,8 @@ export function mount(rootEl, game, opts = {}) {
       e.preventDefault();
       if (inSearch && state.trackQuery) {
         state.trackQuery = ''; e.target.value = ''; renderTracks();
+      } else if (e.target?.dataset?.role === 'car-search' && state.carQuery) {
+        state.carQuery = ''; e.target.value = ''; renderCars({ resetScroll: true });
       } else back();
       return;
     }
@@ -1614,7 +1965,12 @@ export function mount(rootEl, game, opts = {}) {
       return;
     }
     if (e.key === 'Enter') {
-      if (e.target?.dataset?.role === 'car-search') { e.preventDefault(); return; }
+      if (e.target?.dataset?.role === 'car-search') { // Enter picks first visible car
+        e.preventDefault();
+        const first = carList.querySelector('[data-car-card]');
+        if (first) selectCar(first.dataset.carCard, null, { focus: true });
+        return;
+      }
       if (inSearch) { // Enter picks the first matching track, CM-style
         e.preventDefault();
         const first = trackGrid.querySelector('[data-track-card]');
@@ -1943,6 +2299,7 @@ const CSS = `
 .sel-root button{font:inherit;color:inherit}
 .sel-root :focus-visible{outline:2px solid #3a8cbc;outline-offset:1px}
 .sel-empty{color:#9a9a96;font-size:13px;padding:10px 2px}
+.sel-empty-cars{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 
 /* top chrome: CM micro-nav */
 .sel-chrome{display:flex;align-items:center;gap:20px;padding:7px 16px;
@@ -1965,7 +2322,7 @@ const CSS = `
 .sel-tracks{background:#0f1012;border-right:1px solid #26272c}
 .sel-setup{background:#1e1e1c}
 .sel-scroll{flex:1;min-height:0;overflow-y:auto;padding-right:4px;scrollbar-width:thin;
-  scrollbar-color:#444 transparent}
+  scrollbar-color:#444 transparent;overscroll-behavior:contain}
 .sel-scroll::-webkit-scrollbar{width:8px}
 .sel-scroll::-webkit-scrollbar-thumb{background:#3d3d3a}
 
@@ -2029,21 +2386,34 @@ const CSS = `
 
 /* class filter row + car list (CM picker rail) */
 .sel-filter-row{display:flex;align-items:center;justify-content:space-between;
-  gap:8px 14px;flex-wrap:wrap;margin:10px 0 6px;flex:none}
+  gap:6px 10px;flex-wrap:wrap;margin:10px 0 6px;flex:none}
 .sel-filter-cats{display:flex;flex-wrap:wrap;gap:2px 5px}
 .sel-group-tab{background:none;border:0;padding:2px 0;cursor:pointer;
   font-size:9.5px;letter-spacing:.02em;text-transform:uppercase;color:#6e6e6a}
 .sel-group-tab:hover{color:#d8d8d4}
 .sel-group-tab[aria-pressed="true"]{color:#fff;font-weight:700}
+.sel-class-pills{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.sel-class-pill{background:#1b1b1b;border:1px solid #343432;border-radius:999px;
+  padding:2px 8px;font-size:10px;line-height:1.4;letter-spacing:.02em;
+  color:#a9a9a4;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sel-class-pill:hover{color:#fff;border-color:#5b5b56;background:#2a2a28}
+.sel-class-pill.is-on,.sel-class-pill[aria-pressed="true"]{background:#3a8cbc;
+  border-color:#3a8cbc;color:#fff;font-weight:700}
+.sel-class-pill:focus-visible{outline-color:#fff}
 .sel-car-filter{display:flex;align-items:center;gap:7px;font-size:12px;color:#9a9a96}
 .sel-car-filter input{width:84px;background:#1b1b1b;border:1px solid #3a3a3a;
   color:#e8e8e6;padding:4px 8px;font:inherit;font-size:12.5px}
-.sel-group-head{font-size:12px;font-weight:700;letter-spacing:.05em;
-  text-transform:uppercase;color:#fff;padding:10px 8px 4px}
+.sel-car-list{scroll-padding:30px 0 12px;overscroll-behavior:contain;
+  padding:2px 4px 10px 0;scrollbar-gutter:stable}
+.sel-group-head{position:sticky;top:0;z-index:1;background:#252525;
+  font-size:12px;font-weight:700;letter-spacing:.05em;
+  text-transform:uppercase;color:#fff;padding:9px 8px 4px}
 .sel-car-row{display:flex;align-items:center;gap:10px;min-height:31px;
-  padding:4px 8px;cursor:pointer;font-size:13px;color:#e8e8e6}
+  padding:4px 8px;cursor:pointer;font-size:13px;color:#e8e8e6;
+  scroll-margin-block:4px}
 .sel-car-row:hover{background:#2e2e2c}
 .sel-car-row.is-selected{background:#3a8cbc;color:#fff}
+.sel-car-row:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .sel-car-row-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sel-car-row-dots{margin-left:auto;color:#fff;font-size:10px;letter-spacing:2.5px}
 .sel-row-bookmark{flex:none;width:9px;height:13px;background:#dd5911;

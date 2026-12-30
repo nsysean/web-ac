@@ -71,61 +71,65 @@ export const SURFACE_GRIP_PRESETS = Object.freeze({
 // interpolates dawn->morning (el ~22°, warm, long shadows), 18:00 sits
 // sunset->dusk (el ~11°, still fully daylit). dawn/dusk/night/midnight are
 // the Sol/Pure-style extension outside that window. Colours are sRGB hex.
+// Round-5 tuning: stronger direct-sun / hemisphere contrast (lower flat
+// ambient wash) so terrain ridges, FIA track lines and clearcoat cars pop;
+// fog densities trimmed so the procedural sky + ridge horizon stay readable
+// instead of fogging out to flat grey, while fog colour tracks the sky horizon.
 const TIME_PRESETS = {
   dawn: {
-    hour: 6.5, az: 35, el: 9, sun: 0xffb36b, sunI: 2.3,
-    top: 0x3a5a8c, horizon: 0xf2a56b, bottom: 0x4a3b33,
-    hemiSky: 0x8fb0d8, hemiGround: 0x5c4a3a, hemiI: 0.55,
-    amb: 0xffd9b0, ambI: 0.12, fog: 0xd9a37e, fogBase: 0.0016,
+    hour: 6.5, az: 35, el: 9, sun: 0xffb36b, sunI: 2.45,
+    top: 0x36578f, horizon: 0xf5a468, bottom: 0x4a3b33,
+    hemiSky: 0x8fb0d8, hemiGround: 0x5c4a3a, hemiI: 0.48,
+    amb: 0xffd9b0, ambI: 0.1, fog: 0xd9a37e, fogBase: 0.00125,
     stars: 0.12, flood: 0.3, disc: 0xffc98a, discScale: 150, shadowF: 0.9,
   },
   morning: { // 10:00 — AC late morning, sun climbing, shadows shortening
-    hour: 10, az: 82, el: 40, sun: 0xffe9c8, sunI: 3.0,
-    top: 0x2f6cc4, horizon: 0xc4def2, bottom: 0x66755f,
-    hemiSky: 0xb4d4f5, hemiGround: 0x6a7a5c, hemiI: 0.8,
-    amb: 0xfff4e2, ambI: 0.14, fog: 0xc2d8ea, fogBase: 0.0008,
+    hour: 10, az: 82, el: 40, sun: 0xffe9c8, sunI: 3.12,
+    top: 0x2a69c6, horizon: 0xc9def2, bottom: 0x66755f,
+    hemiSky: 0xb4d4f5, hemiGround: 0x6a7a5c, hemiI: 0.7,
+    amb: 0xfff4e2, ambI: 0.12, fog: 0xc2d8ea, fogBase: 0.0007,
     stars: 0, flood: 0, disc: 0xfff2d4, discScale: 128, shadowF: 1,
   },
-  noon: { // 13:00 — pale blue dome, hard short shadows (AC clear noon)
-    hour: 13, az: 125, el: 62, sun: 0xfff2dd, sunI: 3.2,
-    top: 0x2f6fd0, horizon: 0xbcd9ef, bottom: 0x6b7a66,
-    hemiSky: 0xbcd8ff, hemiGround: 0x6f7f5e, hemiI: 0.85,
-    amb: 0xffffff, ambI: 0.15, fog: 0xbcd3e6, fogBase: 0.0006,
+  noon: { // 13:00 — deep blue Rayleigh dome, hard short shadows (AC clear noon)
+    hour: 13, az: 125, el: 62, sun: 0xfff2dd, sunI: 3.35,
+    top: 0x2768cc, horizon: 0xc2dcf0, bottom: 0x6b7a66,
+    hemiSky: 0xbcd8ff, hemiGround: 0x6f7f5e, hemiI: 0.76,
+    amb: 0xffffff, ambI: 0.12, fog: 0xbcd3e6, fogBase: 0.00052,
     stars: 0, flood: 0, disc: 0xfff6e0, discScale: 120, shadowF: 1,
   },
   afternoon: { // 15:30 — warming, shadows lengthening across the track
-    hour: 15.5, az: 162, el: 42, sun: 0xffe3b8, sunI: 2.95,
-    top: 0x3168b8, horizon: 0xc9d9e8, bottom: 0x655f52,
-    hemiSky: 0xaecdf0, hemiGround: 0x6d6c55, hemiI: 0.78,
-    amb: 0xffedd6, ambI: 0.14, fog: 0xc6d2de, fogBase: 0.0008,
+    hour: 15.5, az: 162, el: 42, sun: 0xffe3b8, sunI: 3.08,
+    top: 0x2d66bb, horizon: 0xcbdbeb, bottom: 0x655f52,
+    hemiSky: 0xaecdf0, hemiGround: 0x6d6c55, hemiI: 0.72,
+    amb: 0xffedd6, ambI: 0.12, fog: 0xc6d2de, fogBase: 0.00072,
     stars: 0, flood: 0, disc: 0xffedc8, discScale: 130, shadowF: 1,
   },
   sunset: { // 17:30 — golden hour inside/just past the AC window
-    hour: 17.5, az: 192, el: 13, sun: 0xffa04e, sunI: 2.4,
-    top: 0x35548f, horizon: 0xf6b06e, bottom: 0x4c3d34,
-    hemiSky: 0x93a8d4, hemiGround: 0x5d4c3c, hemiI: 0.58,
-    amb: 0xffd2a4, ambI: 0.12, fog: 0xdbab84, fogBase: 0.0014,
+    hour: 17.5, az: 192, el: 13, sun: 0xffa04e, sunI: 2.6,
+    top: 0x33528f, horizon: 0xf8b26e, bottom: 0x4c3d34,
+    hemiSky: 0x93a8d4, hemiGround: 0x5d4c3c, hemiI: 0.5,
+    amb: 0xffd2a4, ambI: 0.1, fog: 0xe0a878, fogBase: 0.00105,
     stars: 0.04, flood: 0.15, disc: 0xffb877, discScale: 158, shadowF: 0.92,
   },
   dusk: {
-    hour: 19.5, az: 208, el: 7, sun: 0xff7a3c, sunI: 2.0,
-    top: 0x2c3a6e, horizon: 0xf07f4a, bottom: 0x3a2f33,
-    hemiSky: 0x7d86c0, hemiGround: 0x4c3a34, hemiI: 0.5,
-    amb: 0xffc4a0, ambI: 0.11, fog: 0xc47a5e, fogBase: 0.0018,
+    hour: 19.5, az: 208, el: 7, sun: 0xff7a3c, sunI: 2.12,
+    top: 0x2a3970, horizon: 0xf2834c, bottom: 0x3a2f33,
+    hemiSky: 0x7d86c0, hemiGround: 0x4c3a34, hemiI: 0.44,
+    amb: 0xffc4a0, ambI: 0.09, fog: 0xc87e60, fogBase: 0.00135,
     stars: 0.3, flood: 0.5, disc: 0xff9a55, discScale: 165, shadowF: 0.85,
   },
   night: { // "sun" becomes dim blue moonlight from el 38°
-    hour: 22, az: 252, el: 38, sun: 0x8fb4ff, sunI: 0.38,
+    hour: 22, az: 252, el: 38, sun: 0x8fb4ff, sunI: 0.4,
     top: 0x050a1c, horizon: 0x16233f, bottom: 0x05070d,
-    hemiSky: 0x2a3d66, hemiGround: 0x141a14, hemiI: 0.34,
-    amb: 0x33415e, ambI: 0.2, fog: 0x0d1626, fogBase: 0.0022,
+    hemiSky: 0x2a3d66, hemiGround: 0x141a14, hemiI: 0.32,
+    amb: 0x33415e, ambI: 0.18, fog: 0x0d1626, fogBase: 0.002,
     stars: 1, flood: 1, disc: 0xdfe9ff, discScale: 62, shadowF: 0.45,
   },
   midnight: {
-    hour: 0, az: 278, el: 46, sun: 0x9db9f2, sunI: 0.32,
+    hour: 0, az: 278, el: 46, sun: 0x9db9f2, sunI: 0.34,
     top: 0x03061a, horizon: 0x101c33, bottom: 0x04060c,
-    hemiSky: 0x24355a, hemiGround: 0x101410, hemiI: 0.3,
-    amb: 0x2c3852, ambI: 0.19, fog: 0x0a1322, fogBase: 0.0024,
+    hemiSky: 0x24355a, hemiGround: 0x101410, hemiI: 0.28,
+    amb: 0x2c3852, ambI: 0.17, fog: 0x0a1322, fogBase: 0.0022,
     stars: 1, flood: 1, disc: 0xe6efff, discScale: 56, shadowF: 0.4,
   },
 };
@@ -147,27 +151,27 @@ const CLOCK_ANCHORS = [
 // in daytime murk. fogAdd is FogExp2 density: visibility ≈ 1.98/density,
 // so lightFog ≈ 500 m, heavyFog ≈ 175 m, clear noon ≈ 3 km.
 const WEATHER_PRESETS = {
-  clear:       { sunF: 1.0,  hemiF: 1.0,  fogAdd: 0,      cloud: 0.1,  cloudOp: 0.5,
+  clear:       { sunF: 1.0,  hemiF: 1.0,  fogAdd: 0,       cloud: 0.1,  cloudOp: 0.5,
                  cloudDark: 0,    rain: 0,    starF: 1, grey: 0,    wetGrip: 1,    shadowI: 1,    floodAdd: 0 },
-  midClear:    { sunF: 0.92, hemiF: 0.98, fogAdd: 0.0003, cloud: 0.32, cloudOp: 0.62,
-                 cloudDark: 0.06, rain: 0,    starF: 0.7, grey: 0.08, wetGrip: 1,  shadowI: 0.92, floodAdd: 0 },
-  lightClouds: { sunF: 0.8,  hemiF: 0.94, fogAdd: 0.0005, cloud: 0.55, cloudOp: 0.78,
-                 cloudDark: 0.14, rain: 0,    starF: 0.25, grey: 0.2, wetGrip: 1,  shadowI: 0.78, floodAdd: 0 },
-  midClouds:   { sunF: 0.56, hemiF: 0.88, fogAdd: 0.0009, cloud: 0.8,  cloudOp: 0.88,
-                 cloudDark: 0.26, rain: 0,    starF: 0, grey: 0.4,  wetGrip: 1,    shadowI: 0.52, floodAdd: 0.05 },
-  heavyClouds: { sunF: 0.33, hemiF: 0.82, fogAdd: 0.0014, cloud: 0.98, cloudOp: 0.95,
-                 cloudDark: 0.38, rain: 0,    starF: 0, grey: 0.58, wetGrip: 1,    shadowI: 0.24, floodAdd: 0.12 },
-  lightFog:    { sunF: 0.45, hemiF: 0.78, fogAdd: 0.0032, cloud: 0.55, cloudOp: 0.8,
+  midClear:    { sunF: 0.93, hemiF: 0.98, fogAdd: 0.00025, cloud: 0.32, cloudOp: 0.62,
+                 cloudDark: 0.05, rain: 0,    starF: 0.7, grey: 0.07, wetGrip: 1,  shadowI: 0.93, floodAdd: 0 },
+  lightClouds: { sunF: 0.82, hemiF: 0.94, fogAdd: 0.0004, cloud: 0.55, cloudOp: 0.78,
+                 cloudDark: 0.13, rain: 0,    starF: 0.25, grey: 0.18, wetGrip: 1,  shadowI: 0.8,  floodAdd: 0 },
+  midClouds:   { sunF: 0.58, hemiF: 0.87, fogAdd: 0.00065, cloud: 0.8,  cloudOp: 0.88,
+                 cloudDark: 0.25, rain: 0,    starF: 0, grey: 0.38, wetGrip: 1,    shadowI: 0.55, floodAdd: 0.05 },
+  heavyClouds: { sunF: 0.38, hemiF: 0.78, fogAdd: 0.00095, cloud: 0.98, cloudOp: 0.95,
+                 cloudDark: 0.34, rain: 0,    starF: 0, grey: 0.54, wetGrip: 1,    shadowI: 0.26, floodAdd: 0.12 },
+  lightFog:    { sunF: 0.45, hemiF: 0.78, fogAdd: 0.0028, cloud: 0.55, cloudOp: 0.8,
                  cloudDark: 0.22, rain: 0,    starF: 0, grey: 0.62, wetGrip: 1,    shadowI: 0.3,  floodAdd: 0.2 },
-  heavyFog:    { sunF: 0.2,  hemiF: 0.68, fogAdd: 0.0105, cloud: 0.7,  cloudOp: 0.85,
+  heavyFog:    { sunF: 0.2,  hemiF: 0.68, fogAdd: 0.0095, cloud: 0.7,  cloudOp: 0.85,
                  cloudDark: 0.3,  rain: 0,    starF: 0, grey: 0.8,  wetGrip: 1,    shadowI: 0.1,  floodAdd: 0.35 },
-  lightRain:   { sunF: 0.42, hemiF: 0.72, fogAdd: 0.0018, cloud: 0.95, cloudOp: 0.94,
+  lightRain:   { sunF: 0.42, hemiF: 0.72, fogAdd: 0.0015, cloud: 0.95, cloudOp: 0.94,
                  cloudDark: 0.42, rain: 0.45, starF: 0, grey: 0.6,  wetGrip: 0.87, shadowI: 0.3,  floodAdd: 0.2 },
-  rain:        { sunF: 0.22, hemiF: 0.58, fogAdd: 0.0035, cloud: 1.0,  cloudOp: 0.96,
+  rain:        { sunF: 0.22, hemiF: 0.58, fogAdd: 0.003, cloud: 1.0,  cloudOp: 0.96,
                  cloudDark: 0.55, rain: 1,    starF: 0, grey: 0.72, wetGrip: 0.75, shadowI: 0.16, floodAdd: 0.35 },
-  heavyRain:   { sunF: 0.15, hemiF: 0.5,  fogAdd: 0.0055, cloud: 1.0,  cloudOp: 0.98,
+  heavyRain:   { sunF: 0.15, hemiF: 0.5,  fogAdd: 0.0048, cloud: 1.0,  cloudOp: 0.98,
                  cloudDark: 0.65, rain: 1,    starF: 0, grey: 0.8,  wetGrip: 0.66, shadowI: 0.08, floodAdd: 0.5 },
-  storm:       { sunF: 0.1,  hemiF: 0.44, fogAdd: 0.0075, cloud: 1.0,  cloudOp: 1.0,
+  storm:       { sunF: 0.1,  hemiF: 0.44, fogAdd: 0.0065, cloud: 1.0,  cloudOp: 1.0,
                  cloudDark: 0.75, rain: 1,    starF: 0, grey: 0.86, wetGrip: 0.6,  shadowI: 0.04, floodAdd: 0.65 },
 };
 
@@ -332,19 +336,43 @@ function buildEnvTexture(c) {
       return `rgba(${r},${gr},${b},${a})`;
     };
 
-    // Vertical gradient: zenith -> horizon (uplit, slightly hotter) -> nadir.
+    // Vertical gradient: zenith -> Rayleigh mid-sky -> uplit horizon -> nadir.
     const grad = g.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, css(c.top));
-    grad.addColorStop(0.40, css(c.top.clone().lerp(c.horizon, 0.72)));
-    grad.addColorStop(0.47, css(c.horizon.clone().multiplyScalar(1.25)));
+    grad.addColorStop(0.16, css(c.top.clone().lerp(c.horizon, 0.14)));
+    grad.addColorStop(0.32, css(c.top.clone().lerp(c.horizon, 0.46)));
+    grad.addColorStop(0.43, css(c.horizon.clone().lerp(c.top, 0.12).multiplyScalar(1.06)));
+    grad.addColorStop(0.475, css(c.horizon.clone().multiplyScalar(1.26)));
     grad.addColorStop(0.505, css(c.horizon));
     grad.addColorStop(0.545, css(c.bottom));
     grad.addColorStop(1, css(c.bottom.clone().multiplyScalar(0.55)));
     g.fillStyle = grad;
     g.fillRect(0, 0, W, H);
 
-    // Soft cloud / haze bands in the upper hemisphere for reflections.
     const rng = mulberry32(0x9e3779b9);
+    // High-altitude cirrus veil: long thin streaks with low alpha so even clear
+    // presets get subtle ice-cloud structure in reflections.
+    const wispN = 18;
+    for (let i = 0; i < wispN; i++) {
+      const x = rng() * W;
+      const y = (0.07 + rng() * 0.30) * H;
+      const rx = 34 + rng() * 96, ry = 1.6 + rng() * 4.2;
+      const alpha = (0.045 + rng() * 0.075) * (0.55 + 0.45 * c.cloudOp);
+      g.save();
+      g.translate(x, y);
+      g.rotate((rng() - 0.5) * 0.18);
+      g.scale(1, ry / rx);
+      const wg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+      wg.addColorStop(0, css(c.cloudCol.clone().lerp(c.sun, 0.24 + 0.28 * c.discOp), alpha));
+      wg.addColorStop(1, css(c.cloudCol, 0));
+      g.fillStyle = wg;
+      g.beginPath();
+      g.arc(0, 0, rx, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    // Soft cloud / haze bands in the upper hemisphere for reflections.
     const cloudN = Math.round(14 + c.cloud * 54);
     for (let i = 0; i < cloudN; i++) {
       const x = rng() * W;
@@ -377,6 +405,13 @@ function buildEnvTexture(c) {
     glow.addColorStop(1, css(c.sun, 0));
     g.fillStyle = glow;
     g.fillRect(sx - 96, yc - 96, 192, 192);
+    // Tighter warm Mie corona ring so glossy paint catches the sun direction.
+    const corona = g.createRadialGradient(sx, yc, 0, sx, yc, 42);
+    corona.addColorStop(0, css(c.sun, 0.5 * c.discOp + 0.04));
+    corona.addColorStop(0.45, css(c.sun, 0.2 * c.discOp + 0.02));
+    corona.addColorStop(1, css(c.sun, 0));
+    g.fillStyle = corona;
+    g.fillRect(sx - 42, yc - 42, 84, 84);
     const core = g.createRadialGradient(sx, yc, 0, sx, yc, 15);
     core.addColorStop(0, css(new THREE.Color(0xffffff), 0.95 * c.discOp));
     core.addColorStop(0.45, css(c.sun, 0.75 * c.discOp));
@@ -472,7 +507,7 @@ export class Environment {
     this._floods = [];
     for (const [ox, oz] of [[-28, -14], [28, -14], [-28, 22], [28, 22]]) {
       const p = new THREE.PointLight(0xffe6c4, 0, 110, 1.8);
-      p.position.set(start.x + ox, 18, start.z + oz);
+      p.position.set(start.x + ox, start.y + 18, start.z + oz);
       this.group.add(p);
       this._floods.push(p);
     }
@@ -531,43 +566,88 @@ export class Environment {
                      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
         }
         float fbm(vec2 p) {
-          float v = 0.55 * vnoise(p);
-          v += 0.30 * vnoise(p * 2.13 + 17.3);
-          v += 0.15 * vnoise(p * 4.41 + 41.7);
+          float v = 0.52 * vnoise(p);
+          v += 0.28 * vnoise(p * 2.13 + 17.3);
+          v += 0.14 * vnoise(p * 4.41 + 41.7);
+          v += 0.06 * vnoise(p * 8.7 + 73.1);
           return v;
         }
         void main() {
           vec3 dir = normalize(vDir);
           float h = clamp(dir.y, -1.0, 1.0);
-          // 3-stop gradient: horizon -> mid -> zenith, so the upper sky
-          // stays saturated blue instead of washing to horizon grey.
-          vec3 mid = mix(uHorizon, uTop, 0.55);
-          vec3 col = h >= 0.0
-            ? mix(mix(uHorizon, mid, smoothstep(0.0, 0.18, h)),
-                  uTop, smoothstep(0.12, 0.65, h))
-            : mix(uHorizon, uBottom, pow(-h, 0.6));
-          // Horizon haze band the track edge dissolves into.
-          col = mix(col, uHorizon, exp(-abs(h) * 14.0) * 0.45);
-          float s = max(dot(dir, normalize(uSunDir)), 0.0);
-          // Cloud deck: fbm on a projected plane, coverage from weather,
-          // faded at the horizon, sun-lit toward the sun (forward scatter),
-          // darker base away from it. Drifts slowly with uTime.
+          float hUp = max(h, 0.0);
+          vec3 sunDir = normalize(uSunDir);
+          float mu = clamp(dot(dir, sunDir), -1.0, 1.0);
+          float s = max(mu, 0.0);
+          // Day factor from linear-space zenith luminance (0 at night, ~1 day).
+          float day = clamp(dot(uTop, vec3(1.2, 1.6, 1.1)), 0.0, 1.0);
+
+          // --- Rayleigh / Mie dome anchored to the time-of-day palette ------
+          // Rayleigh-like air-mass gradient: saturated blue overhead, luminous
+          // cyan/white band near the horizon, never a flat grey wash.
+          vec3 mid = mix(uTop, uHorizon, 0.42);
+          vec3 sky = mix(uHorizon, mid, smoothstep(0.0, 0.20, hUp));
+          sky = mix(sky, uTop, smoothstep(0.08, 0.66, hUp));
+          // Spectral lift: cool overhead, warm gold near the horizon toward
+          // the sun azimuth; plus a faint ozone/blue-scatter zenith lift.
+          sky *= mix(vec3(0.94, 1.0, 1.08), vec3(1.05, 1.0, 0.94), 1.0 - smoothstep(0.0, 0.42, hUp));
+          sky += vec3(0.010, 0.024, 0.060) * smoothstep(0.28, 0.9, hUp) * day;
+          vec2 dXZ = length(dir.xz) > 1e-4 ? normalize(dir.xz) : vec2(1.0, 0.0);
+          vec2 sXZ = length(sunDir.xz) > 1e-4 ? normalize(sunDir.xz) : vec2(1.0, 0.0);
+          float az = max(dot(dXZ, sXZ), 0.0);
+          float horizonWarm = pow(az, 4.0) * exp(-hUp * 6.0) * uGlow;
+          sky += mix(uSunCol, vec3(1.0, 0.55, 0.24), 0.45) * horizonWarm * 0.16;
+          // Below horizon: smooth fall into the ground/haze hemisphere.
+          vec3 belowCol = mix(uHorizon, uBottom, pow(clamp(-h, 0.0, 1.0), 0.55));
+          vec3 col = h >= 0.0 ? sky : belowCol;
+          // Ultra-thin horizon haze band the terrain ridges dissolve into.
+          col = mix(col, uHorizon, exp(-abs(h) * 20.0) * 0.30);
+
+          // --- Mie solar aureole / corona (warm, low-sun biased) ------------
+          float horizonWarmth = 1.0 - clamp(sunDir.y, 0.0, 1.0);
+          vec3 aureole = mix(vec3(1.0, 0.93, 0.82), vec3(1.0, 0.56, 0.26),
+                             clamp(horizonWarmth * 0.9, 0.0, 0.85));
+          float mieWide = pow(s, 5.0) * 0.13 + pow(s, 26.0) * 0.22;
+          float mieTight = pow(s, 160.0) * 0.50 + pow(s, 820.0) * 1.0;
+          col += aureole * (mieWide + mieTight) * uGlow;
+
+          // --- high-altitude cirrus wisps: faint streaked veil, always a touch -
+          if (h > 0.01) {
+            vec2 wp = dir.xz / (h + 0.38);
+            float w1 = fbm(vec2(wp.x * 0.72 + uTime * 0.0022, wp.y * 2.35 + 5.3));
+            float w2 = fbm(vec2(wp.x * 1.95 - uTime * 0.0014, wp.y * 4.1 + 19.7));
+            float wispMask = smoothstep(0.54, 0.88, mix(w1, w2, 0.38));
+            float wispFade = smoothstep(0.02, 0.24, h) * (1.0 - smoothstep(0.70, 0.98, h) * 0.42);
+            float wispAmt = (0.085 + 0.16 * clamp(uCloudAmt, 0.0, 1.0)) * (1.0 - 0.28 * uCloudOp);
+            vec3 wispCol = mix(uCloudCol, uSunCol, 0.22 + 0.30 * pow(s, 2.0));
+            col = mix(col, wispCol, clamp(wispMask * wispFade * wispAmt, 0.0, 0.55));
+          }
+
+          // --- weather cloud deck: layered fbm, lit faces, darker bases, silver
+          // lining toward the sun, drifting slowly with uTime. ------------------
           if (h > -0.02 && uCloudAmt > 0.01) {
             vec2 cp = dir.xz / (abs(h) + 0.22);
-            float n = fbm(cp * 1.35 + vec2(uTime * 0.004, uTime * 0.0016));
-            float cover = smoothstep(1.0 - uCloudAmt * 0.92,
-                                     1.0 - uCloudAmt * 0.92 + 0.34, n);
-            float fade = smoothstep(-0.02, 0.14, h);
-            vec3 cloudLit = uCloudCol * (0.82 + 0.55 * pow(s, 3.0));
-            vec3 cloudShade = uCloudCol * 0.72;
-            vec3 cloudCol = mix(cloudShade, cloudLit, clamp(n * 1.15 - 0.12, 0.0, 1.0));
-            col = mix(col, cloudCol, cover * fade * uCloudOp * 0.88);
+            vec2 drift = vec2(uTime * 0.004, uTime * 0.0016);
+            float n = fbm(cp * 1.32 + drift);
+            float n2 = fbm(cp * 2.7 + drift * 1.35 + vec2(7.1, 3.3));
+            float shape = n * 0.78 + n2 * 0.22;
+            float edge = 1.0 - uCloudAmt * 0.92;
+            float cover = smoothstep(edge, edge + 0.30, shape);
+            float fade = smoothstep(-0.02, 0.13, h);
+            // Cheap directional lighting: sample slightly toward the sun.
+            float lit = fbm((cp + sXZ * 0.16) * 1.32 + drift);
+            float litBlend = clamp((lit - n) * 2.6 + 0.5, 0.0, 1.0);
+            vec3 cloudLit = uCloudCol * (0.88 + 0.62 * pow(s, 2.5));
+            vec3 cloudShade = uCloudCol * 0.62 + uHorizon * 0.16;
+            vec3 cloudTone = mix(cloudShade, cloudLit, clamp(litBlend * 0.72 + shape * 0.42 - 0.06, 0.0, 1.0));
+            cloudTone += uSunCol * pow(s, 10.0) * (1.0 - cover) * 0.5 * uGlow;
+            col = mix(col, cloudTone, cover * fade * uCloudOp * 0.9);
           }
-          // Sun/moon: crisp disc (~1.1 deg radius, game-exaggerated) over a
-          // tight halo — no broad grey wash. uGlow carries cloud occlusion.
+
+          // Sun/moon: crisp disc (~1.1 deg radius, game-exaggerated) over the
+          // Mie aureole; uGlow carries cloud occlusion so overcast never blows out.
           float disc = smoothstep(0.99972, 0.99988, s);
-          col += uSunCol * (disc * 1.6 + pow(s, 700.0) * 0.85
-                            + pow(s, 90.0) * 0.22 + pow(s, 7.0) * 0.07) * uGlow;
+          col += uSunCol * disc * 1.55 * uGlow;
           gl_FragColor = vec4(col, uOpacity);
           #include <colorspace_fragment>
         }`,
@@ -964,21 +1044,22 @@ export class Environment {
       shadowI: clamp(t.shadowF * w.shadowI, 0, 1),
       // Ground mist: rain spray haze, plus fog banks in fog presets.
       mist: clamp(w.rain * 0.07 + Math.max(0, w.fogAdd - 0.002) * 6, 0, 0.11),
-      // Zenith keeps most of its blue even under cloud (grey only 55%):
+      // Zenith keeps most of its blue even under cloud (grey only 50%):
       // full-grey top was the flat grey pre-HDRI sky in the Monza shot.
-      sun: grey(t.sun, w.grey * 0.6), top: grey(t.top, w.grey * 0.55), horizon,
+      sun: grey(t.sun, w.grey * 0.6), top: grey(t.top, w.grey * 0.5), horizon,
       bottom: grey(t.bottom), hemiSky: grey(t.hemiSky, w.grey * 0.5),
       hemiGround: new THREE.Color(t.hemiGround),
       amb: new THREE.Color(t.amb),
-      // Fog colour matches the sky horizon (recon §4) so the track edge
-      // dissolves into the sky instead of silhouetting against it.
-      fog: grey(t.fog).lerp(horizon, 0.65),
+      // Fog colour is anchored to the sky horizon (recon §4, now 78% horizon):
+      // ridges, treeline and track edge dissolve seamlessly into the dome
+      // instead of silhouetting against a mismatched fog grey.
+      fog: horizon.clone().lerp(grey(t.fog), 0.22),
       disc: new THREE.Color(t.disc), cloudCol,
     };
   }
 
   isNightLike(t = this._timePreset) {
-    // Moonlight presets only (sunI 0.32-0.38 vs dawn 2.3 / dusk 2.0).
+    // Moonlight presets only (sunI 0.34-0.40 vs dawn 2.45 / dusk 2.12).
     // Was `el < 20 && sunI < 0.6`, which night/midnight (el 38/46) never
     // satisfied — cloud colour, disc, env intensity and cloud shadows all
     // treated midnight as day.
@@ -1147,9 +1228,10 @@ export class Environment {
     const e = this._shadowExtentCur || this._q.shadowExtent || 58;
     const snap = this._q.shadow ? (e * 2) / this._q.shadow : 1;
     const fx = Math.round(this._focus.x / snap) * snap;
+    const fy = Number.isFinite(this._focus.y) ? this._focus.y : 0;
     const fz = Math.round(this._focus.z / snap) * snap;
-    this.sun.target.position.set(fx, 0, fz);
-    this.sun.position.set(fx, 0, fz).addScaledVector(this._cur.sunDir, 190);
+    this.sun.target.position.set(fx, fy, fz);
+    this.sun.position.set(fx, fy, fz).addScaledVector(this._cur.sunDir, 190);
     this.sun.target.updateMatrixWorld();
   }
 

@@ -1,9 +1,10 @@
 // minimap.js — HUD track map (WEB-AC, original UI).
 //
-// Ribbon-style circuit outline with live car dots. Two rotation modes:
+// Ribbon-style circuit outline with live car markers. Two rotation modes:
 // 'north' (default, fixed north-up, vanilla AC) and 'heading' (whole
 // circuit rotates so the player's heading points up, rescaled to fill
-// the panel; aspect always preserved — rotation+uniform scale only).
+// the panel; 'car'/'rotating' are accepted as aliases for 'heading';
+// aspect always preserved — rotation+uniform scale only).
 // DOM/canvas only; no three.js. The pure helper `trackOutlinePoints`
 // has no DOM dependency and can be reused by the track-select screen
 // to draw a circuit preview.
@@ -27,7 +28,7 @@
 //     setRotationMode(mode)   // 'north' | 'heading'; toggleRotationMode()
 //     applySettings(settings) // { minimap:{size,opacity,rotationMode,
 //                             //   sectorColors} } or flat minimap* keys
-//     unmount()               // destroy() alias
+//     unmount()               // destroy()/dispose() aliases
 //   }
 //   export function trackOutlinePoints(trackDef, n) -> [[x, z], ...]
 //   export function minimapFit(trackDef, size, padding?) -> fit geometry
@@ -45,9 +46,100 @@ const SECTOR_COLORS = ['#4da3ff', '#ffb84d', '#b07dff', '#3ddc97',
   '#ff7d9c', '#4dd8d0', '#d8d84d', '#ff9c4d'];
 const OUTLINE_SAMPLES = 420; // spline samples for the drawn ribbon
 const MAX_DPR = 3; // cap backing-store scale (3x phones stay crisp)
+const PLAYER_RED = '#ff2e3a';
+const LEADER_GOLD = '#ffd23e';
+const AI_SILVER = '#cfd8e3';
+const AI_BLUE = '#6ab0ff';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
+// Existing public modes stay 'north' and 'heading'; 'car' and 'rotating'
+// are accepted aliases for heading-up rotation and normalised.
+const normalizeRotationMode = (mode) =>
+  (mode === 'heading' || mode === 'car' || mode === 'rotating')
+    ? 'heading' : 'north';
+
+/**
+ * Normalise an arbitrary pit-lane point list ([x, z] pairs or {x, z}) to
+ * finite unique [x, z] pairs, capped to keep the minimap path cheap.
+ */
+function normalizePitPoints(raw, maxPoints = 256) {
+  if (!Array.isArray(raw)) return [];
+  const pts = [];
+  for (const p of raw) {
+    let x, z;
+    if (Array.isArray(p)) [x, z] = p;
+    else if (p && typeof p === 'object') { x = p.x; z = p.z; }
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    const prev = pts[pts.length - 1];
+    if (prev && Math.hypot(x - prev[0], z - prev[1]) < 1e-4) continue;
+    pts.push([x, z]);
+    if (pts.length >= maxPoints) break;
+  }
+  return pts;
+}
+
+/**
+ * Find optional pit-lane geometry on the track definition / built track
+ * object. Tolerates samples or control points, point arrays or {samples,
+ * points, controlPoints, path} wrappers, and the common alias fields.
+ */
+function extractPitLanePoints(trackDef) {
+  if (!trackDef || typeof trackDef !== 'object') return [];
+  const candidates = [];
+  const push = (v) => { if (v != null) candidates.push(v); };
+  push(trackDef.pitLane);
+  push(trackDef.pitLaneSamples);
+  push(trackDef.pitLanePoints);
+  push(trackDef.pitSamples);
+  push(trackDef.pitSpline);
+  push(trackDef.pitPath);
+  const built = trackDef.trackObj;
+  if (built && typeof built === 'object') {
+    push(built.pitLane);
+    push(built.pitLaneSamples);
+    push(built.pitLanePoints);
+    push(built.pitSamples);
+    push(built.pitSpline);
+    push(built.pitPath);
+  }
+  if (trackDef.pit && typeof trackDef.pit === 'object' && !Array.isArray(trackDef.pit)) {
+    push(trackDef.pit.samples);
+    push(trackDef.pit.points);
+    push(trackDef.pit.controlPoints);
+    push(trackDef.pit.path);
+  }
+  for (let candidate of candidates) {
+    if (!candidate) continue;
+    if (!Array.isArray(candidate) && typeof candidate === 'object') {
+      const nested = candidate.samples ?? candidate.points
+        ?? candidate.controlPoints ?? candidate.path;
+      if (nested != null) candidate = nested;
+    }
+    const pts = normalizePitPoints(candidate);
+    if (pts.length >= 2) return pts;
+  }
+  return [];
+}
+
+/** Sample an open Catmull-Rom polyline through control points. */
+function sampleOpenSpline(pts, stepsPerSeg = 10) {
+  if (pts.length < 3) return pts.map(([x, z]) => [x, z]);
+  const m = pts.length;
+  const steps = clamp(Math.floor(stepsPerSeg), 2, 24);
+  const out = [];
+  for (let i = 0; i < m - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(m - 1, i + 2)];
+    for (let s = 0; s < steps; s++) {
+      out.push(catmullRomPoint(p0, p1, p2, p3, s / steps));
+    }
+  }
+  out.push([pts[m - 1][0], pts[m - 1][1]]);
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // Pure geometry: closed Catmull-Rom sampling of the control points
@@ -241,7 +333,7 @@ export class Minimap {
     this._size = clamp(finiteOr(opts.size, 180), 48, 1024);
     this._padding = Number.isFinite(opts.padding) ? Math.max(4, opts.padding) : null;
     this._showNorth = opts.north !== false;
-    this._rotationMode = opts.rotationMode === 'heading' ? 'heading' : 'north';
+    this._rotationMode = normalizeRotationMode(opts.rotationMode);
     this._opacity = clamp(finiteOr(opts.opacity, 1), 0.15, 1);
     this._sectorColors = opts.sectorColors !== false;
     this._angle = 0; // current drawn rotation (eased toward target)
@@ -321,9 +413,10 @@ export class Minimap {
     this._draw();
   }
 
-  /** 'north' (fixed) or 'heading' (player heading up). Eases across. */
+  /** 'north' (fixed) or 'heading' (player heading up; 'car'/'rotating'
+   *  aliases normalise to 'heading'). Eases across. */
   setRotationMode(mode) {
-    const next = mode === 'heading' ? 'heading' : 'north';
+    const next = normalizeRotationMode(mode);
     if (next === this._rotationMode) return this._rotationMode;
     this._rotationMode = next;
     this._lastSignature = null;
@@ -381,7 +474,7 @@ export class Minimap {
     }
     const mode = m.rotationMode ?? m.mode ?? settings.minimapRotationMode;
     if (mode != null) {
-      const next = mode === 'heading' ? 'heading' : 'north';
+      const next = normalizeRotationMode(mode);
       if (next !== this._rotationMode) {
         this._rotationMode = next;
         dirty = true;
@@ -469,7 +562,7 @@ export class Minimap {
       if (!p) { sig += ';.'; continue; }
       sig += `;${Math.round(p.x * 2)},${Math.round(p.z * 2)},${p.isPlayer ? 1 : 0}`
         + `,${Number.isFinite(p.heading) ? Math.round(p.heading * 20) : ''}`
-        + `,${p.isLeader || p.position === 1 ? 1 : 0},${p.color || ''}`
+        + `,${this._isLeader(p) ? 1 : 0},${p.color || ''}`
         + `,${p.inPit ? 1 : 0},${p.lapsDown || 0}`;
     }
     return sig;
@@ -528,6 +621,9 @@ export class Minimap {
   /** Alias for unmount() (HUD teardown calls both; both are idempotent). */
   destroy() { this.unmount(); }
 
+  /** Alias for unmount(), for teardown callers that use dispose(). */
+  dispose() { this.unmount(); }
+
   // -- internals ------------------------------------------------------------
 
   /** Fit outline bounds into the panel (uniform scale, centred, padded). */
@@ -542,6 +638,8 @@ export class Minimap {
       this._originY = size / 2;
       this._trackPx = clamp(size * 0.045, 6, 11);
       this._path = null;
+      this._pitScreen = [];
+      this._pitPath = null;
       this._start = null;
       this._sectorTicks = [];
       this._sectorSpans = [];
@@ -573,6 +671,27 @@ export class Minimap {
       });
       path.closePath();
       this._path = path;
+    }
+
+    // Cache a subtle pit-lane branch when the circuit ships pit geometry
+    // (trackDef.pitLane / pit samples — tolerant of spline samples or
+    // control points, optionally under a built trackObj).
+    this._pitScreen = [];
+    this._pitPath = null;
+    const pitWorld = extractPitLanePoints(this._trackDef);
+    if (pitWorld.length >= 2) {
+      const sampled = pitWorld.length <= 16
+        ? sampleOpenSpline(pitWorld, 10) : pitWorld;
+      const screen = sampled.map(([x, z]) => this._toScreen(x, z));
+      this._pitScreen = screen;
+      if (typeof Path2D !== 'undefined') {
+        const pitPath = new Path2D();
+        screen.forEach(([sx, sy], i) => {
+          if (i === 0) pitPath.moveTo(sx, sy);
+          else pitPath.lineTo(sx, sy);
+        });
+        this._pitPath = pitPath;
+      }
     }
 
     this._startProgress = this._trackDef ? finiteOr(this._trackDef.startProgress, 0) : 0;
@@ -698,11 +817,15 @@ export class Minimap {
     ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
 
-    // Subtle translucent panel + hairline border.
+    // Subtle dark translucent panel/casing + hairline border.
     this._roundedRectPath(ctx, 0.5, 0.5, size - 1, size - 1, 10);
-    ctx.fillStyle = 'rgba(10, 12, 16, 0.55)';
+    ctx.fillStyle = 'rgba(8, 10, 14, 0.62)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    this._roundedRectPath(ctx, 2.5, 2.5, size - 5, size - 5, 8);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -764,51 +887,74 @@ export class Minimap {
       }
     };
 
-    // White edge first (slightly wider), then the dark asphalt ribbon.
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-    ctx.lineWidth = this._trackPx + 3 * unit;
+    // Subtle pit-lane branch underneath the main ribbon (optional data).
+    this._drawPitLane(ctx, unit);
+
+    // Dark translucent casing + narrow rim, then a recessed asphalt ribbon.
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.lineWidth = this._trackPx + 5 * unit;
     strokeOutline();
 
-    ctx.strokeStyle = 'rgba(38, 42, 50, 0.98)';
+    ctx.strokeStyle = 'rgba(224, 232, 244, 0.42)';
+    ctx.lineWidth = this._trackPx + 2.4 * unit;
+    strokeOutline();
+
+    ctx.strokeStyle = '#242a34';
     ctx.lineWidth = this._trackPx;
     strokeOutline();
 
-    // Sector colouring: muted per-sector band inside the asphalt rim
+    // Recessed dark interior channel (leaves a faint outer lip).
+    ctx.strokeStyle = 'rgba(10, 13, 18, 0.78)';
+    ctx.lineWidth = Math.max(1.5, this._trackPx * 0.78);
+    strokeOutline();
+
+    // Sector colouring: clean per-sector band inside the asphalt rim
     // (S1 blue, S2 amber, S3 purple, S4 green, cycling).
     if (this._sectorColors && this._sectorSpans) {
-      ctx.lineWidth = Math.max(2, this._trackPx * 0.58);
-      ctx.globalAlpha = 0.75;
+      ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = Math.max(2, this._trackPx * 0.56);
+      ctx.globalAlpha = 0.9;
       for (let k = 0; k < this._sectorSpans.length; k++) {
         if (this._yellowSectors.includes(k)) continue; // yellow wins
         ctx.strokeStyle = SECTOR_COLORS[k % SECTOR_COLORS.length];
         this._sectorStroke(ctx, k);
       }
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     // Faint dashed centreline for direction/readability.
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
-    ctx.lineWidth = Math.max(1, unit);
-    ctx.setLineDash([4 * unit, 5 * unit]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = Math.max(0.85, unit * 0.85);
+    ctx.setLineDash([3.6 * unit, 5 * unit]);
     strokeOutline();
     ctx.setLineDash([]);
 
     // Yellow-flag sector arcs tint the ribbon (mod convention).
     if (this._yellowSectors.length) {
-      ctx.strokeStyle = 'rgba(255, 212, 0, 0.85)';
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 212, 0, 0.88)';
       ctx.lineWidth = this._trackPx;
+      ctx.lineCap = 'round';
       ctx.setLineDash([]);
       for (const k of this._yellowSectors) this._sectorStroke(ctx, k);
+      ctx.restore();
     }
 
-    // Sector split ticks: short, quiet, perpendicular to travel.
+    // Sector split ticks: short, quiet lines perpendicular to travel.
     for (const t of this._sectorTicks || []) {
       const half = this._trackPx / 2 + 1.5 * unit;
       ctx.beginPath();
       ctx.moveTo(t.x + t.ty * half, t.y - t.tx * half);
       ctx.lineTo(t.x - t.ty * half, t.y + t.tx * half);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = Math.max(1, 1.4 * unit);
+      ctx.strokeStyle = 'rgba(4, 6, 10, 0.55)';
+      ctx.lineWidth = Math.max(2, 2.6 * unit);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(t.x + t.ty * half, t.y - t.tx * half);
+      ctx.lineTo(t.x - t.ty * half, t.y + t.tx * half);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.lineWidth = Math.max(1, 1.3 * unit);
       ctx.stroke();
     }
 
@@ -830,31 +976,31 @@ export class Minimap {
       }
     }
 
-    // Start/finish: chequered band across the ribbon, perpendicular to
-    // the direction of travel (recon: chequered S/F tick).
+    // Start/finish: crisp 2-row chequered bar perpendicular to the track
+    // tangent (startProgress defaults to 0 => outline index 0).
     if (this._start) {
       const { x, y, tx, ty } = this._start;
-      const band = Math.max(4, 5 * unit); // along travel
-      const across = this._trackPx + 3 * unit; // across ribbon + edge
+      const band = Math.max(5, 6 * unit); // along direction of travel (2 rows)
+      const across = this._trackPx + 2 * unit; // across ribbon, perpendicular
       const rows = 2;
       const cols = 6;
-      const cw = across / cols;
       const ch = band / rows;
+      const cw = across / cols;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(Math.atan2(ty, tx)); // +x = direction of travel
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-band / 2, -across / 2, band, across);
-      ctx.fillStyle = '#111318';
+      const pad = Math.max(1, 1.1 * unit);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillRect(-band / 2 - pad, -across / 2 - pad,
+        band + pad * 2, across + pad * 2);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          if ((r + c) % 2 === 0) {
-            ctx.fillRect(-band / 2 + r * ch, -across / 2 + c * cw, ch, cw);
-          }
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#0b0e13';
+          ctx.fillRect(-band / 2 + r * ch, -across / 2 + c * cw, ch, cw);
         }
       }
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-      ctx.lineWidth = Math.max(0.75, unit * 0.75);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = Math.max(0.6, 0.7 * unit);
       ctx.strokeRect(-band / 2, -across / 2, band, across);
       ctx.restore();
     }
@@ -863,100 +1009,203 @@ export class Minimap {
 
   _drawCars(ctx, unit) {
     if (this._outline.length === 0) return; // no transform to place cars in
-    const inset = 6 * unit;
+    const size = this._size;
+    const centre = size / 2;
+    const baseUnit = size / 180;
+    // Marker kept fully inside the panel even after heading-up rotation
+    // and fill-scale, including leader ring/glow and player chevron tip.
+    const marginPx = Math.max(14, 16 * baseUnit);
+    const fit = this._fitScale || 1;
+    const maxRadius = Math.max(1, (centre - marginPx) / fit);
     const place = (p) => {
       const [sx, sy] = this._toScreen(p.x, p.z);
-      // Keep off-track cars visible pinned at the panel edge.
-      return [
-        clamp(sx, inset, this._size - inset),
-        clamp(sy, inset, this._size - inset),
-      ];
+      const dx = sx - centre;
+      const dy = sy - centre;
+      const d = Math.hypot(dx, dy);
+      if (d > maxRadius && d > 0) {
+        const k = maxRadius / d;
+        return [centre + dx * k, centre + dy * k];
+      }
+      return [sx, sy];
     };
     const usable = this._positions.filter(
       (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z),
     );
 
-    // AI cars first so the player dot always paints on top.
+    // AI cars first so the player chevron always paints on top.
     for (const p of usable) {
       if (p.isPlayer) continue;
       const [sx, sy] = place(p);
-      const leader = p.isLeader === true || p.position === 1;
-      const r = Math.max(2, (leader ? 4 : 3.4) * unit);
+      const leader = this._isLeader(p);
+      const r = Math.max(2.2, (leader ? 3.9 : 3.4) * unit);
+      const lapped = Number.isFinite(p.lapsDown) && p.lapsDown > 0;
+      const fill = leader ? '#f4f7fb' : (lapped ? AI_BLUE : AI_SILVER);
+      ctx.save();
       ctx.globalAlpha = p.inPit ? 0.45 : 1; // pit cars dimmed
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = leader ? '#ffffff'
-        : (p.lapsDown > 0 ? '#6ab0ff' // lapped: blue tint (recon)
-          : (typeof p.color === 'string' && p.color ? p.color : '#e8eaed'));
+      ctx.fillStyle = fill;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(4, 6, 10, 0.92)';
+      ctx.lineWidth = Math.max(1, 1.25 * unit);
       ctx.stroke();
       if (leader) this._leaderMarker(ctx, sx, sy, r, unit);
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     for (const p of usable) {
       if (!p.isPlayer) continue;
       const [sx, sy] = place(p);
-      const r = Math.max(3.5, 5 * unit);
+      const r = Math.max(4.2, 5.2 * unit);
+      const [fx, fy] = this._playerForward(p);
+      // Arrow is authored pointing up (0, -1); rotate its up axis onto the
+      // screen heading vector (sin h, -cos h) or the track tangent fallback.
+      const angle = Math.atan2(fy, fx) + Math.PI / 2;
+      const leader = this._isLeader(p);
 
-      // Heading tick: forward = (sin h, -cos h) in world, and screen
-      // x ∝ world x / screen y ∝ world z, so it maps directly.
-      if (Number.isFinite(p.heading)) {
-        const dx = Math.sin(p.heading);
-        const dy = -Math.cos(p.heading);
-        const len = r + 6 * unit;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + dx * len, sy + dy * len);
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
-        ctx.lineWidth = 4 * unit;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + dx * len, sy + dy * len);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.2 * unit;
-        ctx.stroke();
-      }
+      ctx.save();
+      ctx.globalAlpha = p.inPit ? 0.6 : 1;
+      ctx.translate(sx, sy);
+      ctx.rotate(angle);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
 
+      // Directional racing chevron: dark casing, crisp white rim, vibrant
+      // red fill (#ff2e3a) and a small inner highlight.
       ctx.beginPath();
-      ctx.arc(sx, sy, r + 2.5 * unit, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(225, 6, 0, 0.45)';
-      ctx.lineWidth = Math.max(1.5, 2 * unit);
+      ctx.moveTo(0, -1.32 * r);
+      ctx.lineTo(0.94 * r, 0.88 * r);
+      ctx.lineTo(0, 0.34 * r);
+      ctx.lineTo(-0.94 * r, 0.88 * r);
+      ctx.closePath();
+
+      ctx.strokeStyle = 'rgba(3, 5, 9, 0.94)';
+      ctx.lineWidth = Math.max(2.8, 3.6 * unit);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = '#e10600';
-      ctx.fill();
+
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1.5, 2 * unit);
+      ctx.lineWidth = Math.max(1.4, 1.9 * unit);
       ctx.stroke();
-      if (p.isLeader === true || p.position === 1) {
-        this._leaderMarker(ctx, sx, sy, r, unit);
+
+      ctx.fillStyle = PLAYER_RED;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-0.30 * r, 0.34 * r);
+      ctx.lineTo(0, -0.24 * r);
+      ctx.lineTo(0.30 * r, 0.34 * r);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = Math.max(0.9, 1.15 * unit);
+      ctx.stroke();
+      ctx.restore();
+
+      if (leader) {
+        ctx.save();
+        ctx.globalAlpha = p.inPit ? 0.6 : 1;
+        this._leaderMarker(ctx, sx, sy, r * 1.65, unit);
+        ctx.restore();
       }
     }
   }
 
-  /** Leader marker: gold ring + chevron above the dot (P1 at a glance). */
+  /** True when a car is P1 (isLeader/leader flag, position or pos === 1). */
+  _isLeader(p) {
+    if (!p) return false;
+    return p.isLeader === true || p.leader === true
+      || p.position === 1 || p.pos === 1;
+  }
+
+  /** Unit forward direction in map space: heading, else nearest tangent. */
+  _playerForward(p) {
+    if (Number.isFinite(p.heading)) {
+      // World forward = (sin h, -cos h); screen x ∝ world x, y ∝ world z.
+      return [Math.sin(p.heading), -Math.cos(p.heading)];
+    }
+    const tangent = this._trackTangentAt(p.x, p.z);
+    if (tangent) return tangent;
+    return [0, -1]; // north-up fallback
+  }
+
+  /** World/map-space unit tangent of the nearest outline segment. */
+  _trackTangentAt(x, z) {
+    const pts = this._outline;
+    const m = pts.length;
+    if (m < 2) return null;
+    let bestD2 = Infinity;
+    let bestI = 0;
+    for (let i = 0; i < m; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % m];
+      const ex = b[0] - a[0];
+      const ez = b[1] - a[1];
+      const l2 = ex * ex + ez * ez;
+      if (l2 < 1e-9) continue;
+      let t = ((x - a[0]) * ex + (z - a[1]) * ez) / l2;
+      t = clamp(t, 0, 1);
+      const px = a[0] + ex * t;
+      const pz = a[1] + ez * t;
+      const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+      if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+    }
+    if (bestD2 === Infinity) return null;
+    const a = pts[bestI];
+    const b = pts[(bestI + 1) % m];
+    const tx = b[0] - a[0];
+    const tz = b[1] - a[1];
+    const len = Math.hypot(tx, tz);
+    if (!(len > 1e-9)) return null;
+    return [tx / len, tz / len];
+  }
+
+  /** Subtle optional pit-lane branch curve beneath the circuit ribbon. */
+  _drawPitLane(ctx, unit) {
+    const pts = this._pitScreen;
+    if (!pts || pts.length < 2) return;
+    const strokePit = () => {
+      if (this._pitPath) {
+        ctx.stroke(this._pitPath);
+        return;
+      }
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+        else ctx.lineTo(pts[i][0], pts[i][1]);
+      }
+      ctx.stroke();
+    };
+    const pitW = Math.max(2, this._trackPx * 0.42);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.lineWidth = pitW + Math.max(2, 2.2 * unit);
+    strokePit();
+    ctx.strokeStyle = 'rgba(190, 204, 224, 0.30)';
+    ctx.lineWidth = pitW + Math.max(1, 1.1 * unit);
+    strokePit();
+    ctx.strokeStyle = 'rgba(52, 60, 74, 0.92)';
+    ctx.lineWidth = pitW;
+    strokePit();
+    ctx.restore();
+  }
+
+  /** Leader marker: subtle gold ring with a dark casing (P1 at a glance). */
   _leaderMarker(ctx, sx, sy, r, unit) {
+    const ringR = r + 2.4 * unit;
     ctx.beginPath();
-    ctx.arc(sx, sy, r + 2.2 * unit, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffd23e';
-    ctx.lineWidth = Math.max(1.2, 1.6 * unit);
+    ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 210, 62, 0.20)';
+    ctx.lineWidth = Math.max(4.5, 5.6 * unit);
     ctx.stroke();
-    const w = 4.5 * unit, top = sy - r - 9 * unit;
     ctx.beginPath();
-    ctx.moveTo(sx - w, top);
-    ctx.lineTo(sx + w, top);
-    ctx.lineTo(sx, top + 5 * unit);
-    ctx.closePath();
-    ctx.fillStyle = '#ffd23e';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.lineWidth = 1;
-    ctx.fill();
+    ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(4, 6, 10, 0.72)';
+    ctx.lineWidth = Math.max(2.2, 3.2 * unit);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = LEADER_GOLD;
+    ctx.lineWidth = Math.max(1.1, 1.5 * unit);
     ctx.stroke();
   }
 
@@ -965,9 +1214,12 @@ export class Minimap {
     const y = 13 * unit;
     ctx.save();
     this._roundedRectPath(ctx, x - 8 * unit, y - 11 * unit, 16 * unit, 20 * unit, 5 * unit);
-    ctx.fillStyle = 'rgba(10, 12, 16, 0.55)';
+    ctx.fillStyle = 'rgba(8, 10, 14, 0.72)';
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
     ctx.font = `600 ${Math.max(8, 9 * unit)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -982,6 +1234,7 @@ export class Minimap {
     ctx.lineTo(-3 * unit, -4.5 * unit);
     ctx.lineTo(3 * unit, -4.5 * unit);
     ctx.closePath();
+    ctx.fillStyle = LEADER_GOLD;
     ctx.fill();
     ctx.restore();
     ctx.restore();

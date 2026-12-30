@@ -436,6 +436,156 @@ function trackPalette(trackDef) {
   return { kerbA: '#c1272d', kerbB: '#f2f0eb', sausage: [] };
 }
 
+// ---------------------------------------------------------------------------
+// Sculpted terrain biomes (deterministic multi-octave value noise + palette)
+// ---------------------------------------------------------------------------
+
+function hashString(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str ?? '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Fast deterministic 2D value noise (seeded permutation/value tables; no
+// Math.random) so every circuit's landscape is reproducible.
+function latticeHash(x, z, seed) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263) ^ (seed | 0);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function makeValueNoise2(seed) {
+  const rng = seededRng(seed || 1);
+  const perm = new Uint8Array(512);
+  const vals = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { perm[i] = i; vals[i] = rng(); }
+  for (let i = 255; i > 0; i--) {
+    const j = (rng() * (i + 1)) | 0;
+    const tmp = perm[i]; perm[i] = perm[j]; perm[j] = tmp;
+  }
+  for (let i = 0; i < 256; i++) perm[i + 256] = perm[i];
+  return (x, z) => {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const fx = x - ix, fz = z - iz;
+    const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+    const v = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+    const X = ix & 255, Z = iz & 255;
+    const pX = perm[X], pX1 = perm[X + 1];
+    const v00 = vals[perm[pX + Z]];
+    const v10 = vals[perm[pX1 + Z]];
+    const v01 = vals[perm[pX + Z + 1]];
+    const v11 = vals[perm[pX1 + Z + 1]];
+    const a = v00 + (v10 - v00) * u;
+    const b = v01 + (v11 - v01) * u;
+    return a + (b - a) * v;
+  };
+}
+
+// Per-circuit terrain character: relief amplitude, noise wavelengths,
+// ridge/valley balance, macro slope and a biome vertex-colour palette (the
+// colours multiply the tiled grass PBR map, so they stay bright and hue-shifted
+// rather than mid-tone or the ground turns muddy).
+const TERRAIN_BIOMES = {
+  'spa-francorchamps': {
+    amp: 38, hillScale: 520, ridgeScale: 300, ridgeMix: 0.55, slopeBias: 0.08,
+    gain: 1.35, tint: '#f2fff0',
+    palette: {
+      low: '#8fae80', mid: '#b6cf9f', high: '#d6e6c0', ridge: '#c8d6b4',
+      dry: '#dcdcb0', verge: '#6e8862', rock: '#c2c3ad',
+    },
+  },
+  'laguna-seca': {
+    amp: 42, hillScale: 470, ridgeScale: 260, ridgeMix: 0.50, slopeBias: 0.11,
+    gain: 1.35, tint: '#fff0d2',
+    palette: {
+      low: '#e6c98a', mid: '#f5d998', high: '#ffe9b8', ridge: '#f0d49a',
+      dry: '#fff0c8', verge: '#c2a66a', rock: '#dcb984',
+    },
+  },
+  'red-bull-ring': {
+    amp: 55, hillScale: 600, ridgeScale: 330, ridgeMix: 0.48, slopeBias: 0.17,
+    gain: 1.4, tint: '#efffe4',
+    palette: {
+      low: '#a8ca8e', mid: '#c2dda4', high: '#dcebc0', ridge: '#c8d9b2',
+      dry: '#e0e4b2', verge: '#789766', rock: '#c9ccb2',
+    },
+  },
+  'nurburgring-gp': {
+    amp: 35, hillScale: 460, ridgeScale: 280, ridgeMix: 0.45, slopeBias: 0.07,
+    gain: 1.3, tint: '#f4fff2',
+    palette: {
+      low: '#94b084', mid: '#b4cca0', high: '#cfe0bc', ridge: '#bfd0ac',
+      dry: '#d6d8ae', verge: '#6f8a64', rock: '#bcbfaa',
+    },
+  },
+  zandvoort: {
+    amp: 22, hillScale: 360, ridgeScale: 210, ridgeMix: 0.35, slopeBias: 0.05,
+    gain: 1.35, tint: '#fff4dc',
+    palette: {
+      low: '#ecd9a8', mid: '#f7e4b6', high: '#fff0cc', ridge: '#f2e0b7',
+      dry: '#fff5d8', verge: '#c2b586', rock: '#e6d3ad',
+    },
+  },
+  imola: {
+    amp: 26, hillScale: 430, ridgeScale: 250, ridgeMix: 0.42, slopeBias: 0.09,
+    gain: 1.32, tint: '#f8ffec',
+    palette: {
+      low: '#a4be84', mid: '#c0d498', high: '#d8e4b6', ridge: '#c6d3a6',
+      dry: '#e6e0ae', verge: '#7d9767', rock: '#c7c4aa',
+    },
+  },
+  'brands-hatch': {
+    amp: 24, hillScale: 390, ridgeScale: 230, ridgeMix: 0.40, slopeBias: 0.05,
+    gain: 1.3, tint: '#f4fff0',
+    palette: {
+      low: '#90ac7a', mid: '#aec690', high: '#c9dbaa', ridge: '#b8cca0',
+      dry: '#d8d8aa', verge: '#6d875e', rock: '#bcbba4',
+    },
+  },
+  monza: {
+    amp: 8, hillScale: 520, ridgeScale: 290, ridgeMix: 0.35, slopeBias: 0.025,
+    gain: 1.25, tint: '#f4fff2',
+    palette: {
+      low: '#9bb67e', mid: '#bad294', high: '#d2e2b2', ridge: '#bfd0a2',
+      dry: '#dedfae', verge: '#748f62', rock: '#bfc0a9',
+    },
+  },
+  silverstone: {
+    amp: 7, hillScale: 520, ridgeScale: 280, ridgeMix: 0.30, slopeBias: 0.02,
+    gain: 1.22, tint: '#f6fff0',
+    palette: {
+      low: '#a4bd84', mid: '#c3d79c', high: '#dae7b8', ridge: '#c9d6a8',
+      dry: '#e4e2b2', verge: '#809868', rock: '#c4c5ae',
+    },
+  },
+  default: {
+    amp: 18, hillScale: 480, ridgeScale: 280, ridgeMix: 0.40, slopeBias: 0.05,
+    gain: 1.3, tint: '#f5fff2',
+    palette: {
+      low: '#9eb782', mid: '#bcd198', high: '#d5e3b6', ridge: '#c4d2a4',
+      dry: '#deddb0', verge: '#778f66', rock: '#c0c1aa',
+    },
+  },
+};
+
+function terrainBiomeFor(trackDef) {
+  const id = String(trackDef?.id || trackDef?.name || '').toLowerCase();
+  if (/spa|francorchamps/.test(id)) return { key: 'spa-francorchamps', ...TERRAIN_BIOMES['spa-francorchamps'] };
+  if (/laguna/.test(id)) return { key: 'laguna-seca', ...TERRAIN_BIOMES['laguna-seca'] };
+  if (/red[-_ ]?bull|spielberg/.test(id)) return { key: 'red-bull-ring', ...TERRAIN_BIOMES['red-bull-ring'] };
+  if (/nurburg|nuerburg/.test(id)) return { key: 'nurburgring-gp', ...TERRAIN_BIOMES['nurburgring-gp'] };
+  if (/zandvoort/.test(id)) return { key: 'zandvoort', ...TERRAIN_BIOMES.zandvoort };
+  if (/imola/.test(id)) return { key: 'imola', ...TERRAIN_BIOMES.imola };
+  if (/brands/.test(id)) return { key: 'brands-hatch', ...TERRAIN_BIOMES['brands-hatch'] };
+  if (/monza/.test(id)) return { key: 'monza', ...TERRAIN_BIOMES.monza };
+  if (/silverstone/.test(id)) return { key: 'silverstone', ...TERRAIN_BIOMES.silverstone };
+  return { key: 'default', ...TERRAIN_BIOMES.default };
+}
+
 function buildTextures(quality, trackName, palette) {
   const aniso = quality === 0 ? 2 : quality === 1 ? 4 : 8;
   const S = quality === 0 ? 128 : 256;
@@ -583,6 +733,38 @@ function buildTextures(quality, trackName, palette) {
     }, aniso);
     if (tex.board[label]) tex.board[label].wrapS = tex.board[label].wrapT = THREE.ClampToEdgeWrapping;
   }
+
+  // FIA red/white chevron apex boards: three bold chevrons pointing into the
+  // corner direction (dir +1 = right '>>>', -1 = left '<<<').
+  const makeChevron = (dir) => {
+    const t = makeTexture([256, 96], (ctx, w, h) => {
+      ctx.fillStyle = '#f4f2ea'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#d11f2a';
+      ctx.fillRect(0, 0, w, 7); ctx.fillRect(0, h - 7, w, 7);
+      ctx.fillRect(0, 0, 7, h); ctx.fillRect(w - 7, 0, 7, h);
+      const cy = h / 2, sh = h * 0.31, sw = w * 0.135;
+      for (let k = 0; k < 3; k++) {
+        const cx = w * (0.24 + k * 0.25);
+        ctx.beginPath();
+        if (dir > 0) {
+          ctx.moveTo(cx - sw, cy - sh); ctx.lineTo(cx - sw * 0.25, cy - sh);
+          ctx.lineTo(cx + sw, cy); ctx.lineTo(cx - sw * 0.25, cy + sh);
+          ctx.lineTo(cx - sw, cy + sh); ctx.lineTo(cx + sw * 0.25, cy);
+        } else {
+          ctx.moveTo(cx + sw, cy - sh); ctx.lineTo(cx + sw * 0.25, cy - sh);
+          ctx.lineTo(cx - sw, cy); ctx.lineTo(cx + sw * 0.25, cy + sh);
+          ctx.lineTo(cx + sw, cy + sh); ctx.lineTo(cx - sw * 0.25, cy);
+        }
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(20,16,16,0.45)'; ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, w - 2, h - 2);
+    }, aniso);
+    if (t) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; }
+    return t;
+  };
+  tex.chevronLeft = makeChevron(-1);
+  tex.chevronRight = makeChevron(1);
   return tex;
 }
 
@@ -652,6 +834,100 @@ function ribbonGeometry(points, y, closed = false) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// Same ribbon format, but several open runs merged into one BufferGeometry
+// (used for track-edge lines that break cleanly at the pit-lane opening).
+function ribbonRunsGeometry(runs, y, uL = 0, uR = 1) {
+  const valid = runs.filter((run) => run && run.length > 1);
+  let total = 0;
+  for (const run of valid) total += run.length;
+  const pos = new Float32Array(total * 6);
+  const uv = new Float32Array(total * 4);
+  const idx = [];
+  let vi = 0, pi = 0, ui = 0;
+  for (const run of valid) {
+    const base = vi;
+    for (let i = 0; i < run.length; i++) {
+      const p = run[i];
+      pos[pi++] = p.lx; pos[pi++] = (p.ly ?? 0) + y; pos[pi++] = p.lz;
+      pos[pi++] = p.rx; pos[pi++] = (p.ry ?? 0) + y; pos[pi++] = p.rz;
+      uv[ui++] = p.uL ?? uL; uv[ui++] = p.v;
+      uv[ui++] = p.uR ?? uR; uv[ui++] = p.v;
+    }
+    for (let i = 0; i < run.length - 1; i++) {
+      const a = base + i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    vi += run.length * 2;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// Rubbered racing groove: a soft translucent ribbon following the racing
+// line, vertex-alpha faded on straights and through the pit-lane span. RGBA
+// vertex colours use Three's USE_COLOR_ALPHA path so one draw call covers the
+// whole lap while corner intensity varies smoothly.
+function racingGrooveGeometry(racingLine, samples, spacing, signedDs, inPitSpan) {
+  const n = samples.length;
+  if (!Array.isArray(racingLine) || racingLine.length < 3) return null;
+  const rawK = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = racingLine[i % racingLine.length] || samples[i];
+    rawK[i] = Math.abs(Number.isFinite(p.curvature) ? p.curvature : (samples[i].curvature || 0));
+  }
+  const smoothK = blurCircular(rawK, Math.max(2, Math.round(14 / Math.max(spacing, 1))), 2);
+  const pos = new Float32Array((n + 1) * 2 * 3);
+  const col = new Float32Array((n + 1) * 2 * 4);
+  const idx = new Uint32Array(n * 6);
+  const smoothstep = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  for (let i = 0; i <= n; i++) {
+    const ii = i % n;
+    const s = samples[ii];
+    const p = racingLine[ii % racingLine.length];
+    const x = Number.isFinite(p?.x) ? p.x : s.x;
+    const z = Number.isFinite(p?.z) ? p.z : s.z;
+    const y = (Number.isFinite(p?.y) ? p.y : s.y) + 0.02 + 0.010;
+    const heading = Number.isFinite(p?.heading) ? p.heading : s.heading;
+    const rx = Math.cos(heading), rz = Math.sin(heading);
+    const progress = Number.isFinite(p?.progress) ? p.progress : s.progress;
+    const ds = signedDs(progress);
+    const k = smoothK[ii];
+    let strength = smoothstep(0.0022, 0.0115, k);
+    const pitFadeLo = PIT_DS_MIN - 35, pitFadeHi = PIT_DS_MIN;
+    const pitFadeLo2 = PIT_DS_MAX, pitFadeHi2 = PIT_DS_MAX + 35;
+    let pitFade = 1;
+    if (ds >= pitFadeHi && ds <= pitFadeLo2) pitFade = 0;
+    else if (ds >= pitFadeLo && ds < pitFadeHi) pitFade = smoothstep(pitFadeLo, pitFadeHi, ds);
+    else if (ds > pitFadeLo2 && ds <= pitFadeHi2) pitFade = 1 - smoothstep(pitFadeLo2, pitFadeHi2, ds);
+    strength *= pitFade;
+    // Slight width swell through the heart of a corner (~1.8-2.3 m wide).
+    const halfW = 0.9 + 0.24 * strength;
+    const a = i * 2;
+    pos[a * 3] = x - rx * halfW; pos[a * 3 + 1] = y; pos[a * 3 + 2] = z - rz * halfW;
+    pos[(a + 1) * 3] = x + rx * halfW; pos[(a + 1) * 3 + 1] = y; pos[(a + 1) * 3 + 2] = z + rz * halfW;
+    const alpha = clamp(strength, 0, 1);
+    for (let e = 0; e < 2; e++) {
+      const ci = (a + e) * 4;
+      col[ci] = 1; col[ci + 1] = 1; col[ci + 2] = 1; col[ci + 3] = alpha;
+    }
+    if (i < n) idx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
   return geo;
 }
@@ -889,16 +1165,22 @@ function normaliseQuality(q) {
 
 /**
  * buildTrack(trackDef, scene, opts={quality:'low'|'medium'|'high'|0|1|2})
- * -> { group, sampleSurface(x,z), racingLine, checkpoints, gridSlots(n),
+ * -> { group, sampleSurface(x,z), sampleTerrainHeight(x,z), heightfield,
+ *      racingLine, checkpoints, gridSlots(n),
  *      pitBox, startPose, pointAt(progress,lateral?), width, barrierLateral,
  *      lengthM, trackDef, samples, dispose(),
- *      materials: { asphalt }, roadMeshes }
+ *      materials: { asphalt, terrain }, roadMeshes }
+ * heightfield = { heights, minX, maxX, minZ, maxZ, nx, nz, ... }; it is built
+ * for every call (even opts.geometry === false) so sampleTerrainHeight(x,z)
+ * always returns a finite bilinear terrain elevation inside the circuit
+ * bounds + 650 m margin. Terrain resolution is 96/128/168 per axis for
+ * low/medium/high quality.
  * materials.asphalt is the shared asphalt MeshStandardMaterial (name
  * 'trackAsphalt', userData.isRoad = true); roadMeshes are the asphalt ribbons
  * (main track + pit lane), each tagged userData.isRoad = true. Both are empty
  * when opts.geometry === false.
  * group.userData.startLights = [lamp meshes] (see setStartLights).
- * Pass opts.geometry === false to skip meshes (sampler/logic only).
+ * Pass opts.geometry === false to skip meshes (sampler/logic + terrain grid).
  * opts.idealLine (boolean) sets the initial visibility of idealLineMesh,
  * the vertex-coloured racing-line ribbon (toggle live with setIdealLineVisible).
  */
@@ -925,6 +1207,15 @@ export function buildTrack(trackDef, scene, opts = {}) {
 
   // Signed metres from start line for a progress value, in [-length/2, length/2).
   const signedDs = (progress) => (wrap01(progress + 0.5) - 0.5) * lengthM;
+
+  // Pit-lane samples in travel order (shared by the terrain lookup and the
+  // pit-lane ribbon built below).
+  const pitOrdered = [];
+  for (let i = 0; i < n; i++) {
+    const ds = signedDs(samples[i].progress);
+    if (ds >= PIT_DS_MIN && ds <= PIT_DS_MAX) pitOrdered.push(i);
+  }
+  pitOrdered.sort((a, b) => signedDs(samples[a].progress) - signedDs(samples[b].progress));
 
   // --- Spatial grid over centreline samples for fast nearest lookup --------
   const CELL = 16;
@@ -1048,20 +1339,431 @@ export function buildTrack(trackDef, scene, opts = {}) {
   const startPose = gridSlots(1)[0];
   const checkpoints = [0.25, 0.5, 0.75];
 
+  // --- Sculpted terrain heightfield (always built, even geometry:false) ----
+  const terrainField = buildTerrainHeightfield();
+
+  /** O(1) bilinear terrain elevation at (x, z); clamped to grid bounds. */
+  function sampleTerrainHeight(x, z) {
+    const f = terrainField;
+    if (!f || !f.heights || !f.heights.length) return 0;
+    const px = Number.isFinite(x) ? x : (f.minX + f.maxX) * 0.5;
+    const pz = Number.isFinite(z) ? z : (f.minZ + f.maxZ) * 0.5;
+    const fx = clamp((px - f.minX) / (f.maxX - f.minX), 0, 1) * (f.nx - 1);
+    const fz = clamp((pz - f.minZ) / (f.maxZ - f.minZ), 0, 1) * (f.nz - 1);
+    const ix = Math.min(Math.floor(fx), f.nx - 2);
+    const iz = Math.min(Math.floor(fz), f.nz - 2);
+    const tx = fx - ix, tz = fz - iz;
+    const i00 = iz * f.nx + ix;
+    const i10 = i00 + 1;
+    const i01 = i00 + f.nx;
+    const i11 = i01 + 1;
+    const h = f.heights[i00] * (1 - tx) * (1 - tz)
+      + f.heights[i10] * tx * (1 - tz)
+      + f.heights[i01] * (1 - tx) * tz
+      + f.heights[i11] * tx * tz;
+    return Number.isFinite(h) ? h : 0;
+  }
+
+  function buildTerrainHeightfield() {
+    const withColors = opts.geometry !== false;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of samples) {
+      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
+      if (s.z < minZ) minZ = s.z; if (s.z > maxZ) maxZ = s.z;
+    }
+    if (Array.isArray(trackDef?.controlPoints)) {
+      for (const p of trackDef.controlPoints) {
+        if (!Array.isArray(p)) continue;
+        const px = Number(p[0]), pz = Number(p[1]);
+        if (Number.isFinite(px)) { if (px < minX) minX = px; if (px > maxX) maxX = px; }
+        if (Number.isFinite(pz)) { if (pz < minZ) minZ = pz; if (pz > maxZ) maxZ = pz; }
+      }
+    }
+    minX -= 650; maxX += 650; minZ -= 650; maxZ += 650;
+    const res = quality === 0 ? 96 : quality === 1 ? 128 : 168;
+    const nx = res, nz = res;
+    const dx = (maxX - minX) / (nx - 1);
+    const dz = (maxZ - minZ) / (nz - 1);
+    const cellDiag = Math.hypot(dx, dz);
+    const totalVerts = nx * nz;
+
+    // Terrain lookup samples: circuit centreline + pit-lane centreline.
+    const pitCenterLat = (pitLat0 + pitLat1) / 2;
+    const pitSampleHalf = Math.abs(pitLat1 - pitLat0) / 2;
+    const pitCount = pitOrdered.length > 1 ? pitOrdered.length : 0;
+    const m = n + pitCount;
+    const tsX = new Float32Array(m), tsZ = new Float32Array(m);
+    const tsY = new Float32Array(m), tsHalf = new Float32Array(m);
+    for (let i = 0; i < n; i++) {
+      const s = samples[i];
+      tsX[i] = s.x; tsZ[i] = s.z; tsY[i] = s.y; tsHalf[i] = s.halfWidth;
+    }
+    for (let k = 0; k < pitCount; k++) {
+      const s = samples[pitOrdered[k]], j = n + k;
+      tsX[j] = s.x + s.rx * pitCenterLat;
+      tsZ[j] = s.z + s.rz * pitCenterLat;
+      tsY[j] = s.y;
+      tsHalf[j] = pitSampleHalf;
+    }
+
+    // CSR spatial hash over the terrain samples.
+    const HCELL = 36;
+    const hnx = Math.max(1, Math.ceil((maxX - minX) / HCELL) + 1);
+    const hnz = Math.max(1, Math.ceil((maxZ - minZ) / HCELL) + 1);
+    const cellCount = hnx * hnz;
+    const counts = new Int32Array(cellCount);
+    const sampleCell = new Int32Array(m);
+    for (let j = 0; j < m; j++) {
+      const cx = clamp(Math.floor((tsX[j] - minX) / HCELL), 0, hnx - 1);
+      const cz = clamp(Math.floor((tsZ[j] - minZ) / HCELL), 0, hnz - 1);
+      const c = cz * hnx + cx;
+      sampleCell[j] = c;
+      counts[c]++;
+    }
+    const offsets = new Int32Array(cellCount + 1);
+    for (let c = 0; c < cellCount; c++) offsets[c + 1] = offsets[c] + counts[c];
+    const cursor = offsets.slice(0, cellCount);
+    const items = new Int32Array(m);
+    for (let j = 0; j < m; j++) items[cursor[sampleCell[j]]++] = j;
+
+    const xs = new Float32Array(nx), zs = new Float32Array(nz);
+    for (let ix = 0; ix < nx; ix++) xs[ix] = minX + ix * dx;
+    for (let iz = 0; iz < nz; iz++) zs[iz] = minZ + iz * dz;
+
+    // Seed every vertex near a sample, then propagate nearest candidates in
+    // three raster sweeps (O(nx*nz), each vertex reads four neighbours).
+    const nearest = new Int32Array(totalVerts).fill(-1);
+    const bestD2 = new Float32Array(totalVerts).fill(Infinity);
+    for (let j = 0; j < m; j++) {
+      const fx = (tsX[j] - minX) / dx, fz = (tsZ[j] - minZ) / dz;
+      const ix0 = clamp(Math.floor(fx), 0, nx - 2);
+      const iz0 = clamp(Math.floor(fz), 0, nz - 2);
+      for (let c = 0; c < 4; c++) {
+        const ix = ix0 + (c & 1), iz = iz0 + ((c >> 1) & 1);
+        const idx = iz * nx + ix;
+        const ax = xs[ix] - tsX[j], az = zs[iz] - tsZ[j];
+        const d2 = ax * ax + az * az;
+        if (d2 < bestD2[idx]) { bestD2[idx] = d2; nearest[idx] = j; }
+      }
+    }
+    const sweep = (bwd) => {
+      const z0 = bwd ? nz - 1 : 0, z1 = bwd ? -1 : nz, zStep = bwd ? -1 : 1;
+      const x0 = bwd ? nx - 1 : 0, x1 = bwd ? -1 : nx, xStep = bwd ? -1 : 1;
+      for (let iz = z0; iz !== z1; iz += zStep) {
+        for (let ix = x0; ix !== x1; ix += xStep) {
+          const idx = iz * nx + ix;
+          const x = xs[ix], z = zs[iz];
+          for (let pass = 0; pass < 4; pass++) {
+            let nix, niz;
+            if (pass === 0) { nix = ix - xStep; niz = iz; }
+            else { nix = ix + (pass === 1 ? -xStep : pass === 2 ? 0 : xStep); niz = iz - zStep; }
+            if (nix < 0 || nix >= nx || niz < 0 || niz >= nz) continue;
+            const j = nearest[niz * nx + nix];
+            if (j < 0) continue;
+            const ax = x - tsX[j], az = z - tsZ[j];
+            const d2 = ax * ax + az * az;
+            if (d2 < bestD2[idx]) { bestD2[idx] = d2; nearest[idx] = j; }
+          }
+        }
+      }
+    };
+    sweep(false); sweep(true); sweep(false);
+
+    // Exact ring search for vertices near the circuit (corridor + embankment
+    // and well beyond), where exact nearest-sample fidelity matters.
+    const REFINE_R2 = 140 * 140;
+    const refine = (idx) => {
+      const iz0v = (idx / nx) | 0, ix0v = idx - iz0v * nx;
+      const x = xs[ix0v], z = zs[iz0v];
+      let best = nearest[idx], bd2 = bestD2[idx];
+      if (best < 0) {
+        best = 0;
+        const ax = x - tsX[0], az = z - tsZ[0];
+        bd2 = ax * ax + az * az;
+      }
+      const cx = clamp(Math.floor((x - minX) / HCELL), 0, hnx - 1);
+      const cz = clamp(Math.floor((z - minZ) / HCELL), 0, hnz - 1);
+      const maxR = Math.max(1, Math.ceil(Math.sqrt(bd2) / HCELL));
+      for (let r = 0; r <= maxR; r++) {
+        if (r === 0) {
+          const c = cz * hnx + cx;
+          for (let k = offsets[c]; k < offsets[c + 1]; k++) {
+            const j = items[k];
+            const ax = x - tsX[j], az = z - tsZ[j];
+            const d2 = ax * ax + az * az;
+            if (d2 < bd2) { bd2 = d2; best = j; }
+          }
+        } else {
+          const lx0 = cx - r, lx1 = cx + r, lz0 = cz - r, lz1 = cz + r;
+          for (let ix = lx0; ix <= lx1; ix++) {
+            if (ix < 0 || ix >= hnx) continue;
+            for (let e = 0; e < 2; e++) {
+              const iz = e === 0 ? lz0 : lz1;
+              if (iz < 0 || iz >= hnz) continue;
+              const c = iz * hnx + ix;
+              for (let k = offsets[c]; k < offsets[c + 1]; k++) {
+                const j = items[k];
+                const ax = x - tsX[j], az = z - tsZ[j];
+                const d2 = ax * ax + az * az;
+                if (d2 < bd2) { bd2 = d2; best = j; }
+              }
+            }
+          }
+          for (let iz = lz0 + 1; iz <= lz1 - 1; iz++) {
+            if (iz < 0 || iz >= hnz) continue;
+            for (let e = 0; e < 2; e++) {
+              const ix = e === 0 ? lx0 : lx1;
+              if (ix < 0 || ix >= hnx) continue;
+              const c = iz * hnx + ix;
+              for (let k = offsets[c]; k < offsets[c + 1]; k++) {
+                const j = items[k];
+                const ax = x - tsX[j], az = z - tsZ[j];
+                const d2 = ax * ax + az * az;
+                if (d2 < bd2) { bd2 = d2; best = j; }
+              }
+            }
+          }
+        }
+        if (bd2 <= (r * HCELL) * (r * HCELL)) break;
+      }
+      nearest[idx] = best;
+      bestD2[idx] = bd2;
+    };
+    for (let idx = 0; idx < totalVerts; idx++) {
+      if (bestD2[idx] <= REFINE_R2) refine(idx);
+    }
+
+    // Deterministic biome noise layers seeded from the circuit id.
+    const biome = terrainBiomeFor(trackDef);
+    const seed = hashString(`${biome.key}:${trackDef?.id || trackDef?.name || 'circuit'}`);
+    const noise = makeValueNoise2(seed);
+    const rng = seededRng((seed ^ 0x9e3779b9) >>> 0);
+    const hLayers = [], rLayers = [];
+    {
+      let w = 1, norm = 0, f = 1 / biome.hillScale;
+      for (let o = 0; o < 4; o++) {
+        hLayers.push({ f, ox: (rng() - 0.5) * 500, oz: (rng() - 0.5) * 500, w });
+        norm += w; w *= 0.5; f *= 2.03;
+      }
+      for (const L of hLayers) L.w /= norm;
+      w = 1; norm = 0; f = 1 / biome.ridgeScale;
+      for (let o = 0; o < 3; o++) {
+        rLayers.push({ f, ox: (rng() - 0.5) * 500, oz: (rng() - 0.5) * 500, w });
+        norm += w; w *= 0.5; f *= 2.11;
+      }
+      for (const L of rLayers) L.w /= norm;
+    }
+    const fieldCx = (minX + maxX) / 2, fieldCz = (minZ + maxZ) / 2;
+    const slopeAngle = rng() * TAU;
+    const slopeX = Math.cos(slopeAngle) / Math.max((maxX - minX) * 0.5, 1);
+    const slopeZ = Math.sin(slopeAngle) / Math.max((maxZ - minZ) * 0.5, 1);
+    const biomeDeltaAt = (x, z) => {
+      let h = 0, r = 0;
+      for (let i = 0; i < hLayers.length; i++) {
+        const L = hLayers[i];
+        h += (noise(x * L.f + L.ox, z * L.f + L.oz) * 2 - 1) * L.w;
+      }
+      for (let i = 0; i < rLayers.length; i++) {
+        const L = rLayers[i];
+        const n = noise(x * L.f + L.ox + 137.2, z * L.f + L.oz - 71.9) * 2 - 1;
+        r += ((1 - Math.abs(n)) * 2 - 1) * L.w;
+      }
+      const slope = (x - fieldCx) * slopeX + (z - fieldCz) * slopeZ;
+      const v = h * (1 - biome.ridgeMix) + r * biome.ridgeMix + slope * biome.slopeBias;
+      return clamp(v * biome.gain, -1, 1) * biome.amp;
+    };
+
+    const heights = new Float32Array(totalVerts);
+    const colors = withColors ? new Float32Array(totalVerts * 3) : null;
+    const deltaField = withColors ? new Float32Array(totalVerts) : null;
+    const vergeField = withColors ? new Float32Array(totalVerts) : null;
+    for (let iz = 0; iz < nz; iz++) {
+      const z = zs[iz];
+      for (let ix = 0; ix < nx; ix++) {
+        const idx = iz * nx + ix;
+        const x = xs[ix];
+        const j = nearest[idx];
+        const sY = j >= 0 ? tsY[j] : 0;
+        const half = j >= 0 ? tsHalf[j] : halfWidth;
+        const dist = Math.sqrt(bestD2[idx]);
+        let delta = biomeDeltaAt(x, z);
+        const corridorEdge = half + 4.5;
+        const transitionEdge = half + 24;
+        // On coarse grids a single cell can straddle the whole road. Positive
+        // hillsides are held back until beyond one cell diagonal so the
+        // heightfield mesh never bridges over/clips through the asphalt;
+        // negative valleys/cuttings can fall away from the road immediately.
+        if (delta > 0) {
+          const hillSafe = transitionEdge + cellDiag * 0.35;
+          const hillRamp = Math.max(36, cellDiag * 0.9);
+          const g = clamp((dist - hillSafe) / hillRamp, 0, 1);
+          if (g < 1) delta *= g * g * (3 - 2 * g);
+        }
+        let h;
+        if (dist <= corridorEdge) h = sY - 0.14;
+        else if (dist < transitionEdge) {
+          const t = clamp((dist - corridorEdge) / Math.max(transitionEdge - corridorEdge, 1e-6), 0, 1);
+          const w = t * t * (3 - 2 * t);
+          h = lerp(sY - 0.14, sY + delta, w);
+        } else h = sY + delta;
+        heights[idx] = Number.isFinite(h) ? h : 0;
+        if (withColors) {
+          deltaField[idx] = Number.isFinite(delta) ? delta / biome.amp : 0;
+          const u = clamp(Math.max(0, dist - corridorEdge) / 28, 0, 1);
+          vergeField[idx] = 1 - u * u * (3 - 2 * u);
+        }
+      }
+    }
+
+    // Road-clearance constraint pass: lower grid corners whose interpolated
+    // surface would rise above a road branch (coarse cells straddling the
+    // asphalt, tight hairpins / adjacent sections at different elevations).
+    // Heights only ever decrease so one sequential pass over dense road
+    // points leaves every touched point at least 0.16 m below the road top.
+    {
+      const limitOffset = nx < 168 ? 0.18 : 0.14;
+      const clampPoint = (x, z, sy) => {
+        const gx = clamp((x - minX) / dx, 0, nx - 1.0001);
+        const gz = clamp((z - minZ) / dz, 0, nz - 1.0001);
+        const ix = Math.floor(gx), iz = Math.floor(gz);
+        const tx = gx - ix, tz = gz - iz;
+        const i00 = iz * nx + ix, i10 = i00 + 1, i01 = i00 + nx, i11 = i01 + 1;
+        const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz);
+        const w01 = (1 - tx) * tz, w11 = tx * tz;
+        const h = heights[i00] * w00 + heights[i10] * w10
+          + heights[i01] * w01 + heights[i11] * w11;
+        const excess = h - (sy - limitOffset);
+        if (!(excess > 1e-4)) return;
+        const ws = w00 * w00 + w10 * w10 + w01 * w01 + w11 * w11;
+        if (!(ws > 1e-9)) return;
+        heights[i00] -= excess * w00 / ws;
+        heights[i10] -= excess * w10 / ws;
+        heights[i01] -= excess * w01 / ws;
+        heights[i11] -= excess * w11 / ws;
+      };
+      for (let i = 0; i < n; i++) {
+        const s = samples[i];
+        clampPoint(s.x, s.z, s.y);
+        clampPoint(s.x + s.rx * s.halfWidth, s.z + s.rz * s.halfWidth, s.y);
+        clampPoint(s.x - s.rx * s.halfWidth, s.z - s.rz * s.halfWidth, s.y);
+        const hw = s.halfWidth * 0.5;
+        clampPoint(s.x + s.rx * hw, s.z + s.rz * hw, s.y);
+        clampPoint(s.x - s.rx * hw, s.z - s.rz * hw, s.y);
+        const inPitZone = signedDs(s.progress) >= PIT_DS_MIN && signedDs(s.progress) <= PIT_DS_MAX;
+        if (s.isCorner) {
+          const apronOuter = s.halfWidth + kerbW + APRON_W;
+          for (const side of [-1, 1]) {
+            if (side === pitSide && inPitZone) continue;
+            clampPoint(s.x + s.rx * side * apronOuter, s.z + s.rz * side * apronOuter, s.y + 0.02);
+          }
+        }
+        if (s.gravelSide !== 0 && !(s.gravelSide === pitSide && inPitZone)) {
+          const gMid = s.halfWidth + (kerbW + APRON_W + GRAVEL_W) * 0.5;
+          const gOut = s.halfWidth + GRAVEL_W;
+          clampPoint(s.x + s.rx * s.gravelSide * gMid, s.z + s.rz * s.gravelSide * gMid, s.y + 0.01);
+          clampPoint(s.x + s.rx * s.gravelSide * gOut, s.z + s.rz * s.gravelSide * gOut, s.y + 0.01);
+        }
+      }
+      const pitMid = (pitLat0 + pitLat1) / 2;
+      const pitHalfLat = Math.abs(pitLat1 - pitLat0) / 2;
+      for (let k = 0; k < pitOrdered.length; k++) {
+        const s = samples[pitOrdered[k]];
+        clampPoint(s.x + s.rx * pitMid, s.z + s.rz * pitMid, s.y);
+        clampPoint(s.x + s.rx * (pitMid - pitHalfLat), s.z + s.rz * (pitMid - pitHalfLat), s.y);
+        clampPoint(s.x + s.rx * (pitMid + pitHalfLat), s.z + s.rz * (pitMid + pitHalfLat), s.y);
+      }
+    }
+
+    if (withColors) {
+      let hMin = Infinity, hMax = -Infinity;
+      for (let i = 0; i < totalVerts; i++) {
+        const h = heights[i];
+        if (h < hMin) hMin = h;
+        if (h > hMax) hMax = h;
+      }
+      const hRange = Math.max(hMax - hMin, 1e-3);
+      const pal = {};
+      for (const key of ['low', 'mid', 'high', 'ridge', 'dry', 'verge', 'rock']) {
+        pal[key] = new THREE.Color(biome.palette[key]);
+      }
+      const tmp = new THREE.Color();
+      const smooth01 = (t) => {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      };
+      for (let iz = 0; iz < nz; iz++) {
+        for (let ix = 0; ix < nx; ix++) {
+          const idx = iz * nx + ix;
+          const h = heights[idx];
+          const iL = ix > 0 ? idx - 1 : idx;
+          const iR = ix < nx - 1 ? idx + 1 : idx;
+          const iU = iz > 0 ? idx - nx : idx;
+          const iD = iz < nz - 1 ? idx + nx : idx;
+          const sx = (heights[iR] - heights[iL])
+            / (Math.max(1, (ix > 0 ? 1 : 0) + (ix < nx - 1 ? 1 : 0)) * dx);
+          const sz = (heights[iD] - heights[iU])
+            / (Math.max(1, (iz > 0 ? 1 : 0) + (iz < nz - 1 ? 1 : 0)) * dz);
+          const slope = Math.hypot(sx, sz);
+          const dn = clamp(deltaField[idx] * 0.5 + 0.5, 0, 1);
+          const altT = clamp((h - hMin) / hRange, 0, 1);
+          tmp.copy(pal.low).lerp(pal.mid, smooth01(dn * 1.25));
+          tmp.lerp(pal.high, smooth01(altT * 0.65 + Math.max(0, dn - 0.5) * 0.7) * 0.6);
+          tmp.lerp(pal.ridge, smooth01((dn - 0.58) / 0.42) * 0.42);
+          tmp.lerp(pal.dry, smooth01((altT - 0.55) / 0.45) * 0.22);
+          tmp.lerp(pal.rock, smooth01((slope - 0.24) / 0.55) * 0.5);
+          tmp.lerp(pal.verge, vergeField[idx] * 0.55);
+          const shade = 1 - clamp(slope * 0.16, 0, 0.18);
+          const grain = 0.94 + ((latticeHash(ix, iz, seed) & 1023) / 1023) * 0.10;
+          tmp.multiplyScalar(shade * grain);
+          colors[idx * 3] = clamp(tmp.r, 0, 1);
+          colors[idx * 3 + 1] = clamp(tmp.g, 0, 1);
+          colors[idx * 3 + 2] = clamp(tmp.b, 0, 1);
+        }
+      }
+    }
+
+    return {
+      heights, minX, maxX, minZ, maxZ, nx, nz, dx, dz, cellDiag,
+      biome, colors,
+    };
+  }
+
   // --- Geometry --------------------------------------------------------------
   const group = new THREE.Group();
   group.name = `track:${trackDef.id || trackDef.name || 'circuit'}`;
   group.userData.startLights = [];
   let disposed = false;
   let idealLineMesh = null;
+  let ownedTextures = [];
+  const disposedTextures = new Set();
   const materials = {};
   const roadMeshes = [];
+
+  function disposeTextureOnce(t) {
+    if (!t || typeof t.dispose !== 'function' || disposedTextures.has(t)) return;
+    disposedTextures.add(t);
+    t.dispose();
+  }
 
   if (opts.geometry !== false) buildGeometry();
 
   function buildGeometry() {
     const palette = trackPalette(trackDef);
     const tex = buildTextures(quality, trackDef.name, palette);
+    // Collect every canvas texture built above (including ones that may stay
+    // unattached on low quality) so dispose() releases each of them once.
+    {
+      const seen = new Set();
+      const collect = (obj) => {
+        if (!obj || typeof obj !== 'object' || seen.has(obj)) return;
+        seen.add(obj);
+        if (typeof obj.dispose === 'function' && obj.isTexture) { ownedTextures.push(obj); return; }
+        if (Array.isArray(obj)) { for (const v of obj) collect(v); return; }
+        if (obj.isTexture) return;
+        for (const key of Object.keys(obj)) collect(obj[key]);
+      };
+      collect(tex);
+    }
     const aniso = quality === 0 ? 2 : quality === 1 ? 4 : 8;
     const pbr = { asphalt: safeTextureSet('asphalt'), grass: safeTextureSet('grass'), gravel: safeTextureSet('gravel') };
     const std = (params) => new THREE.MeshStandardMaterial(params);
@@ -1069,13 +1771,10 @@ export function buildTrack(trackDef, scene, opts = {}) {
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...params,
     });
 
-    // Grass ground bounds are needed for the ground texture tiling below.
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const s of samples) {
-      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
-      if (s.z < minZ) minZ = s.z; if (s.z > maxZ) maxZ = s.z;
-    }
-    const groundSize = Math.max(maxX - minX, maxZ - minZ) + 900;
+    const terrainMinX = terrainField.minX, terrainMaxX = terrainField.maxX;
+    const terrainMinZ = terrainField.minZ, terrainMaxZ = terrainField.maxZ;
+    const terrainSpanX = terrainMaxX - terrainMinX;
+    const terrainSpanZ = terrainMaxZ - terrainMinZ;
 
     const matAsphalt = flat({ map: tex.asphalt, color: tex.asphalt ? 0xffffff : 0x333336, roughness: 0.94, name: 'trackAsphalt' });
     matAsphalt.userData.isRoad = true;
@@ -1083,26 +1782,37 @@ export function buildTrack(trackDef, scene, opts = {}) {
     // Tile the 1024px asphalt ~4 m across and ~4 m along (repeat.y = 12/4).
     if (applyPbrSet(matAsphalt, pbr.asphalt, {
       repeatX: Math.max(1, Math.round(width / 4)), repeatY: 3, aniso, normal: 0.65, roughness: 0.92,
-    }) && tex.asphalt) tex.asphalt.dispose();
+    }) && tex.asphalt) disposeTextureOnce(tex.asphalt);
     materials.asphalt = matAsphalt;
     const matKerb = flat({ map: tex.kerb, color: tex.kerb ? 0xffffff : 0xc0272d, roughness: 0.85 });
     const matApron = flat({ map: tex.apron, color: tex.apron ? 0xffffff : 0x1e7a46, roughness: 0.92 });
     const matPit = flat({ map: tex.concrete, color: tex.concrete ? 0xffffff : 0xa9a9a2, roughness: 0.95 });
-    const matGrass = std({ map: tex.grass, color: tex.grass ? 0xffffff : 0x4a7a34, roughness: 1 });
+    const matGrass = std({
+      map: tex.grass, color: tex.grass ? 0xffffff : 0x4a7a34, roughness: 1, vertexColors: true, name: 'trackTerrain',
+    });
     const GRASS_TILE_M = 6.5; // ~6.5 m per grass texture tile reads detailed from the chase camera
     if (applyPbrSet(matGrass, pbr.grass, {
-      repeatX: groundSize / GRASS_TILE_M, repeatY: groundSize / GRASS_TILE_M, aniso, normal: 0.85, roughness: 1,
+      repeatX: terrainSpanX / GRASS_TILE_M, repeatY: terrainSpanZ / GRASS_TILE_M,
+      aniso, normal: 0.85, roughness: 1,
     })) {
-      if (tex.grass) tex.grass.dispose();
+      if (tex.grass) disposeTextureOnce(tex.grass);
     } else if (tex.grass) {
-      tex.grass.repeat.set(groundSize / 22, groundSize / 22);
+      tex.grass.repeat.set(terrainSpanX / 22, terrainSpanZ / 22);
     }
+    if (terrainField.biome?.tint) matGrass.color.set(terrainField.biome.tint);
+    matGrass.userData.biome = terrainField.biome?.key || 'default';
+    materials.terrain = matGrass;
     const matGravel = flat({ map: tex.gravel, color: tex.gravel ? 0xffffff : 0xb39a72, roughness: 1 });
     // Gravel UVs are already in metres/8, so a 1.5x repeat gives ~5.3 m tiles.
     if (applyPbrSet(matGravel, pbr.gravel, {
       repeatX: 1.5, repeatY: 1.5, aniso, normal: 0.9, roughness: 1,
-    }) && tex.gravel) tex.gravel.dispose();
+    }) && tex.gravel) disposeTextureOnce(tex.gravel);
     const matWhite = flat({ color: 0xececea, roughness: 0.8 });
+    const matEdgeLine = new THREE.MeshStandardMaterial({
+      color: 0xf2f1eb, roughness: 0.78, metalness: 0,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      name: 'trackEdgeLine',
+    });
     const matArmco = std({ map: tex.armco, color: tex.armco ? 0xffffff : 0x9aa0a4, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide });
     const matConcrete = std({ color: 0xb9b7b0, roughness: 0.95, side: THREE.DoubleSide });
     const matDark = std({ color: 0x1c1e22, roughness: 0.7, metalness: 0.3 });
@@ -1130,34 +1840,49 @@ export function buildTrack(trackDef, scene, opts = {}) {
       v, uL: uMetres ? latL / 8 : 0, uR: uMetres ? latR / 8 : 1,
     });
 
-    // Grass ground: one huge plane under everything, at the circuit's low
-    // point when the road carries elevation (flat circuits keep y = 0).
-    const ground = addMesh(new THREE.PlaneGeometry(groundSize, groundSize), matGrass);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set((minX + maxX) / 2,
-      elevationRange.relief > 1 ? elevationRange.min - 0.02 : 0, (minZ + maxZ) / 2);
-
-    // Grass verge/embankment hugging the elevated road out past the Armco,
-    // so the ribbon never floats over the low ground plane. Flat circuits
-    // skip it (the plane already meets the road edge). This is a shoulder,
-    // not terrain: beyond ~25 m the low plane + scenery hills take over.
-    if (elevationRange.relief > 1) {
-      const matVerge = matGrass.clone();
-      for (const key of ['map', 'normalMap', 'roughnessMap', 'aoMap']) {
-        if (matVerge[key]) {
-          matVerge[key] = matVerge[key].clone();
-          matVerge[key].repeat.set(1, 1); // strip UVs are already metres/6.5
-          matVerge[key].needsUpdate = true;
+    // Sculpted terrain heightfield: one continuous vertex-coloured mesh from
+    // the stored grid (circuit bbox + 650 m margin), with tiled grass PBR and
+    // biome palette. Replaces the old flat plane + 6 m cliff skirt.
+    {
+      const f = terrainField;
+      const N = f.nx * f.nz;
+      const pos = new Float32Array(N * 3);
+      const uv = new Float32Array(N * 2);
+      for (let iz = 0; iz < f.nz; iz++) {
+        for (let ix = 0; ix < f.nx; ix++) {
+          const i = iz * f.nx + ix;
+          pos[i * 3] = f.minX + ix * f.dx;
+          pos[i * 3 + 1] = f.heights[i];
+          pos[i * 3 + 2] = f.minZ + iz * f.dz;
+          uv[i * 2] = ix / (f.nx - 1);
+          uv[i * 2 + 1] = iz / (f.nz - 1);
         }
       }
-      const vergeCols = (side) => (side < 0
-        ? [{ lat: () => -(barrierLateral + 6), dy: -1.8 },
-           { lat: () => -(barrierLateral + 1), dy: -0.05 },
-           { lat: (s) => -s.halfWidth, dy: -0.01 }]
-        : [{ lat: (s) => s.halfWidth, dy: -0.01 },
-           { lat: () => barrierLateral + 1, dy: -0.05 },
-           { lat: () => barrierLateral + 6, dy: -1.8 }]);
-      for (const side of [-1, 1]) addMesh(stripGeometry(samples, spacing, vergeCols(side)), matVerge);
+      const index = new Uint32Array((f.nx - 1) * (f.nz - 1) * 6);
+      let ii = 0;
+      for (let iz = 0; iz < f.nz - 1; iz++) {
+        for (let ix = 0; ix < f.nx - 1; ix++) {
+          const a = iz * f.nx + ix;
+          const b = a + 1;
+          const c = a + f.nx;
+          const d = c + 1;
+          index[ii++] = a; index[ii++] = c; index[ii++] = b;
+          index[ii++] = b; index[ii++] = c; index[ii++] = d;
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(f.colors, 3));
+      geo.setIndex(new THREE.BufferAttribute(index, 1));
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      geo.computeBoundingBox();
+      const terrain = addMesh(geo, matGrass);
+      terrain.name = 'terrain';
+      terrain.receiveShadow = true;
+      terrain.castShadow = false;
+      terrain.userData.terrain = true;
     }
 
     // Asphalt ribbon (closed; v repeats every 12 m). Per-sample local
@@ -1169,6 +1894,68 @@ export function buildTrack(trackDef, scene, opts = {}) {
       ribbonGeometry(samples.map((s, i) => edge(s, -s.halfWidth, s.halfWidth, (i * spacing) / 12)), 0.02, true),
       { y: 0 },
     );
+
+    // FIA white track-edge boundary lines: continuous 0.14 m ribbons along
+    // +/- (halfWidth - 0.12), lifted 0.018 m above the asphalt, with a clean
+    // break where the pit lane replaces the edge on the pit side.
+    {
+      const edgeRuns = [];
+      const lineHalf = 0.07;
+      for (const side of [-1, 1]) {
+        let run = [];
+        const flush = () => {
+          if (run.length > 1) edgeRuns.push(run);
+          run = [];
+        };
+        for (let i = 0; i <= n; i++) {
+          const s = samples[i % n];
+          const ds = signedDs(s.progress);
+          if (side === pitSide && inPitSpan(ds)) { flush(); continue; }
+          const latC = side * (s.halfWidth - 0.12);
+          const la = latC - lineHalf, lb = latC + lineHalf;
+          run.push({
+            lx: s.x + s.rx * la, lz: s.z + s.rz * la,
+            rx: s.x + s.rx * lb, rz: s.z + s.rz * lb,
+            ly: s.y, ry: s.y, v: (i * spacing) / 4,
+          });
+        }
+        flush();
+      }
+      if (edgeRuns.length) {
+        const mesh = addMesh(ribbonRunsGeometry(edgeRuns, 0.02 + 0.018), matEdgeLine);
+        mesh.name = 'trackEdgeLines';
+        mesh.userData.roadMarking = 'edgeLine';
+      }
+    }
+
+    // Rubbered racing groove following the racing line: ~2 m wide, dark warm
+    // charcoal, alpha-faded on straights and through the pit-lane span.
+    {
+      const grooveGeo = racingGrooveGeometry(racingLine, samples, spacing, signedDs, inPitSpan);
+      if (grooveGeo) {
+        const grooveMat = new THREE.MeshBasicMaterial({
+          color: 0x161618,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+          name: 'trackRacingGroove',
+        });
+        const groove = new THREE.Mesh(grooveGeo, grooveMat);
+        groove.name = 'racingGroove';
+        groove.renderOrder = 1;
+        groove.castShadow = false;
+        groove.receiveShadow = false;
+        groove.userData.noShadow = true;
+        groove.userData.roadMarking = 'racingGroove';
+        group.add(groove);
+      }
+    }
 
     // Ideal racing line ribbon (single closed vertex-coloured strip, lifted
     // slightly above the asphalt, visible only when the assist is enabled).
@@ -1268,14 +2055,8 @@ export function buildTrack(trackDef, scene, opts = {}) {
     if (!apronSoup.empty) addMesh(apronSoup.build(), matApron);
     if (!gravelSoup.empty) addMesh(gravelSoup.build(), matGravel);
 
-    // Pit lane ribbon (tail + head of the sample ring, in travel order).
-    const pitIdx = [];
-    for (let i = 0; i < n; i++) if (signedDs(samples[i].progress) >= PIT_DS_MIN) pitIdx.push(i);
-    // pitIdx currently holds ds in [PIT_DS_MIN, length/2); keep only the pit span,
-    // ordered from PIT_DS_MIN up through 0 to PIT_DS_MAX.
-    const pitOrdered = pitIdx
-      .filter((i) => signedDs(samples[i].progress) <= PIT_DS_MAX)
-      .sort((i, j) => signedDs(samples[i].progress) - signedDs(samples[j].progress));
+    // Pit lane ribbon (pitOrdered is computed near the top of buildTrack,
+    // ordered from PIT_DS_MIN up through 0 to PIT_DS_MAX).
     if (pitOrdered.length > 1) {
       addMesh(
         ribbonGeometry(pitOrdered.map((i, k) => edge(samples[i], Math.min(pitLat0, pitLat1), Math.max(pitLat0, pitLat1), (k * spacing) / 12)), 0.025),
@@ -1505,11 +2286,108 @@ export function buildTrack(trackDef, scene, opts = {}) {
       }
     }
 
+    buildApexBoards(tex);
     buildGantry(tex, matDark, matSteel);
     // No pit building here: scenery.js buildPitBuilding (profile length,
     // garages + pit kit) is the single pit complex on the pit-lane side.
     // Building both overlapped two blocks at ds~10/ds~26 (dedup, rev12).
     if (quality > 0) buildDistanceBoards(tex, matSteel);
+  }
+
+  // Red/white FIA chevron apex boards: instanced signboards along the outside
+  // of medium/sharp curvature runs, seated on the terrain heightfield and
+  // facing oncoming drivers (yaw = -heading, same convention as braking boards).
+  function buildApexBoards(tex) {
+    const K_MIN = 0.0065;
+    const step = Math.max(1, Math.round(18 / Math.max(spacing, 1)));
+    const listL = [], listR = [];
+    let runStart = -1;
+    for (let i = 0; i <= n; i++) {
+      const s = i < n ? samples[i] : null;
+      const high = Boolean(s) && Number.isFinite(s.curvature) && Math.abs(s.curvature) >= K_MIN;
+      if (high && runStart < 0) runStart = i;
+      if (!high && runStart >= 0) {
+        const runEnd = i - 1;
+        if (runEnd - runStart + 1 >= 2) {
+          for (let j = runStart; j <= runEnd; j += step) {
+            const sj = samples[j];
+            const k = sj.curvature;
+            const side = k >= 0 ? -1 : 1;
+            const ds = signedDs(sj.progress);
+            if (side === pitSide && inPitSpan(ds)) continue;
+            const lat = side * (barrierLateral + 1.8);
+            const bx = sj.x + sj.rx * lat;
+            const bz = sj.z + sj.rz * lat;
+            const ty = sampleTerrainHeight(bx, bz);
+            if (!Number.isFinite(ty)) continue;
+            // Mount above the 0.92 m Armco wall (board bottom ~1.125 m, top ~1.975 m).
+            const item = { x: bx, y: ty + 1.55, ty, z: bz, heading: sj.heading };
+            if (k >= 0) listR.push(item); else listL.push(item);
+          }
+        }
+        runStart = -1;
+      }
+    }
+    if (!listL.length && !listR.length) return;
+    const allBoards = [...listL, ...listR];
+    const postGeo = new THREE.BoxGeometry(0.08, 1.55, 0.08);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.65, metalness: 0.55 });
+    const postMesh = new THREE.InstancedMesh(postGeo, postMat, allBoards.length * 2);
+    postMesh.name = 'apexBoardPosts';
+    postMesh.castShadow = quality > 0;
+    postMesh.receiveShadow = false;
+    {
+      const d = new THREE.Object3D();
+      let pi = 0;
+      for (let i = 0; i < allBoards.length; i++) {
+        const b = allBoards[i];
+        const cx = Math.cos(b.heading), sz = Math.sin(b.heading);
+        for (const off of [-0.72, 0.72]) {
+          d.position.set(b.x + cx * off, b.ty + 0.58, b.z - sz * off);
+          d.rotation.set(0, -b.heading, 0);
+          d.scale.set(1, 1, 1);
+          d.updateMatrix();
+          postMesh.setMatrixAt(pi++, d.matrix);
+        }
+      }
+      postMesh.instanceMatrix.needsUpdate = true;
+      if (typeof postMesh.computeBoundingSphere === 'function') {
+        try { postMesh.computeBoundingSphere(); } catch { /* optional */ }
+      }
+      postMesh.userData.roadMarking = 'apexBoards';
+      group.add(postMesh);
+    }
+    const geo = new THREE.PlaneGeometry(2.25, 0.85);
+    const mkMat = (map, fallback) => new THREE.MeshStandardMaterial({
+      map: map || null, color: map ? 0xffffff : fallback, roughness: 0.72, metalness: 0.04,
+      side: THREE.DoubleSide,
+    });
+    const addInstances = (list, map, fallback, name) => {
+      if (!list.length) return;
+      const mat = mkMat(map, fallback);
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      mesh.name = name;
+      mesh.castShadow = quality > 0;
+      mesh.receiveShadow = false;
+      const d = new THREE.Object3D();
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        d.position.set(b.x, b.y, b.z);
+        d.rotation.set(0, -b.heading, 0);
+        d.scale.set(1, 1, 1);
+        d.updateMatrix();
+        mesh.setMatrixAt(i, d.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (typeof mesh.computeBoundingSphere === 'function') {
+        try { mesh.computeBoundingSphere(); } catch { /* optional in older three builds */ }
+      }
+      mesh.userData.roadMarking = 'apexBoards';
+      mesh.userData.apexBoards = list.length;
+      group.add(mesh);
+    };
+    addInstances(listL, tex.chevronLeft, 0xd11f2a, 'apexBoardsLeft');
+    addInstances(listR, tex.chevronRight, 0xd11f2a, 'apexBoardsRight');
   }
 
   // Start gantry: columns, banner beam, 5 start lights facing the grid.
@@ -1678,17 +2556,31 @@ export function buildTrack(trackDef, scene, opts = {}) {
     if (disposed) return;
     disposed = true;
     if (group.parent) group.parent.remove(group);
+    const disposedGeometries = new Set();
+    const disposedMaterials = new Set();
+    const disposedInstanced = new Set();
+    const releaseMaterial = (mat) => {
+      if (!mat || disposedMaterials.has(mat)) return;
+      disposedMaterials.add(mat);
+      const texs = new Set([mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap,
+        mat.aoMap, mat.emissiveMap, mat.alphaMap, mat.bumpMap, mat.displacementMap].filter(Boolean));
+      for (const t of texs) disposeTextureOnce(t);
+      mat.dispose();
+    };
     group.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
-      const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
-      for (const mat of mats) {
-        const texs = new Set([mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap,
-          mat.aoMap, mat.emissiveMap, mat.alphaMap].filter(Boolean));
-        for (const t of texs) t.dispose?.();
-        mat.dispose();
+      if (obj.geometry && !disposedGeometries.has(obj.geometry)) {
+        disposedGeometries.add(obj.geometry);
+        obj.geometry.dispose();
       }
-      if (obj.isInstancedMesh && obj.dispose) obj.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+      for (const mat of mats) releaseMaterial(mat);
+      if (obj.isInstancedMesh && obj.dispose && !disposedInstanced.has(obj)) {
+        disposedInstanced.add(obj);
+        obj.dispose();
+      }
     });
+    for (const t of ownedTextures) disposeTextureOnce(t);
+    ownedTextures = [];
     if (idealLineMesh) {
       if (idealLineMesh.parent) idealLineMesh.parent.remove(idealLineMesh);
       idealLineMesh = null;
@@ -1697,7 +2589,8 @@ export function buildTrack(trackDef, scene, opts = {}) {
   }
 
   return {
-    group, sampleSurface, racingLine, checkpoints, gridSlots,
+    group, sampleSurface, sampleTerrainHeight, heightfield: terrainField, terrainField,
+    racingLine, checkpoints, gridSlots,
     pitBox, startPose, pointAt, width, barrierLateral, lengthM,
     kerbWidth: kerbW, pitSide, elevationRange,
     trackDef, samples, materials, roadMeshes, idealLineMesh, setIdealLineVisible, dispose,

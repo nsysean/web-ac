@@ -27,7 +27,7 @@ and licences are listed in [`assets/CREDITS.md`](assets/CREDITS.md).
 | **Build step** | None — serve the folder statically and play |
 | **Input** | Keyboard · gamepad · touch |
 | **Audio** | Fully synthesized (Web Audio) — no samples |
-| **Cars / tracks** | 24 cars on 25 bundled `.glb` models · 9 circuits with 3D elevation |
+| **Cars / tracks** | 48 cars on 45 bundled `.glb` models · 9 circuits with sculpted 3D terrain & elevation |
 | **Persistence** | Settings, best laps, seat position and event progress in `localStorage` |
 
 ---
@@ -102,17 +102,18 @@ Race setup also covers session conditions: time of day (08:00–18:00 clock in s
 weather presets (Heavy Fog, Light Fog, Clear, Mid Clear, Light Clouds, Mid Clouds,
 Heavy Clouds, Rain), opponent count, lap count, grip preset, and assists (below).
 
-### Cars — 24-car roster, 25 bundled `.glb` models
+### Cars — 48-car roster, 45 bundled `.glb` models
 
 Real roster names and headline specs drive the physics (power, torque, mass, gear
 ratios and final drive, redline, top speed, tyre grip, downforce, braking), so classes
 genuinely drive differently. Each car has multiple selectable colours and a cockpit
 view. The exterior body is a real 3D `.glb` model loaded by `src/world/carAssetLoader.js`
-through the vendored Three.js r188 `GLTFLoader` with `DRACOLoader` and `MeshoptDecoder`;
+through the vendored Three.js r188 `GLTFLoader` with `DRACOLoader` and `MeshoptDecoder`,
+with clearcoat `MeshPhysicalMaterial` paint, contact shadows, suspension roll/pitch/heave,
+unsprung hub-centered wheel pivots, and a studio `PMREMGenerator` showroom preview;
 if a model cannot be loaded the procedural body from `carMesh.js` is used instead.
-Several roster entries share a bundled model or use a stand-in from the set — the
-exact car → file mapping with yaw offsets and hidden nodes lives in
-[`assets/cars/manifest.json`](assets/cars/manifest.json).
+Several roster entries share a bundled model — the exact car → file mapping with yaw
+offsets and hidden nodes lives in [`assets/cars/manifest.json`](assets/cars/manifest.json).
 
 | Car | Class | Power | Mass | Drive |
 |---|---|---:|---:|---|
@@ -140,18 +141,45 @@ exact car → file mapping with yaw offsets and hidden nodes lives in
 | Lamborghini Huracan GT3 (2015) | GT3 | 550 hp | 1,240 kg | RWD |
 | Lotus Type 49 (1967) | Classic | 410 hp | 575 kg | RWD |
 | Mazda 787B (1991) | Classic | 690 hp | 845 kg | RWD |
+| Ferrari LaFerrari (2014) | Road | 963 hp | 1,365 kg | RWD |
+| McLaren P1 (2013) | Road | 916 hp | 1,495 kg | RWD |
+| Porsche 911 GT3 RS (2015) | Road | 500 hp | 1,420 kg | RWD |
+| Pagani Huayra (2012) | Road | 720 hp | 1,350 kg | RWD |
+| Alfa Romeo 4C (2013) | Road | 240 hp | 895 kg | RWD |
+| Nissan Skyline GT-R R34 (1999) | Road | 280 hp | 1,560 kg | AWD |
+| Toyota AE86 Drift (1984) | Drift | 140 hp | 940 kg | RWD |
+| Ferrari F40 (1987) | Classic | 478 hp | 1,365 kg | RWD |
+| Toyota Supra MK4 (1997) | Road | 320 hp | 1,560 kg | RWD |
+| Honda NSX-R (1992) | Road | 276 hp | 1,230 kg | RWD |
+| Mazda RX-7 FD (1992) | Drift | 255 hp | 1,270 kg | RWD |
+| Nissan Silvia S15 Drift (1999) | Drift | 250 hp | 1,240 kg | RWD |
+| Ford Mustang GT3 (2012) | GT3 | 530 hp | 1,280 kg | RWD |
+| Aston Martin Vantage GT3 (2019) | GT3 | 535 hp | 1,285 kg | RWD |
+| Lamborghini Aventador SVJ (2019) | Road | 770 hp | 1,525 kg | AWD |
+| Porsche 918 Spyder (2014) | Road | 887 hp | 1,674 kg | AWD |
+| McLaren Senna (2018) | Road | 789 hp | 1,374 kg | RWD |
+| Audi R18 LMP1 (2016) | GT3 | 680 hp | 875 kg | AWD |
+| Aston Martin AMR23 (2023) | Formula | 1,000 hp | 798 kg | RWD |
+| McLaren MCL60 (2023) | Formula | 1,000 hp | 798 kg | RWD |
+| Ford GT40 Mk II (1966) | Classic | 485 hp | 1,020 kg | RWD |
+| Mercedes-Benz 190E 2.5-16 Evo II (1990) | Classic | 235 hp | 1,340 kg | RWD |
+| BMW M4 CSL (2022) | Road | 543 hp | 1,625 kg | RWD |
+| Chevrolet Corvette C8 (2020) | Road | 490 hp | 1,530 kg | RWD |
 
 Some figures are calibrated estimates where the reference data is approximate or blank;
 see the header of `src/data/cars.js` for sources and notes.
 
-### Tracks — 9 circuits with 3D elevation and left/right pit lanes
+### Tracks — 9 circuits with sculpted 3D terrain and left/right pit lanes
 
 Each circuit is built procedurally from a closed spline scaled to the real lap length,
-with kerbs, barriers, grandstands, trees, start lights, elevation profiles, width
-profiles and a pit lane on the correct side of travel (`pitSide`). Elevation drives the
-3D road mesh, kerbs, pit lane, car height, ghost and replay playback, and vehicle/AI
-grade. Corner names and order follow the real layouts; the geometry itself is an
-original approximation, so apex positions are close in spirit rather than surveyed.
+seated inside a continuous vertex-coloured 3D heightfield terrain mesh with biome
+palettes, FIA white edge lines, a rubbered racing groove, post-mounted chevron apex
+boards, elevated 3D grass, grounded trees/structures, continuous two-ring mountain
+horizons, a Rayleigh/Mie procedural sky, and a motorsport HUD minimap with a checkered
+start/finish bar and directional player chevron. Elevation drives the 3D road mesh,
+kerbs, pit lane, car height, ghost and replay playback, and vehicle/AI grade. Corner
+names and order follow the real layouts; the geometry itself is an original
+approximation, so apex positions are close in spirit rather than surveyed.
 
 | Circuit | Country | Length | Direction | Pit lane |
 |---|---|---:|---|---|
