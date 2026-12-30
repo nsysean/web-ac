@@ -1,5 +1,28 @@
 # WEB-AC STATUS — overnight continuation handoff
 
+**Round 2 close-out 15:58 HKT 30 Dec 2026:** 52 agents (10 teams x5 + 2
+replacements for execution-blocked agents; countdown fixes landed via Sean's
+round 3 instead). Priorities 1-6 substantially done, 7-10 largely done.
+Car identity fixed (per-car dims/silhouettes, GLB gated, 24 screenshots, no
+misuse); full AI race PASS in-browser zero console errors; settings/race-setup
+persistence+config verified live; blue flag + showroom Esc proven; cockpit
+wheel/dials/formula/GT3/glance/mirror/seat; 9 tracks (added Silverstone,
+Imola, Zandvoort, Red Bull Ring, Nürburgring GP, Laguna Seca) with elevation
+(Spa 102m relief, geometry climbs, state.y wired), widths/kerbs/pitSide;
+HUD app bar + 4 desktops, 15 apps, PB trace/cycling/splash, minimap sectors/
+heading-up; car-setup model+screen, pit stops/DT/SG actually served, quick-pit;
+drift/time-attack/drag scoring + director modes, career 27/175 + special 82
+data, mode results; roster 12->24 (Sean rounds 3-5 then took it to 48 GLB
+cars), settings ~179 rows, assist presets single source; home tiles/Drive
+strip/GO, footer/tips, CM 5-column Quick Drive; gear-stuck verdict = manual
+box (not a bug) + input edge TTL fix; AI laps all 9 circuits clean (was DNF);
+boot wire 8.17->1.01 MiB. Sean pushed rounds 3/4/5 mid-round (GLB fleet,
+modes, terrain) — merged cleanly each time, never force-pushed. Evidence:
+qa/round2/ (50 reports, 66 PNGs). Still open: real-GPU fps, screenshot passes
+owed under RAM contention (settings 4 tabs, setup panel bottom, new-12 cars,
+sky GLSL eyeball), HUD apps 12/28 stock, career/special exact content refs,
+mode wiring in select/menu, elevation physics grade force, Bus Stop progress.
+
 **Morning close-out 09:22 HKT 30 Dec 2026:** overnight loop stopped at its 09:00
 condition and removed. Final tests re-run by parent: **51/51** (controls 13 +
 physics/timing/smoke 38). Live: https://ensy.zip/web-ac/ (200). Controls fixed
