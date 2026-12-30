@@ -1,1 +1,6 @@
 [harness] browser lock busy, queueing (do recon/code work meanwhile)…
+booted true
+[{"id":"brands-hatch-indy","rect":[648,131,151,128],"name":"Brands Hatch Indy","nameScroll":125,"nameClient":125,"meta":"UK · 1929 m","selected":false},{"id":"monza","rect":[810,131,151,128],"name":"Monza","nameScroll":125,"nameClient":125,"meta":"Italy · 5793 m","selected":true},{"id":"spa-francorchamps","rect":[648,270,151,128],"name":"Spa-Francorchamps","nameScroll":125,"nameClient":125,"meta":"Belgium · 7004 m","selected":false}]
+after V View: Grid · 3 ▾
+after V x3 (back to 2) View: Grid · 2 ▾
+after Enter on Spa, selected= spa-francorchamps state {"booted":true,"state":"select","phase":null,"entries":0,"player":null,"config":null}

@@ -203,7 +203,8 @@ export class RaceDirector {
         cuts: 0, warnings: 0, penaltyTimeSec: 0, penalties: [],
         jumpStart: false, reactionMs: null,
         disqualified: false, dsqReason: null, status: 'running',
-        lapHistory: [], flag: null, inPit: false, pitSpeedingSec: 0,
+        lapHistory: [], flag: null, blueUntilMs: -Infinity,
+        inPit: false, pitSpeedingSec: 0,
         slowSec: 0, stoppedSec: 0, maxSpeedKmh: 0, qualiDone: false,
         finalLapAnnounced: false,
       };
@@ -1187,7 +1188,10 @@ export class RaceDirector {
           && o.totalProgress - e.totalProgress >= 0.9
           && frac(e.progress - o.progress) > 0
           && frac(e.progress - o.progress) <= 0.03);
-        if (lapping) flag = 'blue';
+        // Latch blue 4 s: the 3%-of-lap window passes in ~1 s at speed,
+        // too briefly for the driver (or a slow HUD frame) to ever see it.
+        if (lapping) e.blueUntilMs = this.raceTimeMs + 4000;
+        if (lapping || this.raceTimeMs < e.blueUntilMs) flag = 'blue';
         else if (session === 'yellow' && this._sector(e) === sector) {
           flag = 'yellow';
         }
