@@ -1,2 +1,4 @@
 [387.8s] booted=true state={"booted":true,"state":"menu","phase":null,"entries":0,"player":null,"config":null}
 [388.5s] quality set {"quality":"low","assists":{"abs":true,"tc":true,"absMode":"factory","tcMode":"factory","autoGear":false,"autoClutch":true,"autoBlip":true,"idealLine":false,"stability":0.5,"damage":0.5,"fuelConsumption":true,"tyreWear":1,"tyreBlankets":true,"slipstream":1,"penalties":true}}
+[433.8s] shot 01-menu ERR shot timeout 45s
+[483.2s] click Quick Race -> Quick RaceGrid start against AI

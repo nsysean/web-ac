@@ -310,6 +310,7 @@ export function mount(root, game, ctx = {}) {
   let activeTab = schema.tabs[0].id;
   const touched = new Set();
   let notice = '';
+  let physicsMod = null; // src/physics/setup.js once adopted (see below)
 
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -348,7 +349,8 @@ export function mount(root, game, ctx = {}) {
   const tabsEl = el('tabs'), rowsEl = el('rows'), statusEl = el('status');
 
   const fmt = (fld, v) => fld.type === 'bool' ? (v ? 'ON' : 'OFF')
-    : fld.options ? String(v) : (+v).toFixed(fld.dec || 0);
+    : fld.options ? String(fld.optionLabels?.[v] ?? v)
+    : Math.abs(v) >= 10000 ? Math.round(v).toLocaleString('en-GB') : (+v).toFixed(fld.dec || 0);
   const changedKeys = () => Object.keys(values).filter((k) => values[k] !== appliedSnapshot[k]);
 
   function renderTabs() {
@@ -459,7 +461,10 @@ export function mount(root, game, ctx = {}) {
   }
 
   function apply() {
-    const nested = unflattenSetup(values);
+    const nested = { class: car.class || 'gt3',
+      preset: ['default', 'safe', 'aggressive', 'wet'].includes(presetName.toLowerCase())
+        ? presetName.toLowerCase() : 'default',
+      ...unflattenSetup(values) };
     const meta = { flat: { ...values }, carId, preset: presetName, changed: changedKeys() };
     const all = storeGet(LAST_STORE_KEY, {}); all[carId] = nested; storeSet(LAST_STORE_KEY, all);
     appliedSnapshot = { ...values };
@@ -518,7 +523,7 @@ export function mount(root, game, ctx = {}) {
     } else if (act === 'load') {
       const sel = el('presetSelect').value || '';
       const [kind, ...rest] = sel.split(':'); const name = rest.join(':');
-      const src = kind === 'builtin' ? builtinPresets(schema)[name]
+      const src = kind === 'builtin' ? (physicsMod ? physicsPresetValues(name) : builtinPresets(schema)[name])
         : storeGet(PRESET_STORE_KEY, {})?.[carId]?.[name]?.values;
       if (!src) { notice = 'Nothing to load'; renderStatus(); return; }
       values = coerceAll(schema, flattenSetup(src));
@@ -557,7 +562,7 @@ export function mount(root, game, ctx = {}) {
     }
   };
   root.addEventListener('pointerdown', onPointerDown);
-  root.addEventListener('pointerup', stopRepeat);
+  window.addEventListener('pointerup', stopRepeat);
   root.addEventListener('pointerleave', stopRepeat);
   root.addEventListener('click', onClick);
   document.addEventListener('keydown', onKeydown);
@@ -607,6 +612,10 @@ export function mount(root, game, ctx = {}) {
   current = {
     teardown() {
       stopRepeat();
+      root.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', stopRepeat);
+      root.removeEventListener('pointerleave', stopRepeat);
+      root.removeEventListener('click', onClick);
       document.removeEventListener('keydown', onKeydown);
       style.remove();
       root.innerHTML = '';
@@ -630,3 +639,77 @@ export function openSetup(rootOrGame, gameOrCtx, maybeCtx) {
   handle.unmount = () => { origUnmount(); root.remove(); };
   return handle;
 }
+
+// ---------------------------------------------------------------------------
+// Styles — select.js house tokens: #252525 window, #1b1b1b recess, square
+// corners, Inter/system sans; setup accents from recon (slate tab bar,
+// red #bf0709 active tab / range fill, translucent charcoal panels).
+// ---------------------------------------------------------------------------
+
+const CSS = `
+.stp{position:absolute;inset:0;display:flex;flex-direction:column;color:#e8e8e6;
+  background:linear-gradient(180deg,rgba(10,10,12,.88),rgba(10,10,12,.96));
+  font-family:Inter,Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;overflow:hidden}
+.stp *{box-sizing:border-box}
+.stp-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+  padding:14px 18px 10px;flex:none}
+.stp-pits{color:#e10600;font-weight:800;letter-spacing:.14em;margin-right:14px}
+.stp-car{font-size:20px;font-weight:700;color:#fff}
+.stp-track{margin-left:12px;color:#9a9a94}
+.stp-headmeta{display:flex;gap:16px;color:#9a9a94;white-space:nowrap}
+.stp-headmeta b{color:#e8e8e6}
+.stp-tabs{display:flex;overflow-x:auto;flex:none;background:#3a4652;scrollbar-width:none}
+.stp-tabs::-webkit-scrollbar{display:none}
+.stp-tab{flex:1 0 auto;background:transparent;border:0;border-right:1px solid rgba(255,255,255,.25);
+  color:#fff;font:inherit;font-weight:700;letter-spacing:.08em;padding:10px 14px;cursor:pointer}
+.stp-tab:hover{background:rgba(255,255,255,.12)}
+.stp-tab.is-active{background:#bf0709}
+.stp-body{flex:1;display:flex;gap:14px;padding:14px 18px;min-height:0}
+.stp-panel{flex:1 1 58%;background:rgba(50,48,49,.72);border:1px solid #333331;
+  padding:12px 16px;overflow-y:auto;scrollbar-width:thin}
+.stp-help{margin:0 0 10px;color:#b9b9b2;line-height:1.45}
+.stp-row{display:flex;justify-content:space-between;align-items:center;gap:16px;
+  padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.07);outline:none}
+.stp-row:focus,.stp-row:hover{background:rgba(255,255,255,.06)}
+.stp-row.is-changed .stp-label{color:#ffb3ab}
+.stp-label{flex:1}
+.stp-stepper{display:flex;align-items:stretch;flex:none}
+.stp-step{width:34px;background:#1b1b1b;border:1px solid #3a3a3a;color:#fff;
+  font-size:17px;cursor:pointer;padding:5px 0;user-select:none;touch-action:none}
+.stp-step:hover{background:#bf0709}
+.stp-value{position:relative;min-width:128px;text-align:center;background:#fff;color:#111;
+  padding:6px 10px;overflow:hidden}
+.stp-value .stp-fill{position:absolute;left:0;top:0;bottom:0;background:rgba(217,5,4,.28)}
+.stp-value b{position:relative;font-variant-numeric:tabular-nums}
+.stp-value small{position:relative;margin-left:5px;color:#555}
+.stp-status{flex:1 1 42%;max-width:520px;background:rgba(50,48,49,.72);border:1px solid #333331;
+  padding:12px 16px;overflow-y:auto;scrollbar-width:thin}
+.stp-status h3{margin:0 0 10px;text-align:center;letter-spacing:.14em;color:#fff}
+.stp-corners{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stp-corner{background:rgba(0,0,0,.35);border:1px solid #333331;padding:8px 10px;color:#b9b9b2}
+.stp-corner h4{margin:0 0 4px;color:#e10600;letter-spacing:.1em}
+.stp-corner b{color:#fff;font-variant-numeric:tabular-nums}
+.stp-readouts{margin:12px 0 0}
+.stp-readouts div{display:flex;justify-content:space-between;gap:14px;
+  padding:5px 2px;border-bottom:1px solid rgba(255,255,255,.07)}
+.stp-readouts dt{color:#9a9a94}.stp-readouts dd{margin:0;color:#fff;text-align:right;
+  font-variant-numeric:tabular-nums}
+.stp-dirty{color:#ffb3ab;margin:12px 0 0}
+.stp-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;
+  padding:10px 18px;border-top:1px solid #333331;background:#1b1b1b}
+.stp-btn{background:#252525;border:1px solid #3a3a3a;color:#e8e8e6;font:inherit;
+  font-weight:700;letter-spacing:.06em;padding:9px 16px;cursor:pointer}
+.stp-btn:hover{background:#333331;color:#fff}
+.stp-apply{background:#bf0709;border-color:#bf0709;color:#fff;margin-left:auto;padding:9px 30px}
+.stp-apply:hover{background:#e10600}
+.stp-presets{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.stp-select,.stp-input{background:#101114;border:1px solid #3a3a3a;color:#e8e8e6;
+  font:inherit;padding:8px}
+.stp-input{width:130px}
+.stp-notice{color:#9a9a94;min-width:0}
+@media (max-width:820px){
+  .stp-body{flex-direction:column;overflow-y:auto}
+  .stp-panel,.stp-status{flex:none;max-width:none;overflow:visible}
+  .stp-headmeta{display:none}
+  .stp-value{min-width:104px}
+}`;

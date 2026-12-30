@@ -20,6 +20,10 @@
  * Navigation: game.openSelect(mode) with canonical mode ids
  * 'race' | 'timetrial' | 'practice' | 'quali'; game.openSettings().
  * Defensive fallbacks (uiNavigate / ui:screen event / startRace) kept.
+ * Round2 T9-A1: AC start 2x2 tiles (316x164/6px, badge on cross) ->
+ * home; Drive row/rail opens Drive strip (10 AC modes, O40 circles,
+ * red->chequer band, GO O74) mapping to canonical modes; Online is
+ * labelled unavailable (no multiplayer backend), never faked.
  */
 
 const STYLE_ID = 'acm-menu-style';
@@ -37,6 +41,10 @@ const ICONS = {
   person: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20.2c1.2-3.7 3.8-5.5 7-5.5s5.8 1.8 7 5.5"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4A2.6 2.6 0 1 1 12 12.4v1.4M12 17h.01"/>',
   replay: '<path d="M4.5 9a8 8 0 1 1-.6 5"/><path d="M4 4v5h5"/>',
+  flame: '<path d="M12 3c1 4-4 6-4 10a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.3 1.2-1 2-2 2.5C13.5 7.5 13 5 12 3z"/>',
+  drift: '<path d="M3 17c5 0 7-2 9-5l3-4"/><path d="M11 5l4 3-5 1M3 21h13"/>',
+  bolt: '<path d="M13 2 5 13h5l-1 9 8-11h-5z"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5c-2.5-2.4-3.7-5.2-3.7-8.5S9.5 5.9 12 3.5z"/>',
   star: '<path d="M12 4l2.3 4.9 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 9.6l5.2-.7z"/>',
 };
 
@@ -50,7 +58,7 @@ function icon(name, size = 22) {
 }
 
 const MENU_ITEMS = [
-  { id: 'drive', kind: 'mode', mode: 'race', icon: 'wheel', label: 'Drive', sub: 'Jump straight into a race', primary: true },
+  { id: 'drive', kind: 'drive', mode: 'race', icon: 'wheel', label: 'Drive', sub: 'Choose a session type', primary: true },
   { id: 'race', kind: 'mode', mode: 'race', icon: 'flag', label: 'Quick Race', sub: 'Grid start against AI' },
   { id: 'timetrial', kind: 'mode', mode: 'timetrial', icon: 'stopwatch', label: 'Time Trial', sub: 'Hotlap against the clock' },
   { id: 'practice', kind: 'mode', mode: 'practice', icon: 'cone', label: 'Practice', sub: 'Free running, no pressure' },
@@ -58,6 +66,22 @@ const MENU_ITEMS = [
   { id: 'career', kind: 'mode', mode: 'quali', icon: 'trophy', label: 'Career', sub: 'A series of race weekends' },
   { id: 'settings', kind: 'settings', icon: 'gear', label: 'Settings', sub: 'Assists, camera, controls' },
   { id: 'how-to-play', kind: 'help', icon: 'help', label: 'How to Play', sub: 'Controls and driving basics' },
+];
+
+/* AC Drive strip (deep 3.4, Steam order). `mode` = canonical engine id
+   handed to openSelect; `note` is shown verbatim so fallbacks for modes
+   the engine lacks (drift/drag scoring, time-attack traffic) are honest. */
+const DRIVE_MODES = [
+  { id: 'practice', label: 'Practice', icon: 'cone', mode: 'practice', note: 'Free running. Learn the circuit, no pressure.' },
+  { id: 'hotlap', label: 'Hotlap', icon: 'flame', mode: 'timetrial', note: 'Hotlap against the clock, ghost on.' },
+  { id: 'time-attack', label: 'Time Attack', icon: 'stopwatch', mode: 'timetrial', note: 'Runs as Hotlap for now \u2014 no time-attack traffic yet.' },
+  { id: 'drift', label: 'Drift', icon: 'drift', mode: 'practice', note: 'Free practice for now \u2014 drift scoring is not built yet.' },
+  { id: 'drag', label: 'Drag', icon: 'bolt', mode: 'practice', note: 'Free practice for now \u2014 no drag strip / launch timing yet.' },
+  { id: 'quick-race', label: 'Quick Race', icon: 'flag', mode: 'race', note: 'Grid start against AI.' },
+  { id: 'race-weekend', label: 'Race Weekend', icon: 'calendar', mode: 'quali', note: 'Qualifying, then the race.' },
+  { id: 'championship', label: 'Championship', icon: 'trophy', mode: 'quali', note: 'Opens a race weekend \u2014 championship standings are not built yet.' },
+  { id: 'online', label: 'Online', icon: 'globe', mode: null, note: 'Online is unavailable \u2014 WEB-AC has no multiplayer servers yet.' },
+  { id: 'special-events', label: 'Special Events', icon: 'star', mode: 'race', note: 'Opens a quick race \u2014 curated special events are not built yet.' },
 ];
 
 const TIPS = [
@@ -232,6 +256,72 @@ const CSS = `
 .acm-close{background:var(--acm-red);border:0;color:#fff;font:inherit;font-size:13px;
   padding:9px 22px;cursor:pointer;transition:background .15s ease}
 .acm-close:hover,.acm-close:focus-visible{background:var(--acm-red-bright);outline:none}
+
+
+/* ---- start screen: AC 2x2 tiles (deep 3.2) ---- */
+.acm-start{position:absolute;left:50%;top:calc(356px * var(--acm-scale));z-index:3;
+  transform:translateX(-50%) scale(var(--acm-scale));transform-origin:top center;
+  display:grid;grid-template-columns:316px 316px;gap:6px;animation:acm-fade .18s ease-out both}
+.acm-start[hidden]{display:none}
+.acm-tile{position:relative;width:316px;height:164px;border:0;padding:0;cursor:pointer;
+  overflow:hidden;color:#fff;font:inherit;text-align:left;transition:filter .15s ease}
+.acm-tile:hover,.acm-tile:focus-visible{filter:brightness(1.15);outline:2px solid #fff;outline-offset:-2px}
+.acm-tile .acm-icon{position:absolute;right:14px;bottom:10px;opacity:.28}
+.acm-tile-label{position:absolute;z-index:1;font-size:13px;font-weight:400;color:#fff;
+  text-shadow:0 1px 6px rgba(0,0,0,.8);padding:12px 14px}
+.acm-tile[data-pos="tl"] .acm-tile-label{left:0;top:0}
+.acm-tile[data-pos="tr"] .acm-tile-label{right:0;top:0}
+.acm-tile[data-pos="bl"] .acm-tile-label{left:0;bottom:0}
+.acm-tile[data-pos="br"] .acm-tile-label{right:0;bottom:0}
+.acm-tile--main{background:linear-gradient(160deg,#3d5157,#172224 62%),#172224}
+.acm-tile--career{background:linear-gradient(200deg,#6e1116,#2a0d10 65%),#2a0d10}
+.acm-tile--special{background:linear-gradient(20deg,#274046,#10181a 68%),#10181a}
+.acm-tile--champ{background:linear-gradient(340deg,#4a3a20,#1c1811 65%),#1c1811}
+.acm-tile::after{content:"";position:absolute;left:0;right:0;bottom:0;height:44%;
+  background:linear-gradient(180deg,transparent,rgba(4,7,8,.72))}
+.acm-start-badge{position:absolute;left:50%;top:50%;width:180px;height:110px;z-index:2;
+  transform:translate(-50%,-50%);display:grid;place-items:center;text-align:center;
+  background:rgba(18,22,24,.92);border-top:2px solid var(--acm-red);pointer-events:none}
+.acm-start-badge b{font-size:30px;font-weight:200;letter-spacing:.04em;color:#fff}
+.acm-start-badge b i{font-style:normal;color:var(--acm-red-bright);font-weight:600}
+.acm-start-badge span{display:block;margin-top:3px;font-size:8px;letter-spacing:.3em;
+  text-transform:uppercase;color:var(--acm-muted)}
+
+/* ---- Drive section: mode strip + band + GO (deep 3.4) ---- */
+.acm-drive{position:absolute;left:90px;top:94px;width:726px;height:560px;z-index:2;
+  animation:acm-fade .18s ease-out both}
+.acm-drive[hidden]{display:none}
+.acm-drive-band{position:absolute;left:0;right:0;top:46px;height:50px;
+  background-image:linear-gradient(90deg,var(--acm-red) 0%,rgba(176,5,11,.72) 58%,rgba(176,5,11,.08) 92%),
+  repeating-conic-gradient(#cfcfcf 0% 25%,#14181a 0% 50%);
+  background-size:100% 100%,24px 24px;background-repeat:no-repeat,repeat}
+.acm-drive-pill{position:absolute;left:0;top:8px;background:var(--acm-red);color:#fff;
+  font-size:13px;padding:4px 12px}
+.acm-go{position:absolute;right:24px;top:6px;width:74px;height:74px;border-radius:50%;
+  border:2px solid #fff;background:var(--acm-red);color:#fff;cursor:pointer;
+  font-family:inherit;font-size:17px;font-weight:600;letter-spacing:.06em;transition:background .15s ease,transform .12s ease}
+.acm-go:hover,.acm-go:focus-visible{background:var(--acm-red-bright);transform:scale(1.05);outline:none}
+.acm-go:disabled{background:#3A4043;color:var(--acm-muted);cursor:not-allowed;transform:none}
+.acm-strip{position:absolute;left:0;right:0;top:126px;display:flex;justify-content:space-between}
+.acm-strip-btn{width:66px;border:0;background:none;padding:0;cursor:pointer;color:var(--acm-muted);
+  display:flex;flex-direction:column;align-items:center;gap:7px;font:inherit}
+.acm-strip-btn .acm-strip-dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;
+  background:var(--acm-panel);border:1px solid var(--acm-line);color:#fff;transition:background .15s ease}
+.acm-strip-btn:hover .acm-strip-dot,.acm-strip-btn:focus-visible .acm-strip-dot{background:var(--acm-row-hi)}
+.acm-strip-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.acm-strip-btn.is-on{color:#fff}
+.acm-strip-btn.is-on .acm-strip-dot{background:var(--acm-red);border-color:var(--acm-red-bright)}
+.acm-strip-btn.is-off{opacity:.45}
+.acm-strip-label{font-size:10.5px;line-height:1.25;text-align:center}
+.acm-drive-card{position:absolute;left:0;right:0;top:226px;background:var(--acm-panel);
+  border-top:1px solid var(--acm-line);padding:16px 18px}
+.acm-drive-card h2{margin:0 0 5px;font-size:17px;font-weight:400;color:#fff}
+.acm-drive-card p{margin:0;font-size:12.5px;line-height:1.55;color:var(--acm-muted)}
+.acm-drive-meta{margin-top:12px;font-size:11.5px;color:var(--acm-muted)}
+.acm-drive-meta b{font-weight:400;color:var(--acm-text)}
+.acm-drive-back{position:absolute;left:0;top:368px;background:none;border:0;padding:4px 0;
+  font:inherit;font-size:12px;color:var(--acm-muted);cursor:pointer}
+.acm-drive-back:hover,.acm-drive-back:focus-visible{color:#fff;outline:none}
 
 @keyframes acm-fade{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:translateX(0)}}
 
@@ -429,6 +519,58 @@ export function mount(rootEl, game = {}) {
   layout.appendChild(right);
   root.appendChild(layout);
 
+  /* Start screen (AC 2x2): Main Menu -> home; others open Drive strip
+     preselected (their dedicated sections do not exist yet). */
+  const start = el('div', 'acm-start');
+  start.setAttribute('aria-label', 'Start');
+  const TILES = [
+    { id: 'main', pos: 'tl', label: 'Main Menu', icon: 'home' },
+    { id: 'career', pos: 'tr', label: 'Career', icon: 'trophy', drive: 'championship' },
+    { id: 'special', pos: 'bl', label: 'Special Events', icon: 'star', drive: 'special-events' },
+    { id: 'champ', pos: 'br', label: 'Custom Championships', icon: 'flag', drive: 'championship' },
+  ];
+  const tileBtns = TILES.map((t) => {
+    const b = el('button', `acm-tile acm-tile--${t.id}`);
+    b.type = 'button'; b.dataset.pos = t.pos; b.dataset.tile = t.id;
+    b.setAttribute('aria-label', t.label);
+    b.append(icon(t.icon, 72), el('span', 'acm-tile-label', t.label));
+    start.appendChild(b); return b;
+  });
+  const badge = el('div', 'acm-start-badge');
+  badge.setAttribute('aria-hidden', 'true');
+  const badgeName = el('b'); badgeName.append(document.createTextNode('WEB'),
+    el('i', null, '-'), document.createTextNode('AC'));
+  const badgeInner = el('div');
+  badgeInner.append(badgeName, el('span', null, 'Racing Simulator'));
+  badge.appendChild(badgeInner); start.appendChild(badge);
+  root.appendChild(start);
+
+  /* Drive section: strip of 10 mode circles + GO. */
+  const drive = el('section', 'acm-drive');
+  drive.hidden = true; drive.setAttribute('aria-label', 'Drive');
+  const drivePill = el('div', 'acm-drive-pill', DRIVE_MODES[5].label);
+  const goBtn = el('button', 'acm-go', 'GO'); goBtn.type = 'button';
+  const strip = el('div', 'acm-strip');
+  strip.setAttribute('role', 'radiogroup'); strip.setAttribute('aria-label', 'Session type');
+  const stripBtns = DRIVE_MODES.map((m) => {
+    const b = el('button', `acm-strip-btn${m.mode ? '' : ' is-off'}`);
+    b.type = 'button'; b.dataset.driveMode = m.id;
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+    b.setAttribute('aria-label', m.mode ? m.label : `${m.label} \u2014 unavailable`);
+    if (!m.mode) b.setAttribute('aria-disabled', 'true');
+    const dot = el('span', 'acm-strip-dot'); dot.appendChild(icon(m.icon, 20));
+    b.append(dot, el('span', 'acm-strip-label', m.mode ? m.label : `${m.label}\n(unavailable)`));
+    strip.appendChild(b); return b;
+  });
+  const driveCard = el('div', 'acm-drive-card');
+  const driveTitle = el('h2', null, DRIVE_MODES[5].label);
+  const driveNote = el('p', null, DRIVE_MODES[5].note);
+  const driveMeta = el('div', 'acm-drive-meta');
+  driveCard.append(driveTitle, driveNote, driveMeta);
+  const driveBack = el('button', 'acm-drive-back', '\u2039 Back'); driveBack.type = 'button';
+  drive.append(el('div', 'acm-drive-band'), drivePill, goBtn, strip, driveCard, driveBack);
+  layout.appendChild(drive);
+
   function refreshPlayerCard() {
     const sum = settingsSummary(game);
     driverRows.replaceChildren();
@@ -445,7 +587,14 @@ export function mount(rootEl, game = {}) {
       favBody.textContent = 'No favorites have been recorded yet.';
     }
   }
-  refreshPlayerCard();
+  function refreshDriveMeta() {
+    const sum = settingsSummary(game);
+    driveMeta.replaceChildren();
+    const bits = [`Assists `, sum.assists, `  \u00b7  Camera `, sum.camera];
+    if (sum.last) bits.push(`  \u00b7  Last session `, sum.last);
+    bits.forEach((t, i) => driveMeta.append(i % 2 ? el('b', null, t) : document.createTextNode(t)));
+  }
+  refreshPlayerCard(); refreshDriveMeta();
 
   const version = (game && (game.version || game.buildVersion)) || 'v1.0';
   const footer = el('footer', 'acm-footer');
@@ -454,6 +603,7 @@ export function mount(rootEl, game = {}) {
   const footRight = el('span');
   footRight.append(document.createTextNode('Original procedural sim  ·  '), creditsBtn);
   footer.append(el('span', null, `WEB-AC ${version}`), footRight);
+  footer.style.visibility = 'hidden';
   root.appendChild(footer);
 
   /* Overlay sheet (How to Play / Credits). */
@@ -478,6 +628,10 @@ export function mount(rootEl, game = {}) {
   let selected = 0;
   let homeIdle = true; // AC home: no popped rail cell, no left title until interaction
   let overlayOpen = false;
+  let startOpen = true;
+  let driveOpen = false;
+  let driveIndex = 5; // Quick Race default
+  layout.style.visibility = 'hidden';
   let lastFocused = null;
   let tipIndex = 0;
   let tipTimer = null;
@@ -491,7 +645,27 @@ export function mount(rootEl, game = {}) {
 
   function setSelected(index, { focus = false } = {}) {
     selected = ((index % buttons.length) + buttons.length) % buttons.length;
-    buttons.forEach((btn, i) => {
+    tileBtns.forEach((btn, i) => listen(btn, 'click', () => {
+    emit(game, 'ui:click', { item: `start:${TILES[i].id}` });
+    if (TILES[i].drive) openDrive(TILES[i].drive); else enterHome();
+  }));
+  stripBtns.forEach((btn, i) => {
+    listen(btn, 'click', () => setDriveMode(i));
+    listen(btn, 'mouseenter', () => { if (driveOpen) setDriveMode(i); });
+  });
+  listen(goBtn, 'click', () => {
+    const m = DRIVE_MODES[driveIndex];
+    if (!m.mode) return; // Online: honestly unavailable, GO disabled
+    emit(game, 'ui:click', { item: `drive:${m.id}`, mode: m.mode });
+    // Defensive: a future engine may handle the AC mode id directly.
+    try {
+      if (typeof game.openDriveMode === 'function' && game.openDriveMode(m.id) !== false) return;
+    } catch (_) { /* fall through to canonical mode */ }
+    navigateMode(m.mode);
+  });
+  listen(driveBack, 'click', closeDrive);
+
+  buttons.forEach((btn, i) => {
       btn.classList.toggle('is-selected', i === selected);
       if (i === selected) btn.setAttribute('aria-current', 'true');
       else btn.removeAttribute('aria-current');
@@ -592,12 +766,50 @@ export function mount(rootEl, game = {}) {
     if (target) target.focus({ preventScroll: true });
   }
 
+  function setDriveMode(i, { focus = false } = {}) {
+    driveIndex = ((i % DRIVE_MODES.length) + DRIVE_MODES.length) % DRIVE_MODES.length;
+    const m = DRIVE_MODES[driveIndex];
+    stripBtns.forEach((b, j) => {
+      b.classList.toggle('is-on', j === driveIndex);
+      b.setAttribute('aria-checked', j === driveIndex ? 'true' : 'false');
+    });
+    drivePill.textContent = m.mode ? m.label : `${m.label} \u2014 unavailable`;
+    driveTitle.textContent = m.label;
+    driveNote.textContent = m.note;
+    goBtn.disabled = !m.mode;
+    goBtn.setAttribute('aria-label', m.mode ? `GO \u2014 ${m.label}` : 'GO unavailable for Online');
+    if (focus) stripBtns[driveIndex].focus({ preventScroll: true });
+  }
+  function openDrive(modeId) {
+    startOpen = false; start.hidden = true;
+    layout.style.visibility = ''; footer.style.visibility = '';
+    driveOpen = true; drive.hidden = false;
+    centre.style.visibility = 'hidden'; right.style.visibility = 'hidden';
+    homeIdle = false; setSelected(0);
+    const i = DRIVE_MODES.findIndex((m) => m.id === modeId);
+    setDriveMode(i >= 0 ? i : driveIndex);
+    refreshDriveMeta();
+    emit(game, 'ui:screen', { screen: 'drive', mode: DRIVE_MODES[driveIndex].id });
+  }
+  function closeDrive() {
+    driveOpen = false; drive.hidden = true;
+    centre.style.visibility = ''; right.style.visibility = '';
+    setSelected(0, { focus: true });
+  }
+  function enterHome() {
+    startOpen = false; start.hidden = true;
+    layout.style.visibility = ''; footer.style.visibility = '';
+    homeIdle = true; setSelected(0);
+    emit(game, 'ui:screen', { screen: 'home' });
+  }
+
   function activate(index) {
     const item = MENU_ITEMS[index];
     if (!item) return;
     homeIdle = false;
     setSelected(index);
-    if (item.kind === 'mode') navigateMode(item.mode);
+    if (item.kind === 'drive') openDrive();
+    else if (item.kind === 'mode') navigateMode(item.mode);
     else if (item.kind === 'settings') navigateSettings();
     else if (item.kind === 'help') openSheet('help');
   }
@@ -608,8 +820,9 @@ export function mount(rootEl, game = {}) {
     listen(btn, 'click', () => activate(i));
   });
   railBtns.forEach((btn, i) => {
-    listen(btn, 'mouseenter', () => { if (overlayOpen) return; if (i === 0) { homeIdle = true; setSelected(selected); } else if (RAIL[i].item > 0) { homeIdle = false; setSelected(RAIL[i].item); } });
+    listen(btn, 'mouseenter', () => { if (overlayOpen || driveOpen) return; if (i === 0) { homeIdle = true; setSelected(selected); } else if (RAIL[i].item > 0) { homeIdle = false; setSelected(RAIL[i].item); } });
     listen(btn, 'click', () => {
+      if (i === 0 && driveOpen) { closeDrive(); homeIdle = true; setSelected(0); return; }
       if (RAIL[i].item >= 0) return activate(RAIL[i].item);
       // Replays: real replay if one exists, else AC-style empty state.
       let started = false;
@@ -632,6 +845,27 @@ export function mount(rootEl, game = {}) {
     if (destroyed || !root.isConnected) return;
     if (overlayOpen) {
       if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
+      return;
+    }
+    if (startOpen) {
+      const cur = Math.max(0, tileBtns.indexOf(document.activeElement));
+      const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.key];
+      if (move != null) { e.preventDefault(); tileBtns[(cur + move + 4) % 4].focus({ preventScroll: true }); }
+      else if ((e.key === 'Enter' || e.key === ' ') && !tileBtns.includes(document.activeElement)) {
+        e.preventDefault(); tileBtns[0].click();
+      }
+      return;
+    }
+    if (driveOpen) {
+      if (e.key === 'Escape') { e.preventDefault(); closeDrive(); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        let n = driveIndex + (e.key === 'ArrowRight' ? 1 : -1);
+        setDriveMode(n, { focus: true });
+      } else if ((e.key === 'Enter' || e.key === ' ')
+        && !stripBtns.includes(document.activeElement) && document.activeElement !== driveBack) {
+        e.preventDefault(); goBtn.click();
+      }
       return;
     }
     const active = document.activeElement;

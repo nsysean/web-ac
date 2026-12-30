@@ -1835,25 +1835,95 @@ const CSS = `
 .sel-root .sel-go:hover:not(:disabled){background:#333331;color:#a4c639}
 .sel-go:disabled{opacity:.4;cursor:not-allowed}
 
-/* responsive */
+/* 5-column Quick Drive layout (round2 T9-A3, layout-only): full-viewport
+   car list / hero / track / setup / summary. Proportions are the recon
+   fusion, not any single source surface: hero is the largest column
+   (CM modal hero 64%w + list rail 29.5%w, car-select-showroom-deep S2;
+   Content browser 21/51/24), track next (CM-Linux card 18.7%w in a
+   full-width 5-col grid, track-select-deep S4), then the Quick Drive
+   setup rail (clone right rail ~35%w incl. conditions,
+   multiplayer-content-manager-deep S2), car list rail, and the narrow
+   summary/Go! column (Go! ~7%w bottom-right, same S2). Normalised to
+   13.5 / 28.5 / 25.5 / 19.5 / 13 = 100%w. CSS-only: .sel-main is
+   display:contents so the existing sections become grid items (cars
+   spans list+hero and sub-grids them, footer becomes the summary
+   column); no DOM/JS/setup-row changes. Every track is minmax(0,Nfr)
+   and every column min-width:0, so columns shrink/ellipsis/wrap
+   instead of clipping at 1280x720. */
+.sel-root{display:grid;
+  grid-template-columns:minmax(0,13.5fr) minmax(0,28.5fr) minmax(0,25.5fr)
+    minmax(0,19.5fr) minmax(0,13fr);
+  grid-template-rows:auto minmax(0,1fr)}
+.sel-chrome{grid-column:1/-1;grid-row:1;min-width:0}
+.sel-main{display:contents}
+.sel-col{min-width:0}
+.sel-cars{grid-column:1/3;grid-row:2;display:grid;padding:12px;
+  grid-template-columns:minmax(0,13.5fr) minmax(0,28.5fr);
+  grid-template-rows:auto minmax(0,1fr) auto;column-gap:12px}
+.sel-tracks{grid-column:3;grid-row:2}
+.sel-setup{grid-column:4;grid-row:2;border-right:1px solid #333331}
+.sel-showroom{grid-column:1/-1;grid-row:1/-1}
+/* hero column: void over spec band (was side-by-side inside the old
+   wide cars column, which starved the car list to ~143px at 720p) */
+.sel-hero{grid-column:2;grid-row:1/-1;min-width:0;min-height:0;
+  overflow-y:auto;align-content:start;padding-left:12px;
+  border-left:1px solid #333331;grid-template-columns:minmax(0,1fr);
+  scrollbar-width:thin;scrollbar-color:#444 transparent}
+.sel-hero-name{min-width:0}
+.sel-hero-void{height:clamp(160px,26vh,280px)}
+.sel-spec-band{grid-column:1;grid-row:auto;min-width:0}
+/* car list column */
+.sel-filter-row{grid-column:1;grid-row:1;flex-direction:column;
+  align-items:stretch;margin:0 0 6px;min-width:0}
+.sel-car-filter{min-width:0}
+.sel-car-filter input{flex:1;min-width:0;width:auto}
+.sel-car-list{grid-column:1;grid-row:2;min-width:0;min-height:0}
+.sel-foot-count{grid-column:1;grid-row:3}
+/* track column: header wraps, grid/detail share the column height */
+.sel-track-head{min-width:0}
+.sel-search{flex:1 1 110px;min-width:0}
+.sel-track-grid{min-height:0;min-width:0}
+.sel-track-detail{min-height:0;min-width:0}
+/* summary column: former footer, Go! pinned to its bottom (CM
+   bottom-right), summary/keys wrap instead of forcing 220px+nowrap */
+.sel-foot{grid-column:5;grid-row:2;flex-direction:column;
+  align-items:stretch;gap:12px;padding:12px;border-top:0;
+  border-left:1px solid #333331;min-width:0;min-height:0;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:#444 transparent}
+.sel-summary{flex:none;min-width:0;align-content:flex-start}
+.sel-keys{white-space:normal;flex-wrap:wrap;gap:4px 6px;line-height:1.9}
+.sel-root .sel-go{margin:auto 0 0;width:100%;padding:12px 8px}
+
+/* responsive: 5 columns hold to 1100px, then collapse to one
+   scrolling column (hero, list, tracks, setup, summary/Go! row) */
 @media (max-width:1400px){ .sel-micro{display:none} }
 @media (max-width:1240px){
-  .sel-main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 292px}
-  .sel-hero-void{height:200px}
+  .sel-hero-void{height:clamp(150px,24vh,200px)}
+  .sel-col{padding:10px}
+  .sel-cars{padding:10px}
+  .sel-foot{padding:10px}
 }
-@media (max-width:1020px){
-  .sel-hero{grid-template-columns:1fr}
-  .sel-spec-band{grid-column:1;grid-row:auto}
-  .sel-root{overflow-y:auto}
-  .sel-main{display:flex;flex-direction:column}
-  .sel-col{border-right:0;border-bottom:1px solid #333331}
-  .sel-scroll{overflow:visible}
+@media (max-width:1100px){
+  .sel-root{display:flex;flex-direction:column;overflow-y:auto}
+  .sel-main{display:flex;flex-direction:column;flex:none}
+  .sel-cars{display:flex;flex-direction:column}
+  .sel-hero{border-left:0;padding-left:0;overflow:visible;flex:none}
+  .sel-filter-row{flex-direction:row;align-items:center;margin:10px 0 6px}
+  .sel-car-filter input{flex:none;width:84px}
+  .sel-car-list{flex:none;max-height:320px}
+  .sel-col{border-right:0;border-bottom:1px solid #333331;flex:none}
+  .sel-track-grid,.sel-setup-body{overflow:visible;flex:none}
+  .sel-track-detail{max-height:320px}
+  .sel-foot{flex-direction:row;align-items:center;flex:none;
+    border-left:0;border-top:1px solid #333331;overflow:visible}
+  .sel-summary{flex:1}
   .sel-keys{display:none}
-  .sel-go{padding:10px 42px}
+  .sel-root .sel-go{width:auto;margin:0 0 0 auto;padding:10px 42px}
 }
 @media (max-width:620px){
   .sel-spec-band{grid-template-columns:1fr}
   .sel-counts{display:none}
+  .sel-foot{flex-wrap:wrap}
   .sel-go{flex:1}
 }
 `;

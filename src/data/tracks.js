@@ -529,10 +529,10 @@ export const TRACKS = [
     // spline: 4,259.0 m, net +360 deg, 0 self-intersections, closest
     // non-adjacent sections 41 m apart (Hunserug run vs pit straight).
     // Third element of each point is a relative elevation hint y in
-    // metres (dune relief 15 m, crest at Scheivlak) -- current spline
-    // consumers read only [x, z], so y is inert until the world builder
-    // grows elevation support. Pit lane on the RIGHT of travel (engine
-    // currently hardcodes a right-side pit lane, matching here).
+    // metres (dune relief 15 m, crest at Scheivlak), consumed by
+    // track.js as an elevation source (see header). The `banking` list
+    // is data only: track.js has no banking/camber model yet, so the
+    // ribbon stays laterally flat through T3/T14. Pit lane RIGHT.
     id: 'zandvoort',
     name: 'Circuit Zandvoort',
     shortName: 'Zandvoort', venue: 'Circuit Zandvoort',
@@ -644,10 +644,8 @@ export const TRACKS = [
     // closest non-adjacent sections 75 m apart. Third element of each
     // point is a relative elevation hint y in metres: 65 m relief, low
     // at the pit straight, crest at Remus, matching the real max
-    // gradients (12% climb to Remus, 9.3% descent) in profile -- current
-    // spline consumers read only [x, z], so y is inert until the world
-    // builder grows elevation support. Pit lane on the RIGHT of travel
-    // (engine currently hardcodes a right-side pit lane, matching here).
+    // gradients (12% climb to Remus, 9.3% descent) in profile, consumed
+    // by track.js as an elevation source (see header). Pit lane RIGHT.
     id: 'red-bull-ring',
     name: 'Red Bull Ring',
     shortName: 'Red Bull Ring', venue: 'Red Bull Ring',

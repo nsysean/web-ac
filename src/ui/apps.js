@@ -1955,3 +1955,631 @@ export function createApps(opts = {}) {
 }
 
 export default createApps;
+
+// ============================================================================
+// Quick-pit menu app (round2 T6-A5) — appended section, self-contained.
+//
+// AC1 clone target (recon/hud/flags-penalties-pit-ers-deep.md §3.1): opened
+// automatically in the pit lane, also usable on-track; ↑↓ select, ←→ change,
+// vanishes on pit-lane exit. Verbatim rows: PRESETS 1/2/3, ADD LITERS,
+// COMPOUND (NO CHANGE or a compound), PRESSURE LF/RF/LR/RR (psi),
+// REPAIR BODY/SUSPENSION/ENGINE (NO/YES). Geometry per recon §1 [WEB-AC]:
+// x=4%, y=28%, w≈325px, rows ≈28px. No driver swap / brake change / tyre
+// sets (those are ACC, explicitly not imported).
+//
+//   import { createQuickPitApp } from './apps.js';
+//   const quickPit = createQuickPitApp({
+//     presets: [cfg1, cfg2, cfg3],        // optional partial configs
+//     compounds: ['slickS', 'slickM'],    // optional; NO CHANGE is prepended
+//     onChange: (config, meta) => {},     // every edit / preset switch
+//     onConfirm: (config) => {},          // Enter
+//   });
+//   document.body.appendChild(quickPit.element);
+//   quickPit.update(data); // same shape as createApps().update(data):
+//                          // { state, standings, playerIndex, carDef, ... }
+//                          // auto-shows when a pit-lane state is reported
+//                          // (inPit / inPitLane / surface==='pit'), and
+//                          // auto-hides again on pit-lane exit.
+//   quickPit.getConfig();  // current config object (see qpConfigOf below)
+//   quickPit.open(); quickPit.close(); quickPit.toggle(); quickPit.unmount();
+//
+// Config object emitted via onChange/onConfirm and bubbling CustomEvents
+// 'web-ac:quick-pit-change' / 'web-ac:quick-pit-confirm' (detail = config):
+//   { preset: 1|2|3, addLitres, addLiters, fuelToAddL,   // aliases, litres
+//     compound: id|null, compoundLabel, changeTyres,
+//     pressuresPsi: { lf, rf, lr, rr }, pressures: { LF, RF, LR, RR },
+//     repair: { body, suspension, engine }, estimatedStopSec }
+// Edits amend the active preset's working copy (AC behaviour), so switching
+// 1→2→1 keeps preset 1 as edited. Keyboard: ↑↓ select, ←→ change
+// (Shift = coarse step), 1/2/3 pick preset, Enter confirm, Esc close,
+// KeyM toggles on-track (opts.toggleKey, null disables; arrows are only
+// captured while the menu is open, so driving bindings are untouched when
+// closed). Mouse: click a row to select, ‹ › to change, chips for presets.
+// Unique ids/classes throughout (wa-qp-*, web-ac-quickpit-style) so this
+// section cannot collide with the app stack above or parallel appends.
+
+export const QUICK_PIT_COMPOUNDS = [
+  // Ids match src/physics/tyres.js TYRE_COMPOUNDS keys.
+  { id: 'street', label: 'STREET' },
+  { id: 'semi', label: 'SEMI-SLICK' },
+  { id: 'slickS', label: 'SLICK SOFT' },
+  { id: 'slickM', label: 'SLICK MEDIUM' },
+  { id: 'slickH', label: 'SLICK HARD' },
+  { id: 'formula', label: 'FORMULA' },
+  { id: 'wet', label: 'WET' },
+];
+
+export const QUICK_PIT_DEFAULT_PRESETS = [
+  // 1: splash-and-go. 2: full service. 3: wet + full repair.
+  { addLitres: 10, compound: null,
+    pressuresPsi: { lf: 27, rf: 27, lr: 27, rr: 27 },
+    repair: { body: false, suspension: false, engine: false } },
+  { addLitres: 40, compound: 'slickM',
+    pressuresPsi: { lf: 27, rf: 27, lr: 27, rr: 27 },
+    repair: { body: true, suspension: false, engine: false } },
+  { addLitres: 40, compound: 'wet',
+    pressuresPsi: { lf: 30, rf: 30, lr: 30, rr: 30 },
+    repair: { body: true, suspension: true, engine: true } },
+];
+
+const QP_STYLE_ID = 'web-ac-quickpit-style';
+const QP_CSS = `
+.wa-qp{position:fixed;left:4%;top:28%;width:min(325px,88vw);z-index:45;
+  background:${COL.panel};border:1px solid ${COL.border};border-radius:6px;
+  overflow:hidden;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.55);
+  color:${COL.text};pointer-events:auto;
+  font-family:"Arial Narrow","Segoe UI Condensed","Helvetica Neue",Arial,sans-serif;
+  font-size:13px;line-height:1.35;-webkit-user-select:none;user-select:none}
+.wa-qp[hidden]{display:none!important}
+.wa-qp *{box-sizing:border-box}
+.wa-qp-head{display:flex;align-items:center;gap:6px;background:${COL.title};
+  font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+  padding:6px 9px}
+.wa-qp-head::before{content:"";width:9px;height:9px;border-radius:2px;
+  background:${COL.red};flex:0 0 auto}
+.wa-qp-head .wa-qp-est{margin-left:auto;color:${COL.yellow};
+  font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.wa-qp-body{padding:5px 6px 6px}
+.wa-qp-sec{color:${COL.label};font-size:9px;font-weight:800;letter-spacing:.16em;
+  text-transform:uppercase;padding:5px 6px 2px}
+.wa-qp-row{display:flex;align-items:center;gap:6px;min-height:28px;
+  padding:2px 6px;border-radius:3px;cursor:pointer;font-variant-numeric:tabular-nums}
+.wa-qp-row.wa-qp-sel{background:rgba(255,210,31,.16);
+  box-shadow:inset 3px 0 0 ${COL.yellow}}
+.wa-qp-label{flex:1;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wa-qp-row.wa-qp-sel .wa-qp-label{color:#fff}
+.wa-qp-val{min-width:86px;text-align:right;font-weight:800;white-space:nowrap}
+.wa-qp-val.wa-qp-yes{color:${COL.yellow}}
+.wa-qp-arrow{appearance:none;border:0;background:transparent;color:${COL.label};
+  font:inherit;font-size:15px;font-weight:800;line-height:1;padding:2px 3px;
+  cursor:pointer;border-radius:3px}
+.wa-qp-arrow:hover{color:#fff;background:rgba(255,255,255,.14)}
+.wa-qp-chips{display:flex;gap:5px}
+.wa-qp-chip{appearance:none;border:1px solid rgba(255,255,255,.2);border-radius:4px;
+  background:rgba(255,255,255,.05);color:${COL.label};font:inherit;font-weight:800;
+  min-width:34px;padding:3px 0;cursor:pointer}
+.wa-qp-chip:hover{color:#fff;background:rgba(255,255,255,.14)}
+.wa-qp-chip[aria-pressed="true"]{background:${COL.red};border-color:${COL.red};color:#fff}
+.wa-qp-foot{color:${COL.label};font-size:10px;letter-spacing:.05em;
+  padding:5px 9px 7px;border-top:1px solid rgba(255,255,255,.08)}
+@media (max-width:720px){.wa-qp{left:3%;top:22%;font-size:12px}}
+`;
+
+let qpInstanceSeq = 0;
+
+export function createQuickPitApp(opts = {}) {
+  const options = isObj(opts) ? opts : {};
+  const uid = `wa-qp-${++qpInstanceSeq}`;
+  if (typeof document !== 'undefined' && !document.getElementById(QP_STYLE_ID)) {
+    const style = document.createElement('style');
+    style.id = QP_STYLE_ID;
+    style.textContent = QP_CSS;
+    document.head.appendChild(style);
+  }
+
+  const autoShow = options.autoShow !== false;
+  const toggleKey = options.toggleKey === undefined ? 'KeyM' : options.toggleKey;
+  let maxAddLitres = clamp(num(options.maxAddLitres, 120), 0, 999);
+  const maxAddFixed = Number.isFinite(num(options.maxAddLitres));
+  const pressureMin = clamp(num(options.pressureMinPsi, 10), 1, 60);
+  const pressureMax = Math.max(pressureMin,
+    clamp(num(options.pressureMaxPsi, 45), pressureMin, 80));
+
+  // ---- compounds -----------------------------------------------------------
+  function qpNormaliseCompounds(list) {
+    const out = [];
+    const seen = new Set();
+    const push = (id, label) => {
+      const key = id === null ? '' : String(id).toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ id, label });
+    };
+    if (options.includeNoChange !== false) push(null, 'NO CHANGE');
+    for (const c of Array.isArray(list) ? list : []) {
+      if (typeof c === 'string' && c.trim()) {
+        if (/^no[ _-]?change$/i.test(c.trim())) push(null, 'NO CHANGE');
+        else push(c.trim(), c.trim().toUpperCase());
+      } else if (isObj(c) && (c.id !== undefined || c.label || c.name)) {
+        const id = c.id === undefined || c.id === null ? null : String(c.id);
+        push(id, str(c.label ?? c.name, id === null ? 'NO CHANGE' : id).toUpperCase());
+      }
+    }
+    if (!out.length) push(null, 'NO CHANGE');
+    return out;
+  }
+  let compounds = qpNormaliseCompounds(
+    Array.isArray(options.compounds) ? options.compounds : QUICK_PIT_COMPOUNDS);
+  let compoundsSig = compounds.map((c) => String(c.id)).join('|');
+
+  function qpCompoundEntry(id) {
+    if (id === null || id === undefined) {
+      return compounds.find((c) => c.id === null) || { id: null, label: 'NO CHANGE' };
+    }
+    const hit = compounds.find(
+      (c) => c.id !== null && String(c.id).toLowerCase() === String(id).toLowerCase());
+    return hit || { id: String(id), label: String(id).toUpperCase() };
+  }
+
+  // ---- config normalisation --------------------------------------------------
+  function qpPressuresOf(src, base) {
+    const out = { ...base };
+    if (Array.isArray(src)) {
+      ['lf', 'rf', 'lr', 'rr'].forEach((k, i) => {
+        if (Number.isFinite(num(src[i]))) out[k] = num(src[i]);
+      });
+    } else if (isObj(src)) {
+      const aliases = {
+        lf: ['lf', 'LF', 'fl', 'FL', 'frontLeft'],
+        rf: ['rf', 'RF', 'fr', 'FR', 'frontRight'],
+        lr: ['lr', 'LR', 'rl', 'RL', 'rearLeft'],
+        rr: ['rr', 'RR', 'rr2', 'rearRight'],
+      };
+      for (const k of ['lf', 'rf', 'lr', 'rr']) {
+        const v = num(pick(src, aliases[k]));
+        if (Number.isFinite(v)) out[k] = v;
+      }
+    }
+    for (const k of ['lf', 'rf', 'lr', 'rr']) {
+      out[k] = Math.round(clamp(num(out[k], 27), pressureMin, pressureMax) * 10) / 10;
+    }
+    return out;
+  }
+
+  function qpBool(v, fallback) {
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'string') {
+      if (/^(yes|true|on|1)$/i.test(v.trim())) return true;
+      if (/^(no|false|off|0)$/i.test(v.trim())) return false;
+    }
+    if (typeof v === 'number' && Number.isFinite(v)) return v !== 0;
+    return fallback;
+  }
+
+  // Merge a partial config onto `base`; unknown/junk fields degrade safely.
+  function qpNormaliseConfig(partial, base) {
+    const p = isObj(partial) ? partial : {};
+    const out = {
+      addLitres: base.addLitres,
+      compound: base.compound,
+      pressuresPsi: { ...base.pressuresPsi },
+      repair: { ...base.repair },
+    };
+    const litres = num(pick(p, ['addLitres', 'addLiters', 'fuelToAddL',
+      'fuelLitres', 'fuelLiters', 'addFuelL', 'addFuel']));
+    if (Number.isFinite(litres)) {
+      out.addLitres = Math.round(clamp(litres, 0, maxAddLitres));
+    }
+    if ('compound' in p || 'tyreCompound' in p || 'tireCompound' in p) {
+      const raw = pick(p, ['compound', 'tyreCompound', 'tireCompound']);
+      out.compound = raw === null || raw === undefined
+        || (typeof raw === 'string' && /^no[ _-]?change$/i.test(raw.trim()))
+        ? null : qpCompoundEntry(raw).id;
+    }
+    out.pressuresPsi = qpPressuresOf(
+      pick(p, ['pressuresPsi', 'pressures', 'tyrePressuresPsi']), out.pressuresPsi);
+    const rep = pick(p, ['repair', 'repairs']);
+    if (isObj(rep)) {
+      out.repair.body = qpBool(pick(rep, ['body', 'bodywork']), out.repair.body);
+      out.repair.suspension = qpBool(rep.suspension, out.repair.suspension);
+      out.repair.engine = qpBool(rep.engine, out.repair.engine);
+    }
+    return out;
+  }
+
+  // [WEB-AC] invented service model (recon §3.1): base 3s, fuel 0.35s/L and
+  // tyres 8s in parallel (max, not sum), body 10s, suspension 12s, engine 15s.
+  function qpEstimatedStopSec(cfg) {
+    const work = Math.max(cfg.addLitres * 0.35, cfg.compound !== null ? 8 : 0)
+      + (cfg.repair.body ? 10 : 0)
+      + (cfg.repair.suspension ? 12 : 0)
+      + (cfg.repair.engine ? 15 : 0);
+    return work <= 0 ? 0 : Math.round((3 + work) * 10) / 10;
+  }
+
+  // ---- state -----------------------------------------------------------------
+  let presets = [0, 1, 2].map((i) => qpNormaliseConfig(
+    Array.isArray(options.presets) ? options.presets[i] : undefined,
+    qpNormaliseConfig(QUICK_PIT_DEFAULT_PRESETS[i], {
+      addLitres: 0, compound: null,
+      pressuresPsi: { lf: 27, rf: 27, lr: 27, rr: 27 },
+      repair: { body: false, suspension: false, engine: false },
+    })));
+  let activePreset = clamp(Math.round(num(options.activePreset, 1)) || 1, 1, 3);
+  if (isObj(options.config)) {
+    presets[activePreset - 1] = qpNormaliseConfig(
+      options.config, presets[activePreset - 1]);
+  }
+  let open = options.open === true;
+  let openReason = open ? 'manual' : null; // 'manual' | 'pit'
+  let inPitNow = null; // true | false | null (no pit state reported yet)
+  let seededFromUpdate = false;
+  let mounted = true;
+
+  const ROWS = [
+    { key: 'presets', section: null, label: 'Presets' },
+    { key: 'addLitres', section: 'General', label: 'Add Liters' },
+    { key: 'compound', section: 'Tyres', label: 'Compound' },
+    { key: 'lf', section: null, label: 'Pressure LF' },
+    { key: 'rf', section: null, label: 'Pressure RF' },
+    { key: 'lr', section: null, label: 'Pressure LR' },
+    { key: 'rr', section: null, label: 'Pressure RR' },
+    { key: 'repairBody', section: 'Repair', label: 'Body' },
+    { key: 'repairSuspension', section: null, label: 'Suspension' },
+    { key: 'repairEngine', section: null, label: 'Engine' },
+  ];
+  let selected = 0;
+
+  // ---- DOM -------------------------------------------------------------------
+  const root = el('div', 'wa-qp');
+  root.id = uid;
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-label', 'Quick pit menu');
+  root.tabIndex = -1;
+  root.hidden = !open;
+
+  const head = el('div', 'wa-qp-head');
+  const estEl = el('span', 'wa-qp-est', '');
+  head.append(el('span', '', 'Quick Pit'), estEl);
+  const body = el('div', 'wa-qp-body');
+  body.setAttribute('role', 'listbox');
+  body.setAttribute('aria-label', 'Pit stop options');
+  const foot = el('div', 'wa-qp-foot',
+    '↑↓ select · ←→ change (Shift = coarse) · 1-3 preset · Enter confirm · Esc close');
+  root.append(head, body, foot);
+
+  const rowEls = ROWS.map((row, i) => {
+    if (row.section) body.appendChild(el('div', 'wa-qp-sec', row.section));
+    const node = el('div', 'wa-qp-row');
+    node.id = `${uid}-row-${row.key}`;
+    node.dataset.qpRow = row.key;
+    node.setAttribute('role', 'option');
+    node.setAttribute('aria-selected', 'false');
+    node.appendChild(el('span', 'wa-qp-label', row.label));
+    let value = null;
+    let chips = null;
+    if (row.key === 'presets') {
+      chips = el('span', 'wa-qp-chips');
+      for (let n = 1; n <= 3; n++) {
+        const chip = el('button', 'wa-qp-chip', String(n));
+        chip.type = 'button';
+        chip.dataset.qpPreset = String(n);
+        chip.title = `Pit preset ${n}`;
+        chip.setAttribute('aria-pressed', 'false');
+        chips.appendChild(chip);
+      }
+      node.appendChild(chips);
+    } else {
+      const dec = el('button', 'wa-qp-arrow', '‹');
+      dec.type = 'button';
+      dec.dataset.qpDir = '-1';
+      dec.title = `Decrease ${row.label}`;
+      value = el('span', 'wa-qp-val', '—');
+      const inc = el('button', 'wa-qp-arrow', '›');
+      inc.type = 'button';
+      inc.dataset.qpDir = '1';
+      inc.title = `Increase ${row.label}`;
+      node.append(dec, value, inc);
+    }
+    node.addEventListener('mousedown', (ev) => ev.preventDefault());
+    node.addEventListener('click', (ev) => {
+      selected = i;
+      const chip = ev.target.closest ? ev.target.closest('[data-qp-preset]') : null;
+      const arrow = ev.target.closest ? ev.target.closest('[data-qp-dir]') : null;
+      if (chip) selectPreset(Number(chip.dataset.qpPreset), 'mouse');
+      else if (arrow) adjust(row.key, Number(arrow.dataset.qpDir), ev.shiftKey);
+      else render();
+    });
+    body.appendChild(node);
+    return { node, value, chips };
+  });
+
+  // ---- config out --------------------------------------------------------------
+  function getConfig() {
+    const cfg = presets[activePreset - 1];
+    const entry = qpCompoundEntry(cfg.compound);
+    const p = cfg.pressuresPsi;
+    return {
+      preset: activePreset,
+      addLitres: cfg.addLitres,
+      addLiters: cfg.addLitres,
+      fuelToAddL: cfg.addLitres,
+      compound: entry.id,
+      compoundLabel: entry.label,
+      changeTyres: entry.id !== null,
+      pressuresPsi: { lf: p.lf, rf: p.rf, lr: p.lr, rr: p.rr },
+      pressures: { LF: p.lf, RF: p.rf, LR: p.lr, RR: p.rr },
+      repair: { ...cfg.repair },
+      estimatedStopSec: qpEstimatedStopSec(cfg),
+    };
+  }
+
+  function emit(kind, reason) {
+    const config = getConfig();
+    const cb = kind === 'confirm' ? options.onConfirm : options.onChange;
+    if (typeof cb === 'function') {
+      try { cb(config, { reason, preset: activePreset }); } catch { /* host bug */ }
+    }
+    if (typeof CustomEvent !== 'undefined' && root.dispatchEvent) {
+      try {
+        root.dispatchEvent(new CustomEvent(
+          kind === 'confirm' ? 'web-ac:quick-pit-confirm' : 'web-ac:quick-pit-change',
+          { bubbles: true, detail: config }));
+      } catch { /* non-DOM host */ }
+    }
+    return config;
+  }
+
+  // ---- render --------------------------------------------------------------------
+  function fmtPsi(v) {
+    return `${Number.isInteger(v) ? v : v.toFixed(1)} psi`;
+  }
+  function render() {
+    const cfg = presets[activePreset - 1];
+    const est = qpEstimatedStopSec(cfg);
+    estEl.textContent = est > 0 ? `EST STOP ~${est.toFixed(1)}s` : 'NO SERVICE';
+    const values = {
+      addLitres: `+${cfg.addLitres} L`,
+      compound: qpCompoundEntry(cfg.compound).label,
+      lf: fmtPsi(cfg.pressuresPsi.lf),
+      rf: fmtPsi(cfg.pressuresPsi.rf),
+      lr: fmtPsi(cfg.pressuresPsi.lr),
+      rr: fmtPsi(cfg.pressuresPsi.rr),
+      repairBody: cfg.repair.body ? 'YES' : 'NO',
+      repairSuspension: cfg.repair.suspension ? 'YES' : 'NO',
+      repairEngine: cfg.repair.engine ? 'YES' : 'NO',
+    };
+    ROWS.forEach((row, i) => {
+      const { node, value, chips } = rowEls[i];
+      node.classList.toggle('wa-qp-sel', i === selected);
+      node.setAttribute('aria-selected', String(i === selected));
+      if (value) {
+        value.textContent = values[row.key];
+        value.classList.toggle('wa-qp-yes',
+          row.key.startsWith('repair') && values[row.key] === 'YES');
+      }
+      if (chips) {
+        [...chips.children].forEach((chip, n) => {
+          chip.setAttribute('aria-pressed', String(n + 1 === activePreset));
+        });
+      }
+    });
+    body.setAttribute('aria-activedescendant', rowEls[selected].node.id);
+    root.hidden = !open;
+  }
+
+  // ---- edits -----------------------------------------------------------------------
+  function selectPreset(n, reason = 'preset') {
+    const next = clamp(Math.round(num(n, activePreset)) || activePreset, 1, 3);
+    if (next === activePreset) { render(); return getConfig(); }
+    activePreset = next;
+    render();
+    return emit('change', reason);
+  }
+
+  function adjust(key, dir, coarse = false) {
+    const step = dir < 0 ? -1 : 1;
+    if (key === 'presets') { selectPreset(activePreset + step, 'preset'); return; }
+    const cfg = presets[activePreset - 1];
+    if (key === 'addLitres') {
+      cfg.addLitres = Math.round(clamp(
+        cfg.addLitres + step * (coarse ? 5 : 1), 0, maxAddLitres));
+    } else if (key === 'compound') {
+      const idx = compounds.findIndex(
+        (c) => String(c.id).toLowerCase() === String(cfg.compound).toLowerCase());
+      const next = compounds[(idx + step + compounds.length) % compounds.length];
+      cfg.compound = next.id;
+    } else if (['lf', 'rf', 'lr', 'rr'].includes(key)) {
+      cfg.pressuresPsi[key] = Math.round(clamp(
+        cfg.pressuresPsi[key] + step * (coarse ? 1 : 0.1),
+        pressureMin, pressureMax) * 10) / 10;
+    } else if (key.startsWith('repair')) {
+      const field = key.slice('repair'.length).toLowerCase();
+      cfg.repair[field] = !cfg.repair[field];
+    } else {
+      return;
+    }
+    render();
+    emit('change', 'edit');
+  }
+
+  function setConfig(partial, presetNo) {
+    const n = clamp(Math.round(num(presetNo, activePreset)) || activePreset, 1, 3);
+    presets[n - 1] = qpNormaliseConfig(partial, presets[n - 1]);
+    render();
+    if (n === activePreset) emit('change', 'setConfig');
+    return getConfig();
+  }
+
+  function setPresets(list) {
+    if (!Array.isArray(list)) return getConfig();
+    presets = [0, 1, 2].map((i) => qpNormaliseConfig(list[i], presets[i]));
+    render();
+    emit('change', 'setPresets');
+    return getConfig();
+  }
+
+  function setCompounds(list) {
+    if (!Array.isArray(list) || !list.length) return getConfig();
+    compounds = qpNormaliseCompounds(list);
+    compoundsSig = compounds.map((c) => String(c.id)).join('|');
+    render();
+    return getConfig();
+  }
+
+  // ---- open / close ------------------------------------------------------------------
+  function setOpen(next, reason) {
+    const was = open;
+    open = next === true;
+    openReason = open ? (reason || 'manual') : null;
+    render();
+    if (open && !was && options.focusOnOpen === true && root.focus) root.focus();
+    if (open !== was && typeof options.onToggle === 'function') {
+      try { options.onToggle(open, openReason); } catch { /* host bug */ }
+    }
+    return open;
+  }
+  const openMenu = (reason) => setOpen(true, reason || 'manual');
+  const closeMenu = () => setOpen(false);
+  const toggleMenu = () => setOpen(!open, 'manual');
+
+  function confirm() {
+    const config = emit('confirm', 'confirm');
+    if (inPitNow !== true) closeMenu(); // armed on-track; stays up in the lane
+    return config;
+  }
+
+  // ---- keyboard ------------------------------------------------------------------------
+  function onKeyDown(ev) {
+    if (!mounted || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const t = ev.target;
+    if (t && (t.isContentEditable
+      || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+    if (!open) {
+      if (toggleKey && ev.code === toggleKey) {
+        ev.preventDefault(); ev.stopPropagation(); openMenu('manual');
+      }
+      return;
+    }
+    const handled = () => { ev.preventDefault(); ev.stopPropagation(); };
+    switch (ev.code) {
+      case 'ArrowUp':
+        handled(); selected = (selected + ROWS.length - 1) % ROWS.length; render(); break;
+      case 'ArrowDown':
+        handled(); selected = (selected + 1) % ROWS.length; render(); break;
+      case 'ArrowLeft':
+        handled(); adjust(ROWS[selected].key, -1, ev.shiftKey); break;
+      case 'ArrowRight':
+        handled(); adjust(ROWS[selected].key, 1, ev.shiftKey); break;
+      case 'Digit1': case 'Digit2': case 'Digit3':
+        handled(); selectPreset(Number(ev.code.slice(-1)), 'keyboard'); break;
+      case 'Enter': case 'NumpadEnter':
+        handled(); confirm(); break;
+      case 'Escape':
+        handled(); closeMenu(); break;
+      default:
+        if (toggleKey && ev.code === toggleKey) { handled(); closeMenu(); }
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', onKeyDown, true);
+  }
+
+  // ---- update(data): pit-lane auto show/hide + host seeding -----------------------------
+  // Returns true/false when a pit state is reported, null when the frame
+  // carries none (visibility then stays exactly as the driver left it).
+  function qpPitStateOf(data, state) {
+    for (const src of [data, state, isObj(data.quickPit) ? data.quickPit : null]) {
+      if (!isObj(src)) continue;
+      for (const k of ['inPit', 'inPitLane', 'pitLane', 'inPits']) {
+        if (typeof src[k] === 'boolean') return src[k];
+      }
+      if (typeof src.surface === 'string') return src.surface === 'pit';
+    }
+    const standings = Array.isArray(data.standings) ? data.standings : [];
+    const idx = Math.round(num(data.playerIndex, NaN));
+    const me = (Number.isInteger(idx) && standings[idx])
+      || standings.find((e) => isObj(e) && (e.isPlayer || e.isMe));
+    if (isObj(me) && typeof me.inPit === 'boolean') return me.inPit;
+    return null;
+  }
+
+  function update(data) {
+    if (!mounted) return;
+    const d = isObj(data) ? data : {};
+    const state = isObj(d.state) ? d.state : {};
+    const carDef = isObj(d.carDef) ? d.carDef : {};
+    const qp = isObj(d.quickPit) ? d.quickPit
+      : isObj(state.quickPit) ? state.quickPit : null;
+
+    if (!maxAddFixed) {
+      const cap = num(pick(carDef,
+        ['fuelCapacityL', 'fuelCapacity', 'tankCapacityL', 'tankCapacity']));
+      if (Number.isFinite(cap) && cap > 0) {
+        maxAddLitres = clamp(Math.round(cap), 0, 999);
+        for (const cfg of presets) {
+          cfg.addLitres = Math.min(cfg.addLitres, maxAddLitres);
+        }
+      }
+    }
+    const hostCompounds = pick(d, ['compounds']) ?? pick(carDef, ['compounds'])
+      ?? (qp ? qp.compounds : undefined);
+    if (Array.isArray(hostCompounds) && hostCompounds.length) {
+      const sig = qpNormaliseCompounds(hostCompounds)
+        .map((c) => String(c.id)).join('|');
+      if (sig !== compoundsSig) setCompounds(hostCompounds);
+    }
+    // One-shot seeding only: per-frame data must never clobber driver edits.
+    if (!seededFromUpdate && qp && (qp.presets || qp.config)) {
+      seededFromUpdate = true;
+      if (Array.isArray(qp.presets)) {
+        presets = [0, 1, 2].map((i) => qpNormaliseConfig(qp.presets[i], presets[i]));
+      }
+      if (isObj(qp.config)) {
+        presets[activePreset - 1] = qpNormaliseConfig(
+          qp.config, presets[activePreset - 1]);
+      }
+      render();
+    }
+
+    const pit = qpPitStateOf(d, state);
+    if (pit !== null) {
+      const wasInPit = inPitNow;
+      inPitNow = pit;
+      if (autoShow && pit && !open) openMenu('pit');
+      else if (pit && open) openReason = 'pit'; // vanishes on exit, AC-style
+      else if (!pit && wasInPit === true && open && openReason === 'pit') closeMenu();
+    }
+    render();
+  }
+
+  function unmount() {
+    if (!mounted) return;
+    mounted = false;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', onKeyDown, true);
+    }
+    root.remove();
+    // The shared <style> stays: injected once per page by design.
+  }
+
+  render();
+  return {
+    element: root,
+    update,
+    unmount,
+    open: openMenu,
+    close: closeMenu,
+    toggle: toggleMenu,
+    confirm,
+    isOpen: () => open,
+    getConfig,
+    setConfig,
+    setPresets,
+    setCompounds,
+    selectPreset,
+  };
+}
+
+export const createQuickPitMenu = createQuickPitApp;

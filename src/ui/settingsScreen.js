@@ -704,9 +704,80 @@ export function mount(rootEl, game) {
     }
     video.append(vTabs, ...Object.values(vBodies).map((b) => b.body));
 
-    // Audio — AC 9 rows, 0-1 step 0.1 readout, circled icon per row.
+    // Audio — AC 9 rows, 0-1 step 0.1 readout, circled icon per row, plus
+    // Mute (breadth; stock AC has no mute row, game.js toggles it with M).
     // Master/Engine/Tyres(sfx)/Wind(ambient)/UI music are wired through
     // game.js _volume(kind); Surfaces/Opponents/UI Sounds/skid onset persist.
+    //
+    // Round-2 breadth keys (muted, input deadzone/gamma/FFB..., assists
+    // multipliers) are not in the src/core/settings.js schema yet, and
+    // validateSettings() drops unknown keys — so commit()/saveSettings()
+    // alone would lose them on reload. They live at their canonical homes
+    // on the settings object (s.muted, s.input.*, s.assists.*) AND in a
+    // sidecar localStorage key, written on every breadth-row change and
+    // re-applied here on build (this block runs before Controls/Realism,
+    // so saveBreadth is in scope for those sections too). Precedence:
+    // live value (session edit / future schema) > sidecar > default.
+    // When settings.js gains these fields, delete the sidecar.
+    const BREADTH_KEY = 'webac.settings.breadth2.v1';
+    // Numeric spec: [default, min, max]; boolean spec: plain default.
+    // Defaults/ranges from recon settings-deep.md SS2-SS4 where known
+    // (FFB gain 100%, filter/effects 0%, CM damper 100%, brake gamma 1,
+    // opposite-lock 2.5, return rate 1.8, mouse speed already schema'd).
+    const BREADTH_SPEC = {
+      muted: false,
+      input: {
+        steerDeadzone: [0, 0, 0.5], throttleDeadzone: [0, 0, 0.5],
+        brakeDeadzone: [0, 0, 0.5], triggerDeadzone: [0.05, 0, 0.4],
+        triggerSaturation: [0.98, 0.5, 1], speedSensitivity: [0, 0, 1],
+        steerFilter: [0, 0, 1], brakeGamma: [1, 0.2, 3],
+        throttleGamma: [1, 0.2, 3], pedalRate: [1, 0.5, 2],
+        oppositeLockSpeed: [2.5, 0.5, 5], steerReturnRate: [1.8, 0.5, 4],
+        wheelRotation: [900, 180, 1080],
+        ffbGain: [100, 0, 150], ffbFilter: [0, 0, 100],
+        ffbDamper: [100, 0, 100], ffbMinForce: [0, 0, 100],
+        ffbKerb: [0, 0, 100], ffbRoad: [0, 0, 100],
+        ffbSlip: [0, 0, 100], ffbAbs: [0, 0, 100],
+        ffbInvert: false, ffbEnhancedUndersteer: false, ffbHalfRate: false,
+        combineKeyboard: true, mousePedals: false,
+      },
+      assists: {
+        damageMultiplier: [1, 0, 2], fuelMultiplier: [1, 0, 3],
+        tyreWearMultiplier: [1, 0, 3],
+      },
+    };
+    let breadthSaved = {};
+    try { breadthSaved = JSON.parse(localStorage.getItem(BREADTH_KEY)) || {}; } catch { /* private mode */ }
+    if (!isObj(breadthSaved)) breadthSaved = {};
+    const breadthInit = (target, spec, saved) => {
+      for (const [k, specV] of Object.entries(spec)) {
+        if (Array.isArray(specV)) {
+          const [def, lo, hi] = specV;
+          const cand = [target[k], saved?.[k]].find((x) => Number.isFinite(x));
+          target[k] = clamp(cand ?? def, lo, hi);
+        } else {
+          target[k] = typeof target[k] === 'boolean' ? target[k]
+            : typeof saved?.[k] === 'boolean' ? saved[k] : specV;
+        }
+      }
+    };
+    breadthInit(s, { muted: BREADTH_SPEC.muted }, breadthSaved);
+    breadthInit(s.input, BREADTH_SPEC.input, breadthSaved.input);
+    breadthInit(s.assists, BREADTH_SPEC.assists, breadthSaved.assists);
+    const saveBreadth = () => {
+      try {
+        const pick = (target, spec) => Object.fromEntries(
+          Object.keys(spec).map((k) => [k, target[k]]));
+        localStorage.setItem(BREADTH_KEY, JSON.stringify({
+          muted: s.muted,
+          input: pick(s.input, BREADTH_SPEC.input),
+          assists: pick(s.assists, BREADTH_SPEC.assists),
+        }));
+      } catch { /* private mode: live object still holds values this session */ }
+    };
+    // Persisted mute is the source of truth in Options; this re-applies it
+    // over any in-session M-key toggle when the screen (re)builds.
+    if (isObj(game.audio)) game.audio.muted = !!s.muted;
     const audio = panel('audio');
     const dec = (x) => String(Math.round(x * 10) / 10);
     const volRow = (label, key, iconName = 'speaker') => row(label, '', slider({
@@ -716,6 +787,12 @@ export function mount(rootEl, game) {
     audio.append(
       el('h2', null, 'Audio'),
       volRow('Master volume', 'volume'),
+      row('Mute', '', checkbox(
+        () => s.muted, (x) => { s.muted = x; }, 'Mute',
+        () => {
+          if (isObj(game.audio)) game.audio.muted = !!s.muted;
+          saveBreadth();
+        })),
       volRow('Tyres', 'sfxVolume'),
       row('Tyre skid volume onset', '', slider({
         min: 0, max: 200, step: 1, label: 'Tyre skid volume onset',
@@ -728,6 +805,9 @@ export function mount(rootEl, game) {
       volRow('Opponents', 'opponentsVolume'),
       volRow('UI music and video cutscenes', 'musicVolume', 'music'),
       volRow('UI Sounds', 'uiVolume', 'music'),
+      el('p', 'ac-set-note',
+        'Mute silences every bus without touching the volume sliders ' +
+        '(M toggles it in session; opening Options re-applies this row).'),
     );
 
     // Controls — input method + Main/Shifters/Secondary/Advanced panels,
@@ -781,6 +861,27 @@ export function mount(rootEl, game) {
       cBodies[group].body.appendChild(cols);
     }
     const inp = s.input;
+    // Advanced breadth rows (recon SS3.4 wheel / SS3.5 gamepad / SS3.6
+    // keyboard): deadzones, gamma, filter, speed sensitivity and the full
+    // FFB block. Schema keys (steerRate/steerSensitivity/steerExpo/
+    // gamepadDeadzone/rumble/mouse*) persist via commit(); breadth keys
+    // persist via saveBreadth() (see Audio). input.js already consumes
+    // triggerDeadzone/triggerSaturation/pedalRate live from settings.input;
+    // the FFB/deadzone/gamma rows have no consumer yet (no wheel FFB path).
+    const advSlider = (label, key, min, max, step, format) => row(label, '', slider({
+      min, max, step, label, onChange: saveBreadth,
+      get: () => inp[key], set: (x) => { inp[key] = x; }, format,
+    }));
+    const advPct01 = (label, key) => advSlider(label, key, 0, 1, 0.01,
+      (x) => `${Math.round(x * 100)}%`);
+    const advDz = (label, key, max = 0.5) => advSlider(label, key, 0, max, 0.01,
+      (x) => `${Math.round(x * 100)}%`);
+    const advGamma = (label, key) => advSlider(label, key, 0.2, 3, 0.05,
+      (x) => (Math.round(x * 100) / 100).toFixed(2));
+    const advFfb = (label, key, max = 100) => advSlider(label, key, 0, max, 1,
+      (x) => `${Math.round(x)}%`);
+    const advTog = (label, key) => row(label, '', checkbox(
+      () => inp[key], (x) => { inp[key] = x; }, label, saveBreadth));
     const advCols = el('div', 'ac-set-cols');
     advCols.append(
       row('Keyboard steering speed', '', slider({
@@ -788,6 +889,10 @@ export function mount(rootEl, game) {
         get: () => inp.steerRate, set: (x) => { inp.steerRate = x; },
         format: (x) => `${Math.round(x * 100) / 100}x`,
       })),
+      advSlider('Opposite lock speed', 'oppositeLockSpeed', 0.5, 5, 0.1,
+        (x) => `${Math.round(x * 100) / 100}x`),
+      advSlider('Steering return rate', 'steerReturnRate', 0.5, 4, 0.1,
+        (x) => `${Math.round(x * 100) / 100}x`),
       row('Steering sensitivity', '', slider({
         min: 0.2, max: 2, step: 0.05, label: 'Steering sensitivity',
         get: () => inp.steerSensitivity, set: (x) => { inp.steerSensitivity = x; },
@@ -798,11 +903,25 @@ export function mount(rootEl, game) {
         get: () => inp.steerExpo, set: (x) => { inp.steerExpo = x; },
         format: (x) => String(Math.round(x * 100) / 100),
       })),
+      advPct01('Steering filter', 'steerFilter'),
+      advPct01('Speed sensitivity', 'speedSensitivity'),
+      advDz('Steering deadzone', 'steerDeadzone'),
       row('Gamepad steering deadzone', '', slider({
         min: 0, max: 0.5, step: 0.01, label: 'Gamepad steering deadzone',
         get: () => inp.gamepadDeadzone, set: (x) => { inp.gamepadDeadzone = x; },
         format: (x) => `${Math.round(x * 100)}%`,
       })),
+      advDz('Throttle deadzone', 'throttleDeadzone'),
+      advDz('Brake deadzone', 'brakeDeadzone'),
+      advDz('Trigger deadzone', 'triggerDeadzone', 0.4),
+      advSlider('Trigger saturation', 'triggerSaturation', 0.5, 1, 0.01,
+        (x) => `${Math.round(x * 100)}%`),
+      advGamma('Brake gamma', 'brakeGamma'),
+      advGamma('Throttle gamma', 'throttleGamma'),
+      advSlider('Pedal rate', 'pedalRate', 0.5, 2, 0.05,
+        (x) => `${Math.round(x * 100) / 100}x`),
+      advSlider('Wheel rotation', 'wheelRotation', 180, 1080, 10,
+        (x) => `${Math.round(x)}°`),
       row('Rumble intensity', '', slider({
         min: 0, max: 1, step: 0.1, label: 'Rumble intensity',
         get: () => inp.rumble, set: (x) => { inp.rumble = Math.round(x * 10) / 10; },
@@ -815,6 +934,19 @@ export function mount(rootEl, game) {
         get: () => inp.mouseSpeed, set: (x) => { inp.mouseSpeed = x; },
         format: (x) => String(Math.round(x * 100) / 100),
       })),
+      advTog('Mouse accelerator/brake', 'mousePedals'),
+      advTog('Combine with keyboard input', 'combineKeyboard'),
+      advFfb('FFB gain', 'ffbGain', 150),
+      advFfb('FFB filter', 'ffbFilter'),
+      advFfb('FFB damper', 'ffbDamper'),
+      advFfb('Minimum force', 'ffbMinForce'),
+      advFfb('Kerb effects', 'ffbKerb'),
+      advFfb('Road effects', 'ffbRoad'),
+      advFfb('Slip effects', 'ffbSlip'),
+      advFfb('ABS effects', 'ffbAbs'),
+      advTog('Force Feedback: invert', 'ffbInvert'),
+      advTog('Enhanced understeer effect', 'ffbEnhancedUndersteer'),
+      advTog('Half FFB update rate', 'ffbHalfRate'),
     );
     cBodies.advanced.body.append(advCols);
     const resetBindBtn = el('button', 'ac-set-redbtn', 'Reset Bindings');
@@ -888,6 +1020,16 @@ export function mount(rootEl, game) {
     });
     const tog = (label, key) => checkbox(
       () => a[key], (x) => { a[key] = x; }, label, syncPresets);
+    // Breadth multipliers (CM-style, recon SS4): finer scaling on top of
+    // the stock damage % / fuel on-off / tyre-wear discrete rows. They are
+    // independent fields (not in the preset matrix, so they do not flip
+    // the preset to Custom) and persist via saveBreadth() (see Audio).
+    const mult = (label, key, max, step) => slider({
+      min: 0, max, step, label,
+      onChange: () => { syncPresets(); saveBreadth(); },
+      get: () => a[key], set: (x) => { a[key] = Math.round(x * 100) / 100; },
+      format: (x) => (x <= 0 ? 'Off' : `${Math.round(x * 100) / 100}x`),
+    });
     const aCols = el('div', 'ac-set-cols');
     aCols.append(
       row('Automatic gearbox', '', tog('Automatic gearbox', 'autoGear')),
@@ -900,9 +1042,14 @@ export function mount(rootEl, game) {
       row('Fuel consumption', '', discrete([['off', 'Off'], ['on', 'On']],
         () => (a.fuelConsumption ? 'on' : 'off'),
         (x) => { a.fuelConsumption = x === 'on'; }, 'Fuel consumption', syncPresets)),
+      row('Fuel consumption multiplier', '',
+        mult('Fuel consumption multiplier', 'fuelMultiplier', 3, 0.25)),
       row('Mechanical damage', '', pct('Mechanical damage', 'damage')),
+      row('Damage multiplier', '', mult('Damage multiplier', 'damageMultiplier', 2, 0.1)),
       row('Tyre wear', '', discrete([[0, 'Off'], [1, '1x'], [2, '2x'], [3, '3x']],
         () => a.tyreWear, (x) => { a.tyreWear = x; }, 'Tyre wear', syncPresets)),
+      row('Tyre wear multiplier', '',
+        mult('Tyre wear multiplier', 'tyreWearMultiplier', 3, 0.25)),
       row('Tyre blankets', '', discrete([['off', 'Off'], ['on', 'On']],
         () => (a.tyreBlankets ? 'on' : 'off'),
         (x) => { a.tyreBlankets = x === 'on'; }, 'Tyre blankets', syncPresets)),
@@ -914,8 +1061,10 @@ export function mount(rootEl, game) {
     const rNote = el('p', 'ac-set-note',
       'Gamer: every assist on, ABS/TC On, full stability. Racer: ABS/TC ' +
       'Factory, manual gearbox, 50% stability. Pro: ABS/TC Factory, ' +
-      'stability off, full damage. Touching any row switches the preset ' +
-      'to Custom. Factory = active only if the real car is fitted.');
+      'stability off, full damage. Touching a preset row switches the ' +
+      'preset to Custom. Factory = active only if the real car is fitted. ' +
+      'The damage/fuel/tyre-wear multipliers scale their stock rows and ' +
+      'sit outside the preset matrix.');
     realism.append(el('h2', null, 'Realism'), presetBar, aCols, rNote);
 
     // General — language, display scaling, reset everything.

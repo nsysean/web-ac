@@ -80,13 +80,37 @@
 // or a progress jump) invalidates the current lap. In a race it also
 // raises a 5 s slowdown (lapInfo.penalty text / slowdownSec; cleared early
 // by slowing right down — the give-back) and a track-limits warning;
-// every 4th warning (3rd in strict) adds a drive-through converted to
-// +20 s on the classification. Practice/quali/TT: lap invalid only, as AC.
-// Movement >0.5 m before lights-out is a jump start (penalty per startRule).
+// every 4th warning (3rd in strict) raises a drive-through that must
+// actually be SERVED (full pit-lane traversal, entry to exit, no stop);
+// repeat offences escalate DT -> stop-go 10 s -> stop-go 20 s. Practice/
+// quali/TT: lap invalid only, as AC. Movement >0.5 m before lights-out is
+// a jump start (penalty per startRule; driveThrough = pending DT, below).
 // Sustained wrong-way (>100 m and >5 s in a race) is a black flag / DSQ.
 // Quali: at the clock, cars on a flying lap get 120% of the session-best
 // lap to finish it. Race: leader's finish starts the overtime window;
 // classification then applies time penalties, DSQ last.
+//
+// Pits (recon hud/flags-penalties-pit-ers-deep §3, minimap-flags §5):
+// inPit is geometric — signed metres from the line (ds) inside the pit
+// window AND lateral inside the pit-side band — OR surface==='pit' from
+// the track sampler, whichever fires; hysteresis stops edge flicker.
+// Defaults mirror world/track.js (ds -150..+120, band halfWidth+1.5..
+// +8.5 on pitSide, box at ds +20); track.pit / track.pitBox / config.pit
+// override, and sparse track data degrades to those defaults. While
+// inPit, lapInfo.pitLimiter is true (AC forces 80 km/h; the GAME must
+// cap throttle/brake — the director only flags + penalises speeding).
+// Stopping in the box runs the service state machine (requestPitStop /
+// state.pitPlan; default auto-service = tyre change, config
+// pitAutoService:false to disable): pitHold while servicing / serving a
+// stop-go, pitRelease when done, service applied via the
+// pitServiceComplete event (game owns fuel/tyres/damage state).
+// Pending DT/SG penalties: serve within config.penaltyServeLaps (3)
+// laps; an unserved DT escalates to a 10 s stop-go, an unserved stop-go
+// (or any penalty still pending at the finish) converts to time
+// (DT +20 s, SG +(hold+20) s) on the classification. Events:
+// {type:'pitEnter'|'pitExit'|'pitBoxEnter'|'pitServiceStart'|
+//  'pitServiceComplete'|'pitRelease'|'pitStopAborted'|'pitLimiter'}
+// {type:'penaltyServed'|'penaltyEscalated'|'penaltyConverted'}.
 
 import { LapTimer } from './timing.js';
 
@@ -129,6 +153,111 @@ function sanitizeCheckpoints(raw, lengthM) {
   return out.sort((a, b) => a - b);
 }
 
+// ---- pit geometry / service model (pure, exported for tests) -------------
+
+// pitSide spellings in the wild: +1/-1, 'right'/'left' (data/tracks.js,
+// world/track.js). Anything unrecognised defaults right, as track.js does.
+export function parsePitSide(v) {
+  if (Number(v) < 0 || String(v).toLowerCase() === 'left') return -1;
+  return 1;
+}
+
+// Signed metres from the start line for a lap fraction, [-length/2, length/2).
+export function signedDsM(progress, lengthM) {
+  return (frac(progress + 0.5) - 0.5) * lengthM;
+}
+
+// Resolve the pit-lane window from whatever the track/config carries.
+// Explicit data wins; defaults mirror world/track.js PIT_DS_MIN/MAX and
+// its lateral band, so a bare {lengthM, width, pitSide} track (or even
+// {}) still gets a working lane around the start line. latMin/latMax are
+// in "toward the pit lane" coordinates (lateral * side), always positive.
+export function resolvePitGeometry(track = {}, config = {}, lengthM = DEFAULT_LENGTH_M) {
+  const t = track || {};
+  const cfg = config || {};
+  const pit = { ...(t.pit || t.pitLane || {}), ...(cfg.pit || {}) };
+  const side = parsePitSide(pit.side ?? pit.pitSide ?? t.pitSide
+    ?? t.trackDef?.pitSide ?? cfg.pitSide);
+  const width = finite(pit.width ?? t.width ?? cfg.trackWidth, 12);
+  const half = (width > 0 ? width : 12) / 2;
+  const dsOf = (prog) => (finite(prog) === null ? null
+    : signedDsM(finite(prog) > 1.5 ? finite(prog) / lengthM : finite(prog), lengthM));
+  let entryDs = finite(pit.entryDs ?? pit.entryM ?? pit.dsMin ?? pit.minDs);
+  if (entryDs === null) entryDs = dsOf(pit.entryProgress ?? pit.entry);
+  if (entryDs === null) entryDs = -150;
+  let exitDs = finite(pit.exitDs ?? pit.exitM ?? pit.dsMax ?? pit.maxDs);
+  if (exitDs === null) exitDs = dsOf(pit.exitProgress ?? pit.exit);
+  if (exitDs === null) exitDs = 120;
+  if (exitDs <= entryDs) { entryDs = -150; exitDs = 120; } // nonsense window
+  // Lateral band: signed lat0/lat1 (track.js naming) or toward-pit min/max.
+  let latMin = finite(pit.latMin ?? pit.lateralMin);
+  let latMax = finite(pit.latMax ?? pit.lateralMax);
+  if (latMin === null && finite(pit.lat0) !== null) latMin = pit.lat0 * side;
+  if (latMax === null && finite(pit.lat1) !== null) latMax = pit.lat1 * side;
+  if (latMin === null) latMin = half + 1.5;
+  if (latMax === null) latMax = half + 8.5;
+  if (latMax <= latMin) { latMin = half + 1.5; latMax = half + 8.5; }
+  let boxDs = finite(pit.boxDs ?? pit.boxM);
+  if (boxDs === null) boxDs = dsOf(pit.boxProgress ?? t.pitBox?.progress);
+  if (boxDs === null) boxDs = 20;
+  const boxHalfM = clamp(finite(pit.boxHalfM ?? cfg.pitBoxHalfM, 8), 3, 30);
+  return {
+    side, entryDs, exitDs, latMin, latMax, boxDs, boxHalfM,
+    halfWidth: half,
+    hasData: !!(t.pit || t.pitLane || t.pitBox || t.pitSide !== undefined
+      || t.trackDef?.pitSide !== undefined),
+  };
+}
+
+export const PIT_SERVICE_RATES = {
+  baseSec: 3, tyreSec: 8, fuelSecPerLiter: 0.35,
+  bodySec: 10, suspensionSec: 12, engineSec: 15,
+};
+
+// Normalise a pit request (AC quick-pit menu shape, recon §3.1):
+// { tyres|compound, fuelLiters|addLiters, repair:{body,suspension,engine}
+//   | repair:true, holdSec }. No argument = default tyre-change stop.
+export function normalizePitPlan(plan) {
+  if (plan === null || plan === undefined || plan === true) {
+    return { tyres: true, compound: null, fuelLiters: 0,
+      repair: { body: false, suspension: false, engine: false }, holdSec: 0 };
+  }
+  const p = typeof plan === 'object' ? plan : {};
+  const compoundRaw = p.compound ?? p.tyres ?? p.tires;
+  const tyres = compoundRaw === true
+    || (typeof compoundRaw === 'string'
+      && !['nochange', 'no change', 'none', 'false', ''].includes(compoundRaw.toLowerCase()));
+  let fuel = finite(p.fuelLiters ?? p.addLiters ?? p.fuel, 0);
+  if (p.fuel === true) fuel = 20;
+  const rep = p.repair === true
+    ? { body: true, suspension: true, engine: true }
+    : {
+      body: !!(p.repair?.body ?? p.repairBody),
+      suspension: !!(p.repair?.suspension ?? p.repairSuspension),
+      engine: !!(p.repair?.engine ?? p.repairEngine),
+    };
+  return {
+    tyres,
+    compound: typeof compoundRaw === 'string' && tyres ? compoundRaw : null,
+    fuelLiters: clamp(fuel, 0, 200),
+    repair: rep,
+    holdSec: clamp(finite(p.holdSec, 0), 0, 120),
+  };
+}
+
+// Stationary service time. Recon §3.1 [WEB-AC invented constants]: base +
+// max(tyres, fuel) in parallel + repairs summed. A plan with no work = 0
+// (stopping in the box then does nothing — no phantom service).
+export function pitServiceDurationSec(plan, rates = PIT_SERVICE_RATES) {
+  const p = normalizePitPlan(plan);
+  const r = { ...PIT_SERVICE_RATES, ...(rates || {}) };
+  const work = Math.max(p.tyres ? r.tyreSec : 0, p.fuelLiters * r.fuelSecPerLiter)
+    + (p.repair.body ? r.bodySec : 0)
+    + (p.repair.suspension ? r.suspensionSec : 0)
+    + (p.repair.engine ? r.engineSec : 0) + p.holdSec;
+  return work > 0 ? r.baseSec + work : 0;
+}
+
 export class RaceDirector {
   constructor(config = {}, track = {}, entries = []) {
     this.config = config || {};
@@ -150,6 +279,13 @@ export class RaceDirector {
     this.qualiOvertimePct = clamp(finite(this.config.qualiOvertimePct, 120), 100, 300);
     this.raceOverTimeMs = Math.max(0, finite(this.config.raceOverTimeSec, 180)) * 1000;
     this.pitSpeedKmh = clamp(finite(this.config.pitSpeedKmh, 80), 30, 120);
+    this.penaltyServeLaps = clamp(
+      Math.round(finite(this.config.penaltyServeLaps, 3)), 1, 10);
+    this.pitAutoService = this.config.pitAutoService !== false;
+    this.pitServiceRates = {
+      ...PIT_SERVICE_RATES, ...(this.config.pitService || {}),
+    };
+    this._penaltySeq = 0;
     this.penaltiesMode = ['off', 'strict'].includes(this.config.penalties)
       ? this.config.penalties : 'casual';
     this.startRule = ['locked', 'time5', 'teleport'].includes(this.config.startRule)
@@ -169,6 +305,7 @@ export class RaceDirector {
     if (lengthM !== null && lengthM > 0 && lengthM < 100) lengthM *= 1000; // km
     this.lengthM = lengthM > 100 ? lengthM : DEFAULT_LENGTH_M;
 
+    this.pit = resolvePitGeometry(this.track, this.config, this.lengthM);
     this.checkpoints = sanitizeCheckpoints(this.track.checkpoints, this.lengthM);
     // Sector timing still wants splits on a track with no checkpoints;
     // the checkpoint gate (lap not counted) only applies to real ones.
@@ -205,6 +342,17 @@ export class RaceDirector {
         disqualified: false, dsqReason: null, status: 'running',
         lapHistory: [], flag: null, blueUntilMs: -Infinity,
         inPit: false, pitSpeedingSec: 0,
+        // Pit lane / stop machine + pending DT/SG queue (see header).
+        pitState: 'out', inPitBox: false, pitLimiter: false,
+        pitSpeeding: false, pitDsM: null, pitLateralM: null,
+        pitVisitSeq: 0, pitEntryMs: null, pitEnteredViaEntry: false,
+        pitMaxDsM: null, pitPrevDsM: null, pitPrevLateralM: null,
+        pitStoppedSec: 0, pitStoppedInLane: false, pitServicedVisit: false,
+        pitSpeedingVisit: 0, pitPhase: 'none', pitPhaseRemainingSec: 0,
+        pitPhaseTotalSec: 0, pitPlan: null, pitPlanRef: undefined,
+        pitStops: 0, pitVisits: 0, lastPitStopSec: null,
+        lastPitLaneSec: null, totalPitTimeSec: 0, lastService: null,
+        pitTeleport: false, pendingPenalties: [], offenceCounts: {},
         slowSec: 0, stoppedSec: 0, maxSpeedKmh: 0, qualiDone: false,
         finalLapAnnounced: false,
       };
@@ -333,14 +481,18 @@ export class RaceDirector {
         ? e.finishTimeMs + e.penaltyTimeSec * 1000 : null,
       finished: e.finished, finishTimeMs: e.finishTimeMs,
       invalidLap: e.invalidLap, invalid: e.invalidLap,
-      penalty: this._penaltyActive(e),
+      penalty: this._penaltyActive(e) || this._pendingPenalty(e) !== null,
       penaltyText: this._penaltyText(e),
       penaltySec: Math.max(0, (e.penaltyUntilMs - this.raceTimeMs) / 1000),
       penaltyTimeSec: e.penaltyTimeSec,
+      pendingPenalty: this._pendingPenaltyView(e),
+      pendingPenaltyType: this._pendingPenalty(e)?.type ?? null,
       warnings: e.warnings, cuts: e.cuts,
       jumpStart: e.jumpStart, disqualified: e.disqualified,
       dnf: e.status === 'dnf' || e.status === 'dsq',
       status: e.status, flag: e.flag, inPit: e.inPit,
+      pitState: e.pitState, pitLimiter: e.pitLimiter,
+      pitStops: e.pitStops,
       fastestLap: this.sessionBestIndex === e.index
         && this.sessionBestLapMs !== null,
       wrongWay: e.wrongWay, totalProgress: e.totalProgress,
@@ -380,20 +532,50 @@ export class RaceDirector {
       totalTimeMs: e.finishTimeMs !== null
         ? e.finishTimeMs + e.penaltyTimeSec * 1000 : null,
       invalidLap: e.invalidLap, invalid: e.invalidLap, lapInvalid: e.invalidLap,
-      // penalty is the banner text while a slowdown runs, else false
-      // (standings.penalty stays boolean). Slow down to clear it early.
-      penalty: this._penaltyActive(e) ? this._penaltyText(e) : false,
+      // penalty is the banner text while a slowdown runs or a DT/SG is
+      // pending service, else false (standings.penalty stays boolean).
+      penalty: this._penaltyText(e) || false,
       penaltyActive: this._penaltyActive(e),
       slowdownActive: this._penaltyActive(e),
       slowdownSec: Math.max(0, (e.penaltyUntilMs - this.raceTimeMs) / 1000),
       penaltySec: Math.max(0, (e.penaltyUntilMs - this.raceTimeMs) / 1000),
-      penaltyReason: this._penaltyActive(e) ? e.penaltyReason : null,
+      penaltyReason: this._penaltyActive(e) ? e.penaltyReason
+        : this._pendingPenalty(e)?.reason ?? null,
       penaltyTimeSec: e.penaltyTimeSec, penalties: [...e.penalties],
+      pendingPenalty: this._pendingPenaltyView(e),
+      pendingPenalties: e.pendingPenalties
+        .filter((p) => p.status === 'pending')
+        .map((p) => this._penaltyView(e, p)),
+      driveThroughPending: e.pendingPenalties
+        .some((p) => p.status === 'pending' && p.type === 'DT'),
+      stopGoPending: e.pendingPenalties
+        .some((p) => p.status === 'pending' && p.type === 'SG'),
       warnings: e.warnings, cuts: e.cuts,
       jumpStart: e.jumpStart, reactionMs: e.reactionMs,
       disqualified: e.disqualified, status: e.status,
       flag: e.flag, sessionFlag: this.flag, flagSector: this.flagSector,
       inPit: e.inPit, pitSpeedKmh: this.pitSpeedKmh,
+      // Pit lane / stop machine. pitLimiter = game must cap speed at
+      // pitSpeedLimitKmh; pitHold = lock the car (service / stop-go);
+      // pitRelease = service done, go. See header for the full contract.
+      pitState: e.pitState, inPitBox: e.inPitBox,
+      pitLimiter: e.pitLimiter, pitLimiterActive: e.pitLimiter,
+      pitSpeedLimitKmh: this.pitSpeedKmh,
+      pitSpeeding: e.pitSpeeding,
+      pitSpeedOverKmh: e.inPit
+        ? Math.max(0, Math.abs(e.speedKmh) - this.pitSpeedKmh) : 0,
+      pitHold: e.pitPhase !== 'none',
+      pitRelease: e.pitState === 'released',
+      pitServiceRemainingSec: e.pitPhase !== 'none'
+        ? Math.max(0, e.pitPhaseRemainingSec) : 0,
+      pitServiceTotalSec: e.pitPhase !== 'none' ? e.pitPhaseTotalSec : 0,
+      pitServiceKind: e.pitPhase === 'none' ? null : e.pitPhase,
+      pitPlan: e.pitPlan ? { ...e.pitPlan, repair: { ...e.pitPlan.repair } } : null,
+      pitStops: e.pitStops, pitVisits: e.pitVisits,
+      lastPitStopSec: e.lastPitStopSec, lastPitLaneSec: e.lastPitLaneSec,
+      pitDsM: e.pitDsM, pitLateralM: e.pitLateralM,
+      pitEntryDistM: this._pitEntryDistM(e),
+      pitSide: this.pit.side,
       finalLap: this.mode === 'race' && this.totalLaps !== null
         && !e.finished && e.completedLaps === this.totalLaps - 1
         && e.lapStartMs !== null,
@@ -446,8 +628,11 @@ export class RaceDirector {
           e.lapStartMs = null; e.invalidLap = false;
           e.wrongWaySec = 0; e.cutSec = 0;
           // Jump-start slowdown runs from lights-out; others start clean.
+          // driveThrough rule: the pending DT is the penalty, no slowdown
+          // on top of it (that was a double penalty).
           e.penaltyUntilMs = e.jumpStart && this.penaltiesMode !== 'off'
-            && this.startRule !== 'locked' ? PENALTY_SEC * 1000 : -Infinity;
+            && this.startRule !== 'locked' && this.startRule !== 'driveThrough'
+            ? PENALTY_SEC * 1000 : -Infinity;
           if (e.jumpStart) e.penaltyReason = 'jumpStart';
           this._timerReset(e, 0);
         }
@@ -576,11 +761,521 @@ export class RaceDirector {
   _penaltyActive(e) { return this.raceTimeMs < e.penaltyUntilMs; }
 
   _penaltyText(e) {
-    if (!this._penaltyActive(e)) return null;
-    const left = Math.ceil((e.penaltyUntilMs - this.raceTimeMs) / 1000);
-    return e.penaltyReason === 'jumpStart'
-      ? `Jump start — slow down (${left}s)`
-      : `Track limits — slow down (${left}s)`;
+    if (this._penaltyActive(e)) {
+      const left = Math.ceil((e.penaltyUntilMs - this.raceTimeMs) / 1000);
+      return e.penaltyReason === 'jumpStart'
+        ? `Jump start — slow down (${left}s)`
+        : `Track limits — slow down (${left}s)`;
+    }
+    const p = this._pendingPenalty(e);
+    if (!p) return null;
+    const lapsLeft = Math.max(0, p.serveByLap - this._displayLap(e));
+    const when = lapsLeft > 0 ? `serve within ${lapsLeft} lap${lapsLeft === 1 ? '' : 's'}`
+      : 'serve this lap';
+    return p.type === 'DT'
+      ? `Drive-through penalty — ${when}`
+      : `Stop-go penalty ${p.seconds}s — ${when}`;
+  }
+
+  // ---- pending DT/SG penalties ------------------------------------------
+
+  _pendingPenalty(e) {
+    return e.pendingPenalties.find((p) => p.status === 'pending') ?? null;
+  }
+
+  _penaltyView(e, p) {
+    return {
+      id: p.id, type: p.type, seconds: p.seconds, reason: p.reason,
+      lap: p.lap, serveByLap: p.serveByLap,
+      lapsLeft: Math.max(0, p.serveByLap - this._displayLap(e)),
+      status: p.status,
+    };
+  }
+
+  _pendingPenaltyView(e) {
+    const p = this._pendingPenalty(e);
+    return p ? this._penaltyView(e, p) : null;
+  }
+
+  // Queue a DT/SG to be served in the pits (race only, penalties on).
+  // seconds: SG = stationary hold; DT = conversion seconds if unserved.
+  // Returns the penalty record, or null when penalties do not apply.
+  _issuePenalty(e, type, reason, seconds, opts = {}) {
+    if (this.mode !== 'race' || this.penaltiesMode === 'off' || e.disqualified) {
+      return null;
+    }
+    const p = {
+      id: ++this._penaltySeq,
+      type,
+      seconds: type === 'SG' ? clamp(finite(seconds, 10), 1, 60)
+        : clamp(finite(seconds, 20), 1, 120),
+      reason,
+      lap: this._displayLap(e),
+      serveByLap: this._displayLap(e) + this.penaltyServeLaps,
+      status: 'pending',
+      // Only a pit visit that STARTS after issue can serve it: a DT
+      // earned mid-lane (or on the grid) needs a fresh traversal.
+      minVisitSeq: e.pitVisitSeq + 1,
+      escalated: !!opts.escalated,
+      issuedMs: this.raceTimeMs,
+    };
+    e.pendingPenalties.push(p);
+    e.penalties.push({
+      type, seconds: p.seconds, reason, lap: p.lap,
+      serveByLap: p.serveByLap, status: 'pending', id: p.id,
+    });
+    return p;
+  }
+
+  // Public race-control API: issuePenalty(i, 'DT'|'SG'|'TIME', {seconds, reason}).
+  issuePenalty(index, type = 'DT', opts = {}) {
+    const e = this.entries[index ?? this.playerIndex];
+    if (!e || this.mode !== 'race' || this.penaltiesMode === 'off') return null;
+    const t = String(type).toLowerCase().replace(/[\s_-]/g, '');
+    const reason = opts.reason || 'raceControl';
+    if (t === 'time') {
+      const seconds = clamp(finite(opts.seconds, 5), 0, 300);
+      e.penaltyTimeSec += seconds;
+      e.penalties.push({ type: 'TIME', seconds, reason, lap: this._displayLap(e) });
+      this._emit({ type: 'penalty', index: e.index, seconds, reason, lap: this._displayLap(e) });
+      return { type: 'TIME', seconds, reason };
+    }
+    const kind = (t === 'sg' || t === 'stopgo') ? 'SG' : 'DT';
+    const p = this._issuePenalty(e, kind, reason,
+      opts.seconds ?? (kind === 'SG' ? 10 : 20));
+    if (p) {
+      this._emit({
+        type: 'penalty', index: e.index, seconds: p.seconds, reason,
+        driveThrough: kind === 'DT', stopGo: kind === 'SG',
+        serveByLap: p.serveByLap, lap: p.lap,
+      });
+    }
+    return p ? this._penaltyView(e, p) : null;
+  }
+
+  _servePenalty(e, p, via) {
+    p.status = 'served';
+    const rec = e.penalties.find((r) => r.id === p.id);
+    if (rec) rec.status = 'served';
+    this._pending.push({
+      type: 'penaltyServed', index: e.index, penaltyType: p.type,
+      seconds: p.seconds, reason: p.reason, via, lap: this._displayLap(e),
+    });
+    this._pending.push({ type: 'penaltyCleared', index: e.index, penaltyType: p.type });
+  }
+
+  _convertPenalty(e, p, why) {
+    if (p.status !== 'pending') return;
+    p.status = 'converted';
+    const seconds = p.type === 'DT' ? p.seconds : p.seconds + 20;
+    e.penaltyTimeSec += seconds;
+    const rec = e.penalties.find((r) => r.id === p.id);
+    if (rec) { rec.status = 'converted'; rec.convertedSeconds = seconds; }
+    this._pending.push({
+      type: 'penaltyConverted', index: e.index, penaltyType: p.type,
+      seconds, reason: p.reason, why, lap: this._displayLap(e),
+    });
+  }
+
+  // Deadline ladder, checked on lap completion and pit exit: DT unserved
+  // past serveByLap escalates to SG 10 s (fresh window); SG unserved past
+  // its window converts to time. Deferred while the car is in the lane on
+  // an eligible visit — the traversal/hold in progress may still serve it.
+  _checkPenaltyDeadlines(e) {
+    if (this.mode !== 'race') return;
+    for (const p of [...e.pendingPenalties]) {
+      if (p.status !== 'pending') continue;
+      if (e.completedLaps < p.serveByLap) continue;
+      if (e.inPit && e.pitVisitSeq >= p.minVisitSeq) continue;
+      if (p.type === 'DT' && !p.escalated) {
+        p.status = 'superseded';
+        const rec = e.penalties.find((r) => r.id === p.id);
+        if (rec) rec.status = 'superseded';
+        const sg = this._issuePenalty(e, 'SG', p.reason, 10, { escalated: true });
+        this._pending.push({
+          type: 'penaltyEscalated', index: e.index, from: 'DT', to: 'SG',
+          seconds: 10, reason: p.reason,
+          serveByLap: sg ? sg.serveByLap : null, lap: this._displayLap(e),
+        });
+        if (sg) {
+          this._pending.push({
+            type: 'penalty', index: e.index, seconds: 10, reason: p.reason,
+            stopGo: true, escalated: true, serveByLap: sg.serveByLap,
+            lap: this._displayLap(e),
+          });
+        }
+      } else {
+        this._convertPenalty(e, p, 'unserved');
+      }
+    }
+  }
+
+  _convertPendingAtFinish(e) {
+    for (const p of e.pendingPenalties) {
+      if (p.status === 'pending') this._convertPenalty(e, p, 'finish');
+    }
+  }
+
+  // ---- pit stop requests --------------------------------------------------
+
+  // Queue service for the next stop in the box (AC quick-pit menu).
+  // plan null = default tyre change. Returns normalised plan + duration.
+  requestPitStop(index, plan) {
+    const e = this.entries[index ?? this.playerIndex];
+    if (!e) return null;
+    e.pitPlan = normalizePitPlan(plan);
+    return {
+      plan: { ...e.pitPlan, repair: { ...e.pitPlan.repair } },
+      durationSec: pitServiceDurationSec(e.pitPlan, this.pitServiceRates),
+    };
+  }
+
+  clearPitRequest(index) {
+    const e = this.entries[index ?? this.playerIndex];
+    if (e) { e.pitPlan = null; e.pitPlanRef = undefined; }
+  }
+
+  pitInfo(index) {
+    const info = this.lapInfo(index);
+    if (!info) return null;
+    return {
+      inPit: info.inPit, pitState: info.pitState, inPitBox: info.inPitBox,
+      pitLimiter: info.pitLimiter, pitSpeedLimitKmh: info.pitSpeedLimitKmh,
+      pitSpeeding: info.pitSpeeding, pitHold: info.pitHold,
+      pitRelease: info.pitRelease,
+      serviceRemainingSec: info.pitServiceRemainingSec,
+      serviceTotalSec: info.pitServiceTotalSec,
+      serviceKind: info.pitServiceKind, plan: info.pitPlan,
+      stops: info.pitStops, visits: info.pitVisits,
+      entryDistM: info.pitEntryDistM, dsM: info.pitDsM,
+      pendingPenalty: info.pendingPenalty,
+      geometry: { ...this.pit },
+    };
+  }
+
+  // Game "Back to pits" teleport: next sample is a spawn, not a traversal
+  // (no DT credit for driving out), service aborts, lap invalidated.
+  onBackToPits(index) {
+    const e = this.entries[index ?? this.playerIndex];
+    if (!e) return false;
+    if (e.pitPhase !== 'none') {
+      this._pending.push({
+        type: 'pitStopAborted', index: e.index, kind: e.pitPhase,
+        reason: 'backToPits',
+      });
+      e.pitPhase = 'none';
+      e.pitPhaseRemainingSec = 0;
+    }
+    e.pitTeleport = true;
+    e.pitState = 'out';
+    e.inPit = false;
+    e.inPitBox = false;
+    e.pitLimiter = false;
+    e.pitStoppedInLane = false;
+    e.cutSec = 0;
+    e.wrongWaySec = 0;
+    e.stoppedSec = 0;
+    if (e.lapStartMs !== null) e.invalidLap = true;
+    return true;
+  }
+
+  _pitEntryDistM(e) {
+    if (e.pitDsM === null) return null;
+    if (e.inPit) return 0;
+    let d = this.pit.entryDs - e.pitDsM;
+    if (d < 0) d += this.lengthM;
+    return Math.round(d);
+  }
+
+  // Geometric + surface inPit with hysteresis. Returns the raw readings
+  // so _updatePit can run transitions; pure given (s, wasInPit).
+  _pitReading(s, wasInPit) {
+    const g = this.pit;
+    const ds = signedDsM(s.progress, this.lengthM);
+    const pitLat = s.lateralKnown ? s.lateral * g.side : null;
+    const latPad = wasInPit ? 1.2 : 0;
+    const dsPad = wasInPit ? 15 : 0;
+    const geometric = pitLat !== null
+      && ds >= g.entryDs - dsPad && ds <= g.exitDs + dsPad
+      && pitLat >= g.latMin - latPad && pitLat <= g.latMax + latPad;
+    // Sampler is authoritative when it says pit (sparse/mismatched
+    // geometry must not veto it); a state hint counts only near the lane.
+    const hinted = s.inPitHint === true
+      && ds >= g.entryDs - 60 && ds <= g.exitDs + 60;
+    const inPit = geometric || s.surface === 'pit' || hinted;
+    const inBox = inPit && pitLat !== null
+      && Math.abs(ds - g.boxDs) <= g.boxHalfM
+      && pitLat >= g.latMin - 1.0 && pitLat <= g.latMax + 1.5;
+    return { ds, pitLat, geometric, inPit, inBox };
+  }
+
+  // Pit lane + stop state machine, run per sample (spawn=true for grid /
+  // first sight / teleport: detection only, no traversal credit, no timer).
+  _updatePit(e, s, dt, spawn = false) {
+    const g = this.pit;
+    const r = this._pitReading(s, e.inPit);
+    const wasInPit = e.inPit;
+    const wasInBox = e.inPitBox;
+    const speed = Math.abs(s.speedKmh);
+
+    // State-carried pit request (game wiring): new object = new request.
+    if (s.pitPlan !== undefined && s.pitPlan !== e.pitPlanRef) {
+      e.pitPlanRef = s.pitPlan;
+      if (s.pitPlan) e.pitPlan = normalizePitPlan(s.pitPlan === true ? null : s.pitPlan);
+    }
+
+    if (r.inPit && !wasInPit) {
+      // --- entry transition ---
+      e.pitVisitSeq += 1;
+      e.pitVisits += 1;
+      e.pitEntryMs = this.raceTimeMs;
+      e.pitMaxDsM = r.ds;
+      e.pitStoppedSec = 0;
+      e.pitStoppedInLane = false;
+      e.pitServicedVisit = false;
+      e.pitSpeedingSec = 0;
+      // Genuine entry: came from just before the entry line, already on
+      // the pit side (entry blend). Spawn/teleport/mid-lane cut-in: no.
+      e.pitEnteredViaEntry = !spawn && !e.pitTeleport
+        && e.pitPrevDsM !== null
+        && e.pitPrevDsM < g.entryDs + 45 && e.pitPrevDsM > g.entryDs - 200
+        && r.ds < g.entryDs + 70
+        && (e.pitPrevLateralM === null || e.pitPrevLateralM > g.latMin - 7);
+      e.pitState = r.inBox ? 'inBox' : 'inLane';
+      if (!spawn) {
+        this._pending.push({
+          type: 'pitEnter', index: e.index, dsM: Math.round(r.ds),
+          viaEntry: e.pitEnteredViaEntry, lap: this._displayLap(e),
+        });
+      }
+    } else if (!r.inPit && wasInPit) {
+      // --- exit transition ---
+      const visitSec = e.pitEntryMs !== null
+        ? (this.raceTimeMs - e.pitEntryMs) / 1000 : null;
+      e.lastPitLaneSec = visitSec;
+      if (visitSec !== null) e.totalPitTimeSec += visitSec;
+      if (e.pitPhase !== 'none') this._abortPitPhase(e, 'leftLane');
+      // Drive-through served: eligible visit, entered at the entry,
+      // traversed to (near) the exit, never stopped, left forwards.
+      const dtPenalty = e.pendingPenalties.find((p) => p.status === 'pending'
+        && p.type === 'DT' && e.pitVisitSeq >= p.minVisitSeq);
+      const traversed = e.pitEnteredViaEntry && !e.pitStoppedInLane
+        && e.pitMaxDsM !== null && e.pitMaxDsM >= g.exitDs - 30
+        && (e.pitPrevDsM === null || e.pitPrevDsM >= g.exitDs - 45)
+        && r.ds >= (e.pitPrevDsM ?? r.ds) - 10;
+      let served = false;
+      if (dtPenalty && traversed && !spawn) {
+        this._servePenalty(e, dtPenalty, 'driveThrough');
+        served = true;
+      }
+      e.pitState = 'out';
+      e.pitEntryMs = null;
+      if (!spawn) {
+        this._pending.push({
+          type: 'pitExit', index: e.index,
+          visitSec: visitSec !== null ? Math.round(visitSec * 10) / 10 : null,
+          stopped: e.pitStoppedInLane, servedPenalty: served,
+          lap: this._displayLap(e),
+        });
+      }
+      e.pitStoppedInLane = false;
+      // Deadline deferred while in the lane lands now if still unserved.
+      if (!spawn) this._checkPenaltyDeadlines(e);
+    }
+
+    e.inPit = r.inPit;
+    e.inPitBox = r.inBox;
+    e.pitDsM = Math.round(r.ds * 10) / 10;
+    e.pitLateralM = r.pitLat !== null ? Math.round(r.pitLat * 10) / 10 : null;
+    if (r.inPit && (e.pitMaxDsM === null || r.ds > e.pitMaxDsM)) {
+      e.pitMaxDsM = r.ds;
+    }
+    e.pitTeleport = false;
+
+    // Limiter flag (game enforces the cap; director flags + penalises).
+    const limiter = r.inPit;
+    if (limiter !== e.pitLimiter) {
+      e.pitLimiter = limiter;
+      if (!spawn) {
+        this._pending.push({
+          type: 'pitLimiter', index: e.index, active: limiter,
+          speedKmh: this.pitSpeedKmh,
+        });
+      }
+    }
+    e.pitSpeeding = r.inPit && speed > this.pitSpeedKmh + 2;
+
+    if (spawn) {
+      e.pitPrevDsM = r.ds;
+      e.pitPrevLateralM = r.pitLat;
+      return;
+    }
+
+    if (r.inBox && !wasInBox && r.inPit) {
+      this._pending.push({ type: 'pitBoxEnter', index: e.index });
+      if (e.pitPhase === 'none' && e.pitState !== 'released') e.pitState = 'inBox';
+    }
+
+    // Stopped-in-lane tracking: voids a drive-through (recon: stopping
+    // invalidates DT serving). Brief crawl <0.5 s does not.
+    if (r.inPit && speed < 5) {
+      e.pitStoppedSec += dt;
+      if (e.pitStoppedSec > 0.5) e.pitStoppedInLane = true;
+    } else {
+      e.pitStoppedSec = 0;
+    }
+
+    // --- stop machine ---
+    const stoppedInBox = r.inBox && speed < 3;
+    if (e.pitPhase !== 'none') {
+      if (!r.inBox) {
+        this._abortPitPhase(e, 'leftBox');
+      } else if (stoppedInBox) {
+        e.pitPhaseRemainingSec -= dt;
+        if (e.pitPhaseRemainingSec <= 0) this._completePitPhase(e);
+      }
+      // Moving inside the box pauses the timer (game should pitHold).
+    } else if (stoppedInBox && e.pitState !== 'released') {
+      this._maybeStartPitPhase(e);
+    }
+    if (e.pitPhase === 'none' && r.inPit) {
+      if (e.pitState === 'released' && (speed > 5 || !r.inBox)) {
+        e.pitState = 'exiting';
+      } else if (e.pitState !== 'released' && e.pitState !== 'exiting') {
+        e.pitState = r.inBox ? 'inBox' : 'inLane';
+      } else if (e.pitState === 'exiting' && r.inBox && speed < 3) {
+        e.pitState = 'inBox'; // stopped again after release
+      }
+    }
+
+    // Pit-lane speeding ladder (grace to brake to the limiter on entry;
+    // once per visit): 1st +5 s, 2nd drive-through, 3rd+ stop-go 10 s.
+    if (r.inPit && speed > this.pitSpeedKmh + 5
+      && e.pitEntryMs !== null && this.raceTimeMs - e.pitEntryMs > 750
+      && e.pitSpeedingVisit !== e.pitVisitSeq) {
+      e.pitSpeedingSec += dt;
+      if (e.pitSpeedingSec > 1.0) {
+        e.pitSpeedingSec = 0;
+        e.pitSpeedingVisit = e.pitVisitSeq;
+        this._pitSpeedingOffence(e);
+      }
+    } else if (!r.inPit || speed <= this.pitSpeedKmh + 5) {
+      e.pitSpeedingSec = 0;
+    }
+
+    e.pitPrevDsM = r.ds;
+    e.pitPrevLateralM = r.pitLat;
+  }
+
+  _pitSpeedingOffence(e) {
+    const lap = this._displayLap(e);
+    if (this.mode !== 'race' || this.penaltiesMode === 'off') {
+      this._pending.push({
+        type: 'penalty', index: e.index, seconds: 5,
+        reason: 'pitSpeeding', lap,
+      });
+      return;
+    }
+    e.offenceCounts.pitSpeeding = (e.offenceCounts.pitSpeeding || 0) + 1;
+    const n = e.offenceCounts.pitSpeeding;
+    if (n === 1) {
+      e.penaltyTimeSec += 5;
+      e.penalties.push({ type: 'TIME', seconds: 5, reason: 'pitSpeeding', lap });
+      this._pending.push({
+        type: 'penalty', index: e.index, seconds: 5, reason: 'pitSpeeding', lap,
+      });
+    } else if (n === 2) {
+      const p = this._issuePenalty(e, 'DT', 'pitSpeeding', 20);
+      this._pending.push({
+        type: 'penalty', index: e.index, seconds: 20, reason: 'pitSpeeding',
+        driveThrough: true, serveByLap: p?.serveByLap, lap,
+      });
+    } else {
+      const p = this._issuePenalty(e, 'SG', 'pitSpeeding', 10);
+      this._pending.push({
+        type: 'penalty', index: e.index, seconds: 10, reason: 'pitSpeeding',
+        stopGo: true, serveByLap: p?.serveByLap, lap,
+      });
+    }
+  }
+
+  // Stopped in the box: stop-go hold first (no service during it), then
+  // requested/auto service. Neither pending = just parked, no timer.
+  _maybeStartPitPhase(e) {
+    const sg = e.pendingPenalties.find((p) => p.status === 'pending'
+      && p.type === 'SG' && e.pitVisitSeq >= p.minVisitSeq);
+    if (sg) {
+      e.pitPhase = 'stopGo';
+      e.pitPhaseTotalSec = sg.seconds;
+      e.pitPhaseRemainingSec = sg.seconds;
+      e.pitState = 'stopGo';
+      this._pending.push({
+        type: 'pitServiceStart', index: e.index, kind: 'stopGo',
+        durationSec: sg.seconds, reason: sg.reason,
+      });
+      return;
+    }
+    const plan = e.pitPlan
+      || (this.pitAutoService && !e.pitServicedVisit ? normalizePitPlan(null) : null);
+    if (!plan) return;
+    const duration = pitServiceDurationSec(plan, this.pitServiceRates);
+    if (duration <= 0) return;
+    e.pitPhase = 'servicing';
+    e.pitPhaseTotalSec = duration;
+    e.pitPhaseRemainingSec = duration;
+    e.pitState = 'servicing';
+    e._servicingPlan = plan;
+    this._pending.push({
+      type: 'pitServiceStart', index: e.index, kind: 'service',
+      durationSec: duration,
+      plan: { ...plan, repair: { ...plan.repair } },
+    });
+  }
+
+  _completePitPhase(e) {
+    const kind = e.pitPhase;
+    const total = e.pitPhaseTotalSec;
+    e.pitPhase = 'none';
+    e.pitPhaseRemainingSec = 0;
+    e.pitPhaseTotalSec = 0;
+    e.lastPitStopSec = total;
+    if (kind === 'stopGo') {
+      const sg = e.pendingPenalties.find((p) => p.status === 'pending'
+        && p.type === 'SG' && e.pitVisitSeq >= p.minVisitSeq);
+      if (sg) this._servePenalty(e, sg, 'stopGo');
+      // Service may follow in the same stop (sequential, never overlap).
+      e.pitState = 'inBox';
+      this._maybeStartPitPhase(e);
+      if (e.pitPhase === 'none') {
+        e.pitState = 'released';
+        this._pending.push({ type: 'pitRelease', index: e.index, kind });
+      }
+      return;
+    }
+    const plan = e._servicingPlan || normalizePitPlan(null);
+    e._servicingPlan = null;
+    e.pitStops += 1;
+    e.pitServicedVisit = true;
+    e.lastService = { ...plan, repair: { ...plan.repair }, durationSec: total };
+    if (e.pitPlan === plan) e.pitPlan = null; // request consumed
+    e.pitState = 'released';
+    this._pending.push({
+      type: 'pitServiceComplete', index: e.index, durationSec: total,
+      service: { ...plan, repair: { ...plan.repair } }, stops: e.pitStops,
+    });
+    this._pending.push({ type: 'pitRelease', index: e.index, kind });
+  }
+
+  _abortPitPhase(e, reason) {
+    const kind = e.pitPhase;
+    e.pitPhase = 'none';
+    e.pitPhaseRemainingSec = 0;
+    e.pitPhaseTotalSec = 0;
+    e._servicingPlan = null; // requested plan survives for a retry stop
+    if (e.inPit) e.pitState = e.inPitBox ? 'inBox' : 'inLane';
+    this._pending.push({
+      type: 'pitStopAborted', index: e.index, kind, reason,
+    });
   }
 
   _sector(e) {
@@ -653,9 +1348,12 @@ export class RaceDirector {
     return {
       progress: frac(progress),
       lateral: lateral ?? 0,
+      lateralKnown: lateral !== null,
       surface,
       speedKmh: speedKmh ?? e.speedKmh,
       x: finite(state.x), z: finite(state.z),
+      inPitHint: state.inPit ?? state.inPitLane ?? null,
+      pitPlan: state.pitPlan ?? state.pitRequest,
     };
   }
 

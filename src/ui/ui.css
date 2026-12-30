@@ -33,20 +33,21 @@
   --ac-panel-soft:rgba(11,14,18,.70);
   --ac-border:rgba(255,255,255,.15); --ac-border-strong:rgba(255,255,255,.28);
   --ac-border-faint:rgba(255,255,255,.06);
-  --ac-text:#F2F2F2; --ac-muted:#9AA3A6; --ac-faint:rgba(242,242,242,.38);
+  --ac-text:#F2F2F2; --ac-muted:#A7B0B3; --ac-faint:rgba(242,242,242,.55);
   --ac-red:#C4000B; --ac-red2:#E30613; --ac-red-dark:#7D0007; --ac-on-red:#fff;
+  --ac-red-text:#FF6B6B; /* red for small text on dark (red2 is only 2.8:1) */
   --ac-slate:#2A3440; --ac-console-red:#C91F22;
   --ac-console-tile:rgba(10,14,22,.82); --ac-console-band:rgba(8,10,14,.75);
   --ac-track:rgba(255,255,255,.16);
   --ac-green:#2ECC71; --ac-amber:#FFB300; --ac-yellow:#FFD21F;
   --ac-purple:#B388FF; --ac-blue:#2E7CF6;
   --ac-hud-panel:rgba(11,14,18,.70); --ac-hud-panel2:rgba(20,24,31,.80);
-  --ac-hud-chip:rgba(0,0,0,.72); --ac-hud-label:#9AA3AD;
+  --ac-hud-chip:rgba(0,0,0,.72); --ac-hud-label:#AEB8BE;
   --ac-hud-green:#00E676; --ac-hud-red:#FF1744; --ac-hud-yellow:#FFD400;
   --ac-hud-blue:#2E7CF6; --ac-hud-purple:#B388FF;
-  --ac-font:"Segoe UI","Frutiger","Myriad Pro",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
-  --ac-font-cond:"Arial Narrow","HelveticaNeue-CondensedBold","Roboto Condensed","Segoe UI",system-ui,sans-serif;
-  --ac-font-mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  --ac-font:"Segoe UI","Frutiger","Myriad Pro",system-ui,-apple-system,"Helvetica Neue",Roboto,"Noto Sans",Arial,sans-serif;
+  --ac-font-cond:"Barlow Condensed","Arial Narrow","Roboto Condensed","Segoe UI Condensed","HelveticaNeue-CondensedBold","Segoe UI",system-ui,sans-serif;
+  --ac-font-mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Consolas,"DejaVu Sans Mono",monospace;
   --ac-fs-micro:11px; --ac-fs-xs:11px; --ac-fs-sm:12px; --ac-fs-md:14px;
   --ac-fs-lg:17px; --ac-fs-xl:22px; --ac-fs-2xl:30px; --ac-fs-3xl:44px;
   --ac-fs-display:clamp(44px,8vw,96px);
@@ -632,4 +633,97 @@
   .sel-back{width:40px !important;height:40px !important}
   .sel-head-btn,.sel-group-tab{min-height:36px !important}
   .sel-swatch{width:40px !important;height:40px !important}
+}
+
+/* ---- Round2 T9-A5 polish: focus / scrollbar / motion / contrast / touch --
+   Appended last in this sheet; #ui-root-scoped rules also outrank the
+   component sheets injected after ui.css (menu/select/hud/...), which is
+   what lets one focus ring cover every screen. No desktop layout change:
+   size bumps live under (pointer:coarse) only. */
+/* Font consistency: every control inherits the root stack (some injected
+   sheets set their own root stack — owners should switch to var(--ac-font)
+   / var(--ac-font-cond); see qa/round2/menu/REPORT-css.md). */
+#ui-root ::placeholder,.ac-root ::placeholder{color:var(--ac-muted);opacity:1}
+#ui-root ::selection,.ac-root ::selection{background:var(--ac-red);color:#fff}
+#ui-root{-webkit-tap-highlight-color:transparent}
+#ui-root button,#ui-root a,#ui-root select,#ui-root label,
+#ui-root [role="button"],#ui-root [role="tab"]{touch-action:manipulation}
+/* Contrast fixes (ratios vs panel/row backgrounds, WCAG AA small text 4.5) */
+.ac-label--red,.ac-title .ac-accent,.ac-accent{color:var(--ac-red-text)} /* 4.9:1 on row, was 2.8 */
+.ac-badge--purple{color:#1D0B38}          /* 6.8:1 on purple, was 2.7 (white) */
+.ac-card.is-selected .ac-card-sub,
+.ac-card[aria-selected="true"] .ac-card-sub{color:rgba(255,255,255,.92)} /* 5.4:1 on red, was 4.5 */
+/* One visible keyboard ring everywhere: white outline + red halo reads on
+   dark panels, on red (selected/primary) and over the bright 3D scene.
+   Mouse/touch focus (:focus without :focus-visible) is untouched. */
+#ui-root :focus-visible,.ac-root :focus-visible{
+  outline:2px solid #fff; outline-offset:2px;
+  box-shadow:0 0 0 4px var(--ac-red);
+}
+/* Range keeps its thumb ring instead of a full-width outline */
+#ui-root input[type="range"]:focus-visible,
+.ac-root input[type="range"]:focus-visible{outline:none;box-shadow:none}
+#ui-root input[type="range"]:focus-visible::-moz-range-thumb{
+  background:var(--ac-red2);box-shadow:0 0 0 2px #fff}
+/* Scrollbars: same thin square bar on every UI scroller, not just .ac-scroll
+   (select/setup/menu sheets scroll their own containers). */
+#ui-root *,.ac-root *{scrollbar-width:thin;
+  scrollbar-color:#7A8387 rgba(255,255,255,.06)}
+#ui-root *::-webkit-scrollbar,.ac-root *::-webkit-scrollbar{width:8px;height:8px}
+#ui-root *::-webkit-scrollbar-track,.ac-root *::-webkit-scrollbar-track{
+  background:rgba(255,255,255,.06)}
+#ui-root *::-webkit-scrollbar-thumb,.ac-root *::-webkit-scrollbar-thumb{
+  background:#7A8387;border:2px solid transparent;
+  background-clip:content-box;border-radius:0}
+#ui-root *::-webkit-scrollbar-thumb:hover,.ac-root *::-webkit-scrollbar-thumb:hover{
+  background:var(--ac-red);background-clip:content-box}
+#ui-root *::-webkit-scrollbar-thumb:active,.ac-root *::-webkit-scrollbar-thumb:active{
+  background:var(--ac-red2);background-clip:content-box}
+#ui-root *::-webkit-scrollbar-corner,.ac-root *::-webkit-scrollbar-corner{
+  background:transparent}
+.ac-table-wrap{overscroll-behavior:contain}
+/* Touch targets (coarse pointer only; desktop metrics unchanged).
+   44px = WCAG 2.5.5 / platform guideline; --sm and rating stars get 40px
+   so dense rows don't wrap. !important where an injected sheet sets size. */
+@media (pointer:coarse){
+  .ac-btn{min-height:44px}
+  .ac-btn--sm{min-height:40px}
+  .ac-card{min-height:44px}
+  .ac-segmented button{min-height:44px}
+  .ac-select,.ac-input,#ui-root select,#ui-root textarea,
+  #ui-root input[type="text"],#ui-root input[type="number"],
+  #ui-root input[type="search"]{min-height:44px}
+  .ac-toggle-wrap{min-height:44px}   /* label is the hit area for the switch */
+  #ui-root input[type="checkbox"]:not(.ac-toggle),
+  #ui-root input[type="radio"]{width:20px;height:20px}
+  .ac-slider,#ui-root input[type="range"]{height:44px}
+  .ac-slider::-webkit-slider-thumb{width:20px;height:20px;margin-top:-8.5px}
+  .ac-slider::-moz-range-thumb{width:20px;height:20px}
+  /* mobile-pages REPORT leftovers: Credits was 35x15, stars 13x17,
+     back/swatches/tabs 40/40/36 */
+  .acm-footer button{min-width:44px;min-height:44px;padding:0 12px !important}
+  .sel-star{min-width:36px;min-height:40px !important}
+  .sel-back,.sel-swatch{width:44px !important;height:44px !important}
+  .sel-head-btn,.sel-group-tab{min-height:44px !important}
+}
+/* Reduced motion: also kill stagger/transition delays (a delayed fade-in
+   otherwise leaves content invisible), and stop looping indicators. */
+@media (prefers-reduced-motion:reduce){
+  #ui-root *,#ui-root *::before,#ui-root *::after,
+  .ac-root *,.ac-root *::before,.ac-root *::after{
+    animation-delay:0s !important; transition-delay:0s !important;
+  }
+  .ac-anim-blink,.ac-anim-pulse-red,.ac-toast--error{animation:none !important}
+  .ac-btn:active{transform:none}
+}
+/* Reduced transparency / forced colours: keep text on solid ground */
+@media (prefers-reduced-transparency:reduce){
+  :root{--ac-panel:rgba(18,22,24,.96);--ac-panel-soft:rgba(11,14,18,.95);
+    --ac-hud-panel:rgba(11,14,18,.94);--ac-hud-panel2:rgba(20,24,31,.96)}
+}
+@media (forced-colors:active){
+  #ui-root :focus-visible,.ac-root :focus-visible{
+    outline:2px solid Highlight;box-shadow:none}
+  .ac-card.is-selected,.ac-btn.primary,.ac-segmented button.is-active{
+    forced-color-adjust:none}
 }
