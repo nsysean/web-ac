@@ -144,8 +144,23 @@ stamps elevation into state and the existing consumers pick it up
 
 ## Verification
 
-- `node --check src/core/game.js` — pass after every patch.
-- Browser harness boot/setup/pit drive: PENDING (see final note).
+- `node --check src/core/game.js` — pass after every patch, including
+  after the elevation patch.
+- Node logic probe of the translation helpers (prototype, no DOM):
+  nested GT3 setup → flat `compound slickS, fuelL 25, brakeBias 55,
+  springF 140000 (N/mm→N/m), camberF -3.5 (avg)`; `clampSetup` keeps
+  them; `applyToVehicle` → tyreGrip 1.402, downforce 1.082,
+  brakeBiasF 0.55, fuelFraction 0.208; PITSTOP tab → director plan
+  `{tyres, compound 'Slick Medium', fuelLiters 15, repair.body}`;
+  quick-pit config (`addLitres`) normalises to `fuelLiters 20`;
+  flat+supplements payload passes through with its pit plan intact.
+- Browser harness boot/setup/pit drive: **not run** — the shared browser
+  flock was busy for the full 240 s queue timeout and still busy on
+  recheck, with only ~470–530 MiB RAM available (swarm contention).
+  Integrator should run one boot + pause→Car Setup + Spa elevation shot
+  (`state.y` vs `track.sampleSurface(x,z).y`, mesh/camera y) once the
+  lock frees. Boot safety rests on `node --check`, the node logic probe,
+  and the defensive dynamic-import wiring above.
 
 ## Gaps / notes for other teams
 

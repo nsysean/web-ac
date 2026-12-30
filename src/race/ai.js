@@ -134,7 +134,14 @@ export class AIController {
     const grip = Number.isFinite(carDef.tyreGrip) ? Math.max(0.4, carDef.tyreGrip) : 1.15;
     const df = Number.isFinite(carDef.downforce) ? Math.max(0, carDef.downforce) : 0.2;
     const gripScale = clamp(Math.sqrt((grip + 0.12 * df) / 1.4), 0.72, 1.08);
-    this.speedScale = 0.97 * Math.pow(Math.max(this.skill, 0.05), 0.12) * gripScale *
+    // Per-class pace trim, measured headless (qa/round2/drive/
+    // ai-lap-probe.mjs): grip normalisation alone leaves the classic
+    // (312T: high CG, slow steering rack, period tyres) spinning at
+    // every slow corner — clean at 0.8x — and the drift car riding
+    // kerbs. Road/GT3/formula need no trim.
+    const CLASS_PACE = { classic: 0.8, drift: 0.94 };
+    const classPace = CLASS_PACE[String(carDef.class || '').toLowerCase()] || 1;
+    this.speedScale = 0.97 * Math.pow(Math.max(this.skill, 0.05), 0.12) * gripScale * classPace *
       (Number.isFinite(this.opts.speedFactor) ? this.opts.speedFactor : 1);
 
     // --- racing line preprocessing ---
