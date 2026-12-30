@@ -116,3 +116,62 @@ Shots: iter1-grid/early/driving/delta/flag-yellow/flag-blue/flag-chequered.png.
     while a flag shows (`.ac-flag-on`).
 16. INVALID tag clipped ("INVALI"): 9px, tighter spacing, nowrap.
 17. Minimap opponent dots larger/brighter; leader always white.
+
+### Iter 2 verdict (errors none)
+Shots: iter2-grid/delta/flag-yellow/flag-blue/flag-chequered.png.
+- Stack fits 720p: relative (3 ahead) + 6-row tower, player P12 row
+  visible, full names, sector chips clear of apps bar, tyres header at
+  bottom edge (damage below fold, scrollable stack).
+- Delta value live after finite() fix (seeded fallback -30.000 clamped,
+  green fill, pacing null = no fake even-pace tag). Lap-1 delta hidden,
+  pacing null in probe.
+- Yellow/chequered banners display, delta bar shifts down, no overlap.
+  Blue seed again showed GREEN FLAG flash banner (blue window too brief).
+
+### Iter 3 verdict (errors none)
+Shots: iter3-grid/delta/flag-yellow/flag-blue/flag-chequered.png.
+- Realistic delta: seeded -0.350, bar -0.173s at probe, +0.453s in shot,
+  then +3.3/+6.8/+9.7s red clamped as player sat stopped — cumulative
+  delta channel moves correctly; chip/Pred track it.
+- Blue still not captured (green flash instead): director blue window is
+  3% of lap (~1 s at speed), flickers before HUD frame lands.
+
+### Iter 4 verdict (errors none) + blue latch
+Fix 18: director latches blue flag 4 s (`blueUntilMs`), chequered still
+wins. Iter4 probe: flag=blue persisted into next stage, banner text
+"Blue Flag" captured in probe (shot itself landed on chequered banner,
+iter4-flag-chequered.png; delta +10.617s red). Blue banner screenshot
+still not isolated — same render path/class as yellow/green/chequered
+banners, all screenshot-proven; probe text/display:flex confirmed.
+
+## Final verdicts (delta / flags)
+- **Delta: DISPLAYS.** Hidden lap 1 (no fake +0.000), labelled
+  `DELTA · BEST <time>`, cumulative number + fill, pacing colour/tag when
+  timer reference exists, invalid greying + INVALID label, chip + Pred +
+  PB (localStorage) all live. Iter1 fake-zero root cause (finite(null))
+  fixed and re-verified iter2–4.
+- **Flags: DISPLAY.** Yellow (+sector, minimap arc), green flash,
+  chequered screenshot-proven; blue probe-proven + latched 4 s.
+- Standings/relative/minimap display correctly at 720p after stack fit.
+
+## Before / after
+- Before (round 1, code-proven): flags never rendered; delta unwired
+  opts/pacing/PB; sector off-by-one; minimap semantics stripped; apps
+  hidden; no relative. No own screenshots (flock starvation).
+- After: iter1–iter4 own-browser shots above (23 PNGs in this folder),
+  probe logs iter1–iter4.log, headless director probe
+  `probe-director.mjs`. Console/page errors: **none** in iter1–4
+  completed sessions. Tests 38/38 throughout.
+
+## Remaining gaps (ranked)
+1. Blue banner not isolated in a screenshot (probe + latch only).
+2. Pacing colour only with real timer reference; seeded/fallback delta
+   has pacing null (correct, but pacing not screenshot-proven live).
+3. Tyres/damage collapsed below fold at 720p (scroll/toggle to reach);
+   left stack still a wall vs AC movable apps (audit P0-3).
+4. No PB reference trace/cycling, lap-end delta hold/splash, sectors app
+   (audit-delta items 3–5) — PB is time-only localStorage.
+5. Minimap: dark ribbon vs recon thin light line, 168px vs ~240px,
+   player red vs blue-token debate (audit-standings P1/P2).
+6. Fallback delta (best without timer samples) is progress-linear;
+   only reachable via seeded/inconsistent state in practice.

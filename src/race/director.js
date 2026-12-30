@@ -1191,7 +1191,8 @@ export class RaceDirector {
         // Latch blue 4 s: the 3%-of-lap window passes in ~1 s at speed,
         // too briefly for the driver (or a slow HUD frame) to ever see it.
         if (lapping) e.blueUntilMs = this.raceTimeMs + 4000;
-        if (lapping || this.raceTimeMs < e.blueUntilMs) flag = 'blue';
+        if ((lapping || this.raceTimeMs < e.blueUntilMs)
+          && session !== 'chequered') flag = 'blue';
         else if (session === 'yellow' && this._sector(e) === sector) {
           flag = 'yellow';
         }

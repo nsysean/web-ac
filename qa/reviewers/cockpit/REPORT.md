@@ -86,3 +86,66 @@ getter vs rig mode — verify in iter2); W-hold produced speedKmh 0 / gear -1
 (road) and 0 (formula) — countdown/launch not cleared in SwiftShader time,
 so iter1 steer shots show wheel at rest, not driving. Iter2 drive must wait
 out countdown and assert speed > 0 before steer shots.
+
+## Round 3 (09:38 HKT wrap-up) — root cause found: NO cockpit at quality=low
+
+Before: `qa/reviewers/perf5-cockpit.png` (Abarth, eye over white GLB bodywork,
+dash/wheel barely visible) + iter1 fallback shots above.
+Drive: `qa/reviewers/cockpit/drive2.mjs <iter> [class...]` (startRace per
+class, C-cycle to cockpit, grid shot, safeShot x3, in-page cockpit probe).
+
+### Iterations
+- iter2: flock queue timeout x2 (600s, 2400s), no shots — 15+ reviewers
+  polling one browser lock; holder `sleep 1800` also expires mid-session.
+- iter3 (`iter3-{road,gt3,formula,classic}-grid.png`, errors [], warnings []):
+  added forward-interior depth-priority in cockpit.js (renderOrder 1000+z,
+  depthTest off only when camera at eye) + road eye 1.10->1.04, GT3
+  1.05->1.00, pitch +1. Result: still GLB shell only (road white bodywork,
+  GT3 GLB wheel, formula/classic black slab, no halo/dash/wheel).
+- iter4 (`iter4-*-grid.png`, errors []): restricted depth-priority to
+  authored z<-0.25 (seat/floor behind eye must not paint over dash).
+  Result: near-identical to iter3 — interior still absent.
+- iter5 (`iter5-{road,formula}-grid.png`, errors []): in-page probe
+  `ckInfo: null` both classes — **no `cockpit` group in scene at all**.
+  Root cause: VM auto-detects quality=low (`detectQuality`: cores<=4,
+  game.js) and `carMesh.js` builds cockpit only `if (quality !== 'low' ||
+  opts.cockpit)`. So perf5/iter3/4 shots show the GLB shell's own interior,
+  not buildCockpit output. Low-quality users get no procedural cockpit in
+  any class — outside rev9 claimed files, coordinator/rev10 fix: pass
+  `opts.cockpit:true` for the player car in game.js buildCarMesh call, or
+  drop the low gate in carMesh.js.
+- iter6 (`iter6-*-grid.png`, errors []): drive2 forces shipped-default
+  `settings.quality='medium'` before startRace. Cockpit exists: road 204
+  meshes/0 LEDs, GT3 164/12, formula 137/15, classic 173/1, camDist 0,
+  mode=cockpit, fov 56 all classes. Interior now renders over GLB shell
+  (depth-priority works), formula in-wheel LCD + 15 LEDs + halo strut x=50%
+  ✓, classic centre tach + wood wheel ✓, road twin dials + NAV ✓, GT3
+  yoke/TFT ✓. But framing far too close vs recon %screen: wheel centre
+  y~45% (recon road 74 / GT3 77 / formula 75 / classic 71), dash top
+  y~18-25% (recon ~46-52), white pedal slabs visible bottom centre.
+- iter7: eye pulled up/back in both COCKPIT_EYES tables (road
+  -0.38,1.18,0.50 pitch4; GT3 -0.35,1.14,0.50 pitch4; formula
+  0,1.02,0.55 pitch1; classic 0,1.08,0.50 pitch2; drift -0.38,1.14,0.50
+  pitch4) + forward depth-priority excludes y<=0.60 (pedals/footwell).
+  Shots/log: `iter7-*-grid.png` / `iter7-r3.log` (see final addendum).
+
+### Files changed (claimed only, no git by reviewer)
+- `src/world/cockpit.js`: COCKPIT_EYES sync + depth-priority traverse at
+  end of buildCockpit (forward z<-0.25, y>0.60; external cams untouched).
+- `src/core/cameras.js`: COCKPIT_EYES + pitch sync (cockpit section only).
+- `qa/reviewers/cockpit/drive2.mjs`, this REPORT, CLAIMS.md line.
+
+### Remaining gaps ranked
+1. BLOCKER (not rev9 files): quality=low => no cockpit build (above).
+   Until fixed, cockpit view on low = GLB shell interior / black slab.
+2. HIGH framing still to verify at iter7 eye; if wheel centre still
+   >10% above recon box, next lever is wheelY/dash lowering in
+   cockpit.js, not more eye raise (eye already above GLB roofline on
+   short road cars; depth-priority masks it, hood reads as bonnet).
+3. MED road centre LCD hidden behind wheel hub at grid; GT3 TFT dark in
+   countdown shot; dial faces plain ticks, no numbers/redline arc (§2).
+4. MED mirrors: formula mirrors ~18/82% x vs recon 4/88; road/GT3
+   interior mirror large/speckled top-right.
+5. LOW no glance/virtual mirror/seat adjust (FIDELITY #26); wheel travel
+   road/drift/formula/classic vs recon (carMesh CLASS_TUNE, rev10).
+Console: errors [] and warnings [] in iter3/4/5/6 sessions.
