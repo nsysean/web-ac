@@ -1302,9 +1302,15 @@ export function buildCockpit(carDef, colorHex) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.getWorldPosition(_meshW);
-    o.renderOrder = 1000 + Math.round((_meshW.z + 1.2) * 100);
+    // Forward interior only (dash/wheel/pillars/mirrors, authored z<-0.25):
+    // seat/floor/console behind the eye must keep depth testing, or with
+    // depthTest off they project across the frame and paint over the dash
+    // (iter3: white seat slab road/GT3, black slab formula/classic).
+    const forward = _meshW.z < -0.25;
+    if (forward) o.renderOrder = 1000 + Math.round((_meshW.z + 1.2) * 100);
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     o.onBeforeRender = (renderer, scene, camera) => {
+      if (!forward) { for (const m of mats) if (m) m.depthTest = true; return; }
       root.getWorldPosition(_eyeW);
       const nearEye = camera.position.distanceToSquared(_eyeW) < 0.64;
       for (const m of mats) if (m) m.depthTest = !nearEye;
