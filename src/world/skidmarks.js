@@ -6,11 +6,16 @@
 //   fx.clear();                        // wipe all marks + smoke (race restart / teleport grid)
 //   fx.dispose();                      // remove from scene, free GPU resources
 // Extra: fx.group, fx.stats -> { capacity, segmentsWritten, smokeAlive, smokeCapacity }
-// Elevation: marks follow the road surface — state.y, else surface.y, else
-// opts.track.sampleSurface / opts.sampleSurface at the wheel (+0.04), with
+// Elevation: marks follow the road surface (+0.04 lift) per wheel — a per-wheel
+// surface sample y, else state.y + state.grade * forward offset (matching the
+// track ribbons' grade convention, so front/rear anchors stay on the road on
+// steep grades such as Spa and Bathurst), else car-level surface y + grade,
+// else opts.track.sampleSurface / opts.sampleSurface at the wheel, with
 // this.y (default 0.046) as the no-elevation fallback. Smoke puffs spawn at
-// the wheel elevation (+0.25). Every anchor stores its own y so quads lie on
-// climbing/sloped circuits instead of clamping to a flat plane.
+// the wheel elevation (+0.25). Every anchor stores its own y and quads carry
+// both end elevations, so strips lie on climbing/sloped circuits without
+// clipping, cracking or NaN. polygonOffset + depthWrite off keep them above
+// the asphalt/pit/kerb ribbons.
 //
 // State fields read (all optional except x/z/heading):
 //   { x, z, heading, vx, vz, speedKmh, slipAngleF, slipAngleR, wheelSpin:[fl,fr,rl,rr],
@@ -38,10 +43,13 @@
 // (loaded outside tyre darkest), and slip marks fade in with speed while spin/lock
 // marks lay right down to a crawl (burnout launch, lockup to a stop). Mark width is
 // contact-patch width (front < rear), widened by patch length projected across travel
-// when drifting. Marks sit at wheel/road elevation + 0.04 (above the track's asphalt
-// 0.02, pit lane 0.025 and kerb 0.035 ribbons; flat fallback 0.046) — with
-// polygonOffset + depthWrite off. They persist ~4 min (fade from 55% of lifetime, so
-// a full lap later they are still there) and are ring-overwritten oldest-first.
+// when drifting. The strip texture carries dual-shoulder tread bands, circumferential
+// grooves and fine rubber grain. Normal corner scrub stays natural dark charcoal;
+// extreme lockups / burnouts shift slightly towards warm dark-amber soot. Marks sit
+// at wheel/road elevation + 0.04 (above the track's asphalt 0.02, pit lane 0.025 and
+// kerb 0.035 ribbons; flat fallback 0.046) — with polygonOffset + depthWrite off. They
+// persist ~4 min (fade from 55% of lifetime, so a full lap later they are still there)
+// and are ring-overwritten oldest-first.
 // Smoke: capped sprite pool of large, slow, lingering billows. Deliberately sparser
 // and more translucent than a standalone system: world/particles.js already emits
 // the fine-grained tyre smoke/dust, so these puffs are the big soft cloud behind it
@@ -107,25 +115,50 @@ function surfaceCode(sample) {
   return SURFACE_OTHER;
 }
 
-// Strip texture: white RGB, alpha across U (tyre width) is a near-black plateau with
-// a short feather at each edge — a laid rubber strip, not a soft airbrushed line
-// (the old sin^0.65 profile averaged ~0.72 across the width, so marks read grey and
-// narrower than the tyre). Deterministic per-column streaks + slight V variation
-// break the flatness into rubber grain/grooves along the strip.
+// Strip texture: white RGB; alpha across U (tyre width) models a real contact
+// patch rather than a flat band — short feathered edges, two denser shoulder
+// bands, circumferential tread grooves (two main grooves + a faint centre rib
+// groove) and deterministic fine rubber grain (two-octave value noise + per-
+// column streaks + gentle V drift). 128x64 keeps the grain crisp up close.
 function makeStripTexture() {
-  const w = 64, h = 32;
+  const w = 128, h = 64;
   const data = new Uint8Array(w * h * 4);
+  const hash = (ix, iy) => {
+    const s = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  };
+  const valueNoise = (x, y) => {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy), b = hash(ix + 1, iy);
+    const c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
   for (let y = 0; y < h; y++) {
     const v = y / (h - 1);
     for (let x = 0; x < w; x++) {
       const u = x / (w - 1);
-      const edge = smoothstep(0, 0.16, u) * smoothstep(1, 0.84, u);
-      // Column streak (hash, stable per column) + gentle longitudinal drift.
-      const hash = Math.abs(Math.sin(x * 12.9898) * 43758.5453) % 1;
-      const grain = 0.84 + 0.16 * hash + 0.04 * Math.sin(v * 9.4 + x * 1.7);
+      const edge = smoothstep(0, 0.11, u) * smoothstep(1, 0.89, u);
+      // Dual shoulder blocks (u ~ 0.18 / 0.82) carry the most rubber.
+      const sl = (u - 0.18) / 0.068, sr = (u - 0.82) / 0.068;
+      const shL = Math.exp(-sl * sl), shR = Math.exp(-sr * sr);
+      const shoulder = shL > shR ? shL : shR;
+      // Circumferential grooves between four longitudinal ribs.
+      const g1 = (u - 0.35) / 0.031, g2 = (u - 0.65) / 0.031;
+      const cg = (u - 0.50) / 0.027;
+      const groove1 = Math.exp(-g1 * g1), groove2 = Math.exp(-g2 * g2);
+      const centre = Math.exp(-cg * cg);
+      const profile = 0.82 + 0.18 * shoulder - 0.19 * (groove1 + groove2)
+        - 0.08 * centre;
+      // Fine rubber grain: two noise octaves + stable column streak + drift.
+      const colHash = hash(x * 0.731 + 3.1, 17.7);
+      const grain = 0.78 + 0.14 * valueNoise(x * 0.42, y * 0.85)
+        + 0.09 * valueNoise(x * 1.15 + 9.3, y * 2.2 + 4.1)
+        + 0.045 * colHash + 0.035 * Math.sin(v * 11.3 + x * 0.9);
       const o = (y * w + x) * 4;
       data[o] = 255; data[o + 1] = 255; data[o + 2] = 255;
-      data[o + 3] = Math.round(255 * clamp01(edge * grain));
+      data[o + 3] = Math.round(255 * clamp01(edge * profile * grain));
     }
   }
   const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
@@ -193,11 +226,16 @@ function makeSmokeTexture() {
 const MARK_Y_OFFSET = 0.04;
 const SMOKE_Y_OFFSET = 0.25;
 
+// Rubber vertex tints (linear RGB): natural dark charcoal for normal scrub,
+// warm dark-amber sooty tint for extreme lockups / burnouts.
+const RUBBER_R = 0.014, RUBBER_G = 0.012, RUBBER_B = 0.011;
+const HEAT_R = 0.046, HEAT_G = 0.026, HEAT_B = 0.014;
+
 // One reusable per-wheel tracking record (anchor = last laid strip point).
 function makeWheelRecord() {
   return {
     hasAnchor: false, active: false,
-    ax: 0, ay: 0, az: 0, aAlpha: 0, // anchor position (incl. elevation) + alpha
+    ax: 0, ay: 0, az: 0, aAlpha: 0, aHeat: 0, // anchor position + alpha + heat tint
     lx: 0, lz: 0,                   // last seen wheel position (teleport detection)
     smokeAcc: 0,                    // fractional smoke spawns owed
   };
@@ -267,7 +305,7 @@ export class Skidmarks {
       for (let k = 0; k < 4; k++) {
         const c = (v + k) * 4;
         // Warm near-black rubber (linear values; ~#1c1a19 once displayed).
-        this._colors[c] = 0.014; this._colors[c + 1] = 0.012; this._colors[c + 2] = 0.011;
+        this._colors[c] = RUBBER_R; this._colors[c + 1] = RUBBER_G; this._colors[c + 2] = RUBBER_B;
         this._colors[c + 3] = 0; // invisible until written
       }
     }
@@ -395,6 +433,7 @@ export class Skidmarks {
         this._cars[i].wheels[w].hasAnchor = false;
         this._cars[i].wheels[w].active = false;
         this._cars[i].wheels[w].smokeAcc = 0;
+        this._cars[i].wheels[w].aHeat = 0;
       }
     }
     for (let i = 0; i < this._puffs.length; i++) {
@@ -500,6 +539,10 @@ export class Skidmarks {
     if (carSurface == null && state.surface != null) carSurface = state.surface;
     const carSurfaceIsPerWheel = Array.isArray(carSurface);
     const stateY = Number.isFinite(state.y) ? state.y : NaN;
+    // Road gradient (dy per horizontal metre forward): clamps junk values and
+    // lets each axle follow the slope from the centre elevation on steep grades.
+    const gradeRaw = fin(state.grade, NaN);
+    const stateGrade = Number.isFinite(gradeRaw) ? clamp(gradeRaw, -0.6, 0.6) : NaN;
 
     for (let w = 0; w < 4; w++) {
       const front = w < 2;
@@ -514,12 +557,30 @@ export class Skidmarks {
       const code = surfaceCode(wheelSurface);
       const surfaceOk = code !== SURFACE_OTHER; // asphalt / kerb / pit take rubber
 
-      // Road elevation for this wheel: state.y, else surface sample y, else
-      // the optional track/sampleSurface sampler; flat this.y when all absent.
-      let baseY = stateY;
+      // Road elevation for this wheel. A per-wheel surface sample y is already
+      // local to the wheel; otherwise extrapolate the car's centre elevation
+      // along the slope (grade * forward offset f, matching the track ribbon
+      // convention) so front/rear anchors stay on the road on steep grades.
+      // Then car-level surface y + grade, the optional wheel sampler, and
+      // finally the flat fallback this.y.
+      let baseY = NaN;
+      if (carSurfaceIsPerWheel && wheelSurface != null && typeof wheelSurface === 'object') {
+        const wy = Number(wheelSurface.y);
+        if (Number.isFinite(wy)) baseY = wy;
+      }
+      let surfaceGrade = NaN;
+      if (wheelSurface != null && typeof wheelSurface === 'object') {
+        const sg = Number(wheelSurface.grade);
+        if (Number.isFinite(sg)) surfaceGrade = clamp(sg, -0.6, 0.6);
+      }
+      const slope = Number.isFinite(stateGrade) ? stateGrade
+        : (Number.isFinite(surfaceGrade) ? surfaceGrade : 0);
+      if (!Number.isFinite(baseY) && Number.isFinite(stateY)) {
+        baseY = stateY + slope * f;
+      }
       if (!Number.isFinite(baseY) && wheelSurface != null && typeof wheelSurface === 'object') {
         const sy = Number(wheelSurface.y);
-        if (Number.isFinite(sy)) baseY = sy;
+        if (Number.isFinite(sy)) baseY = sy + slope * f;
       }
       if (!Number.isFinite(baseY)) baseY = this._sampleWheelY(wx, wz);
       const markY = Number.isFinite(baseY) ? baseY + MARK_Y_OFFSET : this.y;
@@ -564,8 +625,12 @@ export class Skidmarks {
       const slipRad = Math.min(slipDeg * DEG2RAD, 0.6);
       const width = (front ? tyreWidth * 0.92 : tyreWidth * 1.07) * loadWidth
         * Math.cos(slipRad) + 0.17 * Math.sin(slipRad);
+      // Extreme lockups / burnouts heat the rubber: subtle warm dark-amber soot
+      // tint. Normal corner scrubbing (spinIntensity ~0) stays dark charcoal.
+      const heat = smoothstep(0.45, 0.95, spinIntensity);
 
-      this._updateWheelMark(car.wheels[w], wx, wz, markY, marking, surfaceOk, alpha, width, segM);
+      this._updateWheelMark(car.wheels[w], wx, wz, markY, marking, surfaceOk,
+        alpha, width, segM, heat);
 
       // --- smoke / dust: real slide at speed, or a proper burnout even if slow.
       // Sparse big billows only; particles.js supplies the fine smoke/dust. ---
@@ -624,12 +689,21 @@ export class Skidmarks {
     }
   }
 
-  _updateWheelMark(rec, wx, wz, wy, marking, surfaceOk, alpha, width, segM) {
+  _updateWheelMark(rec, wx, wz, wy, marking, surfaceOk, alpha, width, segM, heat) {
+    if (!Number.isFinite(wx) || !Number.isFinite(wz)) return;
+    if (!Number.isFinite(wy)) wy = this.y;
+    if (!Number.isFinite(alpha)) alpha = 0;
+    else alpha = clamp01(alpha);
+    if (!Number.isFinite(width) || width <= 0) width = this.tyreWidthM;
+    if (!Number.isFinite(heat)) heat = 0;
+    else heat = clamp01(heat);
+
     if (!rec.hasAnchor) {
       rec.hasAnchor = true;
       rec.ax = wx; rec.ay = wy; rec.az = wz; rec.lx = wx; rec.lz = wz;
       rec.active = marking;
       rec.aAlpha = alpha * 0.35; // soft strip start
+      rec.aHeat = heat;
       return;
     }
     const jumpX = wx - rec.lx, jumpZ = wz - rec.lz;
@@ -639,6 +713,7 @@ export class Skidmarks {
       rec.ax = wx; rec.ay = wy; rec.az = wz;
       rec.active = marking;
       rec.aAlpha = alpha * 0.35;
+      rec.aHeat = heat;
       return;
     }
 
@@ -650,36 +725,54 @@ export class Skidmarks {
         rec.active = true;
         rec.ax = wx; rec.ay = wy; rec.az = wz;
         rec.aAlpha = alpha * 0.35;
+        rec.aHeat = heat;
       } else if (dist >= segM) {
-        this._emitQuad(rec.ax, rec.az, wx, wz, rec.ay, wy, rec.aAlpha, alpha, width);
+        this._emitQuad(rec.ax, rec.az, wx, wz, rec.ay, wy,
+          rec.aAlpha, alpha, width, rec.aHeat, heat);
         rec.ax = wx; rec.ay = wy; rec.az = wz;
         rec.aAlpha = alpha;
+        rec.aHeat = heat;
       } else if (alpha * 0.6 > rec.aAlpha) {
         rec.aAlpha = alpha * 0.6; // still accumulating length: deepen the pending start
+        if (heat > rec.aHeat) rec.aHeat = heat;
       }
     } else {
       // Slide ended on tarmac: one tapering quad so the strip doesn't stop dead.
       if (rec.active && surfaceOk && dist >= segM * 0.5) {
-        this._emitQuad(rec.ax, rec.az, wx, wz, rec.ay, wy, rec.aAlpha, 0, width);
+        this._emitQuad(rec.ax, rec.az, wx, wz, rec.ay, wy,
+          rec.aAlpha, 0, width, rec.aHeat, 0);
       }
       rec.active = false;
       rec.ax = wx; rec.ay = wy; rec.az = wz;
       rec.aAlpha = 0;
+      rec.aHeat = 0;
     }
   }
 
   // Write one quad (prev -> curr) into the ring buffer, overwriting the oldest segment.
   // y0/y1 are the anchor and current wheel elevations: each pair of vertices
   // sits at its own end's road height, so strips follow sloped hills cleanly.
-  _emitQuad(x0, z0, x1, z1, y0, y1, alpha0, alpha1, width) {
+  // heat0/heat1 (0..1) blend charcoal rubber towards warm dark-amber soot.
+  _emitQuad(x0, z0, x1, z1, y0, y1, alpha0, alpha1, width, heat0, heat1) {
     const dx = x1 - x0, dz = z1 - z0;
     const len = Math.sqrt(dx * dx + dz * dz);
-    if (len < 1e-5) return;
+    if (!(len >= 1e-5) || !Number.isFinite(len)) return;
+    if (!Number.isFinite(width) || width <= 0) width = this.tyreWidthM;
     // Perpendicular to travel (correct width direction even mid-drift).
     const px = (-dz / len) * width * 0.5;
     const pz = (dx / len) * width * 0.5;
     const ya = Number.isFinite(y0) ? y0 : this.y;
     const yb = Number.isFinite(y1) ? y1 : this.y;
+    const h0 = Number.isFinite(heat0) ? clamp01(heat0) : 0;
+    const h1 = Number.isFinite(heat1) ? clamp01(heat1) : 0;
+    const r0 = RUBBER_R + (HEAT_R - RUBBER_R) * h0;
+    const g0 = RUBBER_G + (HEAT_G - RUBBER_G) * h0;
+    const b0 = RUBBER_B + (HEAT_B - RUBBER_B) * h0;
+    const r1 = RUBBER_R + (HEAT_R - RUBBER_R) * h1;
+    const g1 = RUBBER_G + (HEAT_G - RUBBER_G) * h1;
+    const b1 = RUBBER_B + (HEAT_B - RUBBER_B) * h1;
+    if (!Number.isFinite(alpha0)) alpha0 = 0;
+    if (!Number.isFinite(alpha1)) alpha1 = 0;
 
     const seg = this._cursor;
     this._cursor = seg + 1 >= this.capacity ? 0 : seg + 1;
@@ -694,8 +787,10 @@ export class Skidmarks {
 
     const c = seg * 16;
     const col = this._colors;
-    col[c + 3] = alpha0; col[c + 7] = alpha0;
-    col[c + 11] = alpha1; col[c + 15] = alpha1;
+    col[c] = r0; col[c + 1] = g0; col[c + 2] = b0; col[c + 3] = alpha0;
+    col[c + 4] = r0; col[c + 5] = g0; col[c + 6] = b0; col[c + 7] = alpha0;
+    col[c + 8] = r1; col[c + 9] = g1; col[c + 10] = b1; col[c + 11] = alpha1;
+    col[c + 12] = r1; col[c + 13] = g1; col[c + 14] = b1; col[c + 15] = alpha1;
 
     this._birth[seg] = this._time;
     this._baseAlphaPrev[seg] = alpha0;

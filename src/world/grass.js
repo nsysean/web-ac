@@ -57,16 +57,24 @@ function bladeBudget(q) {
 // and the fragment shader darkens the base towards the root.
 const BLADE_PALETTE = [0x4f7e32, 0x5c8b3a, 0x699a43, 0x456f2c, 0x7aa64e, 0x86984a];
 // Biome-aware palettes keep the same blade geometry, shader and instance
-// budget; only the per-instance tint shifts: dry golden-olive at Laguna Seca,
-// muted coastal sage at Zandvoort, deep lush green on the forest/alpine GP
-// circuits, balanced park green everywhere else.
+// budget; only the per-instance tint shifts per circuit biome.
 const BIOME_PALETTES = {
   dry: [0x8c8843, 0x9a924c, 0xa69d57, 0x7c7b3c, 0xb2a45e, 0x8e9448],
   coastal: [0x6d8a5b, 0x7b9665, 0x648256, 0x88a171, 0x5d7c53, 0x93a87a],
   lush: [0x2f6b2a, 0x3a7b31, 0x468a39, 0x286024, 0x509540, 0x3d7d35],
+  bathurst: [0x7c8647, 0x8f9650, 0x9fa058, 0x6e7840, 0xa89f5c, 0x858b4b],
+  fuji: [0x3d6d56, 0x4b7d64, 0x588a70, 0x355e4d, 0x65927c, 0x4d7766],
+  interlagos: [0x368034, 0x45923e, 0x56a448, 0x2d6e2c, 0x64b250, 0x4a9840],
+  tsukuba: [0x4c8a3c, 0x569644, 0x60a04c, 0x447e36, 0x6aa854, 0x549142],
 };
 function paletteForTrack(trackDef) {
-  const id = String(trackDef?.id ?? trackDef?.name ?? '').toLowerCase();
+  const id = `${trackDef?.id ?? ''} ${trackDef?.name ?? ''}`.toLowerCase();
+  if (id.includes('bathurst') || id.includes('panorama')) return BIOME_PALETTES.bathurst;
+  if (id.includes('fuji')) return BIOME_PALETTES.fuji;
+  if (id.includes('interlagos') || id.includes('sao paulo') || id.includes('são paulo') || id.includes('jose carlos')) {
+    return BIOME_PALETTES.interlagos;
+  }
+  if (id.includes('tsukuba')) return BIOME_PALETTES.tsukuba;
   if (id.includes('laguna')) return BIOME_PALETTES.dry;
   if (id.includes('zandvoort')) return BIOME_PALETTES.coastal;
   if (id.includes('spa') || id.includes('nurburgring') || id.includes('red-bull')) {

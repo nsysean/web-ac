@@ -366,6 +366,8 @@ export class Game {
     this._replayPool = [];
     this._hudDataCache = null;
     this._hudPositions = [];
+    this._radarCars = [];
+    this._prevExhaustPop = [];
     this._hudAcc = HUD_INTERVAL;
     this._hudForce = true;
     this._lastCountdownShown = -1;
@@ -748,6 +750,7 @@ export class Game {
     this._stopMusic();
     const a = this.audio;
     if (a.engine) callFirst(a.engine, ['start'], [carDef]);
+    if (a.sfx) callFirst(a.sfx, ['setCar', 'start'], [carDef]);
     if (a.ambient) {
       try { a.ambient.start(); } catch (e) { this._disable('ambient', e); }
     }
@@ -1335,7 +1338,8 @@ export class Game {
     const timeClock = Number.isFinite(clockNum)
       ? Math.round(clamp(clockNum, 8, 18) * 2) / 2 : undefined;
     const weatherPreset = ['heavyFog', 'lightFog', 'clear', 'midClear',
-      'lightClouds', 'midClouds', 'heavyClouds', 'rain'].includes(config.weatherPreset)
+      'lightClouds', 'midClouds', 'heavyClouds', 'lightRain', 'rain', 'heavyRain', 'storm']
+      .includes(config.weatherPreset)
       ? config.weatherPreset : undefined;
     const gripPreset = ['dusty', 'old', 'slow', 'green', 'fast', 'optimum']
       .includes(config.gripPreset) ? config.gripPreset : 'fast';
@@ -1560,6 +1564,11 @@ export class Game {
       // Player always gets a cockpit, even at low quality (carMesh gates
       // it off at low for AI cars; low users had NO cockpit — rev9 blocker).
       const mesh = buildCarMesh(def, color, { quality: this._builderQuality(), cockpit: isPlayer });
+      if (isPlayer && mesh?.userData?.glbPromise?.then) {
+        mesh.userData.glbPromise.then(() => {
+          if (!this._destroyed) this._syncCockpitVisibility();
+        }).catch(() => {});
+      }
       this.scene.add(mesh);
       syncCarMesh(mesh, vehicle.state, 0, isPlayer ? this.settings.video : undefined);
       this._setHeadlights(mesh, headlightsOn);
@@ -1731,6 +1740,7 @@ export class Game {
     this.messageT = 0;
     this._frameErrorShown = false;
     callFirst(this.cameraRig, ['setMode'], [this.cameraMode]);
+    this._syncCockpitVisibility();
     // Snap the camera behind the player for the countdown.
     const ps = this.playerState;
     if (ps) callFirst(this.cameraRig, ['update'], [1 / 60, ps, this.track]);
@@ -1743,6 +1753,10 @@ export class Game {
     this._hudPositions = this.entries.map((e) => ({
       x: 0, y: 0, z: 0, isPlayer: e.isPlayer, heading: 0, name: e.name,
     }));
+    this._radarCars = this.entries.map((e) => ({
+      x: 0, z: 0, heading: 0, isPlayer: e.isPlayer, speedKmh: 0,
+    }));
+    this._prevExhaustPop = this.entries.map(() => false);
     this._replayPool = this.entries.map(() => ({
       x: 0, y: 0, grade: 0, z: 0, heading: 0, vx: 0, vz: 0, speedKmh: 0, rpm: 0, gear: 0,
       steeringAngle: 0, slipAngleF: 0, slipAngleR: 0, wheelSpin: [0, 0, 0, 0],
@@ -1955,6 +1969,7 @@ export class Game {
     this._setStateElevation(p.vehicle.state, pose);
     this._refreshEntryCaches(); // in case reset ever swaps the state object
     syncCarMesh(p.mesh, p.vehicle.state, 0, this.settings.video);
+    this._syncCockpitVisibility();
     callFirst(this.director, ['onBackToPits', 'onPitStop', 'resetEntry'], [this.playerIndex]);
     this._hidePause();
     this._accumulator = 0;
@@ -2619,12 +2634,14 @@ export class Game {
       this.photoState = { ...this.photoState, keepPaused: this._photoEnteredFromPause };
       this.photoReturnState = this.state;
       this.photoActive = true;
+      this._syncCockpitVisibility();
       this._hidePause();
       // Photo UI drives game.camera directly; expose scene/renderer on game.
       this._mountOverlay('photo', photoUI, '_photoHandle');
       this._emit('photoMode', { on: true });
     } else {
       this.photoActive = false;
+      this._syncCockpitVisibility();
       this._clearPhotoActions();
       this._photoClosedAt = performance.now();
       this._hidePause();
@@ -2772,12 +2789,32 @@ export class Game {
   }
 
   _resultsData() {
-    const standings = this._standings();
+    const rawStandings = this._standings();
+    const d = this.director;
+    const standings = rawStandings.map((r) => {
+      if (!d || typeof d.lapInfo !== 'function') return r;
+      let li = null;
+      try { li = d.lapInfo(r.index); } catch { li = null; }
+      if (!li) return r;
+      return {
+        ...r,
+        bestSectorsMs: r.bestSectorsMs ?? li.bestSectorsMs,
+        theoreticalBestMs: r.theoreticalBestMs ?? li.theoreticalBestMs,
+        lapHistory: r.lapHistory ?? li.lapHistory,
+      };
+    });
     const me = standings.find((r) => r.isPlayer) || standings[this.playerIndex] || {};
+    let myInfo = null;
+    if (d && typeof d.lapInfo === 'function') {
+      try { myInfo = d.lapInfo(this.playerIndex); } catch { myInfo = null; }
+    }
     return {
       ...this._modeData(),
       standings, mode: this.config ? this.config.mode : 'race', config: this.config,
       playerPosition: me.position || null, bestLapMs: me.bestLapMs ?? this.bestLapTime ?? null,
+      bestSectorsMs: myInfo?.bestSectorsMs ?? me.bestSectorsMs ?? null,
+      theoreticalBestMs: myInfo?.theoreticalBestMs ?? me.theoreticalBestMs ?? null,
+      lapHistory: myInfo?.lapHistory ?? me.lapHistory ?? null,
     };
   }
 
@@ -2977,6 +3014,11 @@ export class Game {
           ? info.color : carDef.colors?.[0];
         const name = typeof info?.name === 'string' ? info.name.slice(0, 64) : (isPlayer ? 'You' : 'Car ' + (index + 1));
         const mesh = buildCarMesh(carDef, color, { quality, cockpit: isPlayer });
+        if (isPlayer && mesh?.userData?.glbPromise?.then) {
+          mesh.userData.glbPromise.then(() => {
+            if (!this._destroyed) this._syncCockpitVisibility();
+          }).catch(() => {});
+        }
         this.scene.add(mesh);
         syncCarMesh(mesh, state, 0, isPlayer ? this.settings.video : undefined);
         return { index, name, isPlayer, carDef, color, mesh, vehicle: { state } };
@@ -3057,6 +3099,7 @@ export class Game {
       this.toMenu();
     } else if (returnState === 'paused') {
       for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, 0, e.isPlayer ? this.settings.video : undefined);
+      this._syncCockpitVisibility();
       callFirst(this.cameraRig, ['reset'], [this.playerState]);
       this._accumulator = 0;
       this._pausedRendered = false;
@@ -3067,6 +3110,7 @@ export class Game {
       this._setState('results');
       this._resultsSynced = false;
       for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, 0, e.isPlayer ? this.settings.video : undefined);
+      this._syncCockpitVisibility();
       this.applyQuality();
       this._mountScreen('results', resultsUI, this._resultsData());
     }
@@ -3156,9 +3200,35 @@ export class Game {
   // ---------------------------------------------------------------- camera
 
   _syncCockpitVisibility() {
-    const showCockpit = this.cameraMode === 'cockpit';
+    const showCockpit = this.cameraMode === 'cockpit'
+      && !this.photoActive
+      && this.state !== 'results' && this.state !== 'menu'
+      && this.state !== 'select' && this.state !== 'settings';
     for (const e of this.entries) {
-      e.mesh?.userData?.setCockpitVisible?.(Boolean(e.isPlayer && showCockpit));
+      const mesh = e.mesh;
+      const ud = mesh?.userData;
+      const isPlayerCockpit = Boolean(e.isPlayer && showCockpit);
+      ud?.setCockpitVisible?.(isPlayerCockpit);
+      if (!mesh || !ud) continue;
+      const showExt = !isPlayerCockpit;
+      if (ud.glbRoot) ud.glbRoot.visible = showExt;
+      if (Array.isArray(ud.steerPivots)) {
+        for (const p of ud.steerPivots) {
+          if (p?.userData?.isGLBSteerPivot) p.visible = showExt;
+        }
+      }
+      if (Array.isArray(ud.glbWheels)) {
+        for (const w of ud.glbWheels) {
+          if (w?.userData?.isGLBSpinPivot) w.visible = showExt;
+        }
+      }
+      if (Array.isArray(mesh.children)) {
+        for (const c of mesh.children) {
+          if (c?.userData?.isGLBSteerPivot || c?.userData?.isGLBSpinPivot) {
+            c.visible = showExt;
+          }
+        }
+      }
     }
   }
 
@@ -3206,6 +3276,7 @@ export class Game {
     p.vehicle.reset(pose.x, pose.z, pose.heading, { y: pose.y, grade: pose.grade });
     this._setStateElevation(p.vehicle.state, pose);
     syncCarMesh(p.mesh, p.vehicle.state, 0, this.settings.video);
+    this._syncCockpitVisibility();
     this._setMessage('Back on track', 1.5);
     this._sfx('reset');
     this._emit('carReset', { pose });
@@ -3322,9 +3393,17 @@ export class Game {
     if (this.wet) {
       try {
         const weather = this.environment && this.environment.weather;
-        const wetness = weather === 'rain' ? 0.88 : weather === 'overcast' ? 0.25
-          : weather === 'fog' ? 0.14 : 0;
-        this.wet.update(this.camera, wetness);
+        const envWet = this.environment?.wetness;
+        const wetness = Number.isFinite(envWet) ? envWet
+          : (weather === 'rain' ? 0.65 : weather === 'overcast' ? 0.25
+            : weather === 'fog' ? 0.14 : 0);
+        const focusEntry = this.state === 'replay'
+          ? (this.entries[this._replayFocusIndex ?? this.playerIndex] || this.player)
+          : this.player;
+        const wetPlaneY = this.photoActive
+          ? undefined
+          : (focusEntry?.vehicle?.state?.y ?? this.playerState?.y ?? 0);
+        this.wet.update(this.camera, wetness, wetPlaneY);
       } catch (e) { this._disable('wet', e); this.wet = null; }
     }
     this._renderView(dt);
@@ -3356,7 +3435,17 @@ export class Game {
         const w = size?.x ?? this._sizeCache.w;
         const h = size?.y ?? this._sizeCache.h;
         this._syncPostSize(w, h, this.renderer.getPixelRatio?.() ?? 1);
-        this.post.render(this.scene, this.camera, { dt, environment: this.environment });
+        const focusEntry = this.state === 'replay'
+          ? (this.entries[this._replayFocusIndex ?? this.playerIndex] || this.player)
+          : this.player;
+        const activeSpeedKmh = this.photoActive
+          ? 0
+          : (focusEntry?.vehicle?.state?.speedKmh ?? this.playerState?.speedKmh ?? 0);
+        this.post.render(this.scene, this.camera, {
+          dt,
+          environment: this.environment,
+          speedKmh: activeSpeedKmh,
+        });
       } catch (e) {
         this._disable('postfx', e);
         this.renderer.setRenderTarget(null);
@@ -3401,6 +3490,7 @@ export class Game {
     if (!this._resultsSynced) {
       this._resultsSynced = true;
       for (const e of this.entries) syncCarMesh(e.mesh, e.vehicle.state, dt, e.isPlayer ? this.settings.video : undefined);
+      this._syncCockpitVisibility();
     }
   }
 
@@ -3560,6 +3650,43 @@ export class Game {
     // grip/progress 8 ms stale is imperceptible and halves the lookups.
     const sampleSurface = firstStep || (this._stepCount & 1) === 0;
 
+    // Slipstream draft: compute 0..1 factor when 2.5..26 m directly behind
+    // another car (|lateral| <= 2.3 m) at speed > 80 km/h (zero alloc).
+    const entryCount = this.entries.length;
+    for (let i = 0; i < entryCount; i++) {
+      const e = this.entries[i];
+      let draft = 0;
+      if (!inCountdown && entryCount > 1) {
+        const si = e.vehicle.state;
+        const spd = si.speedKmh;
+        if (Number.isFinite(spd) && spd > 80 && Number.isFinite(si.x) && Number.isFinite(si.z) && Number.isFinite(si.heading)) {
+          const fx = Math.sin(si.heading);
+          const fz = -Math.cos(si.heading);
+          const rx = Math.cos(si.heading);
+          const rz = Math.sin(si.heading);
+          for (let j = 0; j < entryCount; j++) {
+            if (j === i) continue;
+            const sj = this.entries[j].vehicle.state;
+            if (!Number.isFinite(sj.x) || !Number.isFinite(sj.z) || !Number.isFinite(sj.heading)) continue;
+            const cosDiff = fx * Math.sin(sj.heading) - fz * Math.cos(sj.heading);
+            if (cosDiff < 0.5) continue;
+            const dx = sj.x - si.x;
+            const dz = sj.z - si.z;
+            const along = dx * fx + dz * fz;
+            if (along < 2.5 || along > 26) continue;
+            const absLat = Math.abs(dx * rx + dz * rz);
+            if (absLat > 2.3) continue;
+            const distF = (26 - along) / 23.5;
+            const latNorm = absLat / 2.3;
+            const latF = 1 - latNorm * latNorm;
+            const f = distF * latF;
+            if (f > draft) draft = f;
+          }
+        }
+      }
+      e.vehicle.setDraft?.(draft > 1 ? 1 : draft < 0 ? 0 : draft);
+    }
+
     for (const e of this.entries) {
       const s = e.vehicle.state;
       const surface = this._surfaces[e.index];
@@ -3650,6 +3777,7 @@ export class Game {
           syncCarMesh(e.mesh, e.vehicle.state, 0, e.isPlayer ? this.settings.video : undefined);
         }
         this._refreshEntryCaches();
+        this._syncCockpitVisibility();
         this.director.nextRound();
         this.countdownT = this.director.countdownRemainingSec;
         this._setState('countdown');
@@ -3790,7 +3918,7 @@ export class Game {
       callFirst(a.engine, ['update'], [ps.rpm || 900, this._playerInput.throttle || 0, Math.abs(ps.gLong || 0)]);
     }
     if (a.sfx) {
-      callFirst(a.sfx, ['update'], [ps, this._surfaces[this.playerIndex], dt]);
+      callFirst(a.sfx, ['update'], [ps, this._surfaces[this.playerIndex], dt, this.player?.carDef]);
     }
     if (a.ambient && !this._disabled.has('ambient')) {
       try { a.ambient.update(ps, this.config ? this.config.weather : 'clear'); }
@@ -3803,16 +3931,27 @@ export class Game {
     // (director getters), and _updateHud throttles how often we ask.
     if (!this._hudDataCache) this._hudDataCache = {};
     const d = this._hudDataCache;
-    for (let i = 0; i < this.entries.length; i++) {
+    const n = this.entries.length;
+    const radar = this._radarCars || (this._radarCars = []);
+    this._hudPositions.length = n;
+    radar.length = n;
+    for (let i = 0; i < n; i++) {
       const e = this.entries[i];
+      const st = e.vehicle.state;
       const pos = this._hudPositions[i]
         || (this._hudPositions[i] = { x: 0, z: 0, isPlayer: e.isPlayer, heading: 0, name: e.name });
-      pos.x = e.vehicle.state.x;
-      pos.y = e.vehicle.state.y || 0;
-      pos.z = e.vehicle.state.z;
-      pos.heading = e.vehicle.state.heading;
+      pos.x = st.x;
+      pos.y = st.y || 0;
+      pos.z = st.z;
+      pos.heading = st.heading;
       pos.isPlayer = e.isPlayer;
       pos.name = e.name;
+      const rc = radar[i] || (radar[i] = { x: 0, z: 0, heading: 0, isPlayer: e.isPlayer, speedKmh: 0 });
+      rc.x = st.x;
+      rc.z = st.z;
+      rc.heading = st.heading;
+      rc.isPlayer = e.isPlayer;
+      rc.speedKmh = Number.isFinite(st.speedKmh) ? st.speedKmh : 0;
     }
     d.state = this.playerState || {};
     d.settings = this.settings;
@@ -3826,6 +3965,7 @@ export class Game {
     d.standings = this._standings();
     d.playerIndex = this.playerIndex;
     d.positions = this._hudPositions;
+    d.cars = radar;
     d.countdown = this.state === 'countdown' && ['race', 'drag'].includes(this.config?.mode)
       ? Math.max(0, Math.ceil(this.countdownT)) : 0;
     d.startLights = this.director ? this.director.startLights : null;
@@ -3914,6 +4054,7 @@ export class Game {
       this.entries.forEach((e, i) => {
         if (states[i]) syncCarMesh(e.mesh, states[i], replayDt, e.isPlayer ? this.settings.video : undefined);
       });
+      this._syncCockpitVisibility();
       const ps = states[focusIndex];
       if (ps) {
         callFirst(this.cameraRig, ['update'], [dt, ps, this.track]);

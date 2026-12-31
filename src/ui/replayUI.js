@@ -103,8 +103,10 @@ const CSS = `
 .wac-replay-label{font-size:10px;font-weight:700;letter-spacing:.18em;
   text-transform:uppercase;color:rgba(242,243,245,.55);margin-right:7px;
   white-space:nowrap}
-.wac-replay-mode{font-size:12px;font-weight:700;letter-spacing:.1em;
-  text-transform:uppercase;color:#fff;white-space:nowrap;min-width:60px}
+.wac-replay-cam-btn{min-width:118px;justify-content:space-between;gap:6px;padding:7px 10px}
+.wac-replay-cam-tag{font-size:10px;font-weight:700;letter-spacing:.14em;color:rgba(242,243,245,.62)}
+.wac-replay-mode{font-size:11.5px;font-weight:750;letter-spacing:.06em;
+  text-transform:none;color:#fff;white-space:nowrap}
 .wac-replay-focusname{font-size:12px;font-weight:700;letter-spacing:.06em;
   text-transform:uppercase;color:#fff;white-space:nowrap;max-width:170px;
   overflow:hidden;text-overflow:ellipsis}
@@ -115,6 +117,16 @@ const CSS = `
 .wac-replay-time .wac-replay-total{color:rgba(242,243,245,.55);font-weight:600}
 .wac-replay-slider{position:relative;flex:1 1 auto;min-width:80px;display:flex;
   align-items:center}
+.wac-replay-tooltip{position:absolute;bottom:calc(100% + 7px);left:0;
+  transform:translateX(-50%);padding:3px 7px;border-radius:5px;
+  background:rgba(12,13,17,.94);border:1px solid rgba(255,255,255,.24);
+  color:#fff;font-size:11px;font-weight:700;letter-spacing:.04em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;
+  z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.55)}
+.wac-replay-tooltip[hidden]{display:none}
+.wac-replay-tooltip::after{content:"";position:absolute;left:50%;top:100%;
+  transform:translateX(-50%);border:4px solid transparent;
+  border-top-color:rgba(12,13,17,.94)}
 .wac-replay-ticks{position:absolute;left:7px;right:7px;top:50%;height:13px;
   transform:translateY(-50%);pointer-events:none;z-index:1}
 .wac-replay-tick{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;
@@ -161,7 +173,9 @@ const CSS = `
   .wac-replay-lap{padding:6px 7px;font-size:10px}
   .wac-replay-rew{padding:6px 8px}
   .wac-replay-label{display:none}
-  .wac-replay-mode{min-width:0;font-size:11px}
+  .wac-replay-cam-btn{min-width:0;padding:6px 8px}
+  .wac-replay-cam-tag{display:none}
+  .wac-replay-mode{font-size:11px}
   .wac-replay-focusname{max-width:90px;font-size:11px}
   .wac-replay-savegroup{margin-left:0}
   .wac-replay-status{order:30;flex:1 1 100%;max-width:none}
@@ -191,9 +205,34 @@ function fmtTime(t) {
     : `${min}:${ss}.${frac}`;
 }
 
+const CAM_LABELS = {
+  chase: 'Chase',
+  tv: 'TV',
+  cockpit: 'Cockpit',
+  orbit: 'Orbit',
+  hood: 'Hood',
+  bumper: 'Bumper',
+  chaseFar: 'Chase Far',
+};
+
+function fmtTooltipTime(t) {
+  if (!Number.isFinite(t) || t < 0) t = 0;
+  const tenths = Math.floor(t * 10 + 1e-6);
+  const s = Math.floor(tenths / 10);
+  const frac = tenths % 10;
+  const sec = s % 60;
+  const min = Math.floor(s / 60) % 60;
+  const hr = Math.floor(s / 3600);
+  const mm = String(min).padStart(2, '0');
+  const ss = String(sec).padStart(2, '0');
+  return hr > 0 ? `${hr}:${mm}:${ss}.${frac}` : `${mm}:${ss}.${frac}`;
+}
+
 function prettyMode(mode) {
   if (mode == null || mode === '') return '—';
-  return String(mode)
+  const key = String(mode);
+  if (CAM_LABELS[key]) return CAM_LABELS[key];
+  return key
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')
     .trim();
@@ -306,7 +345,8 @@ export function mount(rootEl, game) {
       <div class="wac-replay-timeline">
         <span class="wac-replay-time"><span data-el="cur">0:00.0</span>
           <span class="wac-replay-total">/ <span data-el="total">0:00.0</span></span></span>
-        <div class="wac-replay-slider">
+        <div class="wac-replay-slider" data-el="slider">
+          <div class="wac-replay-tooltip" data-el="tooltip" hidden aria-hidden="true"></div>
           <div class="wac-replay-ticks" data-el="ticks" aria-hidden="true"></div>
           <input type="range" class="wac-replay-range" data-el="range"
             min="0" max="1000" step="1" value="0" aria-label="Replay timeline">
@@ -327,10 +367,11 @@ export function mount(rootEl, game) {
         data-act="rewind" aria-pressed="false" aria-label="Rewind playback"
         title="Rewind playback">Rew</button>
       <div class="wac-replay-group">
-        <span class="wac-replay-label">Camera</span>
-        <button type="button" class="wac-replay-btn" data-act="camera"
-          aria-label="Cycle camera" title="Cycle camera (C)">Cam</button>
-        <span class="wac-replay-mode" data-el="mode">—</span>
+        <button type="button" class="wac-replay-btn wac-replay-cam-btn" data-act="camera"
+          aria-label="Camera mode" title="Cycle camera mode: Chase / TV / Cockpit / Orbit (C)">
+          <span class="wac-replay-cam-tag">Cam</span>
+          <span class="wac-replay-mode" data-el="mode">—</span>
+        </button>
       </div>
       <div class="wac-replay-group" data-el="focusGroup" hidden>
         <span class="wac-replay-label">Focus</span>
@@ -353,6 +394,8 @@ export function mount(rootEl, game) {
 
   const $ = (sel) => bar.querySelector(sel);
   const playBtn = $('[data-act="play"]');
+  const sliderEl = $('[data-el="slider"]');
+  const tooltipEl = $('[data-el="tooltip"]');
   const range = $('[data-el="range"]');
   const ticksEl = $('[data-el="ticks"]');
   const curEl = $('[data-el="cur"]');
@@ -402,6 +445,8 @@ export function mount(rootEl, game) {
   };
   let alive = true;
   let statusTimer = 0;
+  let localOrbitActive = false;
+  let orbitBaseMode = null;
   const pendingUrls = [];
 
   const player = () => game.replayPlayer || null;
@@ -596,11 +641,17 @@ export function mount(rootEl, game) {
     if (shown.mode !== mode) {
       shown.mode = mode;
       modeEl.textContent = mode;
+      cameraBtn.setAttribute(
+        'aria-label',
+        mode === '—' ? 'Cycle camera mode' : `Camera mode: ${mode} (click to cycle)`,
+      );
     }
     cameraBtn.disabled = !(
       typeof game.cycleCamera === 'function' ||
+      typeof game.setCamera === 'function' ||
       (game.cameraRig && (typeof game.cameraRig.cycleMode === 'function' ||
         typeof game.cameraRig.setMode === 'function')));
+    if (!state.hasPlayer || !(state.duration > 0)) tooltipEl.hidden = true;
 
     const carCount = p && Number.isFinite(p.carCount) ? p.carCount : 0;
     const focusVisible = typeof game.focusCar === 'function' ||
@@ -740,22 +791,56 @@ export function mount(rootEl, game) {
     }
   }
 
-  const CAM_MODES = ['chase', 'cockpit', 'hood', 'bumper', 'chaseFar', 'tv'];
+  const CAM_MODES = ['chase', 'tv', 'cockpit', 'orbit'];
   function cycleCamera() {
     const rig = game.cameraRig;
+    const cur = state.cameraMode || game.cameraMode
+      || (rig && (rig.mode != null ? rig.mode : rig.currentMode)) || 'chase';
+    const next = CAM_MODES[(CAM_MODES.indexOf(cur) + 1) % CAM_MODES.length];
     let result;
-    if (typeof game.cycleCamera === 'function') {
+    if (typeof game.setCamera === 'function') {
+      if (localOrbitActive && next !== 'orbit') {
+        localOrbitActive = false;
+        orbitBaseMode = null;
+      }
+      result = call(game.setCamera, game, next);
+      if (result === next || game.cameraMode === next) {
+        state.cameraMode = next;
+      } else if (next === 'orbit' && rig && typeof rig.setMode === 'function') {
+        // Core Game.setCamera ignores 'orbit'; ensure cockpit interior isn't
+        // left active underneath the orbit camera, then drive the rig directly.
+        if (game.cameraMode === 'cockpit') call(game.setCamera, game, 'chase');
+        orbitBaseMode = game.cameraMode || null;
+        localOrbitActive = true;
+        call(rig.setMode, rig, 'orbit');
+        state.cameraMode = 'orbit';
+      } else if (typeof game.cycleCamera === 'function') {
+        result = call(game.cycleCamera, game);
+        if (typeof result === 'string' && result) state.cameraMode = result;
+      } else if (typeof result === 'string' && result) {
+        state.cameraMode = result;
+      }
+    } else if (typeof game.cycleCamera === 'function') {
+      localOrbitActive = false;
+      orbitBaseMode = null;
       result = call(game.cycleCamera, game);
-    } else if (rig && typeof rig.cycleMode === 'function') {
-      result = call(rig.cycleMode, rig);
+      if (typeof result === 'string' && result) state.cameraMode = result;
+      else if (game.cameraMode != null) state.cameraMode = game.cameraMode;
+      else if (rig && rig.mode != null) state.cameraMode = rig.mode;
+      else if (rig && rig.currentMode != null) state.cameraMode = rig.currentMode;
     } else if (rig && typeof rig.setMode === 'function') {
-      const i = CAM_MODES.indexOf(rig.mode);
-      result = call(rig.setMode, rig, CAM_MODES[(i + 1) % CAM_MODES.length]);
+      localOrbitActive = false;
+      orbitBaseMode = null;
+      result = call(rig.setMode, rig, next);
+      state.cameraMode = typeof result === 'string' && result ? result : (rig.mode ?? next);
+    } else if (rig && typeof rig.cycleMode === 'function') {
+      localOrbitActive = false;
+      orbitBaseMode = null;
+      result = call(rig.cycleMode, rig);
+      if (typeof result === 'string' && result) state.cameraMode = result;
+      else if (rig.mode != null) state.cameraMode = rig.mode;
+      else if (rig.currentMode != null) state.cameraMode = rig.currentMode;
     } else return;
-    if (typeof result === 'string' && result) state.cameraMode = result;
-    else if (game.cameraMode != null) state.cameraMode = game.cameraMode;
-    else if (rig && rig.mode != null) state.cameraMode = rig.mode;
-    else if (rig && rig.currentMode != null) state.cameraMode = rig.currentMode;
     render();
   }
 
@@ -944,6 +1029,41 @@ export function mount(rootEl, game) {
     b.addEventListener('click', () => setSpeed(Number(b.dataset.speed)));
   }
 
+  // Scrubber hover timestamp tooltip (positioned absolutely, zero layout shift).
+  function updateTooltip(e) {
+    if (!alive || !state.hasPlayer || !(state.duration > 0)) {
+      tooltipEl.hidden = true;
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    if (!(rect.width > 0)) { tooltipEl.hidden = true; return; }
+    const inset = Math.min(7, rect.width * 0.05);
+    const trackW = Math.max(1, rect.width - inset * 2);
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left - inset) / trackW));
+    const hoverT = frac * state.duration;
+    const markers = lapMarkers();
+    let label = fmtTooltipTime(hoverT);
+    if (markers.length) {
+      let lap = 1;
+      for (const mt of markers) {
+        if (hoverT >= mt) lap++;
+        else break;
+      }
+      label = `${label} · Lap ${lap}`;
+    }
+    tooltipEl.textContent = label;
+    tooltipEl.hidden = false;
+    const rawX = inset + frac * trackW;
+    const halfW = tooltipEl.offsetWidth > 0 ? tooltipEl.offsetWidth / 2 : 24;
+    const clampedX = Math.min(Math.max(halfW, rawX), Math.max(halfW, rect.width - halfW));
+    tooltipEl.style.left = `${clampedX.toFixed(1)}px`;
+  }
+  function hideTooltip() { tooltipEl.hidden = true; }
+  sliderEl.addEventListener('pointerenter', updateTooltip);
+  sliderEl.addEventListener('pointermove', updateTooltip);
+  sliderEl.addEventListener('pointerleave', hideTooltip);
+  sliderEl.addEventListener('pointercancel', hideTooltip);
+
   // Scrubbing: seek live while dragging; update() must not fight the thumb.
   range.addEventListener('pointerdown', () => {
     if (state.scrubbing) return;
@@ -1104,11 +1224,21 @@ export function mount(rootEl, game) {
       }
 
       const rig = game.cameraRig;
-      const cameraMode = pick(
-        'cameraMode',
-        game.cameraMode != null ? game.cameraMode
-          : rig ? (rig.mode != null ? rig.mode : rig.currentMode) : undefined,
-      );
+      if (localOrbitActive) {
+        const gm = game.cameraMode;
+        const rm = rig && (rig.mode != null ? rig.mode : rig.currentMode);
+        if ((gm != null && gm !== orbitBaseMode) || (rm != null && rm !== 'orbit')) {
+          localOrbitActive = false;
+          orbitBaseMode = null;
+        }
+      }
+      const cameraMode = localOrbitActive
+        ? 'orbit'
+        : pick(
+          'cameraMode',
+          game.cameraMode != null ? game.cameraMode
+            : rig ? (rig.mode != null ? rig.mode : rig.currentMode) : undefined,
+        );
       if (cameraMode !== undefined) state.cameraMode = cameraMode;
 
       if (data.focusName !== undefined) state.focusName = data.focusName;
@@ -1124,6 +1254,14 @@ export function mount(rootEl, game) {
         try { URL.revokeObjectURL(href); } catch (err) { /* ignore */ }
       }
       window.removeEventListener('keydown', onKeyDown, true);
+      if (localOrbitActive) {
+        const rig = game.cameraRig;
+        if (rig && typeof rig.setMode === 'function') {
+          call(rig.setMode, rig, orbitBaseMode || 'chase');
+        }
+        localOrbitActive = false;
+        orbitBaseMode = null;
+      }
       if (origPlayerIndex != null && typeof game.focusCar !== 'function' &&
           game.playerIndex !== origPlayerIndex) {
         try { game.playerIndex = origPlayerIndex; } catch (err) { /* read-only */ }

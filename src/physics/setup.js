@@ -45,7 +45,178 @@ const snap = (v, step) => {
 };
 
 export const SETUP_CLASSES = Object.freeze(['road', 'gt4', 'gt3', 'formula', 'classic', 'drift']);
-export const SETUP_PRESETS = Object.freeze(['default', 'safe', 'aggressive', 'wet']);
+const LEGACY_PRESET_IDS = Object.freeze(['safe', 'aggressive', 'wet']);
+const PRESET_IDS = Object.freeze(['default', 'lowDrag', 'highDownforce', 'qualifying', 'drift']);
+const ALL_PRESET_IDS = Object.freeze([...PRESET_IDS, ...LEGACY_PRESET_IDS]);
+const DEFAULT_FUEL_PER_LAP = Object.freeze({
+  road: 1.6, gt4: 2.6, gt3: 2.9, formula: 2.4, classic: 2.5, drift: 2.2,
+});
+const DEFAULT_TOP_SPEED_KMH = Object.freeze({
+  road: 240, gt4: 265, gt3: 275, formula: 330, classic: 295, drift: 245,
+});
+
+function softestDryCompound(cls) {
+  const spec = CLASS_SPECS[cls];
+  let best = spec.defaults.compound;
+  let bestMu = -Infinity;
+  for (const id of spec.compounds) {
+    if (id === 'wet') continue;
+    const mu = COMPOUNDS[id]?.mu ?? 0;
+    if (mu > bestMu) { bestMu = mu; best = id; }
+  }
+  return best;
+}
+
+function fuelPerLapFor(cls, carDef = null) {
+  const custom = fin(carDef?.fuelPerLap, 0);
+  if (custom > 0) return custom;
+  return DEFAULT_FUEL_PER_LAP[cls] ?? 2.5;
+}
+
+function schemaMapFor(cls) {
+  return Object.fromEntries(schemaFor(cls).map((f) => [f.key, f]));
+}
+
+function makePresetBase(carDef = null, baseSetup = null) {
+  const cls = normaliseClass(carDef?.class ?? baseSetup?.class);
+  const base = defaultSetup(cls, 'default', carDef);
+  if (!Number.isFinite(carDef?.finalDrive) && Number.isFinite(baseSetup?.finalDrive)) {
+    base.finalDrive = baseSetup.finalDrive;
+  }
+  return { cls, spec: CLASS_SPECS[cls], schema: schemaMapFor(cls), base: clampSetup(base, cls) };
+}
+
+const lerpVal = (a, b, t) => a + (b - a) * t;
+
+export const SETUP_PRESETS = Object.freeze([
+  Object.freeze({
+    id: 'default',
+    label: 'Baseline',
+    desc: 'Balanced class baseline tuned for predictable pace across most circuits.',
+    apply(carDef = null, baseSetup = null) {
+      const { cls, base } = makePresetBase(carDef, baseSetup);
+      return clampSetup({ ...base, preset: 'default' }, cls);
+    },
+  }),
+  Object.freeze({
+    id: 'lowDrag',
+    label: 'Low Drag',
+    desc: 'Monza / Fuji spec: lower rear wing, taller top gearing, softer rake and trimmed drag.',
+    apply(carDef = null, baseSetup = null) {
+      const { cls, schema, base } = makePresetBase(carDef, baseSetup);
+      const out = { ...base, preset: 'lowDrag' };
+      out.frontWing = Math.round(lerpVal(schema.frontWing.min, base.frontWing, 0.35));
+      out.rearWing = Math.round(lerpVal(schema.rearWing.min, base.rearWing, 0.25));
+      out.finalDrive = base.finalDrive * 0.92;
+      out.brakeDuctF = Math.max(schema.brakeDuctF.min, base.brakeDuctF - 1);
+      out.brakeDuctR = Math.max(schema.brakeDuctR.min, base.brakeDuctR - 1);
+      // Softer rake without dipping negative (front stays neutral/slightly up, rear drops).
+      const frontTarget = clamp(base.rideHeightF + 2, schema.rideHeightF.min, schema.rideHeightF.max);
+      const rearMinPositive = Math.min(schema.rideHeightR.max, frontTarget + 2);
+      const softRakeMm = Math.min(4, Math.max(2, (base.rideHeightR - base.rideHeightF) * 0.3));
+      out.rideHeightF = frontTarget;
+      out.rideHeightR = Math.max(rearMinPositive, frontTarget + softRakeMm);
+      out.springF = base.springF * 0.95;
+      out.springR = base.springR * 0.95;
+      out.toeF = base.toeF * 0.5;
+      out.toeR = base.toeR * 0.7;
+      return clampSetup(out, cls);
+    },
+  }),
+  Object.freeze({
+    id: 'highDownforce',
+    label: 'High Downforce',
+    desc: 'Spa / Bathurst / Tsukuba spec: higher wings, tighter gearing, stiffer ARBs and firmer platform.',
+    apply(carDef = null, baseSetup = null) {
+      const { cls, schema, base } = makePresetBase(carDef, baseSetup);
+      const out = { ...base, preset: 'highDownforce' };
+      out.frontWing = Math.round(lerpVal(base.frontWing, schema.frontWing.max, 0.25));
+      out.rearWing = Math.round(lerpVal(base.rearWing, schema.rearWing.max, 0.9));
+      out.finalDrive = base.finalDrive * 1.08;
+      out.arbF = Math.max(base.arbF + 1, Math.round(schema.arbF.max * 0.75));
+      out.arbR = Math.max(base.arbR + 2, Math.round(schema.arbR.max * 0.7));
+      out.springF = base.springF * 1.12;
+      out.springR = base.springR * 1.12;
+      out.rideHeightF = base.rideHeightF - 4;
+      out.rideHeightR = Math.max(base.rideHeightR + 2, base.rideHeightF + 6);
+      out.brakeDuctF = base.brakeDuctF + 1;
+      out.brakeDuctR = base.brakeDuctR + 1;
+      out.bumpF = base.bumpF + 1;
+      out.bumpR = base.bumpR + 1;
+      out.reboundF = base.reboundF + 1;
+      out.reboundR = base.reboundR + 1;
+      return clampSetup(out, cls);
+    },
+  }),
+  Object.freeze({
+    id: 'qualifying',
+    label: 'Qualifying',
+    desc: 'One-lap attack: softest compound, low fuel load, crisp camber and sharper front bite.',
+    apply(carDef = null, baseSetup = null) {
+      const { cls, spec, base } = makePresetBase(carDef, baseSetup);
+      const out = { ...base, preset: 'qualifying' };
+      const softId = softestDryCompound(cls);
+      const comp = COMPOUNDS[softId];
+      const idealCold = comp ? snap(comp.pIdealHot - comp.hotRisePsi, 0.1) : base.pressureFL;
+      out.compound = softId;
+      out.pressureFL = idealCold;
+      out.pressureFR = idealCold;
+      out.pressureRL = idealCold;
+      out.pressureRR = idealCold;
+      out.fuelL = clamp(Math.round(fuelPerLapFor(cls, carDef) * 3.5), 4, spec.tankL);
+      out.camberF = base.camberF - 0.5;
+      out.camberR = base.camberR - 0.3;
+      out.toeF = base.toeF - 0.04;
+      out.toeR = base.toeR - 0.02;
+      out.caster = base.caster + 1.0;
+      out.arbR = base.arbR + 1;
+      out.rideHeightF = base.rideHeightF - 4;
+      out.rideHeightR = base.rideHeightR - 5;
+      out.brakeBias = base.brakeBias - 1.0;
+      out.brakePads = 1;
+      out.brakeDuctF = base.brakeDuctF - 1;
+      out.brakeDuctR = base.brakeDuctR - 1;
+      out.ecuMap = 1;
+      out.tc = Math.max(0, base.tc - 2);
+      out.tc2 = Math.max(0, base.tc2 - 1);
+      out.abs = Math.max(0, base.abs - 1);
+      out.bumpF = base.bumpF + 1;
+      out.bumpR = base.bumpR + 1;
+      out.reboundF = base.reboundF + 1;
+      out.reboundR = base.reboundR + 1;
+      return clampSetup(out, cls);
+    },
+  }),
+  Object.freeze({
+    id: 'drift',
+    label: 'Drift',
+    desc: 'Sideways balance: stiffer rear ARB/springs, higher rear pressure, locked diff and quicker front lock feel.',
+    apply(carDef = null, baseSetup = null) {
+      const { cls, schema, base } = makePresetBase(carDef, baseSetup);
+      const out = { ...base, preset: 'drift' };
+      out.pressureRL = Math.min(schema.pressureRL.max, base.pressureRL + 7);
+      out.pressureRR = Math.min(schema.pressureRR.max, base.pressureRR + 7);
+      out.springF = base.springF * 0.92;
+      out.springR = Math.max(base.springR * 1.35, out.springF * 1.2);
+      out.arbF = Math.max(schema.arbF.min, base.arbF - 2);
+      out.arbR = Math.max(base.arbR + 3, Math.round(schema.arbR.max * 0.85));
+      out.diffPower = cls === 'drift' ? 100 : 95;
+      out.diffCoast = Math.max(base.diffCoast, 80);
+      out.diffPreload = Math.max(base.diffPreload, 200);
+      out.steerRatio = base.steerRatio - 2;
+      out.camberF = base.camberF - 0.7;
+      out.camberR = base.camberR + 0.6;
+      out.toeF = base.toeF - 0.1;
+      out.toeR = Math.min(base.toeR, -0.04);
+      out.caster = base.caster + 2.5;
+      out.rearWing = Math.round(lerpVal(schema.rearWing.min, base.rearWing, 0.25));
+      out.brakeBias = base.brakeBias - 2;
+      out.tc = 0;
+      out.tc2 = 0;
+      return clampSetup(out, cls);
+    },
+  }),
+]);
 
 // ACC tab order + GEARS (AC1). `id` is the field.tab value.
 export const SETUP_TABS = Object.freeze([
@@ -374,7 +545,11 @@ export function tankLitres(carClass) { return specFor(carClass).tankL; }
 export function defaultSetup(carClass, preset = 'default', carDef = null) {
   const cls = normaliseClass(carClass ?? carDef?.class);
   const spec = CLASS_SPECS[cls];
-  const p = SETUP_PRESETS.includes(preset) ? preset : 'default';
+  const presetObj = SETUP_PRESETS.find((item) => item.id === preset);
+  if (presetObj && preset !== 'default') {
+    return presetObj.apply(carDef || { class: cls }, { class: cls });
+  }
+  const p = ALL_PRESET_IDS.includes(preset) ? preset : 'default';
   const out = { class: cls, preset: p, ...spec.defaults };
   if (p !== 'default') {
     for (const [k, d] of Object.entries(PRESET_DELTAS[p] || {})) {
@@ -385,6 +560,72 @@ export function defaultSetup(carClass, preset = 'default', carDef = null) {
   }
   if (carDef && Number.isFinite(carDef.finalDrive)) out.finalDrive = carDef.finalDrive;
   return clampSetup(out, cls);
+}
+
+/**
+ * Apply one of the motorsport presets (or a legacy preset id) and return a
+ * fresh clamped setup object without mutating carDef or currentSetup.
+ */
+export function applySetupPreset(presetId, carDef = null, currentSetup = null) {
+  const cls = normaliseClass(carDef?.class ?? currentSetup?.class);
+  const id = String(presetId || 'default');
+  const preset = SETUP_PRESETS.find((item) => item.id === id)
+    || SETUP_PRESETS.find((item) => item.id.toLowerCase() === id.toLowerCase());
+  if (preset) {
+    return clampSetup(preset.apply(carDef, currentSetup), cls);
+  }
+  if (LEGACY_PRESET_IDS.includes(id.toLowerCase())) {
+    return defaultSetup(cls, id.toLowerCase(), carDef);
+  }
+  return SETUP_PRESETS[0].apply(carDef, currentSetup);
+}
+
+function extractGearRatios(carDef = null, setup = null) {
+  let raw = null;
+  if (Array.isArray(setup?.gearRatios) && setup.gearRatios.length) {
+    raw = setup.gearRatios;
+  } else if (Array.isArray(setup?.gears) && setup.gears.length) {
+    raw = setup.gears;
+  } else if (setup?.gears && typeof setup.gears === 'object') {
+    raw = Object.keys(setup.gears)
+      .filter((k) => /^gear\d+$/.test(k))
+      .sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))
+      .map((k) => setup.gears[k]);
+  } else if (Array.isArray(carDef?.gears) && carDef.gears.length) {
+    raw = carDef.gears;
+  }
+  const clean = (raw || [])
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v > 0)
+    .map((v) => Number(clamp(v, 0.3, 6.0).toFixed(3)));
+  return clean.length ? clean : [3.1, 2.2, 1.72, 1.38, 1.12, 0.92];
+}
+
+/**
+ * Pure summary metrics for garage UI display. All returned numbers are finite
+ * and safely clamped with zero NaN even when carDef or setup is partial/null.
+ */
+export function estimateSetupSummary(carDef = null, setup = null) {
+  const safeCar = (carDef && typeof carDef === 'object') ? carDef : {};
+  const cls = normaliseClass(setup?.class ?? safeCar.class);
+  const s = clampSetup(setup, cls);
+  const params = applyToVehicle(s, safeCar);
+  const gearRatios = extractGearRatios(safeCar, setup);
+  const topGear = gearRatios[gearRatios.length - 1];
+  const wheelR = clamp(fin(safeCar.wheelRadiusM ?? safeCar.wheelRadius, 0.34), 0.2, 0.6);
+  const gearedTop = fin(safeCar.redlineRpm, 0) > 0 && topGear > 0 && s.finalDrive > 0
+    ? (safeCar.redlineRpm / 60) * 2 * Math.PI * wheelR / (topGear * s.finalDrive) * 3.6
+    : NaN;
+  const baseTop = fin(safeCar.topSpeedKmh, NaN) > 0
+    ? safeCar.topSpeedKmh
+    : (Number.isFinite(gearedTop) && gearedTop > 0 ? gearedTop : (DEFAULT_TOP_SPEED_KMH[cls] ?? 260));
+  const scaledTop = fin(baseTop * fin(params.topSpeedMult, 1), DEFAULT_TOP_SPEED_KMH[cls] ?? 260);
+  const estTopSpeedKmh = Math.round(clamp(scaledTop, 120, 380));
+  const aeroBalancePct = Number(clamp(fin(params.aeroBalanceFront, 0.45) * 100, 15, 75).toFixed(1));
+  const perLap = Math.max(0.2, fuelPerLapFor(cls, safeCar) * clamp(fin(params.fuelUseMult, 1), 0.5, 1.5));
+  const fuelLaps = Number(clamp(fin(s.fuelL, 0) / perLap, 0, 200).toFixed(1));
+  const compoundLabel = COMPOUNDS[s.compound]?.label || COMPOUNDS[CLASS_SPECS[cls].defaults.compound].label;
+  return { estTopSpeedKmh, aeroBalancePct, fuelLaps, compoundLabel, gearRatios };
 }
 
 /**
@@ -446,7 +687,7 @@ export function clampSetup(setup, carClass) {
   const spec = CLASS_SPECS[cls];
   const out = {
     class: cls,
-    preset: SETUP_PRESETS.includes(src.preset) ? src.preset : 'default',
+    preset: ALL_PRESET_IDS.includes(src.preset) ? src.preset : 'default',
   };
   for (const f of schemaFor(cls)) {
     if (f.type === 'enum') {

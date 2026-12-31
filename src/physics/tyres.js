@@ -379,8 +379,8 @@ const TEMP_GRIP_KNOTS = Object.freeze([
   [75, 0.985],
   [82, 1.0],
   [105, 1.0],
-  [115, 0.96],
-  [125, 0.9],
+  [115, 0.97],
+  [125, 0.91],
   [140, 0.82],
   [170, 0.7],
   [220, 0.6],
@@ -388,6 +388,19 @@ const TEMP_GRIP_KNOTS = Object.freeze([
 
 /** Ambient temperature (degC) assumed for cooling / bad inputs. */
 export const AMBIENT_TEMP_C = 25;
+
+/**
+ * Extra cooling multiplier on wet surfaces (spray / evaporative heat loss).
+ * Returns 1.0 at or below 0.1 wetness, rising smoothly to 1.6 at full
+ * wetness and high speed (40+ m/s).
+ */
+export function wetThermalCoolingFactor(wetness = 0, speedMs = 0) {
+  const wet = clamp(wetness, 0, 1);
+  if (wet <= 0.1) return 1;
+  const speed = clamp(Math.abs(finiteOr(speedMs, 0)), 0, 120);
+  const wetExcess = (wet - 0.1) / 0.9;
+  return 1 + wetExcess * (0.25 + 0.35 * clamp(speed / 40, 0, 1));
+}
 
 /**
  * Grip multiplier from tyre temperature.
@@ -499,10 +512,12 @@ export class TyreState {
    *   (sign ignored; wheelspin and lock-ups both heat/wear the tyre).
    * @param {number} speedMs ground speed, m/s (sign ignored).
    * @param {string} [surface] surface name, for heating/wear character.
+   * @param {number} [wetness=0] track wetness fraction (0 dry .. 1 saturated);
+   *   above 0.1 tyres shed heat faster via spray/evaporative cooling.
    * @returns {{tempC: number, wear: number, gripMult: number}} updated
    *   state: temperature degC, wear 0..1, grip multiplier ~0.4..1.
    */
-  update(dt, slipAngle, slipRatio, speedMs, surface) {
+  update(dt, slipAngle, slipRatio, speedMs, surface, wetness = 0) {
     const step = clamp(dt, 0, 5);
     if (step <= 0) return this.snapshot();
 
@@ -512,6 +527,7 @@ export class TyreState {
     const key = surfaceKey(surface);
     const heatFactor = SURFACE_HEAT_FACTOR[key] ?? 1;
     const wearFactor = SURFACE_WEAR_FACTOR[key] ?? 1;
+    const wetCool = wetThermalCoolingFactor(wetness, speed);
 
     // Slip intensity: 0 when rolling cleanly (small alpha/kappa are just
     // normal cornering/acceleration), ~1 at the grip peak, up to 2 for a
@@ -536,10 +552,14 @@ export class TyreState {
       // (intensity ~2) overheats toward ~145; cruising settles ~91.
       const slipHeat = 1.1 * slipIntensity;
       const heating = (rollingHeat + slipHeat) * heatFactor;
-      // Cooling, 1/s: still-air loss plus airflow at speed. Rolling at
-      // 30 m/s with no slip settles around 80 degC; parked, the tyre
-      // drifts back to ambient.
-      const coolingRate = 0.012 + 0.0009 * speed;
+      // Cooling, 1/s: still-air loss plus airflow at speed, boosted on
+      // wet surfaces (>0.1 wetness) and gently tapered at extreme heat.
+      // Rolling dry at 30 m/s with no slip settles around 80 degC; parked,
+      // the tyre drifts back to ambient.
+      const overheatCool = this.tempC > 130
+        ? 1 + clamp((this.tempC - 130) / 150, 0, 0.3)
+        : 1;
+      const coolingRate = (0.012 + 0.0009 * speed) * wetCool * overheatCool;
       this.tempC += (heating - coolingRate * (this.tempC - AMBIENT_TEMP_C)) * h;
       this.tempC = clamp(this.tempC, -30, 250);
 

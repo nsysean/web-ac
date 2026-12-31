@@ -53,6 +53,8 @@ const SHIFT_TIME_BY_CLASS = Object.freeze({
 
 const HP_TO_W = 745.699872;
 const TWO_PI = Math.PI * 2;
+const CLUTCH_KICK_DURATION_S = 0.28;
+const CLUTCH_KICK_BOOST = 0.14;
 
 // ---------------------------------------------------------------- helpers
 
@@ -96,11 +98,13 @@ function normalizeCarDef(carDef) {
   const derivedHp = (torqueNm * 0.88 * ((redlineRpm * TWO_PI) / 60)) / HP_TO_W;
   const powerHp = clamp(finiteOr(d.powerHp, derivedHp), 30, 2000);
 
+  const carClass = String(d.class || '').toLowerCase();
   const drivetrain = String(d.drivetrain || 'RWD').toUpperCase();
   const efficiency =
     drivetrain === 'AWD' ? 0.82 : drivetrain === 'FWD' ? 0.9 : 0.88;
 
   return {
+    class: carClass,
     powerHp,
     torqueNm,
     massKg: clamp(finiteOr(d.massKg, 1200), 400, 3500),
@@ -124,7 +128,7 @@ function normalizeCarDef(carDef) {
     // Torque-cut duration per shift by gearbox class (AC feel: F1/GT3
     // sequential is a blink, road DCT a beat, classic H-pattern slow).
     shiftTimeS: clamp(
-      finiteOr(d.shiftTimeS, SHIFT_TIME_BY_CLASS[String(d.class || '').toLowerCase()] ?? SHIFT_TIME_S),
+      finiteOr(d.shiftTimeS, SHIFT_TIME_BY_CLASS[carClass] ?? SHIFT_TIME_S),
       0.03,
       0.6,
     ),
@@ -236,14 +240,36 @@ function speedForRpmDef(def, gear, rpm) {
   return g < 0 ? -speed : speed;
 }
 
+/**
+ * Drive-force multiplier for a drift-class clutch-kick release pulse.
+ * Returns 1.0 for non-drift cars or when no boost timer is active.
+ */
+export function clutchKickMultiplier(
+  carClass,
+  timerRemaining,
+  duration = CLUTCH_KICK_DURATION_S,
+  strength = 1,
+) {
+  if (String(carClass || '').toLowerCase() !== 'drift') return 1;
+  const rem = finiteOr(timerRemaining, 0);
+  const dur = finiteOr(duration, CLUTCH_KICK_DURATION_S);
+  if (rem <= 0 || dur <= 0) return 1;
+  const frac = clamp01(rem / dur) * clamp01(strength);
+  return 1 + CLUTCH_KICK_BOOST * frac;
+}
+
 // ---------------------------------------------------------------- class
 
 export class Drivetrain {
-  constructor(carDef) {
+  constructor(carDef, options = {}) {
+    const opts = options && typeof options === 'object' ? options : {};
     this.carDef = normalizeCarDef(carDef);
     this.def = this.carDef; // alias
     this.numGears = this.carDef.gears.length;
     this.shiftTimeS = this.carDef.shiftTimeS;
+    this.revMatch = opts.revMatch !== undefined
+      ? !!opts.revMatch
+      : !(carDef && typeof carDef === 'object' && carDef.revMatch === false);
     this.reset();
   }
 
@@ -254,6 +280,8 @@ export class Drivetrain {
     this.rpm = this.carDef.idleRpm;
     this.clutchSlip = 0;
     this.limiter = false;
+    this.revMatchBlip = 0;
+    this.clutchKick = 0;
     this._shiftTimer = 0; // remaining torque-cut time
     this._manualCooldown = 0; // debounce between manual shifts
     this._autoCooldown = 0; // anti-hunting delay between auto shifts
@@ -263,11 +291,33 @@ export class Drivetrain {
     this._prevGearUp = false;
     this._prevGearDown = false;
     this._prevBrake = 0;
+    this._prevClutch = 0;
+    this._prevHandbrake = false;
+    this._blipTimer = 0;
+    this._blipDuration = 0;
+    this._blipTargetRpm = 0;
+    this._clutchKickTimer = 0;
+    this._clutchKickStrength = 0;
     this._prevSpeedDecel = null; // for inferred-braking downshifts
     this._decelSmooth = 0; // m/s^2, positive when slowing
     this._brakeReverseLatch = false; // brake must release before re-toggle
     this._shiftedPending = false; // shift made outside update() (requestReverse)
     return this;
+  }
+
+  /**
+   * Manually prime a subtle clutch-kick torque pulse on drift-class cars
+   * rolling at speed in a forward gear. Returns true if triggered.
+   */
+  triggerClutchKick(intensity = 1) {
+    if (this.carDef.class !== 'drift' || this.gear < 1) return false;
+    if (Math.abs(finiteOr(this._lastSpeedMs, 0)) < 5) return false;
+    const strength = clamp01(intensity);
+    if (strength <= 0) return false;
+    this._clutchKickTimer = CLUTCH_KICK_DURATION_S;
+    this._clutchKickStrength = strength;
+    this.clutchKick = strength;
+    return true;
   }
 
   /**
@@ -299,12 +349,37 @@ export class Drivetrain {
     return true;
   }
 
-  _shiftTo(newGear) {
+  _shiftTo(newGear, speedMs = this._lastSpeedMs) {
     const g = clamp(Math.trunc(newGear), -1, this.numGears);
     if (g === this.gear) return false;
+    const prevGear = this.gear;
     this.gear = g;
     this._shiftTimer = this.shiftTimeS;
     this._autoCooldown = Math.max(this._autoCooldown, 0.3); // anti-hunt
+
+    // Optional downshift rev-match blip: brief throttle pulse toward the
+    // lower gear's wheel-matched RPM (never over-revving or stalling).
+    const speed = finiteOr(speedMs, 0);
+    if (this.revMatch && prevGear > g && g >= 1 && Math.abs(speed) > 1.5) {
+      const matched = rpmForSpeedDef(this.carDef, g, speed);
+      if (matched > Math.max(this.rpm, this.carDef.idleRpm * 1.4)) {
+        this._blipTargetRpm = clamp(
+          matched * 1.03,
+          this.carDef.idleRpm,
+          this.carDef.redlineRpm * 0.98,
+        );
+        this._blipDuration = clamp(Math.max(this.shiftTimeS, 0.14), 0.1, 0.24);
+        this._blipTimer = this._blipDuration;
+      } else {
+        this._blipTimer = 0;
+        this._blipDuration = 0;
+        this._blipTargetRpm = 0;
+      }
+    } else {
+      this._blipTimer = 0;
+      this._blipDuration = 0;
+      this._blipTargetRpm = 0;
+    }
     return true;
   }
 
@@ -333,15 +408,20 @@ export class Drivetrain {
    * @param {boolean} gearDown paddle (edge-detected internally)
    * @param {boolean} autoGear automatic shifting + auto reverse
    * @param {number} [brake] 0..1, only used for auto-reverse engagement
+   * @param {number} [clutch] 0..1, optional clutch input for drift clutch-kick
+   * @param {boolean} [handbrake] optional handbrake state for drift clutch-kick
    * @returns {{rpm:number, gear:number, driveForceN:number,
-   *            shifted:boolean, clutchSlip:number}}
+   *            shifted:boolean, clutchSlip:number, revMatchBlip:number,
+   *            clutchKick:number}}
    */
-  update(dt, speedMs, throttle, gearUp, gearDown, autoGear, brake = 0) {
+  update(dt, speedMs, throttle, gearUp, gearDown, autoGear, brake = 0, clutch = 0, handbrake = false) {
     const def = this.carDef;
     const step = clamp(finiteOr(dt, 0), 0, 0.1);
     const speed = finiteOr(speedMs, 0);
     const thr = clamp01(throttle);
     const brk = clamp01(brake);
+    const cl = clamp01(clutch);
+    const hb = !!handbrake;
     const auto = !!autoGear;
     this._lastSpeedMs = speed;
     let shifted = this._shiftedPending;
@@ -352,6 +432,8 @@ export class Drivetrain {
     this._manualCooldown = Math.max(0, this._manualCooldown - step);
     this._autoCooldown = Math.max(0, this._autoCooldown - step);
     this._overrideTimer = Math.max(0, this._overrideTimer - step);
+    this._blipTimer = Math.max(0, this._blipTimer - step);
+    this._clutchKickTimer = Math.max(0, this._clutchKickTimer - step);
     if (this._pendingManual !== 0) {
       this._pendingTimer -= step;
       if (this._pendingTimer <= 0) this._pendingManual = 0;
@@ -466,6 +548,30 @@ export class Drivetrain {
       }
     }
 
+    // ---- drift clutch-kick response ----------------------------------
+    const clutchReleased = this._prevClutch > 0.55 && cl <= 0.25;
+    const hbReleased = this._prevHandbrake && !hb;
+    if (
+      def.class === 'drift' &&
+      (clutchReleased || hbReleased) &&
+      this.gear >= 1 &&
+      thr > 0.4 &&
+      Math.abs(speed) > 5
+    ) {
+      const releaseAmt = clutchReleased ? clamp01(this._prevClutch - cl) : 0.7;
+      this._clutchKickTimer = CLUTCH_KICK_DURATION_S;
+      this._clutchKickStrength = clamp01(Math.max(releaseAmt, 0.5) * thr);
+    }
+    this._prevClutch = cl;
+    this._prevHandbrake = hb;
+    if (this.gear < 1 || thr < 0.15 || cl > 0.5 || this.limiter) {
+      this._clutchKickTimer = 0;
+      this._clutchKickStrength = 0;
+    }
+    this.clutchKick = def.class === 'drift' && this._clutchKickTimer > 0
+      ? clamp01(this._clutchKickTimer / CLUTCH_KICK_DURATION_S) * this._clutchKickStrength
+      : 0;
+
     // ---- engine rpm ----------------------------------------------------
     const gear = this.gear;
     const wheelRpm = gear === 0 ? 0 : rpmForSpeedDef(def, gear, speed);
@@ -490,6 +596,20 @@ export class Drivetrain {
       // engine bogs rather than stalls at very low speed.
       targetRpm = Math.max(wheelRpm, def.idleRpm);
       rpmRate = 28;
+    }
+    if (this._blipTimer > 0 && gear >= 1 && !this.limiter && this._blipTargetRpm > 0) {
+      targetRpm = Math.max(targetRpm, this._blipTargetRpm);
+      rpmRate = Math.max(rpmRate, 38);
+      this.revMatchBlip = this._blipDuration > 0
+        ? clamp01(this._blipTimer / this._blipDuration)
+        : 0;
+    } else {
+      this._blipTimer = 0;
+      this.revMatchBlip = 0;
+    }
+    if (this.clutchKick > 0 && gear >= 1 && !this.limiter) {
+      const kickTarget = Math.min(def.redlineRpm * 0.9, targetRpm + 350 * this.clutchKick);
+      targetRpm = Math.max(targetRpm, kickTarget);
     }
     const alpha = step > 0 ? 1 - Math.exp(-rpmRate * step) : 0;
     this.rpm += (targetRpm - this.rpm) * alpha;
@@ -528,6 +648,14 @@ export class Drivetrain {
         drive =
           (engineTorque * totalRatio * def.efficiency) / def.wheelRadius;
         drive *= 1 - 0.3 * slipBase; // clutch transmits less while slipping
+        if (this.clutchKick > 0) {
+          drive *= clutchKickMultiplier(
+            def.class,
+            this._clutchKickTimer,
+            CLUTCH_KICK_DURATION_S,
+            this._clutchKickStrength,
+          );
+        }
 
         // Top-speed taper: fade drive force out approaching the rated
         // top speed (forward) or a sane reverse limit, so gearing/drag
@@ -578,6 +706,8 @@ export class Drivetrain {
       driveForceN,
       shifted,
       clutchSlip: this.clutchSlip,
+      revMatchBlip: this.revMatchBlip,
+      clutchKick: this.clutchKick,
     };
   }
 }

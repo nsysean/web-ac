@@ -14,10 +14,11 @@
 //     display as '--' (formatTarget). Race medals are P1/P2/P3 (recon).
 //   * No invented points tails. POINTS_TABLES holds only verified values
 //     (win 10/25, P2 = 8 on the 10-pt scale); other positions -> null.
-//   * Every event references an EXISTING car/track id (see EXISTING_*_IDS,
-//     read from src/data/cars.js + tracks.js 30 Dec 2026, incl. the new
-//     silverstone-gp / imola / zandvoort / red-bull-ring / nurburgring-gp /
-//     laguna-seca). Where the recon car/track is not in the roster, or is
+//   * Every event references an EXISTING car/track id (EXISTING_*_IDS below
+//     tracks the live Round-5 48-car fleet and Round-6 13-circuit roster:
+//     interlagos / bathurst / fuji / tsukuba plus the original 9 tracks).
+//     Existing 27-series / 175-event AC IDs and bindings stay preserved for
+//     localStorage progress compatibility. Where the recon car/track is not
 //     unknown in recon, carId/trackId is a playable FALLBACK and
 //     carFallback/trackFallback is true with carSource/trackSource saying
 //     why: 'exact' | 'fallback' (recon known, content missing) |
@@ -37,11 +38,22 @@ export const EXISTING_CAR_IDS = [
   'nissan-gt-r-nismo', 'bmw-z4-gt3', 'mclaren-mp4-12c-gt3',
   'mercedes-benz-sls-amg-gt3', 'ferrari-sf15-t', 'ferrari-312t',
   'bmw-m3-e30-drift', 'lotus-elise-sc', 'ktm-x-bow-r',
+  'mazda-mx-5-na', 'toyota-gt86', 'bmw-m3-e30', 'audi-sport-quattro',
+  'bmw-1m-coupe', 'lotus-exige-s-v6', 'ferrari-488-gt3', 'porsche-911-gt3-r',
+  'audi-r8-lms', 'lamborghini-huracan-gt3', 'lotus-49', 'mazda-787b',
+  'ferrari-laferrari', 'mclaren-p1', 'porsche-911-gt3-rs', 'pagani-huayra',
+  'alfa-romeo-4c', 'nissan-skyline-r34', 'toyota-ae86-drift', 'ferrari-f40',
+  'toyota-supra-mk4', 'honda-nsx-r', 'mazda-rx-7-fd', 'nissan-silvia-s15-drift',
+  'ford-mustang-gt3', 'aston-martin-vantage-gt3', 'lamborghini-aventador-svj',
+  'porsche-918-spyder', 'mclaren-senna', 'audi-r18-lmp1',
+  'aston-martin-amr23', 'mclaren-mcl60', 'ford-gt40-mk2',
+  'mercedes-190e-evo2', 'bmw-m4-csl', 'corvette-c8',
 ];
 
 export const EXISTING_TRACK_IDS = [
   'monza', 'spa-francorchamps', 'brands-hatch-indy', 'silverstone-gp',
   'imola', 'zandvoort', 'red-bull-ring', 'nurburgring-gp', 'laguna-seca',
+  'interlagos', 'bathurst', 'fuji', 'tsukuba',
 ];
 
 export const CAREER_META = {
@@ -57,6 +69,7 @@ export const CAREER_META = {
   quotaRule: 'cumulative-or-better', // a gold also fills silver/bronze quota slots; strict mode available
   championshipEarlyExit: 'goal-met-completes', // PSNProfiles behaviour; TrueAchievements conflicts
   percentCompletedFormula: 'completedSeries/27', // recon formula unknown
+  rosterNote: 'Validated against the 48-car / 13-circuit Round-6 roster; original 27-series/175-event AC IDs and bindings preserved for progress compatibility.',
 };
 
 // Championship points: ONLY verified values. Missing position = unknown

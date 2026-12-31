@@ -35,27 +35,76 @@ const STYLE = `
 .ac-results-head{display:flex;align-items:stretch;gap:18px;margin:8px 0 0}
 .ac-results-pos{display:flex;align-items:center;justify-content:center;min-width:104px;padding:6px 14px;
   background:#e10600;color:#fff;font-size:clamp(40px,7vw,58px);line-height:1;font-weight:800;
-  letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+  letter-spacing:-.01em;font-variant-numeric:tabular-nums;border:1px solid rgba(255,255,255,.12)}
+.ac-results-pos.ac-hero-p1{background:#e8b33c;color:#16151b;border-color:#f4cf72;box-shadow:inset 0 -3px 0 rgba(0,0,0,.22)}
+.ac-results-pos.ac-hero-p2{background:#c9ccd1;color:#16151b;border-color:#e4e6ea;box-shadow:inset 0 -3px 0 rgba(0,0,0,.22)}
+.ac-results-pos.ac-hero-p3{background:#b87333;color:#160d05;border-color:#d49152;box-shadow:inset 0 -3px 0 rgba(0,0,0,.22)}
+.ac-results-card.ac-card-p1{border-top-color:#e8b33c}
+.ac-results-card.ac-card-p2{border-top-color:#c9ccd1}
+.ac-results-card.ac-card-p3{border-top-color:#b87333}
 .ac-results-verdict{display:flex;flex-direction:column;justify-content:center;min-width:0}
 .ac-results-verdict h1{margin:0;font-size:clamp(24px,4vw,34px);font-weight:700;letter-spacing:.01em;line-height:1.1}
 .ac-results-sub{margin-top:4px;color:#b5b5b5;font-size:14px}
+.ac-results-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.ac-results-consistency{display:inline-flex;align-items:center;gap:7px;padding:3px 9px;
+  background:#1d1c22;border:1px solid #32323a;border-left:3px solid #9a9a9a;
+  font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#d6d8db;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.ac-results-consistency b{color:#fff;font-weight:800}
+.ac-results-consistency span{color:#9a9a9a;font-weight:600;letter-spacing:.08em}
+.ac-results-consistency.is-metronomic,.ac-results-consistency.is-consistent{border-left-color:#45c466}
+.ac-results-consistency.is-metronomic b{color:#57d977}
+.ac-results-consistency.is-steady{border-left-color:#e8b33c}
+.ac-results-consistency.is-variable{border-left-color:#ff7043}
 .ac-results-stats{display:flex;flex-wrap:wrap;margin:16px 0 4px;border-top:1px solid #2e2e34;border-bottom:1px solid #2e2e34}
 .ac-results-stat{flex:1 1 140px;padding:9px 14px 9px 0}
 .ac-results-stat+.ac-results-stat{padding-left:14px;border-left:1px solid #2e2e34}
 .ac-results-stat span{display:block;font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#9a9a9a}
 .ac-results-stat b{display:block;margin-top:2px;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ac-results-stat b.ac-purple,.ac-results-table td.ac-best{color:#c77dff}
+.ac-results-sectors{margin:12px 0 4px;padding:10px 14px 11px;background:#1d1c22;border:1px solid #2e2e34;
+  border-left:3px solid var(--ac-sess)}
+.ac-results-sectors-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.ac-results-sectors-title{font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:#9a9a9a}
+.ac-results-sectors-legend{display:flex;align-items:center;gap:12px;font-size:9px;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;color:#9a9a9a}
+.ac-results-sectors-legend i{display:inline-block;width:7px;height:7px;margin-right:4px;vertical-align:0}
+.ac-results-sectors-legend i.is-pb{background:#45c466}
+.ac-results-sectors-legend i.is-purple{background:#a040ff}
+.ac-results-sectors-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));
+  border-top:1px solid #2e2e34;border-bottom:1px solid #2e2e34}
+.ac-results-sector{padding:8px 10px 8px 0;min-width:0}
+.ac-results-sector+.ac-results-sector{padding-left:10px;border-left:1px solid #2e2e34}
+.ac-results-sector span{display:block;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#9a9a9a}
+.ac-results-sector b{display:block;margin-top:2px;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;
+  white-space:nowrap;color:#f2f2f2}
+.ac-results-sector.is-pb b{color:#57d977}
+.ac-results-sector.is-purple b{color:#c77dff}
+.ac-results-sector--theo{padding-left:12px;border-left:1px solid #3a3a42;background:rgba(255,255,255,.025)}
+.ac-results-sector--theo span{color:#c8cdd2}
+.ac-results-sector--theo b{color:#fff}
+.ac-results-sector-delta{display:block;margin-top:2px;font-size:10px;font-weight:600;color:#9a9a9a;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.ac-results-sector-delta.is-gain{color:#57d977}
 .ac-results-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:10px}
 .ac-results-table th{font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;text-align:right;
   color:#9a9a9a;padding:8px 10px;border-bottom:2px solid #e10600;white-space:nowrap}
 .ac-results-table th.ac-l,.ac-results-table td.ac-l{text-align:left}
 .ac-results-table td{padding:8px 10px;text-align:right;border-bottom:1px solid #26262c;font-size:15px;white-space:nowrap}
 .ac-results-table tbody tr:hover td{background:rgba(255,255,255,.04)}
+.ac-results-table tr.ac-p1 td{background:rgba(232,179,60,.055)}
+.ac-results-table tr.ac-p2 td{background:rgba(201,204,209,.035)}
+.ac-results-table tr.ac-p3 td{background:rgba(184,115,51,.045)}
 .ac-results-table tr.ac-player td{background:rgba(225,6,0,.16)}
 .ac-results-table tr.ac-player:hover td{background:rgba(225,6,0,.22)}
 .ac-results-table tr.ac-player td:first-child{box-shadow:inset 3px 0 0 #e10600}
 .ac-results-table td.ac-poscell{font-weight:800;font-size:16px;text-align:center;width:52px}
-.ac-results-table tr.ac-p1 td.ac-poscell{background:#e10600;color:#fff}
+.ac-results-table tr.ac-p1 td.ac-poscell{background:#e8b33c;color:#16151b}
+.ac-results-table tr.ac-p2 td.ac-poscell{background:#c9ccd1;color:#16151b}
+.ac-results-table tr.ac-p3 td.ac-poscell{background:#b87333;color:#160d05}
+.ac-results-table tr.ac-player.ac-p1 td.ac-poscell,
+.ac-results-table tr.ac-player.ac-p2 td.ac-poscell,
+.ac-results-table tr.ac-player.ac-p3 td.ac-poscell{box-shadow:inset 3px 0 0 #e10600}
 .ac-results-table td.ac-driver{font-weight:600;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .ac-results-table td.ac-car{color:#b5b5b5;font-size:13px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .ac-results-table td.ac-best{font-weight:800;box-shadow:inset 3px 0 0 #a040ff}
@@ -90,7 +139,11 @@ const STYLE = `
 .ac-pause-extra button:hover,.ac-pause-extra button:focus-visible{color:#fff;outline:none;text-decoration:underline}
 @media (max-width:700px){.ac-results-card{padding:18px 14px}.ac-results-table td,.ac-results-table th{padding:7px 5px;font-size:13px}
   .ac-results-table .ac-hide-sm{display:none}.ac-results-actions .ac-btn{flex:1 1 42%}
-  .ac-results-pos{min-width:76px}.ac-results-stat{flex-basis:42%}}
+  .ac-results-pos{min-width:76px}.ac-results-stat{flex-basis:42%}
+  .ac-results-sectors-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ac-results-sector:nth-child(odd){padding-left:0;border-left:0}
+  .ac-results-sector--theo{grid-column:1 / -1;padding-left:0;border-left:0;
+    border-top:1px solid #2e2e34;margin-top:2px;padding-top:8px}}
 @media (prefers-reduced-motion:reduce){.ac-results-card,.ac-pause-card{animation:none}}
 `;
 
@@ -166,6 +219,169 @@ function num(...vals) {
   return null;
 }
 
+/* ---------- sector breakdown & pace consistency helpers ---------- */
+
+function formatSectorTime(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '—';
+  const total = Math.round(ms);
+  if (total >= 60000) return formatLapTime(total);
+  const s = Math.floor(total / 1000);
+  const milli = total % 1000;
+  return `${s}.${String(milli).padStart(3, '0')}`;
+}
+
+function normalizeSectorArray(raw, explicitUnit) {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const nums = raw.map((item) => {
+    if (Number.isFinite(item) && item > 0) return { val: item, unit: explicitUnit || 'auto' };
+    if (item && typeof item === 'object') {
+      const ms = num(item.timeMs, item.sectorTimeMs, item.ms, item.valueMs);
+      if (ms != null && ms > 0) return { val: ms, unit: 'ms' };
+      const sec = num(item.timeSec, item.sectorTimeSec, item.sec, item.seconds);
+      if (sec != null && sec > 0) return { val: sec * 1000, unit: 'ms' };
+    }
+    return null;
+  });
+  const present = nums.filter(Boolean);
+  if (!present.length) return null;
+  const scaleSec = explicitUnit === 'sec'
+    || (explicitUnit !== 'ms' && present.every((x) => x.unit === 'auto' && x.val < 600));
+  return nums.map((x) => (x ? (x.unit === 'auto' && scaleSec ? x.val * 1000 : x.val) : null));
+}
+
+function sectorsFromLapHistory(history) {
+  if (!Array.isArray(history) || !history.length) return null;
+  let best = null;
+  for (const entry of history) {
+    if (!entry || typeof entry !== 'object' || entry.invalid || entry.outLap) continue;
+    const arr = normalizeSectorArray(entry.sectorsMs, 'ms')
+      || normalizeSectorArray(entry.sectorTimesMs, 'ms')
+      || normalizeSectorArray(entry.sectorsSec, 'sec')
+      || normalizeSectorArray(entry.sectors)
+      || normalizeSectorArray(entry.sectorTimes);
+    if (!arr) continue;
+    if (!best) best = new Array(arr.length).fill(null);
+    while (best.length < arr.length) best.push(null);
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (Number.isFinite(v) && v > 0 && (best[i] == null || v < best[i])) best[i] = v;
+    }
+  }
+  return best && best.some((v) => v != null) ? best : null;
+}
+
+function readRowSectors(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const direct = normalizeSectorArray(obj.bestSectorsMs, 'ms')
+    || normalizeSectorArray(obj.bestLapSectorsMs, 'ms')
+    || normalizeSectorArray(obj.sectorsMs, 'ms')
+    || normalizeSectorArray(obj.sectorTimesMs, 'ms')
+    || normalizeSectorArray(obj.bestSectorsSec, 'sec')
+    || normalizeSectorArray(obj.sectorsSec, 'sec')
+    || normalizeSectorArray(obj.bestSectors)
+    || normalizeSectorArray(obj.sectorTimes)
+    || normalizeSectorArray(obj.sectors)
+    || normalizeSectorArray(obj.lastLapSectorsMs, 'ms');
+  const fromHistory = sectorsFromLapHistory(obj.lapHistory);
+  if (!direct && !fromHistory) return null;
+  if (!direct) return fromHistory;
+  if (!fromHistory) return direct;
+  const len = Math.max(direct.length, fromHistory.length);
+  const merged = new Array(len).fill(null);
+  for (let i = 0; i < len; i++) {
+    const a = direct[i];
+    const b = fromHistory[i];
+    if (a != null && b != null) merged[i] = Math.min(a, b);
+    else merged[i] = a != null ? a : (b != null ? b : null);
+  }
+  return merged;
+}
+
+function extractSectorBreakdown(data, rawPlayer, rawRows, playerBestMs) {
+  const best = readRowSectors(data) || readRowSectors(rawPlayer);
+  if (!best || !best.some((v) => Number.isFinite(v) && v > 0)) return null;
+  const sectorCount = best.length;
+  const hasMultipleDrivers = Array.isArray(rawRows) && rawRows.length > 1;
+  let sessionBest = null;
+  let comparedDrivers = 0;
+  if (hasMultipleDrivers) {
+    sessionBest = new Array(sectorCount).fill(null);
+    for (const row of rawRows) {
+      const rs = readRowSectors(row);
+      if (!rs || !rs.some((v) => Number.isFinite(v) && v > 0)) continue;
+      comparedDrivers += 1;
+      for (let i = 0; i < Math.min(sectorCount, rs.length); i++) {
+        const v = rs[i];
+        if (Number.isFinite(v) && v > 0 && (sessionBest[i] == null || v < sessionBest[i])) {
+          sessionBest[i] = v;
+        }
+      }
+    }
+  }
+  const hasSessionComparison = comparedDrivers >= 2;
+  const allComplete = best.every((v) => Number.isFinite(v) && v > 0);
+  const sumMs = allComplete ? best.reduce((acc, v) => acc + v, 0) : null;
+  const explicitTheo = num(data.theoreticalBestMs, rawPlayer && rawPlayer.theoreticalBestMs);
+  const theoreticalMs = (sumMs != null && sumMs > 0) ? sumMs
+    : (explicitTheo != null && explicitTheo > 0 ? explicitTheo : null);
+  const deltaToBestMs = (theoreticalMs != null && playerBestMs != null && playerBestMs > 0)
+    ? playerBestMs - theoreticalMs : null;
+  return {
+    sectors: best.map((ms, i) => ({
+      label: `S${i + 1}`,
+      ms: Number.isFinite(ms) && ms > 0 ? ms : null,
+      isSessionBest: !!(hasSessionComparison && sessionBest && ms != null
+        && sessionBest[i] != null && ms <= sessionBest[i] + 0.5),
+    })),
+    hasSessionComparison,
+    theoreticalMs,
+    deltaToBestMs,
+  };
+}
+
+function extractValidLapTimes(data, rawPlayer) {
+  const candidates = [
+    rawPlayer && rawPlayer.lapHistory,
+    data && data.lapHistory,
+    rawPlayer && rawPlayer.lapTimesMs,
+    data && data.lapTimesMs,
+    rawPlayer && rawPlayer.lapTimes,
+    data && data.lapTimes,
+  ];
+  for (const list of candidates) {
+    if (!Array.isArray(list) || list.length < 2) continue;
+    const valid = [];
+    for (const item of list) {
+      if (Number.isFinite(item) && item > 0) {
+        valid.push(item);
+      } else if (item && typeof item === 'object' && !item.invalid && !item.outLap && !item.dnf) {
+        const ms = num(item.lapTimeMs, item.timeMs, item.ms);
+        if (ms != null && ms > 0) valid.push(ms);
+      }
+    }
+    if (valid.length >= 2) return valid;
+  }
+  return null;
+}
+
+function computePaceConsistency(data, rawPlayer) {
+  const laps = extractValidLapTimes(data, rawPlayer);
+  if (!laps || laps.length < 2) return null;
+  const n = laps.length;
+  const meanMs = laps.reduce((acc, v) => acc + v, 0) / n;
+  if (!(meanMs > 0)) return null;
+  const variance = laps.reduce((acc, v) => acc + (v - meanMs) ** 2, 0) / n;
+  const stdevMs = Math.sqrt(variance);
+  const spreadMs = Math.max(...laps) - Math.min(...laps);
+  const cv = stdevMs / meanMs;
+  let label, tier;
+  if (cv <= 0.003) { label = 'Metronomic'; tier = 'is-metronomic'; }
+  else if (cv <= 0.008) { label = 'Consistent'; tier = 'is-consistent'; }
+  else if (cv <= 0.018) { label = 'Steady'; tier = 'is-steady'; }
+  else { label = 'Variable'; tier = 'is-variable'; }
+  return { count: n, meanMs, stdevMs, spreadMs, cv, label, tier };
+}
+
 /* ---------- tiny DOM helpers ---------- */
 
 function el(tag, cls, text) {
@@ -239,8 +455,9 @@ export function mount(rootEl, game, data) {
   const isModeResult = sum.kind === 'drag' || sum.kind === 'drift' || sum.kind === 'timeattack';
 
   const raw = Array.isArray(data.standings) ? data.standings : [];
-  const standings = raw
-    .filter((r) => r && typeof r === 'object')
+  const rawObjects = raw.filter((r) => r && typeof r === 'object');
+  const rawPlayer = rawObjects.find((r) => r.isPlayer) || null;
+  const standings = rawObjects
     .map((r, i) => {
       const totalLaps = num(r.totalLaps, config && config.laps);
       // director.standings gives display lap (completed+1, capped); explicit
@@ -274,9 +491,14 @@ export function mount(rootEl, game, data) {
   const leader = standings[0] || null;
   const trackText = (typeof data.trackName === 'string' && data.trackName) ||
     (config && (config.trackName || prettifyId(config.trackId))) || '';
+  const podiumRank = (!isModeResult && !(player && player.dnf)
+    && playerPosition >= 1 && playerPosition <= 3) ? Math.round(playerPosition) : 0;
+  const sectorInfo = sum.kind === 'drag'
+    ? null : extractSectorBreakdown(data, rawPlayer, rawObjects, playerBestMs);
+  const paceInfo = sum.kind === 'drag' ? null : computePaceConsistency(data, rawPlayer);
 
   const s = shell(rootEl, 'ac-results', 'Race results', mode);
-  const card = el('div', 'ac-results-card');
+  const card = el('div', `ac-results-card${podiumRank ? ` ac-card-p${podiumRank}` : ''}`);
   s.wrap.appendChild(card);
 
   const kicker = el('div', 'ac-results-kicker');
@@ -288,7 +510,7 @@ export function mount(rootEl, game, data) {
   const heroText = isModeResult && sum.kind === 'drag'
     ? (sum.drag.playerWon === true ? 'WIN' : sum.drag.playerWon === false ? 'LOSS' : '—')
     : playerPosition != null ? `P${playerPosition}` : '—';
-  head.appendChild(el('div', 'ac-results-pos', heroText));
+  head.appendChild(el('div', `ac-results-pos${podiumRank ? ` ac-hero-p${podiumRank}` : ''}`, heroText));
   const verdict = el('div', 'ac-results-verdict');
   verdict.appendChild(el('h1', null, isModeResult
     ? (sum.kind === 'drag' ? 'Drag Timeslip' : `${modeText} Results`)
@@ -315,6 +537,19 @@ export function mount(rootEl, game, data) {
     if (player && player.dnf) sub = `Classified ${ordinal(playerPosition)} — did not finish.`;
   } else sub = 'Session complete.';
   verdict.appendChild(el('div', 'ac-results-sub', sub));
+  if (paceInfo) {
+    const meta = el('div', 'ac-results-meta');
+    const chip = el('div', `ac-results-consistency ${paceInfo.tier}`);
+    chip.title = `Based on ${paceInfo.count} valid laps · Mean ${formatLapTime(paceInfo.meanMs)}`
+      + ` · Stdev ±${(paceInfo.stdevMs / 1000).toFixed(3)}s · Spread ${(paceInfo.spreadMs / 1000).toFixed(3)}s`;
+    chip.append(
+      document.createTextNode('Pace '),
+      el('b', null, paceInfo.label),
+      el('span', null, `±${(paceInfo.stdevMs / 1000).toFixed(3)}s · ${paceInfo.count} laps`),
+    );
+    meta.appendChild(chip);
+    verdict.appendChild(meta);
+  }
   head.appendChild(verdict);
   card.appendChild(head);
 
@@ -338,9 +573,51 @@ export function mount(rootEl, game, data) {
   }
   if (fastest) stat(`Fastest Lap — ${fastest.name}`, formatLapTime(fastest.bestLapMs), 'ac-purple');
   const theoreticalMs = num(data.theoreticalBestMs);
-  if (theoreticalMs > 0) stat('Theoretical Best', formatLapTime(theoreticalMs));
-  else if (player && player.lastLapMs > 0) stat('Last Lap', formatLapTime(player.lastLapMs));
+  if (!(sectorInfo && sectorInfo.theoreticalMs > 0) && theoreticalMs > 0) {
+    stat('Theoretical Best', formatLapTime(theoreticalMs));
+  } else if (player && player.lastLapMs > 0) stat('Last Lap', formatLapTime(player.lastLapMs));
   if (stats.childNodes.length) card.appendChild(stats);
+
+  // Best-lap sector breakdown & theoretical best (only when real sector splits exist).
+  if (sectorInfo) {
+    const secPanel = el('section', 'ac-results-sectors');
+    secPanel.setAttribute('aria-label', 'Best-lap sector breakdown');
+    const secHead = el('div', 'ac-results-sectors-head');
+    secHead.appendChild(el('span', 'ac-results-sectors-title', 'Best-Lap Sectors'));
+    const secLegend = el('div', 'ac-results-sectors-legend');
+    const pbKey = el('span');
+    pbKey.append(el('i', 'is-pb'), document.createTextNode('Personal best'));
+    secLegend.appendChild(pbKey);
+    if (sectorInfo.hasSessionComparison) {
+      const sbKey = el('span');
+      sbKey.append(el('i', 'is-purple'), document.createTextNode('Session best'));
+      secLegend.appendChild(sbKey);
+    }
+    secHead.appendChild(secLegend);
+    const secGrid = el('div', 'ac-results-sectors-grid');
+    for (const sec of sectorInfo.sectors) {
+      const cellCls = ['ac-results-sector'];
+      if (sec.ms != null) {
+        cellCls.push(sec.isSessionBest && sectorInfo.hasSessionComparison ? 'is-purple' : 'is-pb');
+      }
+      const cell = el('div', cellCls.join(' '));
+      cell.append(el('span', null, sec.label), el('b', null, formatSectorTime(sec.ms)));
+      secGrid.appendChild(cell);
+    }
+    if (sectorInfo.theoreticalMs != null && sectorInfo.theoreticalMs > 0) {
+      const theoCell = el('div', 'ac-results-sector ac-results-sector--theo');
+      theoCell.append(el('span', null, 'Theoretical Best'), el('b', null, formatLapTime(sectorInfo.theoreticalMs)));
+      if (sectorInfo.deltaToBestMs != null) {
+        const gainSec = sectorInfo.deltaToBestMs / 1000;
+        const deltaTxt = Math.abs(gainSec) < 0.001 ? 'Optimal lap matched'
+          : gainSec > 0 ? `−${gainSec.toFixed(3)}s potential` : `+${Math.abs(gainSec).toFixed(3)}s vs best`;
+        theoCell.appendChild(el('span', `ac-results-sector-delta${gainSec > 0.001 ? ' is-gain' : ''}`, deltaTxt));
+      }
+      secGrid.appendChild(theoCell);
+    }
+    secPanel.append(secHead, secGrid);
+    card.appendChild(secPanel);
+  }
 
   // Classification table.
   if (standings.length) {
@@ -361,7 +638,8 @@ export function mount(rootEl, game, data) {
 
     const tbody = el('tbody');
     for (const r of standings) {
-      const tr = el('tr', [r.isPlayer ? 'ac-player' : '', r.position === 1 ? 'ac-p1' : '']
+      const rankCls = !r.dnf && r.position >= 1 && r.position <= 3 ? `ac-p${Math.round(r.position)}` : '';
+      const tr = el('tr', [r.isPlayer ? 'ac-player' : '', rankCls]
         .join(' ').trim() || null);
       tr.appendChild(el('td', 'ac-poscell', r.position));
       const nameCell = el('td', 'ac-l ac-driver', r.name);

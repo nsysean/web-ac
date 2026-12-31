@@ -83,50 +83,73 @@ const CSS = `
   -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 .wtc[hidden]{display:none!important}
 .wtc-cluster{position:absolute;display:flex;gap:12px;pointer-events:none}
-.wtc-top-left{top:max(12px,env(safe-area-inset-top,0px));
-  left:max(12px,env(safe-area-inset-left,0px))}
-.wtc-top-right{top:max(12px,env(safe-area-inset-top,0px));
-  right:max(12px,env(safe-area-inset-right,0px))}
-.wtc-bottom-left{bottom:max(16px,env(safe-area-inset-bottom,0px));
-  left:max(16px,env(safe-area-inset-left,0px));align-items:flex-end}
-.wtc-bottom-right{bottom:max(16px,env(safe-area-inset-bottom,0px));
-  right:max(16px,env(safe-area-inset-right,0px));
+.wtc-top-left{top:12px;left:12px;
+  top:calc(env(safe-area-inset-top,0px) + 12px);
+  left:calc(env(safe-area-inset-left,0px) + 12px)}
+.wtc-top-right{top:12px;right:12px;
+  top:calc(env(safe-area-inset-top,0px) + 12px);
+  right:calc(env(safe-area-inset-right,0px) + 12px)}
+.wtc-bottom-left{bottom:16px;left:16px;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+  left:calc(env(safe-area-inset-left,0px) + 16px);align-items:flex-end}
+.wtc-bottom-right{bottom:16px;right:16px;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+  right:calc(env(safe-area-inset-right,0px) + 16px);
   flex-direction:column;align-items:flex-end;gap:12px}
 .wtc-row{display:flex;gap:12px;align-items:flex-end}
 .wtc-btn{pointer-events:auto;touch-action:none;position:relative;overflow:hidden;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
   margin:0;padding:6px;box-sizing:border-box;cursor:pointer;color:#fff;
-  background:rgba(8,12,18,.42);border:1.5px solid rgba(255,255,255,.38);
-  border-radius:18px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  --wtc-glow:rgba(255,255,255,.95);--wtc-shadow:rgba(255,255,255,.32);
+  background:rgba(8,12,18,.46);border:1.5px solid rgba(255,255,255,.36);
+  border-radius:18px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  box-shadow:0 4px 16px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.14);
   font:inherit;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
-  transition:background .08s ease,border-color .08s ease,transform .08s ease}
+  -webkit-font-smoothing:antialiased;
+  transition:background .08s ease,border-color .08s ease,transform .08s ease,box-shadow .08s ease}
 .wtc-btn::before{content:"";position:absolute;left:0;right:0;bottom:0;
   height:calc(var(--fill,0)*100%);background:var(--wtc-accent,rgba(255,255,255,.28));
-  opacity:.55;pointer-events:none}
+  opacity:.58;pointer-events:none}
 .wtc-btn>*{position:relative;z-index:1}
 .wtc-btn *{pointer-events:none}
-.wtc-btn svg{width:44%;height:auto;max-height:52%;display:block}
-.wtc-label{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
-  text-shadow:0 1px 3px rgba(0,0,0,.7);line-height:1;white-space:nowrap}
-.wtc-val{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;
-  text-shadow:0 1px 3px rgba(0,0,0,.7);line-height:1;min-height:11px}
-.wtc-btn.is-active{background:rgba(20,28,40,.62);border-color:rgba(255,255,255,.95)}
-.wtc-btn.is-active:not(.wtc-steerpad){transform:scale(.96)}
+.wtc-btn svg{width:44%;height:auto;max-height:52%;display:block;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.wtc-label{font-size:9.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;
+  color:rgba(255,255,255,.94);text-shadow:0 1px 3px rgba(0,0,0,.85);
+  line-height:1.05;white-space:nowrap}
+.wtc-val{font-size:11px;font-weight:750;font-variant-numeric:tabular-nums;
+  letter-spacing:.02em;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85);
+  line-height:1;min-height:11px}
+.wtc-btn.is-active{background:rgba(20,28,42,.76);
+  border-color:var(--wtc-glow,rgba(255,255,255,.95));
+  box-shadow:0 0 0 2px var(--wtc-shadow,rgba(255,255,255,.3)),
+    0 0 18px var(--wtc-shadow,rgba(255,255,255,.3)),
+    inset 0 0 12px var(--wtc-shadow,rgba(255,255,255,.22))}
+.wtc-btn.is-active:not(.wtc-steerpad){transform:scale(.94)}
+.wtc-btn.is-active .wtc-label,.wtc-btn.is-active .wtc-val{color:#fff;
+  text-shadow:0 0 8px var(--wtc-shadow,rgba(255,255,255,.4)),0 1px 2px rgba(0,0,0,.85)}
 /* analogue steering pad */
 .wtc-steerpad{width:clamp(168px,46vw,272px);height:clamp(92px,24vmin,122px);
-  border-radius:26px;justify-content:center;--steer:0}
+  border-radius:26px;justify-content:center;--steer:0;
+  --wtc-glow:rgba(130,198,255,.95);--wtc-shadow:rgba(120,190,255,.4)}
+.wtc-steerpad.is-active{transform:scale(.985)}
 .wtc-steerpad::before{display:none}
 .wtc-steer-track{position:absolute;left:12%;right:12%;top:50%;height:6px;
   transform:translateY(-50%);border-radius:3px;background:rgba(255,255,255,.22)}
 .wtc-steer-fill{position:absolute;top:0;bottom:0;left:50%;width:50%;
-  border-radius:3px;background:rgba(120,190,255,.85);transform-origin:left center;
+  border-radius:3px;background:rgba(120,190,255,.88);transform-origin:left center;
   transform:scaleX(var(--steer,0))}
 .wtc-steer-centre{position:absolute;left:50%;top:50%;width:2px;height:26px;
   transform:translate(-50%,-50%);background:rgba(255,255,255,.65);border-radius:1px}
 .wtc-steer-knob{position:absolute;top:50%;left:calc(50% + var(--steer,0)*36%);
   width:46px;height:46px;border-radius:50%;transform:translate(-50%,-50%);
-  background:rgba(16,24,36,.72);border:2px solid rgba(255,255,255,.85);
-  display:flex;align-items:center;justify-content:center}
+  background:rgba(16,24,36,.78);border:2px solid rgba(255,255,255,.85);
+  box-shadow:0 2px 8px rgba(0,0,0,.5);
+  display:flex;align-items:center;justify-content:center;
+  transition:border-color .08s ease,box-shadow .08s ease,transform .08s ease}
+.wtc-steerpad.is-active .wtc-steer-knob{border-color:#fff;
+  box-shadow:0 0 14px rgba(120,190,255,.72),0 2px 8px rgba(0,0,0,.55);
+  transform:translate(-50%,-50%) scale(1.06)}
 .wtc-steer-knob::after{content:"";width:8px;height:8px;border-radius:50%;
   background:#fff}
 .wtc-steer-chev{position:absolute;top:50%;transform:translateY(-50%);width:26px;
@@ -137,15 +160,16 @@ const CSS = `
 .wtc-pedal{width:clamp(66px,17vw,96px);height:clamp(122px,34vmin,176px);
   justify-content:flex-end;padding-bottom:12px;border-radius:16px}
 .wtc-pedal svg{width:52%}
-.wtc-brake{--wtc-accent:rgba(232,48,48,.85)}
-.wtc-throttle{--wtc-accent:rgba(46,204,96,.85)}
+.wtc-pedal .wtc-label{font-size:9px;letter-spacing:.07em}
+.wtc-brake{--wtc-accent:rgba(232,48,48,.88);--wtc-glow:rgba(255,96,96,.95);--wtc-shadow:rgba(232,48,48,.48)}
+.wtc-throttle{--wtc-accent:rgba(46,204,96,.88);--wtc-glow:rgba(96,240,140,.95);--wtc-shadow:rgba(46,204,96,.48)}
 .wtc-small{width:clamp(54px,14vmin,68px);height:clamp(54px,14vmin,68px)}
-.wtc-small svg{width:48%}
-.wtc-handbrake{--wtc-accent:rgba(245,180,40,.85)}
+.wtc-small svg{width:46%}
+.wtc-handbrake{--wtc-accent:rgba(245,180,40,.88);--wtc-glow:rgba(255,206,96,.95);--wtc-shadow:rgba(245,180,40,.46)}
 .wtc-corner{width:54px;height:54px;border-radius:50%}
-.wtc-corner svg{width:52%}
-.wtc-corner .wtc-label{font-size:8px}
-.wtc-small .wtc-label{font-size:9px;letter-spacing:.02em} /* HANDBRK clipped at 50-55px */
+.wtc-corner svg{width:50%}
+.wtc-corner .wtc-label{font-size:8px;letter-spacing:.06em}
+.wtc-small .wtc-label{font-size:8.5px;letter-spacing:.04em}
 @media (max-height:500px){
   .wtc-steerpad{height:clamp(80px,30vmin,104px)}
   .wtc-pedal{height:clamp(96px,42vmin,150px)}
@@ -210,12 +234,12 @@ export function createTouchControls(input, game) {
   //  valEl?, latchTimer?, pressedAt?}
   const buttons = [];
 
-  function makeButton({ name, label, icon, className, kind, showVal = false }) {
+  function makeButton({ name, label, ariaLabel, icon, className, kind, showVal = false }) {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = `wtc-btn ${className}`;
     el.tabIndex = -1; // never steal keyboard focus mid-race
-    el.setAttribute('aria-label', label);
+    el.setAttribute('aria-label', ariaLabel || label);
     el.setAttribute('aria-pressed', 'false');
     el.dataset.control = name;
     el.innerHTML = `${icon}${showVal ? '<span class="wtc-val"></span>' : ''}<span class="wtc-label">${label}</span>`;
@@ -255,14 +279,14 @@ export function createTouchControls(input, game) {
     return c;
   }
 
-  const pauseBtn = makeButton({ name: 'pause', label: 'Pause', icon: ICONS.pause, className: 'wtc-corner', kind: 'action' });
-  const cameraBtn = makeButton({ name: 'camera', label: 'Cam', icon: ICONS.camera, className: 'wtc-corner', kind: 'action' });
+  const pauseBtn = makeButton({ name: 'pause', label: 'Pause', ariaLabel: 'Pause', icon: ICONS.pause, className: 'wtc-corner', kind: 'action' });
+  const cameraBtn = makeButton({ name: 'camera', label: 'Cam', ariaLabel: 'Cycle camera', icon: ICONS.camera, className: 'wtc-corner', kind: 'action' });
   const steerPad = makeSteerPad();
-  const gearDownBtn = makeButton({ name: 'gearDown', label: 'Gear −', icon: ICONS.gearDown, className: 'wtc-small', kind: 'bool' });
-  const gearUpBtn = makeButton({ name: 'gearUp', label: 'Gear +', icon: ICONS.gearUp, className: 'wtc-small', kind: 'bool' });
-  const handbrakeBtn = makeButton({ name: 'handbrake', label: 'Handbrk', icon: ICONS.handbrake, className: 'wtc-small wtc-handbrake', kind: 'bool' });
-  const brakeBtn = makeButton({ name: 'brake', label: 'Brake', icon: ICONS.gearDown, className: 'wtc-pedal wtc-brake', kind: 'analogue', showVal: true });
-  const throttleBtn = makeButton({ name: 'throttle', label: 'Throttle', icon: ICONS.gearUp, className: 'wtc-pedal wtc-throttle', kind: 'analogue', showVal: true });
+  const gearDownBtn = makeButton({ name: 'gearDown', label: 'Gear −', ariaLabel: 'Gear down', icon: ICONS.gearDown, className: 'wtc-small', kind: 'bool' });
+  const gearUpBtn = makeButton({ name: 'gearUp', label: 'Gear +', ariaLabel: 'Gear up', icon: ICONS.gearUp, className: 'wtc-small', kind: 'bool' });
+  const handbrakeBtn = makeButton({ name: 'handbrake', label: 'H-Brake', ariaLabel: 'Handbrake', icon: ICONS.handbrake, className: 'wtc-small wtc-handbrake', kind: 'bool' });
+  const brakeBtn = makeButton({ name: 'brake', label: 'Brake', ariaLabel: 'Brake', icon: ICONS.gearDown, className: 'wtc-pedal wtc-brake', kind: 'analogue', showVal: true });
+  const throttleBtn = makeButton({ name: 'throttle', label: 'Throttle', ariaLabel: 'Throttle', icon: ICONS.gearUp, className: 'wtc-pedal wtc-throttle', kind: 'analogue', showVal: true });
 
   cluster('wtc-top-left', [pauseBtn]);
   cluster('wtc-top-right', [cameraBtn]);

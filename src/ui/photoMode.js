@@ -32,32 +32,40 @@
 // Grid / bars / panel are DOM and never appear in the PNG (letterbox crops).
 //
 // Free-fly (AC F7 / CSP-flavoured): WASD/arrows move, Q/E or Z/C down/up,
-// Shift fast, Alt slow (fine framing), F/G roll, [ ] field of view, drag
+// Shift fast, Alt slow (fine framing), F/V roll, [ ] field of view, drag
 // looks around (sensitivity scales with FOV), wheel adjusts fly speed,
-// Alt+wheel zooms. T thirds grid, L letterbox, H / Ctrl+H hide UI (AC),
-// P capture, R reset, Esc exit. Letterbox is a true 2.39:1 crop: the bars
-// are sized from the viewport aspect and the captured PNG is cropped to
-// match the framing (no black bars baked in). Capture can hotsample at 2x
-// by briefly doubling the renderer pixel ratio. Movement is driven by
-// update(dt) when the game calls it; if the game loop is fully paused and
-// stops calling update, an internal rAF fallback steps the camera and calls
-// game.renderOnce?.() so flying still works. The fallback stands down
-// whenever an external update arrived within the last 120 ms.
+// Alt+wheel zooms. G/T thirds grid (hidden during capture), L letterbox,
+// H / Ctrl+H hide UI (AC), P capture, R reset, Esc exit. Letterbox is a
+// true 2.39:1 crop: the bars are sized from the viewport aspect and the
+// captured PNG is cropped to match the framing (no black bars baked in).
+// Capture can hotsample at 2x by briefly doubling the renderer pixel ratio,
+// and applies Film Grade adjustments (warmth, contrast, vignette) only to
+// the output 2D capture canvas without mutating the WebGL canvas styles.
+// Movement is driven by update(dt) when the game calls it; if the game
+// loop is fully paused and stops calling update, an internal rAF fallback
+// steps the camera and calls game.renderOnce?.() so flying still works.
+// The fallback stands down whenever an external update arrived within the
+// last 120 ms.
 
 const STYLE = `
 .wapm-root{position:fixed;inset:0;z-index:80;overflow:hidden;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f2f3f5;
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .wapm-root.wapm-dragging{cursor:grabbing}
-.wapm-grid{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;opacity:0;transition:opacity .18s;
+.wapm-grade-layer{position:absolute;inset:0;pointer-events:none;z-index:1}
+.wapm-grade-contrast{backdrop-filter:contrast(100%);-webkit-backdrop-filter:contrast(100%)}
+.wapm-grade-warmth{opacity:0;mix-blend-mode:soft-light}
+.wapm-grade-vignette{opacity:0}
+.wapm-grid{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;opacity:0;transition:opacity .18s;z-index:2;
   background:
-   linear-gradient(to right,transparent calc(33.333% - 1px),rgba(255,255,255,.45) 33.333%,transparent calc(33.333% + 1px)),
-   linear-gradient(to right,transparent calc(66.666% - 1px),rgba(255,255,255,.45) 66.666%,transparent calc(66.666% + 1px)),
-   linear-gradient(to bottom,transparent calc(33.333% - 1px),rgba(255,255,255,.45) 33.333%,transparent calc(33.333% + 1px)),
-   linear-gradient(to bottom,transparent calc(66.666% - 1px),rgba(255,255,255,.45) 66.666%,transparent calc(66.666% + 1px))}
+   linear-gradient(to right,transparent calc(33.333% - 1px),rgba(0,0,0,.22) calc(33.333% - 1px),rgba(255,255,255,.38) 33.333%,rgba(0,0,0,.22) calc(33.333% + 1px),transparent calc(33.333% + 2px)),
+   linear-gradient(to right,transparent calc(66.666% - 1px),rgba(0,0,0,.22) calc(66.666% - 1px),rgba(255,255,255,.38) 66.666%,rgba(0,0,0,.22) calc(66.666% + 1px),transparent calc(66.666% + 2px)),
+   linear-gradient(to bottom,transparent calc(33.333% - 1px),rgba(0,0,0,.22) calc(33.333% - 1px),rgba(255,255,255,.38) 33.333%,rgba(0,0,0,.22) calc(33.333% + 1px),transparent calc(33.333% + 2px)),
+   linear-gradient(to bottom,transparent calc(66.666% - 1px),rgba(0,0,0,.22) calc(66.666% - 1px),rgba(255,255,255,.38) 66.666%,rgba(0,0,0,.22) calc(66.666% + 1px),transparent calc(66.666% + 2px))}
 .wapm-grid.wapm-on{opacity:1}
+.wapm-root.wapm-capturing .wapm-grid{opacity:0!important;visibility:hidden!important}
 .wapm-bar{position:absolute;left:0;right:0;height:0;background:#000;pointer-events:none;
-  transition:height .28s ease;z-index:2}
+  transition:height .28s ease;z-index:3}
 .wapm-bar-top{top:0}.wapm-bar-bottom{bottom:0}
 /* Bar height is set in JS from the viewport aspect (true 2.39:1 crop). */
 .wapm-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}
@@ -70,42 +78,51 @@ const STYLE = `
 .wapm-hint .wapm-key{display:inline-block;min-width:18px;text-align:center;padding:0 5px;margin:0 1px;
   border:1px solid rgba(255,255,255,.35);border-bottom-width:2px;border-radius:4px;
   background:rgba(255,255,255,.08);font-size:11px;font-weight:650;color:#fff}
-.wapm-panel{position:absolute;top:18px;right:18px;z-index:6;width:264px;max-width:calc(100vw - 36px);
-  background:rgba(13,14,18,.86);border:1px solid rgba(255,255,255,.14);border-radius:14px;
-  padding:16px 16px 13px;backdrop-filter:blur(10px);box-shadow:0 14px 44px rgba(0,0,0,.5);
-  cursor:default}
+.wapm-panel{position:absolute;top:18px;right:18px;z-index:6;width:274px;max-width:calc(100vw - 36px);
+  max-height:calc(100vh - 36px);overflow-y:auto;
+  background:rgba(13,14,18,.88);border:1px solid rgba(255,255,255,.14);border-radius:14px;
+  padding:14px 15px 12px;backdrop-filter:blur(10px);box-shadow:0 14px 44px rgba(0,0,0,.5);
+  cursor:default;box-sizing:border-box}
 .wapm-panel h2{margin:0 0 2px;font-size:15px;letter-spacing:.22em;font-weight:750}
 .wapm-panel h2 span{color:#e10600}
-.wapm-sub{margin:0 0 13px;font-size:11.5px;color:#a7adb8;letter-spacing:.04em}
-.wapm-row{margin:0 0 11px}
-.wapm-row label{display:flex;justify-content:space-between;font-size:12px;color:#c9ced8;
-  letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px}
-.wapm-row label output{color:#fff;font-variant-numeric:tabular-nums;text-transform:none;letter-spacing:0}
-.wapm-row input[type=range]{width:100%;accent-color:#e10600;height:22px;margin:0;cursor:pointer}
-.wapm-toggles{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:2px 0 12px}
+.wapm-sub{margin:0 0 11px;font-size:11px;color:#a7adb8;letter-spacing:.04em}
+.wapm-section-label{margin:9px 0 5px;font-size:10px;font-weight:700;color:#8e96a5;
+  letter-spacing:.14em;text-transform:uppercase}
+.wapm-row{margin:0 0 8px}
+.wapm-row label{display:flex;justify-content:space-between;align-items:baseline;gap:4px;
+  font-size:10.5px;color:#c9ced8;letter-spacing:.05em;text-transform:uppercase;margin-bottom:2px}
+.wapm-row label output{color:#fff;font-variant-numeric:tabular-nums;text-transform:none;letter-spacing:0;font-size:10.5px}
+.wapm-row input[type=range]{width:100%;accent-color:#e10600;height:18px;margin:0;cursor:pointer}
+.wapm-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px}
+.wapm-preset{padding:6px 5px;font-size:11px;white-space:nowrap}
+.wapm-grade-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:0 0 10px;
+  padding:8px 9px 2px;border-radius:9px;background:rgba(255,255,255,.035);
+  border:1px solid rgba(255,255,255,.09)}
+.wapm-grade-grid .wapm-row{margin:0 0 6px}
+.wapm-toggles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0 10px}
 .wapm-btn{appearance:none;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);
-  color:#dfe3ea;border-radius:8px;padding:8px 6px;font-size:12px;font-weight:600;letter-spacing:.03em;
+  color:#dfe3ea;border-radius:8px;padding:7px 6px;font-size:11.5px;font-weight:600;letter-spacing:.03em;
   cursor:pointer;font-family:inherit;transition:background .15s,border-color .15s,color .15s}
 .wapm-btn:hover{background:rgba(255,255,255,.13)}
 .wapm-btn:focus-visible,.wapm-capture:focus-visible,.wapm-show:focus-visible{
   outline:2px solid #fff;outline-offset:2px}
-.wapm-btn[aria-pressed=true]{background:rgba(225,6,0,.2);border-color:rgba(225,6,0,.75);color:#fff}
-.wapm-capture{width:100%;appearance:none;border:0;border-radius:9px;padding:11px 6px;cursor:pointer;
-  background:#e10600;color:#fff;font-size:13.5px;font-weight:750;letter-spacing:.14em;font-family:inherit}
+.wapm-btn[aria-pressed=true]{background:rgba(225,6,0,.22);border-color:rgba(225,6,0,.8);color:#fff}
+.wapm-capture{width:100%;appearance:none;border:0;border-radius:9px;padding:10px 6px;cursor:pointer;
+  background:#e10600;color:#fff;font-size:13px;font-weight:750;letter-spacing:.14em;font-family:inherit}
 .wapm-capture:hover{background:#f51d14}
 .wapm-capture:active{transform:translateY(1px)}
 .wapm-capture:disabled{opacity:.55;cursor:wait;transform:none}
 .wapm-wide{grid-column:span 2}
-.wapm-exit{width:100%;margin-top:7px}
-.wapm-status{min-height:16px;margin:9px 0 0;font-size:11.5px;line-height:1.45;color:#a7adb8}
+.wapm-exit{width:100%;margin-top:6px}
+.wapm-status{min-height:15px;margin:8px 0 0;font-size:11px;line-height:1.4;color:#a7adb8}
 .wapm-status a{color:#fff;font-weight:650}
-.wapm-pos{margin:7px 0 0;font-size:11px;color:#7d8492;font-variant-numeric:tabular-nums}
+.wapm-pos{margin:6px 0 0;font-size:10.5px;color:#7d8492;font-variant-numeric:tabular-nums}
 .wapm-show{position:absolute;right:14px;bottom:14px;z-index:6;display:none;appearance:none;
   border:1px solid rgba(255,255,255,.25);background:rgba(10,11,14,.55);color:#fff;border-radius:999px;
   padding:6px 13px;font-size:11.5px;font-weight:650;letter-spacing:.06em;cursor:pointer;font-family:inherit}
 .wapm-root.wapm-ui-hidden .wapm-panel,.wapm-root.wapm-ui-hidden .wapm-hint{display:none}
 .wapm-root.wapm-ui-hidden .wapm-show{display:block}
-@media (max-width:640px){.wapm-hint{display:none}.wapm-panel{top:10px;right:10px;width:228px}}
+@media (max-width:640px){.wapm-hint{display:none}.wapm-panel{top:10px;right:10px;width:244px;max-height:calc(100vh - 20px)}}
 `;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -113,6 +130,12 @@ const RAD = Math.PI / 180;
 const FOV_MIN = 15;              // ~91 mm vertical-equivalent: tight car portrait
 const FOV_MAX = 110;             // wide interior / landscape
 const LETTERBOX_ASPECT = 2.39;   // anamorphic crop, bars + PNG alike
+const CAMERA_PRESETS = [
+  { id: 'low-hero', label: 'Low Hero', fov: 38, roll: 0, right: 1.1, up: -1.05, back: -0.9 },
+  { id: 'three-quarter-roll', label: '3/4 Roll', fov: 44, roll: -8, right: 2.6, up: -0.2, back: -0.5 },
+  { id: 'telephoto', label: 'Telephoto', fov: 22, roll: 0, right: 1.5, up: 0.35, back: 6.0 },
+  { id: 'trackside-high', label: 'Trackside High', fov: 52, roll: 0, right: 4.5, up: 3.8, back: 3.8 },
+];
 
 let current = null;
 
@@ -137,6 +160,10 @@ export function mount(rootEl, game = {}) {
   let yaw = 0, pitch = 0;                       // radians; pitch + = look up
   let roll = clamp(Number(photoState?.roll ?? settings.photoRoll ?? 0) || 0, -60, 60); // degrees
   let fov = clamp(Number(photoState?.fov ?? settings.photoFov ?? settings.fov ?? cam()?.fov ?? 60) || 60, FOV_MIN, FOV_MAX);
+  let warmth = clamp(Number(photoState?.warmth ?? settings.photoWarmth ?? 0) || 0, -100, 100);
+  let contrast = clamp(Number(photoState?.contrast ?? settings.photoContrast ?? 100) || 100, 50, 180);
+  let vignette = clamp(Number(photoState?.vignette ?? settings.photoVignette ?? 0) || 0, 0, 100);
+  let activePreset = null;
   let flySpeed = clamp(Number(settings.photoFlySpeed) || 14, 1, 80); // m/s
   let gridOn = !!(photoState?.grid ?? settings.photoGrid);
   let letterboxOn = !!(photoState?.letterbox ?? settings.photoLetterbox);
@@ -146,6 +173,7 @@ export function mount(rootEl, game = {}) {
   let uiHidden = false;
   const keys = new Set();
   let saved = null;                             // camera transform to restore
+  let baseFrame = null;                         // entry frame basis for camera presets
 
   // ---- camera snapshot / orientation --------------------------------------
   function snapshotCamera() {
@@ -169,6 +197,40 @@ export function mount(rootEl, game = {}) {
       yaw = c.rotation.y || 0;
       pitch = c.rotation.x || 0;
     }
+    const cp = Math.cos(pitch);
+    const fwd3 = f ? { x: f.x, y: f.y, z: f.z }
+      : { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
+    const hLen = Math.hypot(fwd3.x, fwd3.z);
+    const fwd = hLen > 1e-4
+      ? { x: fwd3.x / hLen, z: fwd3.z / hLen }
+      : { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+    baseFrame = {
+      x: saved.x, y: saved.y, z: saved.z,
+      yaw, pitch, fwd3, fwd,
+      right: { x: -fwd.z, z: fwd.x },
+    };
+  }
+
+  function resolvePresetTarget() {
+    if (!baseFrame) return null;
+    const carState = game.player?.vehicle?.state
+      || game.entries?.[game.playerIndex]?.vehicle?.state
+      || null;
+    if (carState && Number.isFinite(carState.x) && Number.isFinite(carState.z)) {
+      const dist = Math.hypot(carState.x - baseFrame.x, carState.z - baseFrame.z);
+      if (dist >= 0.5 && dist <= 80) {
+        return {
+          x: carState.x,
+          y: (Number.isFinite(carState.y) ? carState.y : baseFrame.y - 1.5) + 0.75,
+          z: carState.z,
+        };
+      }
+    }
+    return {
+      x: baseFrame.x + baseFrame.fwd3.x * 6,
+      y: baseFrame.y + baseFrame.fwd3.y * 6,
+      z: baseFrame.z + baseFrame.fwd3.z * 6,
+    };
   }
 
   function forwardOf(c) {
@@ -271,6 +333,9 @@ export function mount(rootEl, game = {}) {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'Photo mode');
   el.innerHTML = `
+    <div class="wapm-grade-layer wapm-grade-contrast" aria-hidden="true"></div>
+    <div class="wapm-grade-layer wapm-grade-warmth" aria-hidden="true"></div>
+    <div class="wapm-grade-layer wapm-grade-vignette" aria-hidden="true"></div>
     <div class="wapm-grid" aria-hidden="true"></div>
     <div class="wapm-bar wapm-bar-top" aria-hidden="true"></div>
     <div class="wapm-bar wapm-bar-bottom" aria-hidden="true"></div>
@@ -280,9 +345,9 @@ export function mount(rootEl, game = {}) {
       <span class="wapm-key">W</span><span class="wapm-key">A</span><span class="wapm-key">S</span><span class="wapm-key">D</span> fly
       <span class="wapm-key">Q</span>/<span class="wapm-key">E</span> down/up
       <span class="wapm-key">Shift</span> fast <span class="wapm-key">Alt</span> slow<br>
-      <span class="wapm-key">F</span>/<span class="wapm-key">G</span> roll
+      <span class="wapm-key">F</span>/<span class="wapm-key">V</span> roll
       <span class="wapm-key">[</span><span class="wapm-key">]</span> FOV
-      <span class="wapm-key">T</span> grid <span class="wapm-key">L</span> letterbox
+      <span class="wapm-key">G</span>/<span class="wapm-key">T</span> grid <span class="wapm-key">L</span> letterbox
       <span class="wapm-key">H</span> hide UI<br>
       <span class="wapm-key">P</span> capture <span class="wapm-key">R</span> reset
       <span class="wapm-key">Esc</span> return to previous state
@@ -294,15 +359,36 @@ export function mount(rootEl, game = {}) {
         <label for="wapm-fov">Field of view <output id="wapm-fov-out"></output></label>
         <input id="wapm-fov" type="range" min="15" max="110" step="0.5" aria-label="Field of view in degrees">
       </div>
-      <div class="wapm-row">
-        <label for="wapm-roll">Roll <output id="wapm-roll-out"></output></label>
-        <input id="wapm-roll" type="range" min="-60" max="60" step="0.5" aria-label="Camera roll in degrees">
+      <div class="wapm-section-label">Camera presets</div>
+      <div class="wapm-presets" role="group" aria-label="Camera presets">
+        ${CAMERA_PRESETS.map((p) =>
+          `<button type="button" class="wapm-btn wapm-preset" data-preset="${p.id}" aria-pressed="false">${p.label}</button>`
+        ).join('')}
+      </div>
+      <div class="wapm-section-label">Film grade</div>
+      <div class="wapm-grade-grid" role="group" aria-label="Capture film grade">
+        <div class="wapm-row">
+          <label for="wapm-warmth">Warmth <output id="wapm-warmth-out"></output></label>
+          <input id="wapm-warmth" type="range" min="-100" max="100" step="1" aria-label="Film warmth">
+        </div>
+        <div class="wapm-row">
+          <label for="wapm-contrast">Contrast <output id="wapm-contrast-out"></output></label>
+          <input id="wapm-contrast" type="range" min="50" max="180" step="1" aria-label="Film contrast">
+        </div>
+        <div class="wapm-row">
+          <label for="wapm-vignette">Vignette <output id="wapm-vignette-out"></output></label>
+          <input id="wapm-vignette" type="range" min="0" max="100" step="1" aria-label="Film vignette">
+        </div>
+        <div class="wapm-row">
+          <label for="wapm-roll">Roll&deg; <output id="wapm-roll-out"></output></label>
+          <input id="wapm-roll" type="range" min="-60" max="60" step="0.5" aria-label="Camera roll in degrees">
+        </div>
       </div>
       <div class="wapm-toggles">
-        <button type="button" class="wapm-btn" id="wapm-grid-btn" aria-pressed="false">Thirds grid</button>
+        <button type="button" class="wapm-btn" id="wapm-grid-btn" aria-pressed="false" title="Toggle rule-of-thirds composition grid (G)">Thirds grid (G)</button>
         <button type="button" class="wapm-btn" id="wapm-letter-btn" aria-pressed="false">Letterbox 2.39:1</button>
         <button type="button" class="wapm-btn" id="wapm-hide-btn" aria-pressed="false">Hide UI</button>
-        <button type="button" class="wapm-btn" id="wapm-scale-btn" aria-pressed="false">Capture 2×</button>
+        <button type="button" class="wapm-btn" id="wapm-scale-btn" aria-pressed="false">Capture 2&times;</button>
         <button type="button" class="wapm-btn wapm-wide" id="wapm-reset-btn">Reset view</button>
       </div>
       <button type="button" class="wapm-capture" id="wapm-capture">CAPTURE PNG</button>
@@ -313,13 +399,20 @@ export function mount(rootEl, game = {}) {
     <button type="button" class="wapm-show" id="wapm-show">SHOW UI (H)</button>`;
 
   const $ = (sel) => el.querySelector(sel);
+  const contrastLayerEl = $('.wapm-grade-contrast');
+  const warmthLayerEl = $('.wapm-grade-warmth');
+  const vignetteLayerEl = $('.wapm-grade-vignette');
   const gridEl = $('.wapm-grid');
   const barTopEl = $('.wapm-bar-top');
   const barBottomEl = $('.wapm-bar-bottom');
   const flashEl = $('.wapm-flash');
   const panelEl = $('.wapm-panel');
   const fovInput = $('#wapm-fov'), fovOut = $('#wapm-fov-out');
+  const warmthInput = $('#wapm-warmth'), warmthOut = $('#wapm-warmth-out');
+  const contrastInput = $('#wapm-contrast'), contrastOut = $('#wapm-contrast-out');
+  const vignetteInput = $('#wapm-vignette'), vignetteOut = $('#wapm-vignette-out');
   const rollInput = $('#wapm-roll'), rollOut = $('#wapm-roll-out');
+  const presetBtns = Array.from(el.querySelectorAll('[data-preset]'));
   const gridBtn = $('#wapm-grid-btn'), letterBtn = $('#wapm-letter-btn');
   const hideBtn = $('#wapm-hide-btn'), scaleBtn = $('#wapm-scale-btn'), resetBtn = $('#wapm-reset-btn');
   const captureBtn = $('#wapm-capture'), exitBtn = $('#wapm-exit'), showBtn = $('#wapm-show');
@@ -341,7 +434,8 @@ export function mount(rootEl, game = {}) {
     if (!photoState) return;
     try {
       Object.assign(photoState, {
-        active, fov, roll, grid: gridOn, letterbox: letterboxOn,
+        active, fov, roll, warmth, contrast, vignette, preset: activePreset,
+        grid: gridOn, letterbox: letterboxOn,
         captureScale, flySpeed, position: { ...pos }, yaw, pitch,
       });
     } catch { /* read-only state object; ignore */ }
@@ -351,6 +445,9 @@ export function mount(rootEl, game = {}) {
     try {
       settings.photoFov = fov;
       settings.photoRoll = roll;
+      settings.photoWarmth = warmth;
+      settings.photoContrast = contrast;
+      settings.photoVignette = vignette;
       settings.photoGrid = gridOn;
       settings.photoLetterbox = letterboxOn;
       settings.photoCaptureScale = captureScale;
@@ -374,13 +471,89 @@ export function mount(rootEl, game = {}) {
     gridEl.style.bottom = `${bar}px`;
   }
 
+  // Live Film Grade preview via overlay layers inside el only — never mutates
+  // game.renderer.domElement.style.filter, so unmount leaves the canvas clean.
+  function refreshFilmGradePreview() {
+    const cVal = `contrast(${contrast}%)`;
+    contrastLayerEl.style.backdropFilter = contrast === 100 ? 'none' : cVal;
+    contrastLayerEl.style.webkitBackdropFilter = contrast === 100 ? 'none' : cVal;
+    if (warmth === 0) {
+      warmthLayerEl.style.opacity = '0';
+      warmthLayerEl.style.background = 'transparent';
+    } else if (warmth > 0) {
+      warmthLayerEl.style.background = 'rgb(255,165,70)';
+      warmthLayerEl.style.opacity = String((warmth / 100) * 0.42);
+    } else {
+      warmthLayerEl.style.background = 'rgb(80,155,255)';
+      warmthLayerEl.style.opacity = String((-warmth / 100) * 0.42);
+    }
+    if (vignette <= 0) {
+      vignetteLayerEl.style.opacity = '0';
+      vignetteLayerEl.style.background = 'transparent';
+    } else {
+      const inner = Math.round(48 - 14 * (vignette / 100));
+      vignetteLayerEl.style.background =
+        `radial-gradient(ellipse at center,rgba(0,0,0,0) ${inner}%,rgba(0,0,0,${((vignette / 100) * 0.85).toFixed(3)}) 100%)`;
+      vignetteLayerEl.style.opacity = '1';
+    }
+  }
+
+  function applyFilmGradeToCapture(copy, ctx, sw, sh) {
+    let outCanvas = copy;
+    let outCtx = ctx;
+    if (contrast !== 100 && typeof ctx.filter === 'string') {
+      const graded = document.createElement('canvas');
+      graded.width = sw; graded.height = sh;
+      const gctx = graded.getContext('2d');
+      if (gctx) {
+        gctx.filter = `contrast(${contrast}%)`;
+        gctx.drawImage(copy, 0, 0);
+        gctx.filter = 'none';
+        outCanvas = graded;
+        outCtx = gctx;
+      }
+    }
+    if (warmth !== 0) {
+      outCtx.save();
+      outCtx.globalCompositeOperation = 'soft-light';
+      outCtx.fillStyle = warmth > 0
+        ? `rgba(255,165,70,${((warmth / 100) * 0.42).toFixed(3)})`
+        : `rgba(80,155,255,${((-warmth / 100) * 0.42).toFixed(3)})`;
+      outCtx.fillRect(0, 0, sw, sh);
+      outCtx.restore();
+    }
+    if (vignette > 0) {
+      const cx = sw / 2, cy = sh / 2;
+      const outerR = Math.hypot(cx, cy);
+      const innerR = outerR * (0.48 - 0.14 * (vignette / 100));
+      const grad = outCtx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.65, `rgba(0,0,0,${((vignette / 100) * 0.34).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(0,0,0,${((vignette / 100) * 0.85).toFixed(3)})`);
+      outCtx.save();
+      outCtx.fillStyle = grad;
+      outCtx.fillRect(0, 0, sw, sh);
+      outCtx.restore();
+    }
+    return outCanvas;
+  }
+
   function refreshControls() {
     fovInput.value = String(fov);
     // Vertical FOV -> 35 mm-equivalent focal length (24 mm sensor height).
     const focalMm = Math.round(12 / Math.tan((fov * RAD) / 2));
     fovOut.textContent = `${Math.round(fov)}° · ~${focalMm}mm`;
+    warmthInput.value = String(warmth);
+    warmthOut.textContent = `${warmth > 0 ? '+' : ''}${Math.round(warmth)}`;
+    contrastInput.value = String(contrast);
+    contrastOut.textContent = `${Math.round(contrast)}%`;
+    vignetteInput.value = String(vignette);
+    vignetteOut.textContent = `${Math.round(vignette)}%`;
     rollInput.value = String(roll);
     rollOut.textContent = `${roll > 0 ? '+' : ''}${Number(roll.toFixed(1))}°`;
+    for (const btn of presetBtns) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.preset === activePreset));
+    }
     gridEl.classList.toggle('wapm-on', gridOn);
     gridBtn.setAttribute('aria-pressed', String(gridOn));
     el.classList.toggle('wapm-letterbox', letterboxOn);
@@ -388,6 +561,7 @@ export function mount(rootEl, game = {}) {
     scaleBtn.setAttribute('aria-pressed', String(captureScale === 2));
     el.classList.toggle('wapm-ui-hidden', uiHidden);
     hideBtn.setAttribute('aria-pressed', String(uiHidden));
+    refreshFilmGradePreview();
     layoutLetterbox();
   }
 
@@ -398,10 +572,43 @@ export function mount(rootEl, game = {}) {
   }
 
   // ---- actions --------------------------------------------------------------
+  function applyPreset(preset) {
+    if (!preset) return;
+    activePreset = preset.id;
+    fov = clamp(preset.fov, FOV_MIN, FOV_MAX);
+    roll = clamp(preset.roll, -60, 60);
+    vel.x = 0; vel.y = 0; vel.z = 0;
+    if (baseFrame && cam()) {
+      pos.x = clamp(baseFrame.x + baseFrame.right.x * preset.right - baseFrame.fwd.x * preset.back, -3000, 3000);
+      pos.y = clamp(baseFrame.y + preset.up, 0.35, 600);
+      pos.z = clamp(baseFrame.z + baseFrame.right.z * preset.right - baseFrame.fwd.z * preset.back, -3000, 3000);
+      const target = resolvePresetTarget();
+      if (target) {
+        const dx = target.x - pos.x;
+        const dy = target.y - pos.y;
+        const dz = target.z - pos.z;
+        const horiz = Math.hypot(dx, dz);
+        if (horiz >= 0.05) {
+          yaw = Math.atan2(-dx, -dz);
+          pitch = clamp(Math.atan2(dy, horiz), -1.45, 1.45);
+        }
+      }
+    }
+    applyCamera();
+    refreshControls();
+    refreshPos();
+    persist();
+    setStatus(`Preset: ${preset.label}`);
+  }
+
   function resetView() {
     if (saved) { pos.x = saved.x; pos.y = saved.y; pos.z = saved.z; }
     vel.x = 0; vel.y = 0; vel.z = 0;
     roll = 0;
+    warmth = 0;
+    contrast = 100;
+    vignette = 0;
+    activePreset = null;
     // Re-derive yaw/pitch from the saved orientation's forward vector.
     if (saved?.quat) {
       const { x, y, z, w } = saved.quat;
@@ -468,13 +675,16 @@ export function mount(rootEl, game = {}) {
       copy.width = sw; copy.height = sh;
       const ctx = copy.getContext('2d');
       if (!ctx) throw new Error('no 2d context');
+      el.classList.add('wapm-capturing');
       game.renderOnce?.();
       ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-      shot = { canvas: copy, width: sw, height: sh };
+      const output = applyFilmGradeToCapture(copy, ctx, sw, sh);
+      shot = { canvas: output, width: sw, height: sh };
     } catch (err) {
       setStatus(`Capture failed (${err?.name || 'error'}). The canvas may be tainted or the buffer already cleared.`);
       return;
     } finally {
+      el.classList.remove('wapm-capturing');
       if (restorePixelRatio != null) {
         try { renderer.setPixelRatio(restorePixelRatio); game.renderOnce?.(); } catch { /* renderer gone */ }
       }
@@ -548,15 +758,15 @@ export function mount(rootEl, game = {}) {
     dt = clamp(Number(dt) || 0, 0, 0.1);
     if (dt > 0) {
       const fine = keys.has('AltLeft') || keys.has('AltRight');
-      // Held roll (CSP F/G) and FOV ([ ]) keys; Alt makes both fine-grained.
+      // Held roll (F/V) and FOV ([ ]) keys; Alt makes both fine-grained.
       let framingChanged = false;
-      if (keys.has('KeyF') || keys.has('KeyG')) {
-        const dir = (keys.has('KeyG') ? 1 : 0) - (keys.has('KeyF') ? 1 : 0);
-        if (dir) { roll = clamp(roll + dir * (fine ? 7 : 28) * dt, -60, 60); framingChanged = true; }
+      if (keys.has('KeyF') || keys.has('KeyV')) {
+        const dir = (keys.has('KeyV') ? 1 : 0) - (keys.has('KeyF') ? 1 : 0);
+        if (dir) { roll = clamp(roll + dir * (fine ? 7 : 28) * dt, -60, 60); activePreset = null; framingChanged = true; }
       }
       if (keys.has('BracketLeft') || keys.has('BracketRight')) {
         const dir = (keys.has('BracketRight') ? 1 : 0) - (keys.has('BracketLeft') ? 1 : 0);
-        if (dir) { fov = clamp(fov + dir * (fine ? 6 : 24) * dt, FOV_MIN, FOV_MAX); framingChanged = true; }
+        if (dir) { fov = clamp(fov + dir * (fine ? 6 : 24) * dt, FOV_MIN, FOV_MAX); activePreset = null; framingChanged = true; }
       }
       if (framingChanged) { refreshControls(); persist(); }
 
@@ -587,6 +797,7 @@ export function mount(rootEl, game = {}) {
       vel.y += (want.y - vel.y) * a;
       vel.z += (want.z - vel.z) * a;
       if (len === 0 && Math.hypot(vel.x, vel.y, vel.z) < 0.01) { vel.x = 0; vel.y = 0; vel.z = 0; }
+      if (len > 0 && activePreset) { activePreset = null; refreshControls(); }
       pos.x = clamp(pos.x + vel.x * dt, -3000, 3000);
       pos.y = clamp(pos.y + vel.y * dt, 0.05, 600); // low enough for wheel/detail shots
       pos.z = clamp(pos.z + vel.z * dt, -3000, 3000);
@@ -598,7 +809,7 @@ export function mount(rootEl, game = {}) {
 
   // ---- events -------------------------------------------------------------------
   const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyZ', 'KeyC',
-    'KeyF', 'KeyG', 'BracketLeft', 'BracketRight',
+    'KeyF', 'KeyV', 'BracketLeft', 'BracketRight',
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
     'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight']);
 
@@ -633,7 +844,7 @@ export function mount(rootEl, game = {}) {
       return;
     }
     if (e.repeat || inField) return;
-    if (e.code === 'KeyT') { swallow(); gridOn = !gridOn; refreshControls(); persist(); }
+    if (e.code === 'KeyG' || e.code === 'KeyT') { e.preventDefault(); swallow(); gridOn = !gridOn; refreshControls(); persist(); }
     else if (e.code === 'KeyL') { swallow(); letterboxOn = !letterboxOn; refreshControls(); persist(); }
     else if (e.code === 'KeyH') { swallow(); uiHidden = !uiHidden; refreshControls(); }
     else if (e.code === 'KeyP') { swallow(); capture(); }
@@ -664,6 +875,7 @@ export function mount(rootEl, game = {}) {
     const sens = 0.0032 * clamp(fov / 60, 0.35, 1.5);
     yaw -= dx * sens;
     pitch = clamp(pitch - dy * sens, -1.45, 1.45);
+    if (activePreset) { activePreset = null; refreshControls(); }
     applyCamera();
     syncPhotoState();
   }
@@ -681,6 +893,7 @@ export function mount(rootEl, game = {}) {
       // and notched wheels both feel right. Scroll up = longer lens.
       const unit = e.deltaMode === 1 ? 0.06 : e.deltaMode === 2 ? 0.6 : 0.0012;
       fov = clamp(fov * Math.exp(e.deltaY * unit), FOV_MIN, FOV_MAX);
+      activePreset = null;
       applyCamera();
       refreshControls();
       persist();
@@ -695,12 +908,30 @@ export function mount(rootEl, game = {}) {
 
   fovInput.addEventListener('input', () => {
     fov = clamp(Number(fovInput.value) || 60, FOV_MIN, FOV_MAX);
+    activePreset = null;
     applyCamera(); refreshControls(); persist();
+  });
+  warmthInput.addEventListener('input', () => {
+    warmth = clamp(Number(warmthInput.value) || 0, -100, 100);
+    refreshControls(); persist();
+  });
+  contrastInput.addEventListener('input', () => {
+    contrast = clamp(Number(contrastInput.value) || 100, 50, 180);
+    refreshControls(); persist();
+  });
+  vignetteInput.addEventListener('input', () => {
+    vignette = clamp(Number(vignetteInput.value) || 0, 0, 100);
+    refreshControls(); persist();
   });
   rollInput.addEventListener('input', () => {
     roll = clamp(Number(rollInput.value) || 0, -60, 60);
+    activePreset = null;
     applyCamera(); refreshControls(); persist();
   });
+  for (const btn of presetBtns) {
+    const preset = CAMERA_PRESETS.find((p) => p.id === btn.dataset.preset);
+    btn.addEventListener('click', () => applyPreset(preset));
+  }
   gridBtn.addEventListener('click', () => { gridOn = !gridOn; refreshControls(); persist(); });
   letterBtn.addEventListener('click', () => { letterboxOn = !letterboxOn; refreshControls(); persist(); });
   hideBtn.addEventListener('click', () => { uiHidden = !uiHidden; refreshControls(); });

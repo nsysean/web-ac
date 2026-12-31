@@ -10,6 +10,29 @@ import * as deltaMod from './deltaBar.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const has = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(+v);
+// General > UI Modules gate for HUD widgets outside the app stack. Missing
+// settings/object never throws and leaves the widget enabled (default on).
+function uiModulesAllow(settings, ids) {
+  const mods = settings && typeof settings === 'object'
+    ? settings.general?.uiModules : null;
+  if (!mods || typeof mods !== 'object') return true;
+  for (const id of ids) if (mods[id] === false) return false;
+  return true;
+}
+// Project a rival into the player's local frame for the proximity radar.
+// heading 0 = -Z, forward = (sin h, -cos h), right = (cos h, sin h).
+// Returns forward (+ ahead), right (+ to the player's right), distance (m)
+// and relative heading wrapped to [-PI, PI].
+export function radarRelative(px, pz, ph, rx, rz, rh) {
+  const dx = rx - px, dz = rz - pz;
+  const sinP = Math.sin(ph), cosP = Math.cos(ph);
+  return {
+    forward: dx * sinP - dz * cosP,
+    right: dx * cosP + dz * sinP,
+    distance: Math.hypot(dx, dz),
+    rel: Math.atan2(Math.sin(rh - ph), Math.cos(rh - ph)),
+  };
+}
 
 function fmtTime(ms) {
   if (!has(ms) || +ms <= 0) return '--:--.---';
@@ -234,14 +257,18 @@ const CSS = `
   -webkit-mask-image:linear-gradient(180deg,transparent,#000 20%,#000 90%,transparent);
   mask-image:linear-gradient(180deg,transparent,#000 20%,#000 90%,transparent)}
 .ac-leds{display:flex;gap:4px;justify-content:center;margin:0 6px 0 34px}
-.ac-led{flex:1;max-width:23px;height:10px;border-radius:2px;background:#262a30;
-  transform:skewX(-18deg);transition:background .04s}
+.ac-led{flex:1;max-width:23px;height:10px;border-radius:2px;background:#262a30;opacity:.55;
+  transform:skewX(-18deg);--led-k:1;
+  transition:background-color .09s linear,box-shadow .09s linear,opacity .09s linear,filter .09s linear}
+.ac-led.ac-on{opacity:calc(.62 + .38 * var(--led-k));
+  filter:brightness(calc(.82 + .18 * var(--led-k)))}
 .ac-led.ac-on.ac-led-g{background:#00e676;box-shadow:0 0 9px rgba(0,230,118,.9)}
 .ac-led.ac-on.ac-led-r{background:#ff1744;box-shadow:0 0 10px rgba(255,23,68,.95)}
 .ac-led.ac-on.ac-led-b{background:#2979ff;box-shadow:0 0 10px rgba(41,121,255,.95)}
-.ac-shift-flash .ac-led{animation:ac-led-flash .125s steps(2,start) infinite} /* 8Hz blue flash at optimum */
-@keyframes ac-led-flash{0%,49%{background:#2979ff;box-shadow:0 0 14px rgba(41,121,255,1)}
-  50%,100%{background:#12315e;box-shadow:none}}
+.ac-shift-flash .ac-led{animation:ac-led-flash .12s steps(1,end) infinite} /* crisp 8Hz blue flash above ~96% redline */
+@keyframes ac-led-flash{
+  0%,49%{background:#2f8cff;box-shadow:0 0 14px rgba(47,140,255,1),inset 0 1px 2px rgba(255,255,255,.6);opacity:1;filter:none}
+  50%,100%{background:#15325c;box-shadow:0 0 2px rgba(47,140,255,.18);opacity:.5;filter:none}}
 .ac-cluster{display:flex;align-items:flex-end;gap:4px}
 .ac-fuel-block{width:80px;flex:none;padding-bottom:26px;font-size:14px;font-weight:700;
   text-shadow:0 1px 4px rgba(0,0,0,.7)}
@@ -336,6 +363,14 @@ const CSS = `
 .ac-finish-strip{display:none;height:14px;margin:12px auto 0;width:280px;max-width:80vw;border-radius:3px;
   background:repeating-conic-gradient(#f5f5f5 0% 25%,#111 0% 50%) 0 0/18px 14px}
 .ac-finish-strip.ac-show{display:block}
+
+/* ---- Helicorsa-style proximity radar (lower-middle, above car rear/hint/F9) ---- */
+.ac-radar{position:absolute;left:50%;bottom:188px;transform:translateX(-50%);
+  width:136px;height:136px;opacity:0;pointer-events:none;z-index:31;
+  transition:opacity .2s ease-out;will-change:opacity}
+.ac-radar.ac-show{opacity:1}
+.ac-radar canvas{display:block;width:136px;height:136px}
+.ac-hud.ac-f9-on .ac-radar{bottom:188px}
 
 /* ---- footer hint / touch slot ---- */
 .ac-hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);white-space:nowrap;
@@ -436,6 +471,7 @@ const CSS = `
   .ac-minimap-slot{left:10px;right:auto;top:auto;bottom:10px;width:112px;height:112px}
   .ac-minimap-slot>*{max-width:100%;max-height:100%}
   .ac-apps-slot{display:none}
+  .ac-radar,.ac-hud.ac-f9-on .ac-radar{bottom:248px} /* clear mobile speedo + minimap */
   .ac-speedo{width:min(66vw,348px);min-width:0;padding:4px 10px 8px 4px}
   .ac-leds{margin-left:18px}.ac-led{height:8px}
   .ac-fuel-block{width:62px;padding-bottom:16px;font-size:12px}
@@ -520,6 +556,7 @@ const CSS = `
   .ac-f9-name{font-size:11px}
   .ac-f9-val{font-size:11px}
   .ac-hud.ac-f9-on .ac-hint{bottom:92px}
+  .ac-hud.ac-f9-on .ac-radar{bottom:126px}
 }
 @media (max-width:950px) and (min-width:821px){
   .ac-f9-chip:not(.ac-f9-me){display:none}
@@ -664,6 +701,7 @@ class Hud {
     this.minimap = null; this.minimapKey = undefined; this.MinimapClass = undefined;
     this.apps = null; this.deltaBar = null; this.touch = null; this.touchTried = false;
     this.quickPit = null;
+    this.radarVisible = false; this.radarKey = ''; this.radarCtx = null; this.radarDpr = 0;
     this.modeHudState = {
       kind: '', ta: null, taFlashUntil: 0, taFlashText: '', taFlashBad: false, lastNow: 0,
     };
@@ -844,6 +882,7 @@ class Hud {
         <div class="ac-tab-rows" data-r="tabRows"></div>
       </section>
 
+      <div class="ac-radar" data-r="radar" aria-hidden="true"><canvas data-r="radarCanvas" width="272" height="272"></canvas></div>
       <div class="ac-hint" data-r="hint"></div>
       <div class="ac-touch-slot" data-r="touchSlot"></div>`;
 
@@ -1017,6 +1056,7 @@ class Hud {
     this.renderPosition(data, lap, standings, playerIndex);
     this.renderCentre(data, lap, state, phase, now);
     this.renderHint(data, settings, mode, now);
+    try { this.renderRadar(data, settings); } catch { /* proximity radar is decorative */ }
     try { this.renderModeHud(data, state, lap, mode, phase, now); } catch { /* mode overlay is decorative */ }
     try { this.renderF9(data, standings, playerIndex, lap); } catch { /* stripe is decorative */ }
     try { this.renderTabBoard(data, standings, playerIndex, lap, carDef); } catch { /* leaderboard is decorative */ }
@@ -1076,6 +1116,12 @@ class Hud {
       : has(state.shiftRpm) ? +state.shiftRpm : redline * 0.97;
     const rpm = clamp(num(state.rpm), 0, redline * 1.08);
     const rawFrac = shiftRpm > 0 ? rpm / shiftRpm : 0;
+    const redlineFrac = redline > 0 ? rpm / redline : 0;
+    const validGear = gear !== 'N' && gear !== 'R';
+    // Redline flash is gated on actual redline fraction (~96%), which aligns
+    // with 99% of the default shiftRpm (0.97 * redline) without drifting when
+    // a car defines a custom shiftRpm.
+    const atRedline = validGear && redlineFrac >= 0.96;
     // One fraction drives arc + LEDs + gear (audit: denominators were split).
     // EMA-smoothed for shape cues; numeric RPM stays raw.
     const nowMs = performance.now();
@@ -1086,31 +1132,44 @@ class Hud {
       : this.shiftEma + (rawFrac - this.shiftEma) * alpha;
     const shiftFrac = this.shiftEma;
     this.setText('rpm', this.r.rpm, String(Math.round(rpm)));
-    const offset = Math.round(ARC_LEN * (1 - clamp(shiftFrac, 0, 1)));
+    const offset = Math.round(ARC_LEN * (1 - clamp(shiftFrac, 0, 1)) * 100) / 100;
     if (this.cache.arc !== offset) {
       this.cache.arc = offset;
       this.r.rpmArc.style.strokeDashoffset = String(offset);
     }
     this.toggle('arcHot', this.r.rpmArc, 'ac-hot', shiftFrac >= 0.95);
-    this.toggle('arcFlash', this.r.rpmArc, 'ac-arc-flash', shiftFrac >= 1 && gear !== 'N' && gear !== 'R');
-    // Shift LEDs from 70% of shift point: 5 green -> 5 red -> 5 blue,
-    // all-blue 8Hz flash at >=99% (optimum). See recon thresholds table.
-    let lit = shiftFrac < 0.70 ? 0 : clamp(Math.floor((shiftFrac - 0.70) / 0.02) + 1, 0, 15);
+    this.toggle('arcFlash', this.r.rpmArc, 'ac-arc-flash', atRedline);
+    // Shift LEDs from 70% of shift point: 5 green -> 5 red -> 5 blue, with a
+    // continuous leading LED (--led-k) for a smooth sweep and a crisp 8Hz
+    // blue flash above ~96% redline. See recon thresholds table.
+    const ledF = shiftFrac < 0.70 ? 0 : clamp((shiftFrac - 0.70) / 0.02 + 1, 0, 15);
+    let full = Math.floor(ledF + 1e-9);
+    let partial = clamp(ledF - full, 0, 1);
+    const prevLit = this.cache.leds || 0;
     // 1.5% falling-edge hysteresis so LEDs don't flicker on the limiter.
-    if (lit < (this.cache.leds || 0) && shiftFrac >= 0.70 + (this.cache.leds - 1) * 0.02 - 0.015) {
-      lit = this.cache.leds;
+    if (full < prevLit && shiftFrac >= 0.70 + (prevLit - 1) * 0.02 - 0.015) {
+      full = prevLit;
+      partial = 0;
     }
-    if (this.cache.leds !== lit) {
-      this.cache.leds = lit;
-      this.leds.forEach((led, i) => led.classList.toggle('ac-on', i < lit));
-    }
-    this.toggle('shiftFlash', this.r.leds, 'ac-shift-flash',
-      shiftFrac >= 0.99 && gear !== 'N' && gear !== 'R');
+    if (full !== prevLit) this.cache.leds = full;
+    this.leds.forEach((led, i) => {
+      const k = i < full ? 1 : (i === full ? partial : 0);
+      const on = k > 0.02;
+      const kq = Math.round(k * 20) / 20;
+      const key = (on ? 1 : 0) + '|' + kq;
+      const cacheKey = 'ledState' + i;
+      if (this.cache[cacheKey] !== key) {
+        this.cache[cacheKey] = key;
+        led.classList.toggle('ac-on', on);
+        led.style.setProperty('--led-k', String(kq));
+      }
+    });
+    this.toggle('shiftFlash', this.r.leds, 'ac-shift-flash', atRedline);
     // Gear glyph: white normal, amber R, blue at optimum; pop on change
     // (red flash upshift, white downshift — MET convention).
     const gearNum = has(state.gear) ? Math.round(+state.gear) : 0;
     const gearCls = 'ac-gear ac-num' + (gear === 'R' ? ' ac-reverse'
-      : shiftFrac >= 0.99 && gear !== 'N' ? ' ac-limiter' : '');
+      : atRedline ? ' ac-limiter' : '');
     if (this.prevGear !== null && gearNum !== this.prevGear) {
       this.r.gear.className = gearCls;
       void this.r.gear.offsetWidth; // restart pop animation
@@ -1428,6 +1487,216 @@ class Hud {
       this.setText('hint', this.r.hint, parts);
     }
     this.toggle('hintFaded', this.r.hint, 'ac-faded', now - this.hintShownAt > 7000);
+  }
+
+  // ---- Helicorsa-style proximity radar (lower-middle, HiDPI canvas) ----
+  // Reads data.cars = [{ x, z, heading, isPlayer, speedKmh }]. Hidden with
+  // opacity 0 / pointer-events none when absent, solo or nobody within 14 m;
+  // while hidden it does not touch the canvas or its 2D context at all.
+  renderRadar(data, settings) {
+    const enabled = uiModulesAllow(settings, ['radar', 'proximity', 'proximityRadar']);
+    const cars = enabled && Array.isArray(data?.cars) ? data.cars : null;
+    let player = null;
+    const rivals = [];
+    if (cars && cars.length > 1) {
+      player = cars.find((c) => c && typeof c === 'object' && c.isPlayer === true) || null;
+      if (!player && has(data.playerIndex)) {
+        const pi = Math.round(+data.playerIndex);
+        const cand = cars[pi];
+        if (cand && typeof cand === 'object') player = cand;
+      }
+      if (player && has(player.x) && has(player.z)) {
+        const px = +player.x, pz = +player.z;
+        const ph = has(player.heading) ? +player.heading : 0;
+        const RANGE = 14;
+        for (const c of cars) {
+          if (!c || typeof c !== 'object' || c === player || c.isPlayer === true) continue;
+          if (!has(c.x) || !has(c.z)) continue;
+          const rivalHeading = has(c.heading) ? +c.heading : ph;
+          const local = radarRelative(px, pz, ph, +c.x, +c.z, rivalHeading);
+          if (!(local.distance <= RANGE)) continue;
+          rivals.push({
+            dist: local.distance,
+            forward: local.forward,
+            right: local.right,
+            rel: local.rel,
+          });
+        }
+      }
+    }
+    const show = !!(enabled && player && rivals.length > 0);
+    if (!show) {
+      if (this.radarVisible) {
+        this.radarVisible = false;
+        this.radarKey = '';
+        this.r.radar?.classList?.remove('ac-show');
+      }
+      return; // zero canvas redraws while hidden
+    }
+    if (!this.radarVisible) {
+      this.radarVisible = true;
+      this.r.radar?.classList?.add('ac-show');
+    }
+    rivals.sort((a, b) => a.dist - b.dist);
+    const key = rivals.map((r) => `${r.right.toFixed(2)},${r.forward.toFixed(2)},${r.rel.toFixed(3)}`).join('|');
+    if (key === this.radarKey) return;
+    this.radarKey = key;
+    this.drawRadar(rivals);
+  }
+
+  drawRadar(rivals) {
+    const canvas = this.r?.radarCanvas;
+    if (!canvas) return;
+    const dpr = Math.min(3, Math.max(1,
+      (typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio))
+        ? window.devicePixelRatio : 1));
+    const sizePx = Math.round(136 * dpr);
+    if (this.radarDpr !== dpr || canvas.width !== sizePx || canvas.height !== sizePx) {
+      this.radarDpr = dpr;
+      canvas.width = sizePx;
+      canvas.height = sizePx;
+      this.radarCtx = null;
+    }
+    let ctx = this.radarCtx;
+    if (!ctx || ctx.canvas !== canvas) {
+      try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
+      this.radarCtx = ctx;
+    }
+    if (!ctx) return;
+    if (typeof ctx.setTransform === 'function') ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    else if (typeof ctx.scale === 'function') ctx.scale(dpr, dpr);
+
+    const S = 136, cx = S / 2, cy = S / 2;
+    const RANGE = 14, R = 62, pxPerM = R / RANGE;
+    ctx.clearRect(0, 0, S, S);
+
+    // Subtle translucent dark circular backdrop.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 4, 0, Math.PI * 2);
+    if (typeof ctx.createRadialGradient === 'function') {
+      const bg = ctx.createRadialGradient(cx, cy, 6, cx, cy, R + 4);
+      bg.addColorStop(0, 'rgba(10,14,20,.36)');
+      bg.addColorStop(0.72, 'rgba(8,11,16,.52)');
+      bg.addColorStop(1, 'rgba(6,9,13,.72)');
+      ctx.fillStyle = bg;
+    } else {
+      ctx.fillStyle = 'rgba(8,11,16,.52)';
+    }
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,.18)';
+    ctx.stroke();
+    ctx.restore();
+
+    // Clip the playfield to the disc so cars at the 14 m rim stay tidy.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 2.5, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Thin concentric 5 m / 10 m guide rings + forward tick.
+    for (const m of [5, 10]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, m * pxPerM, 0, Math.PI * 2);
+      ctx.strokeStyle = m === 5 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.17)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - R + 1);
+    ctx.lineTo(cx, cy - R + 5);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Curved left/right proximity arcs: faint tracks always, glowing amber
+    // (< 8 m) or red (< 4 m) when a rival is alongside.
+    let leftBest = null, rightBest = null;
+    for (const r of rivals) {
+      if (Math.abs(r.forward) <= 3.5 && Math.abs(r.right) >= 1.2) {
+        if (r.right < 0) leftBest = leftBest === null ? r.dist : Math.min(leftBest, r.dist);
+        else rightBest = rightBest === null ? r.dist : Math.min(rightBest, r.dist);
+      }
+    }
+    const ARC_R = 56.5, ARC_SPAN = 0.5;
+    for (const [centre, nearDist] of [[Math.PI, leftBest], [0, rightBest]]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, ARC_R, centre - ARC_SPAN, centre + ARC_SPAN);
+      ctx.strokeStyle = 'rgba(255,255,255,.08)';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      if (nearDist !== null) {
+        const col = nearDist < 4 ? '#ff3b30' : '#ffb300';
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, ARC_R, centre - ARC_SPAN, centre + ARC_SPAN);
+        ctx.strokeStyle = col;
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 9;
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    const roundedRect = (x, y, w, h, rad) => {
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, rad);
+      else ctx.rect(x, y, w, h);
+    };
+
+    // Rival cars (farthest first so the closest sits on top).
+    for (let i = rivals.length - 1; i >= 0; i--) {
+      const r = rivals[i];
+      const sx = cx + r.right * pxPerM;
+      const sy = cy - r.forward * pxPerM;
+      const hot = r.dist < 4;
+      const warm = !hot && r.dist < 8;
+      const fill = hot ? '#ff3b30' : warm ? '#ffb300' : 'rgba(232,237,242,.94)';
+      const stroke = hot ? 'rgba(80,8,4,.85)' : warm ? 'rgba(60,36,0,.85)' : 'rgba(8,11,16,.85)';
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(r.rel); // rival nose: relative heading, 0 = straight up
+      if (hot || warm) {
+        ctx.shadowColor = hot ? 'rgba(255,59,48,.95)' : 'rgba(255,179,0,.85)';
+        ctx.shadowBlur = hot ? 11 : 7;
+      } else {
+        ctx.shadowColor = 'rgba(232,237,242,.4)';
+        ctx.shadowBlur = 3;
+      }
+      roundedRect(-3.7, -6.3, 7.4, 12.6, 1.8);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; // nose highlight
+      ctx.fillRect(-2.3, -5.4, 4.6, 1.6);
+      ctx.fillStyle = 'rgba(0,0,0,.38)';        // windscreen band
+      ctx.fillRect(-2.5, -0.9, 5, 1.5);
+      ctx.restore();
+    }
+
+    // Player car footprint: centered, always pointing straight up.
+    ctx.save();
+    ctx.translate(cx, cy);
+    roundedRect(-4.1, -7.25, 8.2, 14.5, 1.9);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(8,11,16,.88)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#2f8cff';
+    ctx.fillRect(-2.1, -6.3, 4.2, 2.0);
+    ctx.fillStyle = 'rgba(8,11,16,.55)';
+    ctx.fillRect(-2.6, -1.4, 5.2, 1.6);
+    ctx.restore();
+    ctx.restore();
   }
 
   // ---- round 3 compact mode overlays: Drift / Time Attack / Drag ----
@@ -1842,6 +2111,10 @@ class Hud {
     this.destroyed = true;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.coarse?.removeEventListener?.('change', this.onCoarseChange);
+    this.radarVisible = false;
+    this.radarKey = '';
+    this.radarCtx = null;
+    try { this.r?.radar?.classList?.remove('ac-show'); } catch { /* ignore */ }
     try { this.quickPit?.unmount?.(); } catch { /* ignore */ }
     for (const child of [this.touch, this.apps, this.deltaBar, this.minimap, this.quickPit]) {
       try { child?.unmount?.(); } catch { /* ignore */ }
@@ -1850,6 +2123,9 @@ class Hud {
     this.el.remove();
     this.styleEl.remove();
   }
+
+  destroy() { this.unmount(); }
+  dispose() { this.unmount(); }
 }
 
 let current = null;
@@ -1863,6 +2139,8 @@ export function mount(rootEl, game) {
   return {
     update: (data) => hud.update(data),
     unmount: () => { if (current === hud) unmount(); else hud.unmount(); },
+    destroy: () => { if (current === hud) unmount(); else hud.unmount(); },
+    dispose: () => { if (current === hud) unmount(); else hud.unmount(); },
   };
 }
 

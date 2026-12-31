@@ -962,6 +962,423 @@ export const TRACKS = [
       { name: 'Turn 11', progress: 0.912 },
     ],
   },
+  {
+    // Autódromo José Carlos Pace (Interlagos), GP layout, ANTI-CLOCKWISE.
+    // Curvature-profile centreline: Reta dos Boxes -> Senna S (L-R downhill)
+    // -> Curva do Sol (L) -> Reta Oposta -> Descida do Lago (L) -> Ferradura
+    // (R) -> Laranjinha (R) -> Pinheirinho (L hairpin) -> Bico de Pato
+    // (R hairpin) -> Mergulho (L) -> Junção (L) -> Subida dos Boxes (sweeping
+    // uphill L onto the pit straight). Measured on shipped uniform Catmull-Rom
+    // spline: 4,309.0 m (0.0006% off 4.309 km), net -360 deg, 0 crossings,
+    // min non-adjacent clearance 75.2 m, min radius ~21.5 m.
+    // Pit lane LEFT of travel (inside of the anti-clockwise main straight).
+    id: 'interlagos',
+    name: 'Autódromo José Carlos Pace (Interlagos)',
+    shortName: 'Interlagos', venue: 'Autódromo José Carlos Pace',
+    country: 'Brazil', city: 'São Paulo', folder: 'interlagos',
+    lengthM: 4309, pitBoxes: 24, run: 'anti-clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'Brazil'], outlineOrient: 0,
+    lengthKm: 4.309,
+    width: 12,
+    kerbWidth: 1.2,
+    pitSide: -1,
+    // Bowl relief (~43 m): start/finish and Subida dos Boxes exit high (43 m),
+    // plunging through Senna S and Curva do Sol to Descida do Lago (6 m),
+    // rising gently around the infield to Laranjinha (20 m), diving through
+    // Mergulho to the low point (0 m), then climbing steeply from Junção up
+    // Subida dos Boxes back to the line.
+    elevation: [
+      { progress: 0.000, y: 43 }, // start/finish, Reta dos Boxes (high point)
+      { progress: 0.071, y: 34 }, // Senna S, plunging
+      { progress: 0.135, y: 21 }, // Curva do Sol
+      { progress: 0.241, y: 6 },  // Descida do Lago
+      { progress: 0.384, y: 12 }, // Ferradura, rising
+      { progress: 0.428, y: 20 }, // Laranjinha
+      { progress: 0.477, y: 18 }, // Pinheirinho
+      { progress: 0.534, y: 13 }, // Bico de Pato
+      { progress: 0.585, y: 0 },  // Mergulho (low point)
+      { progress: 0.645, y: 4 },  // Junção, climb begins
+      { progress: 0.803, y: 28 }, // Subida dos Boxes
+      { progress: 0.940, y: 41 }, // crest onto pit straight
+    ],
+    // Width: 12 m nominal, slight pinches in the tight infield hairpins and
+    // Senna S, flared on the main straight and Reta Oposta.
+    widthProfile: [
+      { progress: 0.000, width: 12.5 }, // Reta dos Boxes
+      { progress: 0.071, width: 11.5 }, // Senna S
+      { progress: 0.135, width: 12 },   // Curva do Sol
+      { progress: 0.200, width: 12.5 }, // Reta Oposta
+      { progress: 0.241, width: 12 },   // Descida do Lago
+      { progress: 0.384, width: 12 },   // Ferradura
+      { progress: 0.428, width: 11.5 }, // Laranjinha
+      { progress: 0.477, width: 11 },   // Pinheirinho pinch
+      { progress: 0.534, width: 11 },   // Bico de Pato pinch
+      { progress: 0.585, width: 12 },   // Mergulho
+      { progress: 0.645, width: 11.5 }, // Junção
+      { progress: 0.803, width: 12 },   // Subida dos Boxes
+      { progress: 0.950, width: 12.5 },
+    ],
+    startProgress: 0,
+    scenery: 'hills',
+    desc: 'The 4.309 km anti-clockwise São Paulo amphitheatre: the plunging ' +
+      'Senna S, Curva do Sol, Reta Oposta into Descida do Lago, the tight ' +
+      'infield twist through Ferradura, Laranjinha, Pinheirinho and Bico de ' +
+      'Pato, then Mergulho, Junção and the long uphill Subida dos Boxes.',
+    controlPoints: [
+      [0, 0], [0, -20], [0, -40.1], [0, -60.1], [0, -80.2], [0, -100.2],
+      [0, -120.3], [0, -140.3], [0, -160.4], [0, -180.4], [0, -200.5], [0, -220.5],
+      [0, -240.6], [0, -260.6], [-0.6, -280.6], [-8.4, -298.9], [-23.7, -311.5], [-43.1, -315.7],
+      [-62.9, -312.6], [-82.7, -309.2], [-102.6, -307.4], [-121.5, -313.5], [-136.3, -326.8], [-144.4, -345],
+      [-147.9, -364.7], [-151.4, -384.4], [-155.3, -404.1], [-162.8, -422.6], [-174.4, -438.9], [-189.5, -452.1],
+      [-207.1, -461.5], [-226.5, -466.6], [-246.5, -467.1], [-266.3, -463.9], [-286, -460.5], [-305.7, -457],
+      [-325.5, -453.5], [-345.2, -450], [-365, -446.5], [-384.7, -443.1], [-404.5, -439.6], [-424.2, -436.1],
+      [-443.9, -432.6], [-463.7, -429.1], [-483.4, -425.7], [-503.2, -422.2], [-522.9, -418.7], [-542.7, -415.2],
+      [-562.4, -411.7], [-581.8, -407], [-599.5, -397.7], [-614.2, -384.1], [-625, -367.3], [-631.1, -348.3],
+      [-632.1, -328.3], [-628, -308.7], [-619.9, -290.4], [-611.4, -272.2], [-603, -254.1], [-594.5, -235.9],
+      [-586, -217.7], [-577.5, -199.6], [-569.1, -181.4], [-560.6, -163.2], [-552.1, -145.1], [-543.7, -126.9],
+      [-535.2, -108.7], [-526.7, -90.5], [-518.2, -72.4], [-509.8, -54.2], [-501.3, -36], [-492.8, -17.9],
+      [-484.3, 0.3], [-475.9, 18.5], [-467.4, 36.6], [-458.9, 54.8], [-450.5, 73], [-442, 91.1],
+      [-433.5, 109.3], [-425, 127.5], [-416.6, 145.7], [-410.4, 164.6], [-411.2, 184.5], [-419.2, 202.8],
+      [-433.1, 217], [-451.3, 225.3], [-470.6, 230.5], [-490, 235.7], [-509.4, 240.9], [-528.7, 246.1],
+      [-548.1, 251.3], [-567.7, 255], [-587.2, 250.8], [-602.9, 238.7], [-612.3, 221.1], [-619.1, 202.2],
+      [-626, 183.4], [-632.8, 164.6], [-639.7, 145.7], [-646.6, 126.9], [-653.4, 108.1], [-663.9, 91.3],
+      [-682.1, 83.5], [-701.4, 87.5], [-715, 101.8], [-718.3, 121.4], [-718.3, 141.4], [-718.3, 161.5],
+      [-718.3, 181.5], [-718.3, 201.6], [-718.3, 221.6], [-718.3, 241.7], [-718.3, 261.7], [-718.3, 281.8],
+      [-725, 300.3], [-741.1, 311.7], [-760.9, 311.8], [-777.3, 300.7], [-791.4, 286.5], [-805.6, 272.4],
+      [-819.8, 258.2], [-834, 244], [-848.1, 229.8], [-862.3, 215.7], [-878, 203.3], [-896.8, 196.8],
+      [-916.8, 196.8], [-935.6, 203.5], [-951.1, 216.1], [-962.9, 232.3], [-974.4, 248.7], [-985.9, 265.1],
+      [-997.4, 281.5], [-1008.9, 298], [-1020.4, 314.4], [-1031.9, 330.8], [-1043.4, 347.2], [-1054, 364.2],
+      [-1057.9, 383.7], [-1053.5, 403.1], [-1041.5, 418.9], [-1024, 428.5], [-1005.2, 435.4], [-986.4, 442.3],
+      [-967.5, 449.1], [-948.7, 456], [-929.9, 462.8], [-911, 469.7], [-892.2, 476.5], [-873.3, 483.4],
+      [-854.5, 490.3], [-835.7, 497.1], [-816.8, 504], [-798, 510.8], [-779.1, 517.7], [-760.3, 524.5],
+      [-741.5, 531.4], [-722.6, 538.3], [-703.8, 545.1], [-685, 552], [-666.1, 558.8], [-647.3, 565.7],
+      [-628.4, 572.5], [-609.6, 579.4], [-590.8, 586.2], [-571.9, 593.1], [-553.1, 600], [-534.2, 606.8],
+      [-515.4, 613.7], [-496.6, 620.5], [-477.4, 626.2], [-457.6, 629.3], [-437.5, 629.8], [-417.6, 627.5],
+      [-398.2, 622.7], [-379.6, 615.3], [-362.1, 605.5], [-345.6, 594.1], [-329.2, 582.6], [-312.8, 571.1],
+      [-296.4, 559.6], [-279.9, 548.1], [-263.5, 536.6], [-247.1, 525.1], [-230.7, 513.6], [-214.3, 502.1],
+      [-197.8, 490.6], [-181.4, 479.1], [-165, 467.6], [-148.6, 456.1], [-132.1, 444.6], [-115.7, 433.1],
+      [-99.3, 421.6], [-82.9, 410.1], [-66.5, 398.6], [-50.6, 386.3], [-36.6, 372.1], [-24.5, 356.1],
+      [-14.7, 338.6], [-7.3, 320], [-2.4, 300.6], [-0.2, 280.7], [0, 260.6], [0, 240.6],
+      [0, 220.5], [0, 200.5], [0, 180.4], [0, 160.4], [0, 140.3], [0, 120.3],
+      [0, 100.2], [0, 80.2], [0, 60.1], [0, 40.1], [0, 20],
+    ],
+    corners: [
+      { name: 'Senna S', progress: 0.071 },
+      { name: 'Curva do Sol', progress: 0.135 },
+      { name: 'Descida do Lago', progress: 0.241 },
+      { name: 'Ferradura', progress: 0.384 },
+      { name: 'Laranjinha', progress: 0.428 },
+      { name: 'Pinheirinho', progress: 0.477 },
+      { name: 'Bico de Pato', progress: 0.534 },
+      { name: 'Mergulho', progress: 0.585 },
+      { name: 'Junção', progress: 0.645 },
+      { name: 'Subida dos Boxes', progress: 0.803 },
+    ],
+  },
+  {
+    // Mount Panorama Circuit (Bathurst), ANTI-CLOCKWISE.
+    // Curvature-profile centreline: Pit Straight -> Hell Corner (L) ->
+    // Mountain Straight -> Griffins Bend (R) -> The Cutting (L) -> Reid Park
+    // (R-L ridge) -> Sulman Park (R) -> McPhillamy Park (L summit) -> Skyline
+    // (R) -> The Dipper (L) -> Forrest's Elbow (L) -> Conrod Straight ->
+    // The Chase (R-L-R) -> Murray's Corner (L). Measured on shipped uniform
+    // Catmull-Rom spline: 6,213.0 m (0.0003% off 6.213 km), net -360 deg,
+    // 0 crossings, min non-adjacent clearance 110.3 m, min radius ~23.6 m.
+    // Pit lane LEFT of travel (inside of the anti-clockwise Pit Straight).
+    id: 'bathurst',
+    name: 'Mount Panorama Circuit (Bathurst)',
+    shortName: 'Bathurst', venue: 'Mount Panorama Circuit',
+    country: 'Australia', city: 'Bathurst', folder: 'bathurst',
+    lengthM: 6213, pitBoxes: 26, run: 'anti-clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'Australia'], outlineOrient: 0,
+    lengthKm: 6.213,
+    width: 11,
+    kerbWidth: 1.1,
+    pitSide: -1,
+    // Iconic ~174 m climb and descent: Pit Straight low (0 m), sustained climb
+    // up Mountain Straight and The Cutting to McPhillamy Park summit (174 m),
+    // plunging drop off Skyline through The Dipper to Forrest's Elbow (102 m),
+    // and rapid descent down Conrod Straight to The Chase and Murray's Corner.
+    elevation: [
+      { progress: 0.000, y: 0 },   // Pit Straight (low point)
+      { progress: 0.042, y: 2 },   // Hell Corner
+      { progress: 0.115, y: 40 },  // Mountain Straight climb
+      { progress: 0.190, y: 82 },  // Griffins Bend
+      { progress: 0.236, y: 112 }, // The Cutting
+      { progress: 0.280, y: 145 }, // Reid Park
+      { progress: 0.315, y: 162 }, // Sulman Park
+      { progress: 0.359, y: 174 }, // McPhillamy Park (summit)
+      { progress: 0.407, y: 170 }, // Skyline
+      { progress: 0.437, y: 128 }, // The Dipper
+      { progress: 0.569, y: 102 }, // Forrest's Elbow
+      { progress: 0.717, y: 52 },  // Conrod Straight descent
+      { progress: 0.875, y: 8 },   // The Chase
+      { progress: 0.958, y: 1 },   // Murray's Corner
+    ],
+    // Width: 11 m nominal, narrow concrete-walled mountain section across
+    // The Cutting -> The Dipper (9.5-10 m), wider on Conrod and The Chase.
+    widthProfile: [
+      { progress: 0.000, width: 11.5 }, // Pit Straight
+      { progress: 0.042, width: 11 },   // Hell Corner
+      { progress: 0.115, width: 11.5 }, // Mountain Straight
+      { progress: 0.190, width: 10.5 }, // Griffins Bend
+      { progress: 0.236, width: 9.5 },  // The Cutting
+      { progress: 0.280, width: 9.5 },  // Reid Park
+      { progress: 0.315, width: 10 },   // Sulman Park
+      { progress: 0.359, width: 10 },   // McPhillamy Park
+      { progress: 0.407, width: 9.5 },  // Skyline
+      { progress: 0.437, width: 9.5 },  // The Dipper
+      { progress: 0.569, width: 10.5 }, // Forrest's Elbow
+      { progress: 0.717, width: 12 },   // Conrod Straight
+      { progress: 0.875, width: 12 },   // The Chase
+      { progress: 0.958, width: 11 },   // Murray's Corner
+    ],
+    startProgress: 0,
+    scenery: 'alpine',
+    desc: 'The 6.213 km anti-clockwise mountain classic: Hell Corner, the ' +
+      '174 m climb up Mountain Straight, Griffins Bend, The Cutting and ' +
+      'across Reid, Sulman and McPhillamy Park, the blind plunge past ' +
+      'Skyline and The Dipper to Forrest\'s Elbow, then flat-out down ' +
+      'Conrod Straight into The Chase and Murray\'s Corner.',
+    controlPoints: [
+      [0, 0], [-26, -4.6], [-52.1, -9.2], [-78.1, -13.8], [-104.2, -18.4], [-130.2, -23],
+      [-156.3, -27.6], [-182.3, -32.1], [-208.4, -36.7], [-234.5, -39.8], [-258.1, -28.9], [-269.9, -5.7],
+      [-274.5, 20.3], [-279.1, 46.3], [-283.6, 72.4], [-288.2, 98.4], [-292.8, 124.5], [-297.4, 150.5],
+      [-302, 176.6], [-306.6, 202.6], [-311.2, 228.7], [-315.8, 254.7], [-320.4, 280.8], [-325, 306.8],
+      [-329.6, 332.8], [-334.2, 358.9], [-338.8, 384.9], [-343.4, 411], [-347.9, 437], [-352.5, 463.1],
+      [-357.1, 489.1], [-361.7, 515.2], [-366.3, 541.2], [-370.9, 567.3], [-375.5, 593.3], [-380.1, 619.4],
+      [-384.7, 645.4], [-389.3, 671.4], [-393.9, 697.5], [-398.5, 723.5], [-403.1, 749.6], [-407.6, 775.6],
+      [-412.2, 801.7], [-416.8, 827.7], [-426.4, 852.2], [-445, 870.7], [-469.4, 880.3], [-495.8, 881.3],
+      [-522.3, 881.3], [-548.7, 881.3], [-575.2, 881.3], [-601.6, 881.3], [-628.1, 881.3], [-654.5, 881.3],
+      [-681, 881.3], [-706.6, 885.9], [-723.7, 905.5], [-725.3, 931.6], [-723, 957.9], [-720.7, 984.3],
+      [-718.3, 1010.6], [-716, 1036.9], [-713.7, 1063.3], [-711.4, 1089.6], [-712.7, 1115.9], [-722.4, 1140.4],
+      [-731.7, 1165.1], [-734.7, 1191.3], [-737, 1217.7], [-739.3, 1244], [-741.6, 1270.4], [-743.9, 1296.7],
+      [-746.2, 1323.1], [-748.6, 1349.4], [-756.3, 1374.6], [-771.6, 1396], [-790.3, 1414.7], [-809, 1433.4],
+      [-827.7, 1452.1], [-846.4, 1470.8], [-865.1, 1489.5], [-883.8, 1508.2], [-902.5, 1526.9], [-918.9, 1547.5],
+      [-928.3, 1572.1], [-929.8, 1598.4], [-923.1, 1623.9], [-910.3, 1647.1], [-897.1, 1670], [-883.9, 1692.9],
+      [-870.6, 1715.8], [-857.4, 1738.7], [-844.2, 1761.6], [-831, 1784.5], [-817.7, 1807.4], [-807.4, 1831.6],
+      [-807, 1857.8], [-816.7, 1882.3], [-829.9, 1905.2], [-843.2, 1928.1], [-856.4, 1951], [-869.6, 1973.9],
+      [-880.8, 1997.7], [-877.1, 2023.4], [-858.5, 2041.5], [-835.6, 2054.7], [-812.7, 2067.9], [-789.8, 2081.1],
+      [-766.8, 2094.4], [-743.9, 2107.6], [-721, 2120.8], [-698.1, 2134], [-675.2, 2147.3], [-652.3, 2160.5],
+      [-629.4, 2173.7], [-606.5, 2186.9], [-583.6, 2200.1], [-560.7, 2213.4], [-537.8, 2226.6], [-514.9, 2239.8],
+      [-492, 2253], [-469.1, 2266.3], [-446.2, 2279.5], [-423.3, 2292.7], [-400.4, 2305.9], [-377.5, 2319.2],
+      [-354.6, 2332.4], [-331.7, 2345.6], [-308.8, 2358.8], [-285.9, 2372.1], [-263, 2385.3], [-240.1, 2398.5],
+      [-217.1, 2411.7], [-192.6, 2420.8], [-167.4, 2414.6], [-150.5, 2394.7], [-144.9, 2369], [-140.3, 2342.9],
+      [-135.7, 2316.9], [-131.1, 2290.8], [-126.5, 2264.8], [-121.9, 2238.7], [-117.4, 2212.7], [-112.8, 2186.6],
+      [-108.2, 2160.6], [-103.6, 2134.5], [-99, 2108.5], [-94.4, 2082.5], [-89.8, 2056.4], [-85.2, 2030.4],
+      [-80.6, 2004.3], [-76, 1978.3], [-71.4, 1952.2], [-66.8, 1926.2], [-62.2, 1900.1], [-57.7, 1874.1],
+      [-53.1, 1848], [-48.5, 1822], [-43.9, 1795.9], [-39.3, 1769.9], [-34.7, 1743.9], [-30.1, 1717.8],
+      [-25.5, 1691.8], [-20.9, 1665.7], [-16.3, 1639.7], [-11.7, 1613.6], [-7.1, 1587.6], [-2.5, 1561.5],
+      [2, 1535.5], [6.6, 1509.4], [11.2, 1483.4], [15.8, 1457.4], [20.4, 1431.3], [25, 1405.3],
+      [29.6, 1379.2], [34.2, 1353.2], [38.8, 1327.1], [43.4, 1301.1], [48, 1275], [52.6, 1249],
+      [57.2, 1222.9], [61.8, 1196.9], [66.3, 1170.9], [70.9, 1144.8], [75.5, 1118.8], [80.1, 1092.7],
+      [84.7, 1066.7], [89.3, 1040.6], [93.9, 1014.6], [98.5, 988.5], [103.1, 962.5], [107.7, 936.4],
+      [112.3, 910.4], [116.9, 884.4], [121.5, 858.3], [126, 832.3], [130.6, 806.2], [135.2, 780.2],
+      [139.8, 754.1], [144.4, 728.1], [149, 702], [153.6, 676], [158.5, 650], [167.8, 625.3],
+      [182.1, 603.1], [195.9, 580.7], [201.2, 554.9], [197.3, 528.9], [190.6, 503.3], [189.5, 477],
+      [193.3, 450.8], [197.9, 424.8], [202.5, 398.7], [207.1, 372.7], [211.7, 346.6], [216.3, 320.6],
+      [220.9, 294.5], [225.5, 268.5], [230, 242.4], [234.6, 216.4], [239.2, 190.4], [243.8, 164.3],
+      [248.4, 138.3], [253, 112.2], [257.6, 86.2], [252.9, 60.6], [234, 42.7], [208.4, 36.7],
+      [182.3, 32.1], [156.3, 27.6], [130.2, 23], [104.2, 18.4], [78.1, 13.8], [52.1, 9.2],
+      [26, 4.6],
+    ],
+    corners: [
+      { name: 'Hell Corner', progress: 0.042 },
+      { name: 'Mountain Straight', progress: 0.115 },
+      { name: 'Griffins Bend', progress: 0.190 },
+      { name: 'The Cutting', progress: 0.236 },
+      { name: 'Reid Park', progress: 0.280 },
+      { name: 'Sulman Park', progress: 0.315 },
+      { name: 'McPhillamy Park', progress: 0.359 },
+      { name: 'Skyline', progress: 0.407 },
+      { name: 'The Dipper', progress: 0.437 },
+      { name: "Forrest's Elbow", progress: 0.569 },
+      { name: 'Conrod Straight', progress: 0.717 },
+      { name: 'The Chase', progress: 0.875 },
+      { name: "Murray's Corner", progress: 0.958 },
+    ],
+  },
+  {
+    // Fuji Speedway, GP layout, CLOCKWISE.
+    // Curvature-profile centreline: long main straight (1.475 km nominal;
+    // 1,369 m after uniform scale to hit 4.563 km) -> TGR Corner (R) ->
+    // Coca-Cola Corner (L) -> 100R (sweeping R) -> Advan Hairpin (L) ->
+    // 300R (fast R) -> Dunlop Chicane (R-L-R) -> technical Sector 3 ->
+    // Panasonic Corner (R) back onto the main straight. Measured on shipped
+    // uniform Catmull-Rom spline: 4,562.9 m (0.0013% off 4.563 km),
+    // net +360 deg, 0 crossings, min non-adjacent clearance 76.1 m,
+    // min radius ~16.2 m. Pit lane RIGHT of travel (inside of main straight).
+    id: 'fuji',
+    name: 'Fuji Speedway',
+    shortName: 'Fuji', venue: 'Fuji Speedway',
+    country: 'Japan', city: 'Oyama', folder: 'fuji',
+    lengthM: 4563, pitBoxes: 26, run: 'clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'Japan'], outlineOrient: 0,
+    lengthKm: 4.563,
+    width: 13,
+    kerbWidth: 1.2,
+    pitSide: 1,
+    // ~40 m relief: main straight high (36 -> 30 m sloping to TGR Corner),
+    // descending through Coca-Cola and 100R to Advan Hairpin (0 m low point),
+    // then climbing back through 300R, Dunlop Chicane and Sector 3 to
+    // Panasonic Corner (40 m high point).
+    elevation: [
+      { progress: 0.000, y: 36 }, // start/finish, main straight
+      { progress: 0.115, y: 30 }, // TGR Corner
+      { progress: 0.166, y: 18 }, // Coca-Cola Corner
+      { progress: 0.213, y: 6 },  // 100R
+      { progress: 0.307, y: 0 },  // Advan Hairpin (low point)
+      { progress: 0.365, y: 10 }, // 300R
+      { progress: 0.427, y: 22 }, // Dunlop Chicane
+      { progress: 0.600, y: 32 }, // Sector 3 climb
+      { progress: 0.795, y: 40 }, // Panasonic Corner (high point)
+      { progress: 0.900, y: 38 }, // main straight
+    ],
+    // Width: 13 m nominal, wide main straight (15 m) and TGR/Panasonic
+    // braking zones, pinched at Advan Hairpin and Dunlop Chicane.
+    widthProfile: [
+      { progress: 0.000, width: 15 },   // main straight
+      { progress: 0.115, width: 13.5 }, // TGR Corner
+      { progress: 0.166, width: 13 },   // Coca-Cola Corner
+      { progress: 0.213, width: 13.5 }, // 100R
+      { progress: 0.307, width: 11.5 }, // Advan Hairpin pinch
+      { progress: 0.365, width: 13 },   // 300R
+      { progress: 0.427, width: 11 },   // Dunlop Chicane pinch
+      { progress: 0.600, width: 12.5 }, // Sector 3
+      { progress: 0.795, width: 13.5 }, // Panasonic Corner
+      { progress: 0.860, width: 15 },   // main straight flare
+    ],
+    startProgress: 0,
+    scenery: 'alpine',
+    desc: 'The 4.563 km alpine circuit in the shadow of Mount Fuji: famed ' +
+      'for its 1.475 km main straight into TGR Corner, flowing Coca-Cola ' +
+      'and sweeping 100R, the Advan Hairpin, fast 300R, the tight Dunlop ' +
+      'Chicane and climbing Sector 3 through Panasonic Corner.',
+    controlPoints: [
+      [0, 0], [20.4, 0], [40.8, 0], [61.1, 0], [81.5, 0], [101.9, 0],
+      [122.3, 0], [142.6, 0], [163, 0], [183.4, 0], [203.8, 0], [224.1, 0],
+      [244.5, 0], [264.9, 0], [285.3, 0], [305.6, 0], [326, 0], [346.4, 0],
+      [366.8, 0], [387.2, 0], [407.5, 0], [427.9, 0], [448.3, 0], [468.7, 0],
+      [488.9, 1.7], [505.4, 13.2], [513, 31.7], [509.2, 51.5], [495.3, 66], [477.6, 76.1],
+      [460, 86.3], [442.3, 96.5], [424.7, 106.7], [407.1, 116.9], [389.4, 127.1], [371.8, 137.3],
+      [355, 148.8], [342.4, 164.7], [335.1, 183.6], [333.8, 203.9], [337.1, 224], [340.7, 244.1],
+      [344.2, 264.1], [347.7, 284.2], [350.2, 304.4], [347.5, 324.5], [339.4, 343.2], [326.6, 358.9],
+      [310, 370.6], [290.9, 377.4], [270.6, 378.7], [250.7, 374.5], [232.7, 365], [216, 353.3],
+      [199.4, 341.6], [182.7, 330], [166, 318.3], [149.3, 306.6], [132.6, 294.9], [115.9, 283.2],
+      [99.2, 271.5], [82.5, 259.8], [65.8, 248.1], [49.1, 236.5], [32.4, 224.8], [15.7, 213.1],
+      [-0.9, 201.4], [-18.3, 190.9], [-38.4, 190.4], [-55, 201.5], [-62.4, 220.2], [-57.7, 239.7],
+      [-46, 256.5], [-34.4, 273.2], [-22.7, 289.8], [-11, 306.5], [0, 323.7], [8.9, 342],
+      [15.4, 361.3], [19.4, 381.3], [20.9, 401.6], [19.8, 421.9], [16.2, 442], [10.1, 461.4],
+      [1.6, 479.9], [-9.1, 497.2], [-21.9, 513.1], [-36.6, 527.2], [-52.9, 539.3], [-70.4, 549.7],
+      [-88.1, 559.9], [-105.7, 570.1], [-123.4, 580.3], [-141, 590.5], [-159.5, 598.7], [-179.8, 598.5],
+      [-197.7, 607.4], [-208, 624.8], [-223.4, 637.6], [-242.5, 644.6], [-261.7, 651.5], [-280.8, 658.5],
+      [-298.9, 667.7], [-312.1, 683], [-318.3, 702.3], [-318.6, 722.7], [-318.6, 743], [-318.6, 763.4],
+      [-319.9, 783.7], [-328.7, 801.9], [-344.5, 814.5], [-364.1, 819.3], [-384.5, 819.3], [-404.9, 819.3],
+      [-425.2, 819.3], [-445.6, 819.3], [-466, 819.3], [-486.4, 819.3], [-506.7, 819.3], [-527.1, 819.3],
+      [-547.5, 819.3], [-567.9, 819.3], [-588.2, 819.3], [-608.6, 819.3], [-629, 819.3], [-649.4, 819.3],
+      [-669.7, 819.3], [-690.1, 819.3], [-710.5, 819.3], [-730.9, 819.3], [-751.3, 819.3], [-771.6, 819.3],
+      [-792, 819.3], [-812.4, 819.3], [-832.8, 819.3], [-853.1, 819.3], [-873.5, 819.3], [-893.9, 819.3],
+      [-913.8, 815.9], [-930.9, 805.1], [-942.4, 788.4], [-946.5, 768.6], [-946.5, 748.2], [-946.5, 727.8],
+      [-946.5, 707.5], [-946.5, 687.1], [-946.5, 666.7], [-946.5, 646.3], [-946.5, 626], [-946.5, 605.6],
+      [-946.5, 585.2], [-946.5, 564.8], [-946.5, 544.5], [-946.5, 524.1], [-946.5, 503.7], [-946.5, 483.3],
+      [-946.5, 462.9], [-946.5, 442.6], [-946.5, 422.2], [-946.5, 401.8], [-946.5, 381.4], [-946.5, 361.1],
+      [-946.5, 340.7], [-946.5, 320.3], [-946.5, 299.9], [-946.5, 279.6], [-946.5, 259.2], [-946.5, 238.8],
+      [-946.5, 218.4], [-946.5, 198.1], [-946.5, 177.7], [-946.5, 157.3], [-946.5, 136.9], [-946.5, 116.5],
+      [-946.5, 96.2], [-946.5, 75.8], [-946.5, 55.4], [-942.8, 35.5], [-932.1, 18.3], [-916, 6],
+      [-896.5, 0.3], [-876.2, 0], [-855.8, 0], [-835.4, 0], [-815.1, 0], [-794.7, 0],
+      [-774.3, 0], [-753.9, 0], [-733.6, 0], [-713.2, 0], [-692.8, 0], [-672.4, 0],
+      [-652, 0], [-631.7, 0], [-611.3, 0], [-590.9, 0], [-570.5, 0], [-550.2, 0],
+      [-529.8, 0], [-509.4, 0], [-489, 0], [-468.7, 0], [-448.3, 0], [-427.9, 0],
+      [-407.5, 0], [-387.2, 0], [-366.8, 0], [-346.4, 0], [-326, 0], [-305.6, 0],
+      [-285.3, 0], [-264.9, 0], [-244.5, 0], [-224.1, 0], [-203.8, 0], [-183.4, 0],
+      [-163, 0], [-142.6, 0], [-122.3, 0], [-101.9, 0], [-81.5, 0], [-61.1, 0],
+      [-40.8, 0], [-20.4, 0],
+    ],
+    corners: [
+      { name: 'TGR Corner', progress: 0.115 },
+      { name: 'Coca-Cola Corner', progress: 0.166 },
+      { name: '100R', progress: 0.213 },
+      { name: 'Advan Hairpin', progress: 0.307 },
+      { name: '300R', progress: 0.365 },
+      { name: 'Dunlop Chicane', progress: 0.427 },
+      { name: 'Panasonic Corner', progress: 0.795 },
+    ],
+  },
+  {
+    // Tsukuba Circuit, TC2000 layout, CLOCKWISE.
+    // Curvature-profile centreline: Pit Straight -> Turn 1 Hairpin (R) ->
+    // S-Curves (L-R) -> Dunlop Corner (L) -> Back Hairpin (R) -> Back
+    // Straight (~456 m scaled) -> Final Sweeper (R). Measured on shipped
+    // uniform Catmull-Rom spline: 2,045.0 m (0.0005% off 2.045 km),
+    // net +360 deg, 0 crossings, min non-adjacent clearance 80.7 m,
+    // min radius ~25.7 m. Pit lane RIGHT of travel (inside of Pit Straight).
+    id: 'tsukuba',
+    name: 'Tsukuba Circuit',
+    shortName: 'Tsukuba', venue: 'Tsukuba Circuit',
+    country: 'Japan', city: 'Shimotsuma', folder: 'tsukuba',
+    lengthM: 2045, pitBoxes: 20, run: 'clockwise', layoutCount: 1,
+    tags: ['circuit', 'original', 'Japan'], outlineOrient: 0,
+    lengthKm: 2.045,
+    width: 11,
+    kerbWidth: 1.0,
+    pitSide: 1,
+    // Gentle ~4 m Kanto-plain relief: subtle dip through the S-Curves and
+    // Dunlop Corner (0 m), gentle rise along the Back Hairpin and Back
+    // Straight (4 m).
+    elevation: [
+      { progress: 0.000, y: 2.0 }, // start/finish, pit straight
+      { progress: 0.111, y: 1.0 }, // Turn 1 Hairpin
+      { progress: 0.210, y: 0.5 }, // S-Curves
+      { progress: 0.382, y: 0.0 }, // Dunlop Corner (low point)
+      { progress: 0.508, y: 3.0 }, // Back Hairpin
+      { progress: 0.647, y: 4.0 }, // Back Straight (high point)
+      { progress: 0.838, y: 2.5 }, // Final Sweeper
+    ],
+    // Width: 11 m nominal, tight hairpins at 10 m, Back Straight and Final
+    // Sweeper slightly wider for drafting and exit commitment.
+    widthProfile: [
+      { progress: 0.000, width: 11.5 }, // pit straight
+      { progress: 0.111, width: 10 },   // Turn 1 Hairpin
+      { progress: 0.210, width: 10.5 }, // S-Curves
+      { progress: 0.382, width: 10.5 }, // Dunlop Corner
+      { progress: 0.508, width: 10 },   // Back Hairpin
+      { progress: 0.647, width: 11.5 }, // Back Straight
+      { progress: 0.838, width: 11.5 }, // Final Sweeper
+    ],
+    startProgress: 0,
+    scenery: 'parkland',
+    desc: 'The 2.045 km Japanese time-attack and club-racing benchmark: ' +
+      'Turn 1 Hairpin, the quick S-Curves, Dunlop Corner under the arch, ' +
+      'the Back Hairpin, the long Back Straight and the committed Final ' +
+      'Sweeper onto the pit straight.',
+    controlPoints: [
+      [0, 0], [20.5, 0], [40.9, 0], [61.4, 0], [81.8, 0], [102.3, 0],
+      [122.7, 0], [143.2, 0], [163.6, 0], [183.9, 2.2], [200.5, 13.7], [209.1, 31.9],
+      [207.4, 52.1], [195.7, 68.6], [177.4, 77.2], [157.6, 82.5], [137.8, 87.8], [118.1, 93.1],
+      [98.3, 98.4], [78.6, 103.7], [60.5, 113.1], [46.4, 127.8], [37.8, 146.3], [35.5, 166.5],
+      [39.9, 186.4], [48.4, 205], [57.1, 223.5], [65.7, 242.1], [72.6, 261.3], [73.1, 281.6],
+      [67.1, 301.1], [55.2, 317.6], [38.7, 329.5], [20.9, 339.8], [3.2, 350], [-14.5, 360.2],
+      [-32.2, 370.5], [-48.7, 382.4], [-60.1, 399.3], [-64.8, 419.1], [-62.3, 439.3], [-55.3, 458.5],
+      [-48.3, 477.7], [-41.3, 497], [-34.3, 516.2], [-27.3, 535.4], [-20.3, 554.6], [-13.3, 573.9],
+      [-6.4, 593.1], [-4.8, 613.2], [-13.6, 631.4], [-30.3, 642.8], [-50.5, 644.1], [-68.6, 635.1],
+      [-80.4, 618.5], [-90.7, 600.8], [-100.9, 583.1], [-111.1, 565.4], [-121.3, 547.7], [-131.6, 530],
+      [-141.8, 512.2], [-152, 494.5], [-162.3, 476.8], [-172.5, 459.1], [-182.7, 441.4], [-192.9, 423.7],
+      [-203.2, 405.9], [-213.4, 388.2], [-223.6, 370.5], [-233.8, 352.8], [-244.1, 335.1], [-254.3, 317.4],
+      [-264.5, 299.7], [-274.8, 281.9], [-285, 264.2], [-295.2, 246.5], [-305.4, 228.8], [-314.2, 210.3],
+      [-320.4, 190.8], [-324, 170.7], [-324.8, 150.3], [-323, 129.9], [-318.5, 110], [-311.4, 90.8],
+      [-301.8, 72.8], [-289.9, 56.2], [-275.9, 41.3], [-260, 28.4], [-242.6, 17.7], [-223.9, 9.4],
+      [-204.3, 3.7], [-184.1, 0.6], [-163.6, 0], [-143.2, 0], [-122.7, 0], [-102.3, 0],
+      [-81.8, 0], [-61.4, 0], [-40.9, 0], [-20.5, 0],
+    ],
+    corners: [
+      { name: 'Turn 1 Hairpin', progress: 0.111 },
+      { name: 'S-Curves', progress: 0.210 },
+      { name: 'Dunlop Corner', progress: 0.382 },
+      { name: 'Back Hairpin', progress: 0.508 },
+      { name: 'Back Straight', progress: 0.647 },
+      { name: 'Final Sweeper', progress: 0.838 },
+    ],
+  },
 ];
 
 // Look up a circuit by id. Returns undefined for an unknown id.

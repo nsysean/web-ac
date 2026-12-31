@@ -727,3 +727,154 @@
   .ac-card.is-selected,.ac-btn.primary,.ac-segmented button.is-active{
     forced-color-adjust:none}
 }
+
+/* ---- Round 6 M12: results podium accents, sector strip, consistency chip
+   & menu rail/card focus polish (dark carbon + racing red, square corners) */
+:root{
+  --ac-gold:#E8B33C; --ac-silver:#C9CCD1; --ac-bronze:#B87333;
+  --ac-sector-pb:#57D977; --ac-sector-best:#C77DFF;
+}
+
+/* Podium rank hero card & classification row accents */
+.ac-results-card.ac-card-p1{border-top-color:var(--ac-gold)}
+.ac-results-card.ac-card-p2{border-top-color:var(--ac-silver)}
+.ac-results-card.ac-card-p3{border-top-color:var(--ac-bronze)}
+.ac-results-pos.ac-hero-p1{
+  background:var(--ac-gold); color:#16151B; border-color:#F4CF72;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.22);
+}
+.ac-results-pos.ac-hero-p2{
+  background:var(--ac-silver); color:#16151B; border-color:#E4E6EA;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.22);
+}
+.ac-results-pos.ac-hero-p3{
+  background:var(--ac-bronze); color:#160D05; border-color:#D49152;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.22);
+}
+.ac-results-table tr.ac-p1 td{background:rgba(232,179,60,.055)}
+.ac-results-table tr.ac-p2 td{background:rgba(201,204,209,.035)}
+.ac-results-table tr.ac-p3 td{background:rgba(184,115,51,.045)}
+.ac-results-table tr.ac-p1 td.ac-poscell{background:var(--ac-gold); color:#16151B}
+.ac-results-table tr.ac-p2 td.ac-poscell{background:var(--ac-silver); color:#16151B}
+.ac-results-table tr.ac-p3 td.ac-poscell{background:var(--ac-bronze); color:#160D05}
+.ac-results-table tr.ac-player.ac-p1 td.ac-poscell,
+.ac-results-table tr.ac-player.ac-p2 td.ac-poscell,
+.ac-results-table tr.ac-player.ac-p3 td.ac-poscell{
+  box-shadow:inset 3px 0 0 #E10600;
+}
+
+/* Pace / Consistency chip */
+.ac-results-meta{
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px;
+}
+.ac-results-consistency{
+  display:inline-flex; align-items:center; gap:7px; padding:3px 9px;
+  background:#1D1C22; border:1px solid #32323A; border-left:3px solid #9A9A9A;
+  font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
+  color:#D6D8DB; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.ac-results-consistency b{color:#FFF; font-weight:800}
+.ac-results-consistency span{color:#9A9A9A; font-weight:600; letter-spacing:.08em}
+.ac-results-consistency.is-metronomic,
+.ac-results-consistency.is-consistent{border-left-color:#45C466}
+.ac-results-consistency.is-metronomic b{color:var(--ac-sector-pb)}
+.ac-results-consistency.is-steady{border-left-color:var(--ac-gold)}
+.ac-results-consistency.is-variable{border-left-color:#FF7043}
+
+/* Best-Lap Sector Breakdown & Theoretical Best strip */
+.ac-results-sectors{
+  margin:12px 0 4px; padding:10px 14px 11px;
+  background:#1D1C22; border:1px solid #2E2E34;
+  border-left:3px solid var(--ac-sess,#E10600);
+}
+.ac-results-sectors-head{
+  display:flex; align-items:baseline; justify-content:space-between;
+  gap:10px; flex-wrap:wrap; margin-bottom:8px;
+}
+.ac-results-sectors-title{
+  font-size:10px; font-weight:800; letter-spacing:.22em;
+  text-transform:uppercase; color:#9A9A9A;
+}
+.ac-results-sectors-legend{
+  display:flex; align-items:center; gap:12px;
+  font-size:9px; font-weight:700; letter-spacing:.14em;
+  text-transform:uppercase; color:#9A9A9A;
+}
+.ac-results-sectors-legend i{
+  display:inline-block; width:7px; height:7px; margin-right:4px;
+}
+.ac-results-sectors-legend i.is-pb{background:#45C466}
+.ac-results-sectors-legend i.is-purple{background:#A040FF}
+.ac-results-sectors-grid{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr));
+  border-top:1px solid #2E2E34; border-bottom:1px solid #2E2E34;
+}
+.ac-results-sector{padding:8px 10px 8px 0; min-width:0}
+.ac-results-sector+.ac-results-sector{
+  padding-left:10px; border-left:1px solid #2E2E34;
+}
+.ac-results-sector span{
+  display:block; font-size:9px; font-weight:700;
+  letter-spacing:.18em; text-transform:uppercase; color:#9A9A9A;
+}
+.ac-results-sector b{
+  display:block; margin-top:2px; font-size:17px; font-weight:700;
+  font-variant-numeric:tabular-nums; white-space:nowrap; color:#F2F2F2;
+}
+.ac-results-sector.is-pb b{color:var(--ac-sector-pb)}
+.ac-results-sector.is-purple b{color:var(--ac-sector-best)}
+.ac-results-sector--theo{
+  padding-left:12px; border-left:1px solid #3A3A42;
+  background:rgba(255,255,255,.025);
+}
+.ac-results-sector--theo span{color:#C8CDD2}
+.ac-results-sector--theo b{color:#FFF}
+.ac-results-sector-delta{
+  display:block; margin-top:2px; font-size:10px; font-weight:600;
+  color:#9A9A9A; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.ac-results-sector-delta.is-gain{color:var(--ac-sector-pb)}
+
+/* Menu rail buttons, cards & controls: smooth hover + crisp focus-visible */
+.acm-rail-btn,.acm-item,.acm-tile,.acm-strip-btn,.acm-career-head,
+.acm-special-filter,.acm-special-card,.acm-replay-btn,.acm-profile-chip{
+  transition:background var(--ac-dur-fast) var(--ac-ease),
+    border-color var(--ac-dur-fast) var(--ac-ease),
+    color var(--ac-dur-fast) var(--ac-ease),
+    transform var(--ac-dur-fast) var(--ac-ease),
+    box-shadow var(--ac-dur-fast) var(--ac-ease),
+    filter var(--ac-dur-fast) var(--ac-ease);
+}
+.acm-special-card:hover{background:rgba(26,31,34,.88); border-top-color:rgba(255,255,255,.18)}
+.acm-replay-card{
+  transition:background var(--ac-dur-fast) var(--ac-ease),
+    border-top-color var(--ac-dur-fast) var(--ac-ease);
+}
+.acm-replay-card:hover{background:rgba(26,31,34,.88); border-top-color:rgba(255,255,255,.18)}
+.acm-rail-btn:focus-visible,.acm-item:focus-visible,.acm-tile:focus-visible,
+.acm-strip-btn:focus-visible,.acm-career-head:focus-visible,
+.acm-special-filter:focus-visible,.acm-replay-btn:focus-visible,
+.acm-profile-chip:focus-visible{
+  outline:2px solid #FFF; outline-offset:-2px;
+  box-shadow:inset 0 0 0 4px rgba(196,0,11,.78);
+}
+
+@media (max-width:720px){
+  .ac-results-sectors{padding:9px 11px 10px}
+  .ac-results-sectors-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ac-results-sector:nth-child(odd){padding-left:0; border-left:0}
+  .ac-results-sector--theo{grid-column:1 / -1; padding-left:0; border-left:0;
+    border-top:1px solid #2E2E34; margin-top:2px; padding-top:8px}
+  .ac-results-consistency{font-size:9.5px; letter-spacing:.11em}
+}
+@media (max-width:440px){
+  .ac-results-sectors-grid{grid-template-columns:1fr}
+  .ac-results-sector+.ac-results-sector{
+    padding-left:0; border-left:0; border-top:1px solid #2E2E34;
+  }
+}
+@media (forced-colors:active){
+  .ac-results-pos.ac-hero-p1,.ac-results-pos.ac-hero-p2,.ac-results-pos.ac-hero-p3,
+  .ac-results-table tr.ac-p1 td.ac-poscell,.ac-results-table tr.ac-p2 td.ac-poscell,
+  .ac-results-table tr.ac-p3 td.ac-poscell{forced-color-adjust:none}
+}

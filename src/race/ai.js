@@ -251,6 +251,7 @@ export class AIController {
     this.hasIdx = false;
     this.prev = blankInput();
     this.avoidOffset = 0; // extra lateral offset for overtaking, metres
+    this.towOffset = 0; // lateral bias toward a rival's slipstream, metres
     this.overtakeSide = 0;
     this.steerNoise = 0;
     this.mode = 'normal'; // 'normal' | 'recover' | 'reverse'
@@ -261,7 +262,7 @@ export class AIController {
     this.wasBraking = false;
     this.reverseStart = null;
     // Exposed for debugging / HUD: last computed targets.
-    this.debug = { targetSpeed: 0, lineDist: 0, lineIndex: 0, mode: 'normal' };
+    this.debug = { targetSpeed: 0, lineDist: 0, lineIndex: 0, mode: 'normal', slipstream: false, offTrack: false };
   }
 
   // Nearest point on the line (segment projection). Searches a window around
@@ -422,7 +423,7 @@ export class AIController {
 
   update(state, others = [], dt = 1 / 60, signal) {
     const out = blankInput();
-    if (!state || this.n < 4) return out;
+    if (!state || this.n < 4 || !Number.isFinite(state.x) || !Number.isFinite(state.z)) return out;
     dt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 1 / 240, 0.1);
     this.t += dt;
     if (this.recoverCooldown > 0) this.recoverCooldown -= dt;
@@ -486,13 +487,14 @@ export class AIController {
         const lat = dx * rx + dz * rz;
         if (lon < -12 || lon > 45 || Math.abs(lat) > 14) continue;
         if (Math.abs(lon) < 0.5 && Math.abs(lat) < 0.5) continue; // that's us
-        let oSpeed = (s.vx || 0) * fx + (s.vz || 0) * fz;
+        let oSpeed = (Number.isFinite(s.vx) ? s.vx : 0) * fx + (Number.isFinite(s.vz) ? s.vz : 0) * fz;
         if (Math.abs(oSpeed) < 0.01 && Number.isFinite(s.speedKmh)) {
           oSpeed = Math.abs(s.speedKmh) / 3.6; // assume travelling our way
         } else if (Math.abs(oSpeed) < 0.01 && Number.isFinite(s.speed)) {
           oSpeed = Math.abs(s.speed);
         }
-        traffic.push({ lon, lat, speed: oSpeed, dist: Math.hypot(dx, dz) });
+        const oBrake = Number.isFinite(s.brake) ? clamp(s.brake, 0, 1) : 0;
+        traffic.push({ lon, lat, speed: oSpeed, brake: oBrake, dist: Math.hypot(dx, dz) });
       }
     }
     const carAhead = traffic
@@ -571,6 +573,63 @@ export class AIController {
     }
 
     if (this.mode === 'normal') {
+      // --- surface / off-track state & upcoming braking zone ---
+      const surfaceName = typeof state.surface === 'string' ? state.surface.toLowerCase() : '';
+      const offSurface = surfaceName === 'grass' || surfaceName === 'gravel';
+      const offLateral = Math.abs(near.lat) > this.trackWidth * 0.6;
+      const offTrack = offSurface || offLateral;
+      const latRatio = clamp((Math.abs(near.lat) - this.trackWidth * 0.5) / (this.trackWidth * 0.5), 0, 1);
+      const offSeverity = offSurface ? Math.max(0.65, latRatio) : latRatio;
+
+      const { allowed: lineAllowed, bindDist, bindSpeed } = this._targetSpeed(near.s, v);
+      const brakingZone = bindSpeed < v - 2 && bindDist < 260 && lineAllowed < v + 2.5;
+      const approachingBrake = brakingZone || (bindSpeed < v - 4 && bindDist < 120);
+
+      const halfW = this.trackWidth / 2 - 1.6;
+      const straightAheadPt = this._pointAt(near.s + 25);
+      const straightCurv = Math.abs(wrapAngle(straightAheadPt.heading - near.heading)) / 25;
+
+      const wander = Math.sin(this.t * this.wanderFreq * Math.PI * 2 + this.wanderPhase) *
+        this.wanderAmp;
+      // Personality offset/wander fade out as lateral error grows: flavour
+      // near the line, never a fight against rejoining it. The overtake
+      // offset is intent, not personality, so it is not faded.
+      const persFade = clamp(1 - (near.dist - 3) / 7, 0, 1);
+      const baseLatOffset = (this.lineOffset + wander) * persFade;
+
+      // --- slipstream seeking on low-curvature straights ---
+      // At >120 km/h on a straight, tuck into a rival's tow from 4..28 m
+      // behind until closing to ~1.8 car lengths (~8.5 m), then release
+      // smoothly into the clear-side overtake move.
+      const towReleaseDist = 8.5;
+      let towTarget = null;
+      if (straightCurv < 0.004 && v > 120 / 3.6 && !offTrack && !approachingBrake && this.overtakeSide === 0) {
+        towTarget = traffic
+          .filter((c) => c.lon >= 4 && c.lon <= 28 && Math.abs(c.lat) < 3.6 &&
+            c.speed > v - 18 && Math.abs(near.lat + c.lat) <= halfW)
+          .sort((a, b) => a.lon - b.lon)[0] || null;
+      }
+      const rivalAheadBraking = !!(carAhead && (
+        carAhead.brake > 0.15 ||
+        (approachingBrake && v - carAhead.speed > 1.2) ||
+        v - carAhead.speed > 8
+      ));
+      const inTow = !!(towTarget &&
+        towTarget.lon > towReleaseDist &&
+        towTarget.brake <= 0.15 &&
+        v - towTarget.speed < 8);
+      let wantTow = 0;
+      if (inTow) {
+        const towFade = clamp((towTarget.lon - towReleaseDist) / 4.0, 0, 1) *
+          clamp((28 - towTarget.lon) / 2.0, 0, 1);
+        const rivalLineLat = clamp(near.lat + towTarget.lat, -halfW, halfW);
+        wantTow = clamp(rivalLineLat - baseLatOffset, -3.2, 3.2) * 0.85 * towFade;
+      }
+      const towRate = (offTrack ? 4.0 : (Math.abs(wantTow) > Math.abs(this.towOffset) ? 2.4 : 3.0)) * dt;
+      this.towOffset += clamp(wantTow - this.towOffset, -towRate, towRate);
+      this.debug.slipstream = inTow;
+      this.debug.offTrack = offTrack;
+
       // --- avoidance: pick an overtake side, follow if boxed in ---
       // Aggression lives here, not in clean-air pace: higher aggression
       // triggers earlier, follows closer, commits harder side-by-side.
@@ -578,14 +637,25 @@ export class AIController {
       let followCap = Infinity;
       let wantOffset = 0;
       let committed = false;
+      const rivalSlowing = !!(carAhead && (carAhead.brake > 0.15 || v - carAhead.speed > 1.2));
       if (carAhead) {
         const closing = v - carAhead.speed;
-        const safeGap = 4 + v * 0.22 * (1.25 - 0.6 * agg);
+        let safeGap = 4 + v * 0.22 * (1.25 - 0.6 * agg);
+        let gapWindow = 8;
+        let capSlope = 0.55;
+        if (approachingBrake && rivalSlowing) {
+          // Cleaner braking-zone spacing behind a slowing rival (e.g. Lap 1 Turn 1).
+          safeGap += 3.5 + v * 0.08;
+          gapWindow = 12;
+          capSlope = 0.65;
+        } else if (inTow && !rivalAheadBraking) {
+          // Allow closing down to ~8.5 m while drafting before popping out.
+          safeGap = Math.min(safeGap, 7.5);
+        }
         const triggerDist = 24 + 20 * agg;
-        if (carAhead.lon < triggerDist &&
+        if (!inTow && !offSurface && carAhead.lon < triggerDist &&
             (closing > 1.3 - 0.8 * agg || carAhead.lon < 14)) {
           // Choose the side with room: unblocked and away from the line edge.
-          const halfW = this.trackWidth / 2 - 1.6;
           let bestSide = 0, bestScore = -Infinity;
           for (const side of [1, -1]) {
             // Blocked by a car alongside/behind in that lane, or a slower
@@ -609,16 +679,20 @@ export class AIController {
         // lateral move finished stranded the AI alongside/behind forever,
         // oscillating on the carAhead lateral boundary.
         const overlap = clamp(1 - (Math.abs(carAhead.lat) - 0.9) / 1.5, 0, 1);
-        if (carAhead.lon < safeGap + 8 && overlap > 0.05) {
-          const cap = carAhead.speed + (carAhead.lon - safeGap) * 0.55;
+        if (carAhead.lon < safeGap + gapWindow && overlap > 0.05) {
+          const cap = carAhead.speed + (carAhead.lon - safeGap) * capSlope;
           followCap = Math.max(0, cap + (1 - overlap) * 16);
         }
+      }
+      if (offSurface) {
+        this.overtakeSide = 0;
+        wantOffset = 0;
       }
       // Commit latch: once a side is chosen, hold the offset until the
       // car is passed, even when it leaves the carAhead filter precisely
       // because the move is working (|lat| > 2.4) or closing drops to ~0
       // alongside. Clearing the side there caused steer-flip oscillation.
-      if (this.overtakeSide !== 0 && wantOffset === 0) {
+      if (!offSurface && this.overtakeSide !== 0 && wantOffset === 0) {
         const stillThere = traffic.some((c) =>
           c.lon > -8 && c.lon < 34 && c.lat * this.overtakeSide < 1.2 &&
           v - c.speed > -2);
@@ -649,13 +723,7 @@ export class AIController {
       let lookahead = clamp(4 + v * 0.34, 6, 30);
       if (near.dist > 6) lookahead = Math.min(lookahead, clamp(7 + v * 0.25, 7, 18));
       const tgt = this._pointAt(near.s + lookahead);
-      const wander = Math.sin(this.t * this.wanderFreq * Math.PI * 2 + this.wanderPhase) *
-        this.wanderAmp;
-      // Personality offset/wander fade out as lateral error grows: flavour
-      // near the line, never a fight against rejoining it. The overtake
-      // offset is intent, not personality, so it is not faded.
-      const persFade = clamp(1 - (near.dist - 3) / 7, 0, 1);
-      let latOffset = (this.lineOffset + wander) * persFade + this.avoidOffset;
+      let latOffset = baseLatOffset + this.avoidOffset + this.towOffset;
       if (sideCar) latOffset -= Math.sign(sideCar.lat) * 0.8;
       const tx = tgt.x + Math.cos(tgt.heading) * latOffset;
       const tz = tgt.z + Math.sin(tgt.heading) * latOffset;
@@ -676,6 +744,14 @@ export class AIController {
       const stanleyAngle = Math.atan(this.wheelbase * kappaLine) + 0.6 * desiredErr;
       const wStanley = clamp(0.35 + Math.abs(latErr) / 20, 0.35, 0.75);
       let steerAngle = (1 - wStanley) * ppAngle + wStanley * stanleyAngle;
+      // Smooth cross-track rejoin bias when off-track (grass/gravel or wide off line).
+      if (offTrack && Math.abs(headingErr) < 1.2) {
+        const rejoinCt = clamp(10 + v * 0.6, 11, 30);
+        const rejoinErr = headingErr - Math.atan2(near.lat, rejoinCt);
+        const rejoinAngle = clamp(Math.atan(this.wheelbase * kappaLine) + 0.65 * rejoinErr, -0.35, 0.35);
+        const wRejoin = 0.55 * offSeverity;
+        steerAngle = steerAngle * (1 - wRejoin) + rejoinAngle * wRejoin;
+      }
       // Guardrail: far from the desired lane, never steer away from it
       // (sparse-line chords / wrapped lookahead bearings can still flip
       // the blend). Not applied when spun — recovery owns that case.
@@ -693,7 +769,8 @@ export class AIController {
       // inputs). Cap is in steer units, whose wheel angle already shrinks
       // with speed, so it must stay well above chicane demand (~0.85 at
       // 25 m/s) while still taming fast-corner snap.
-      const steerCap = clamp(30 / (v + 6), 0.45, 1);
+      let steerCap = clamp(30 / (v + 6), 0.45, 1);
+      if (offSurface) steerCap = Math.min(steerCap, clamp(18 / (v + 8), 0.28, 0.72));
       steerTarget = clamp(steerTarget, -steerCap, steerCap);
       if (sideCar) {
         // Never steer into an adjacent car.
@@ -702,10 +779,10 @@ export class AIController {
       }
 
       // --- target speed + throttle/brake ---
-      const { allowed: lineAllowed, bindDist, bindSpeed } = this._targetSpeed(near.s, v);
       let allowed = Math.min(lineAllowed, followCap);
       if (near.dist > 9) allowed = Math.min(allowed, 16); // off line: slow down
       else if (near.dist > 6) allowed = Math.min(allowed, 26);
+      if (offSurface) allowed = Math.min(allowed, 22);
       if (sideCar) {
         // Side-by-side: low aggression lifts, high aggression holds;
         // a committed overtake accelerates through to complete the pass
@@ -713,7 +790,6 @@ export class AIController {
         allowed = Math.min(allowed, v + (committed ? 3 + 4 * agg : -0.5 + 3 * agg));
       }
 
-      const brakingZone = bindSpeed < v - 2 && bindDist < 260 && lineAllowed < v + 2.5;
       // Rare low-skill mistake: brake late entering a braking zone.
       // (Sean's harder-AI gate, 81c66f3, kept over reviewer variant.)
       if (brakingZone && !this.wasBraking && this.skill < 0.8 &&
@@ -746,12 +822,18 @@ export class AIController {
         throttleTarget = 0;
       }
       if (this.mistakeTimer > 0) brakeTarget *= 0.35;
-      // Emergency: closing fast on a car directly ahead (real overlap,
-      // not one we have already moved alongside).
-      if (carAhead && carAhead.lon < 5 && Math.abs(carAhead.lat) < 1.6 &&
-          v - carAhead.speed > 2.5) {
-        brakeTarget = Math.max(brakeTarget, clamp((v - carAhead.speed) * 0.18, 0.4, 1));
-        throttleTarget = 0;
+      // Emergency / braking-zone closing protection behind a rival ahead.
+      let closeBrakeActive = false;
+      if (carAhead) {
+        const brakeGap = 4 + v * 0.22 * (1.25 - 0.6 * agg) + (approachingBrake && rivalSlowing ? 3.5 + v * 0.08 : 0);
+        const immediateThreat = carAhead.lon < 5 && Math.abs(carAhead.lat) < 1.6 && v - carAhead.speed > 2.5;
+        const zoneThreat = approachingBrake && rivalSlowing && Math.abs(carAhead.lat) < 1.9 &&
+          carAhead.lon < brakeGap + 2 && v - carAhead.speed > 1.0;
+        if (immediateThreat || zoneThreat) {
+          brakeTarget = Math.max(brakeTarget, clamp((v - carAhead.speed) * (zoneThreat ? 0.22 : 0.18), 0.4, 1));
+          throttleTarget = 0;
+          closeBrakeActive = true;
+        }
       }
       // Facing the wrong way: never drive off into oncoming traffic while
       // the recovery state machine spins up.
@@ -765,6 +847,18 @@ export class AIController {
       if (Math.abs(steerTarget) > 0.55 && v < 38) {
         throttleTarget = Math.min(throttleTarget,
           clamp(1.15 - Math.abs(steerTarget), 0.25, 0.7));
+      }
+      // Gentle off-track throttle/brake modulation so the car rejoins cleanly
+      // without spinning on low-grip grass/gravel or stalling.
+      if (offTrack && !closeBrakeActive && Math.abs(headingErr) <= (100 * Math.PI) / 180) {
+        const maxThr = offSurface ? (v < 8 ? 0.55 : 0.42) : (v < 10 ? 0.65 : 0.52);
+        throttleTarget = Math.min(throttleTarget, maxThr);
+        if (v < 7 && Math.abs(headingErr) < 1.1 && brakeTarget < 0.2 && !(carAhead && carAhead.lon < 6)) {
+          throttleTarget = Math.max(throttleTarget, 0.32);
+        }
+        if (offSurface && brakeTarget > 0.55 && !(carAhead && carAhead.lon < 6)) {
+          brakeTarget = Math.max(0.55, brakeTarget * 0.75);
+        }
       }
     }
 
@@ -784,6 +878,10 @@ export class AIController {
     out.brake = clamp(
       this.prev.brake + clamp(brakeTarget - this.prev.brake, -brkRate, brkRate), 0, 1);
     if (out.brake > 0.02 && this.mode === 'normal') out.throttle = 0;
+
+    out.steer = Number.isFinite(out.steer) ? clamp(out.steer, -1, 1) : 0;
+    out.throttle = Number.isFinite(out.throttle) ? clamp(out.throttle, 0, 1) : 0;
+    out.brake = Number.isFinite(out.brake) ? clamp(out.brake, 0, 1) : 0;
 
     this.prev = { ...out };
     return out;

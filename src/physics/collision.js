@@ -535,8 +535,24 @@ function pairCore(a, b, massA, massB, dimsA, dimsB, i, j, applyA, applyB) {
   const invB = 1 / massB;
   const invSum = invA + invB;
 
+  const hA = finite(a.heading);
+  const hB = finite(b.heading);
+  const faX = Math.sin(hA), faZ = -Math.cos(hA);
+  const fbX = Math.sin(hB), fbZ = -Math.cos(hB);
+  const align = faX * fbX + faZ * fbZ;
+  const latA = Math.abs(nx * faX + nz * faZ);
+  const latB = Math.abs(nx * fbX + nz * fbZ);
+  const sideBySide = align > 0.82 && Math.max(latA, latB) < 0.45;
+
+  const relNormal = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+  const impactSpeed = Math.max(0, -relNormal);
+  // Light door-to-door rubbing gets gentle glancing separation and low
+  // tangential friction so cars neither pinball nor magnet-lock.
+  const rubBlend = sideBySide && impactSpeed < 5.5
+    ? clamp((5.5 - impactSpeed) / 3.0, 0, 1) : 0;
+
   // Positional separation, heavier car moves less.
-  const pen = minDist - dist + 0.005;
+  const pen = minDist - dist + 0.005 + 0.005 * rubBlend;
   const moveA = pen * (invA / invSum);
   const moveB = pen * (invB / invSum);
   a.x -= nx * moveA;
@@ -545,23 +561,25 @@ function pairCore(a, b, massA, massB, dimsA, dimsB, i, j, applyA, applyB) {
   b.z += nz * moveB;
 
   // Normal impulse, only while closing.
-  const relNormal = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
-  const impactSpeed = Math.max(0, -relNormal);
   if (relNormal < 0) {
-    const restitution = impactSpeed > 12 ? 0.2 : CAR_RESTITUTION;
+    const baseRestitution = impactSpeed > 12 ? 0.2 : CAR_RESTITUTION;
+    const restitution = baseRestitution * (1 - rubBlend) + 0.08 * rubBlend;
     const impulse = -(1 + restitution) * relNormal / invSum;
     a.vx -= impulse * invA * nx;
     a.vz -= impulse * invA * nz;
     b.vx += impulse * invB * nx;
     b.vz += impulse * invB * nz;
 
-    // Tangential friction: bleed 12% of relative tangential velocity,
-    // capped so it never dominates the normal impulse.
+    // Tangential friction: bleed 12% of relative tangential velocity
+    // (tapering to 2.5% for light side-by-side rubbing), capped so it
+    // never dominates the normal impulse.
     const tx = -nz;
     const tz = nx;
     const relTang = (b.vx - a.vx) * tx + (b.vz - a.vz) * tz;
-    let friction = -0.12 * relTang / invSum;
-    const cap = 0.5 * impulse;
+    const tangCoeff = 0.12 * (1 - rubBlend) + 0.025 * rubBlend;
+    const capRatio = 0.5 * (1 - rubBlend) + 0.2 * rubBlend;
+    let friction = -tangCoeff * relTang / invSum;
+    const cap = capRatio * impulse;
     friction = clamp(friction, -cap, cap);
     a.vx -= friction * invA * tx;
     a.vz -= friction * invA * tz;
@@ -572,7 +590,7 @@ function pairCore(a, b, massA, massB, dimsA, dimsB, i, j, applyA, applyB) {
     // nose away, on a rear corner it swings the tail (spin risk), a
     // centred hit does neither. Capped so it never pirouettes a car.
     if (impactSpeed > 3) {
-      const scale = Math.min(impactSpeed, 20) * 0.0012;
+      const scale = Math.min(impactSpeed, 20) * 0.0012 * (1 - 0.5 * rubBlend);
       const kickA = clamp(
         ((pa.x - a.x) * -nz - (pa.z - a.z) * -nx) * scale, -0.045, 0.045);
       const kickB = clamp(

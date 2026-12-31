@@ -562,6 +562,38 @@ const TERRAIN_BIOMES = {
       dry: '#e4e2b2', verge: '#809868', rock: '#c4c5ae',
     },
   },
+  interlagos: {
+    amp: 34, hillScale: 420, ridgeScale: 240, ridgeMix: 0.44, slopeBias: 0.12,
+    gain: 1.36, tint: '#effff0',
+    palette: {
+      low: '#7fa86d', mid: '#a4cc88', high: '#c4e0a4', ridge: '#b8d398',
+      dry: '#dac99a', verge: '#628252', rock: '#c8b498',
+    },
+  },
+  bathurst: {
+    amp: 65, hillScale: 560, ridgeScale: 270, ridgeMix: 0.62, slopeBias: 0.18,
+    gain: 1.42, tint: '#f6f8e8',
+    palette: {
+      low: '#8fa678', mid: '#adc08c', high: '#cfd5a6', ridge: '#d2caa0',
+      dry: '#e8d29c', verge: '#72825a', rock: '#cbb99e',
+    },
+  },
+  fuji: {
+    amp: 48, hillScale: 510, ridgeScale: 250, ridgeMix: 0.58, slopeBias: 0.15,
+    gain: 1.38, tint: '#eef4f0',
+    palette: {
+      low: '#76917c', mid: '#92ad94', high: '#b4c6b2', ridge: '#a6b0ab',
+      dry: '#b8c0b4', verge: '#5c7260', rock: '#8f9496',
+    },
+  },
+  tsukuba: {
+    amp: 10, hillScale: 460, ridgeScale: 260, ridgeMix: 0.28, slopeBias: 0.03,
+    gain: 1.24, tint: '#f2fff0',
+    palette: {
+      low: '#92b47c', mid: '#b0cf92', high: '#cde2ae', ridge: '#bed3a2',
+      dry: '#dadcae', verge: '#70905d', rock: '#c0c2b4',
+    },
+  },
   default: {
     amp: 18, hillScale: 480, ridgeScale: 280, ridgeMix: 0.40, slopeBias: 0.05,
     gain: 1.3, tint: '#f5fff2',
@@ -583,6 +615,10 @@ function terrainBiomeFor(trackDef) {
   if (/brands/.test(id)) return { key: 'brands-hatch', ...TERRAIN_BIOMES['brands-hatch'] };
   if (/monza/.test(id)) return { key: 'monza', ...TERRAIN_BIOMES.monza };
   if (/silverstone/.test(id)) return { key: 'silverstone', ...TERRAIN_BIOMES.silverstone };
+  if (/interlagos|jose[-_ ]?carlos|sao[-_ ]?paulo/.test(id)) return { key: 'interlagos', ...TERRAIN_BIOMES.interlagos };
+  if (/bathurst|panorama/.test(id)) return { key: 'bathurst', ...TERRAIN_BIOMES.bathurst };
+  if (/fuji/.test(id)) return { key: 'fuji', ...TERRAIN_BIOMES.fuji };
+  if (/tsukuba/.test(id)) return { key: 'tsukuba', ...TERRAIN_BIOMES.tsukuba };
   return { key: 'default', ...TERRAIN_BIOMES.default };
 }
 
@@ -592,23 +628,54 @@ function buildTextures(quality, trackName, palette) {
   const rng = seededRng(0x5eed);
   const tex = {};
 
-  // Asphalt: u across the road (0..1), v along it. Edge lines + tyre wear.
+  // Asphalt: u across the road (0..1), v along it. Fine aggregate grain,
+  // faint longitudinal tar seams, dual tyre-lane contrast and edge lines.
   tex.asphalt = makeTexture([S, S], (ctx, w, h) => {
     ctx.fillStyle = '#333336'; ctx.fillRect(0, 0, w, h);
-    speckle(ctx, w, h, rng, S * 14, ['#2b2b2e', '#3c3c40', '#46464a', '#262628']);
-    // Dark polished bands where tyres run, plus a lighter centre.
+    // Subtle shoulder-to-centre tonal variation.
+    const crown = ctx.createLinearGradient(0, 0, w, 0);
+    crown.addColorStop(0, 'rgba(18,18,20,0.12)');
+    crown.addColorStop(0.18, 'rgba(255,255,255,0.02)');
+    crown.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+    crown.addColorStop(0.82, 'rgba(255,255,255,0.02)');
+    crown.addColorStop(1, 'rgba(18,18,20,0.12)');
+    ctx.fillStyle = crown; ctx.fillRect(0, 0, w, h);
+    // Medium and fine mineral aggregate grain.
+    speckle(ctx, w, h, rng, S * 12, ['#2b2b2e', '#3c3c40', '#45454a', '#262628'], 1.4);
+    speckle(ctx, w, h, rng, S * 18, ['#2f2f32', '#38383c', '#424247', '#4d4d52', '#242427'], 0.85);
+    speckle(ctx, w, h, rng, S * 3, ['rgba(210,210,206,0.10)', 'rgba(165,168,172,0.09)'], 0.7);
+    // Dual dark polished tyre-lane bands with a slightly lighter centre crown.
     for (const u of [0.27, 0.73]) {
-      const g = ctx.createLinearGradient((u - 0.13) * w, 0, (u + 0.13) * w, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0.34)');
+      const g = ctx.createLinearGradient((u - 0.14) * w, 0, (u + 0.14) * w, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.32, 'rgba(0,0,0,0.16)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.34)');
+      g.addColorStop(0.68, 'rgba(0,0,0,0.16)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect((u - 0.13) * w, 0, 0.26 * w, h);
+      ctx.fillStyle = g; ctx.fillRect((u - 0.14) * w, 0, 0.28 * w, h);
+      const core = ctx.createLinearGradient((u - 0.055) * w, 0, (u + 0.055) * w, 0);
+      core.addColorStop(0, 'rgba(0,0,0,0)');
+      core.addColorStop(0.5, 'rgba(10,10,12,0.16)');
+      core.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = core; ctx.fillRect((u - 0.055) * w, 0, 0.11 * w, h);
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0.46 * w, 0, 0.08 * w, h);
-    // Edge lines.
+    ctx.fillStyle = 'rgba(255,255,255,0.045)'; ctx.fillRect(0.45 * w, 0, 0.10 * w, h);
+    // Faint longitudinal paving-pass tar seams.
+    for (const seamU of [0.35, 0.50, 0.65]) {
+      const sx = seamU * w;
+      ctx.fillStyle = 'rgba(16,16,18,0.22)';
+      for (let y = 0; y < h; y += 4) {
+        const jx = (rng() - 0.5) * 0.9;
+        ctx.fillRect(sx + jx, y, seamU === 0.50 ? 1.5 : 1.0, 4);
+      }
+      ctx.fillStyle = 'rgba(180,182,186,0.05)';
+      ctx.fillRect(sx + 1.4, 0, 1.0, h);
+    }
+    // Edge lines with subtle tyre/dust weathering.
     ctx.fillStyle = '#e8e8e6';
     ctx.fillRect(0.012 * w, 0, 0.022 * w, h);
     ctx.fillRect(0.966 * w, 0, 0.022 * w, h);
-    speckle(ctx, w, h, rng, S * 2, ['rgba(0,0,0,0.25)']);
+    speckle(ctx, w, h, rng, S * 2, ['rgba(0,0,0,0.22)', 'rgba(60,60,64,0.16)'], 1.0);
   }, aniso);
 
   // Kerb: alternating palette blocks (v repeats every 4 m => 2 m blocks),
@@ -1622,24 +1689,27 @@ export function buildTrack(trackDef, scene, opts = {}) {
     // points leaves every touched point at least 0.16 m below the road top.
     {
       const limitOffset = nx < 168 ? 0.18 : 0.14;
+      const clampWeighted = (i0, w0, i1, w1, i2, w2, i3, w3, limit) => {
+        const h = heights[i0] * w0 + heights[i1] * w1 + heights[i2] * w2 + heights[i3] * w3;
+        const excess = h - limit;
+        if (!(excess > 1e-4)) return;
+        const ws = w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3;
+        if (!(ws > 1e-9)) return;
+        if (w0) heights[i0] -= excess * w0 / ws;
+        if (w1) heights[i1] -= excess * w1 / ws;
+        if (w2) heights[i2] -= excess * w2 / ws;
+        if (w3) heights[i3] -= excess * w3 / ws;
+      };
       const clampPoint = (x, z, sy) => {
         const gx = clamp((x - minX) / dx, 0, nx - 1.0001);
         const gz = clamp((z - minZ) / dz, 0, nz - 1.0001);
         const ix = Math.floor(gx), iz = Math.floor(gz);
         const tx = gx - ix, tz = gz - iz;
         const i00 = iz * nx + ix, i10 = i00 + 1, i01 = i00 + nx, i11 = i01 + 1;
-        const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz);
-        const w01 = (1 - tx) * tz, w11 = tx * tz;
-        const h = heights[i00] * w00 + heights[i10] * w10
-          + heights[i01] * w01 + heights[i11] * w11;
-        const excess = h - (sy - limitOffset);
-        if (!(excess > 1e-4)) return;
-        const ws = w00 * w00 + w10 * w10 + w01 * w01 + w11 * w11;
-        if (!(ws > 1e-9)) return;
-        heights[i00] -= excess * w00 / ws;
-        heights[i10] -= excess * w10 / ws;
-        heights[i01] -= excess * w01 / ws;
-        heights[i11] -= excess * w11 / ws;
+        const limit = sy - limitOffset;
+        clampWeighted(i00, (1 - tx) * (1 - tz), i10, tx * (1 - tz), i01, (1 - tx) * tz, i11, tx * tz, limit);
+        if (tx + tz <= 1) clampWeighted(i00, 1 - tx - tz, i10, tx, i01, tz, i11, 0, limit);
+        else clampWeighted(i00, 0, i10, 1 - tz, i01, 1 - tx, i11, tx + tz - 1, limit);
       };
       for (let i = 0; i < n; i++) {
         const s = samples[i];
@@ -1650,7 +1720,8 @@ export function buildTrack(trackDef, scene, opts = {}) {
         clampPoint(s.x + s.rx * hw, s.z + s.rz * hw, s.y);
         clampPoint(s.x - s.rx * hw, s.z - s.rz * hw, s.y);
         const inPitZone = signedDs(s.progress) >= PIT_DS_MIN && signedDs(s.progress) <= PIT_DS_MAX;
-        if (s.isCorner) {
+        const nextS = samples[(i + 1) % n];
+        if (s.isCorner || nextS.isCorner) {
           const apronOuter = s.halfWidth + kerbW + APRON_W;
           for (const side of [-1, 1]) {
             if (side === pitSide && inPitZone) continue;
@@ -1658,8 +1729,10 @@ export function buildTrack(trackDef, scene, opts = {}) {
           }
         }
         if (s.gravelSide !== 0 && !(s.gravelSide === pitSide && inPitZone)) {
+          const gIn = s.halfWidth + kerbW + APRON_W;
           const gMid = s.halfWidth + (kerbW + APRON_W + GRAVEL_W) * 0.5;
           const gOut = s.halfWidth + GRAVEL_W;
+          clampPoint(s.x + s.rx * s.gravelSide * gIn, s.z + s.rz * s.gravelSide * gIn, s.y + 0.01);
           clampPoint(s.x + s.rx * s.gravelSide * gMid, s.z + s.rz * s.gravelSide * gMid, s.y + 0.01);
           clampPoint(s.x + s.rx * s.gravelSide * gOut, s.z + s.rz * s.gravelSide * gOut, s.y + 0.01);
         }

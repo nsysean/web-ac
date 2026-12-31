@@ -17,7 +17,7 @@
 // tyre model uses; every value coming back is NaN-guarded and clamped to a
 // friction ellipse, so a surprising curve can change feel, never stability.
 
-import { surfaceGrip, tyreGripForce, longitudinalGrip, compoundProfile, tyreTempGripFactor } from './tyres.js';
+import { surfaceGrip, tyreGripForce, longitudinalGrip, compoundProfile, tyreTempGripFactor, wetThermalCoolingFactor } from './tyres.js';
 import { Drivetrain } from './drivetrain.js';
 
 const G = 9.81;
@@ -125,6 +125,7 @@ function surfaceInfo(surface) {
     y: fin(surface?.y, 0),
     grade: roadGrade(surface),
     heading: Number.isFinite(surface?.heading) ? surface.heading : null,
+    wetness: clamp(fin(surface?.wetness, 0), 0, 1),
     mult: clamp(mult, 0.05, 1.25),
     crr: SURFACE_CRR[name] ?? 0.012,
     plough: SURFACE_PLOUGH[name] ?? 0,
@@ -299,6 +300,12 @@ export class Vehicle {
     this._fuel = 1; this._damage = 0;
     this._gear = this.assists.autoGear ? 1 : 0;
     this._rpm = d.idleRpm;
+    this._draftFactor = 0;
+    this._kerbPhase = 0;
+    this._kerbVib = 0;
+    this._prevThrottle = 0;
+    this._popCooldown = 0;
+    this._exhaustPop = false;
 
     this.state = {};
     this.reset(0, 0, 0);
@@ -319,6 +326,13 @@ export class Vehicle {
     this.state.absMode = this.assists.absMode;
     this.state.tcMode = this.assists.tcMode;
     return this.assists;
+  }
+
+  setDraft(factor) {
+    const f = Number.isFinite(factor) ? clamp(factor, 0, 1) : 0;
+    this._draftFactor = f;
+    this.state.draftFactor = f;
+    return f;
   }
 
   // Damage is a fraction 0..1; amounts > 1 are read as percent.
@@ -377,6 +391,12 @@ export class Vehicle {
     this._steerAngle = 0;
     this._aLong = 0; this._aLat = 0;
     this._shiftCut = 0;
+    this._draftFactor = 0;
+    this._kerbPhase = 0;
+    this._kerbVib = 0;
+    this._prevThrottle = 0;
+    this._popCooldown = 0;
+    this._exhaustPop = false;
     this._wheelSpin = [0, 0, 0, 0];
     if (opts?.fresh) {
       this._fuel = 1; this._damage = 0; this._tyreWear = 0;
@@ -413,16 +433,33 @@ export class Vehicle {
     this._prevGearUp = inp.gearUp;
     this._prevGearDown = inp.gearDown;
 
+    const prevThrottle = this._prevThrottle;
+    this._popCooldown = Math.max(0, this._popCooldown - stepDt);
     const surf = surfaceInfo(surface);
     // Internal substeps cap the integration step at 1/240 s, so the stiff
     // lateral tyre dynamics stay stable at caller dt of 1/60 or 1/120 alike.
     const n = Math.min(24, Math.max(1, Math.ceil(stepDt / (1 / 240))));
     const h = stepDt / n;
     let shifted = false;
+    let aggressiveDownshift = false;
     for (let i = 0; i < n; i++) {
-      shifted = this._substep(h, inp, surf, i === 0 && gearUpEdge, i === 0 && gearDownEdge) || shifted;
+      const res = this._substep(h, inp, surf, i === 0 && gearUpEdge, i === 0 && gearDownEdge);
+      if (res.shifted) {
+        shifted = true;
+        if (res.aggressiveDownshift) aggressiveDownshift = true;
+      }
     }
+    const highRpm = this._gear > 0 && this._rpm > this.carDef.redlineRpm * 0.65;
+    const sharpLift = prevThrottle > 0.7 && inp.throttle < 0.2 && highRpm;
+    let exhaustPop = false;
+    if ((aggressiveDownshift || sharpLift) && this._popCooldown <= 0) {
+      exhaustPop = true;
+      this._popCooldown = 0.35;
+    }
+    this._prevThrottle = inp.throttle;
+    this._exhaustPop = exhaustPop;
     this.state.shifted = shifted;
+    this.state.exhaustPop = exhaustPop;
     return this.state;
   }
 
@@ -462,8 +499,10 @@ export class Vehicle {
     const delta = this._steerAngle;
 
     // --- Drivetrain: rpm / gear / drive force at the wheels. ---
+    const gearBefore = this._gear;
     const out = this.drivetrain.update(
       h, u, this._fuel > 0 ? inp.throttle : 0, gearUp, gearDown, assists.autoGear, rawInp.brake,
+      rawInp.clutch, rawInp.handbrake,
     ) || {};
     const shifted = !!out.shifted;
     if (shifted) this._shiftCut = 0.04;
@@ -488,6 +527,14 @@ export class Vehicle {
     }
     if (this._fuel <= 0) rpm = d.idleRpm * 0.9;
     this._rpm = clamp(rpm, d.idleRpm * 0.7, d.redlineRpm * 1.05);
+    let aggressiveDownshift = false;
+    if (shifted && gear >= 1 && gearBefore > gear) {
+      const ratio = d.gears[gear - 1] * d.finalDrive;
+      const impliedRpm = (speedAbs / this.wheelRadius) * ratio * (60 / (2 * Math.PI));
+      const peakRpm = Math.max(this._rpm, impliedRpm);
+      aggressiveDownshift = peakRpm > d.redlineRpm * 0.65
+        || (rawInp.brake > 0.4 && peakRpm > d.redlineRpm * 0.58);
+    }
 
     let driveForce = clamp(fin(out.driveForceN, 0), -60000, 60000);
     if (gear === 0 || this._fuel <= 0) driveForce = 0;
@@ -532,10 +579,16 @@ export class Vehicle {
     this._grade += (projGrade - this._grade) * blend;
     const theta = Math.atan(this._grade);
     const normalWeight = mass * G * Math.cos(theta);
-    const downforce = this._downforce(speedAbs);
+    const draft = this._draftFactor;
+    const downforceBase = this._downforce(speedAbs);
+    const dfFront = draft > 0
+      ? downforceBase * this.aeroFrontFrac * (1 - 0.08 * draft)
+      : downforceBase * this.aeroFrontFrac;
+    const dfRear = downforceBase * (1 - this.aeroFrontFrac);
+    const downforce = draft > 0 ? dfFront + dfRear : downforceBase;
     const transferLong = mass * clamp(this._aLong, -14, 14) * this.cgHeight / this.wheelbase;
-    let fzF = normalWeight * this.frontFrac + downforce * this.aeroFrontFrac - transferLong;
-    let fzR = normalWeight * (1 - this.frontFrac) + downforce * (1 - this.aeroFrontFrac) + transferLong;
+    let fzF = normalWeight * this.frontFrac + dfFront - transferLong;
+    let fzR = normalWeight * (1 - this.frontFrac) + dfRear + transferLong;
     fzF = Math.max(fzF, 400);
     fzR = Math.max(fzR, 400);
     const latSide = mass * clamp(this._aLat, -16, 16) * this.cgHeight / this.trackWidth;
@@ -675,8 +728,9 @@ export class Vehicle {
     // --- External forces: aero drag, rolling/surface resistance. ---
     let fx = fxFrontBody + fxR;
     let fy = fyFrontBody + fyR;
-    fx += -this.dragK * u * speedAbs;                       // aero drag
-    fx += -Math.sign(u) * 0.05 * downforce;                 // induced drag
+    const dragScale = draft > 0 ? 1 - 0.22 * draft : 1;
+    fx += -this.dragK * dragScale * u * speedAbs;            // aero drag
+    fx += -Math.sign(u) * 0.05 * dragScale * downforce;      // induced drag
     fx -= mass * G * Math.sin(theta);
     fx += -Math.tanh(u / 0.6) * surf.crr * (normalWeight + downforce); // rolling
     fx += -surf.plough * mass * u * speedAbs;               // grass/gravel bogging
@@ -760,11 +814,12 @@ export class Vehicle {
       this._fuel = clamp(this._fuel - burn * h * clamp(fin(assists.fuelMultiplier, 1), 0, 5), 0, 1);
     }
 
-    // Tyre temperature / wear from slip energy (mild, starts in window).
+    // Tyre temperature / wear from slip energy (mild, starts in window; wet cooling via tyres.js).
     const slipPower = (Math.abs(alphaF * fyF) + Math.abs(alphaR * fyR)
       + spinExcessF * 4 + spinExcessR * 4) / mass;
-    const tempTarget = 88 + clamp(slipPower * 0.05, 0, 38);
-    this._tyreTemp += (tempTarget - this._tyreTemp) * (1 - Math.exp(-h / 12));
+    const wetCool = surf.wetness > 0 ? wetThermalCoolingFactor(surf.wetness, speedAbs) : 1;
+    const tempTarget = (88 - surf.wetness * 18) + clamp(slipPower * 0.05, 0, 38) / Math.max(wetCool, 1);
+    this._tyreTemp += (tempTarget - this._tyreTemp) * (1 - Math.exp(-h * wetCool / 12));
     const wearRate = clamp(fin(assists.tyreWear, 1) * fin(assists.tyreWearMultiplier, 1), 0, 5);
     this._tyreWear = clamp(this._tyreWear + slipPower * h * 2e-7 * wearRate * profile.wearMult, 0, 1);
 
@@ -790,11 +845,19 @@ export class Vehicle {
       this._wheelSpin[i] += (clamp(fin(targets[i], 0), -400, 400) - this._wheelSpin[i]) * spinBlend;
     }
 
+    if (surf.kerb) {
+      this._kerbPhase += h * clamp(speedAbs * 3.2, 6, 90);
+      const targetVib = clamp(speedAbs / 28, 0, 1) * (0.55 + 0.45 * Math.sin(this._kerbPhase));
+      this._kerbVib += (targetVib - this._kerbVib) * (1 - Math.exp(-h * 50));
+    } else {
+      this._kerbVib = 0;
+    }
+
     this._syncState(rawInp, surf, {
       vx, vz, alphaF, alphaR, absActive, tcActive, wheelLoads,
       driveForceN: driveForce, downforceN: downforce,
     });
-    return shifted;
+    return { shifted, aggressiveDownshift };
   }
 
   _syncState(inp, surf, extra) {
@@ -846,6 +909,9 @@ export class Vehicle {
       offTrack: surf.offTrack,
       rumble,
       kerbRumble,
+      kerbVib: surf.kerb ? clamp(this._kerbVib, 0, 1) : 0,
+      draftFactor: this._draftFactor,
+      exhaustPop: this._exhaustPop,
       absActive: !!extra.absActive,
       tcActive: !!extra.tcActive,
       shifted: this.state.shifted ?? false,

@@ -32,6 +32,11 @@
 // nested, ready for clampSetup/applyToVehicle.
 
 import { CARS } from '../data/cars.js';
+import {
+  SETUP_PRESETS,
+  applySetupPreset,
+  estimateSetupSummary,
+} from '../physics/setup.js';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -328,6 +333,110 @@ for (const k of ['bumpF', 'bumpR', 'reboundF', 'reboundR', 'fastBumpF', 'fastBum
   KEY_ALIASES[`dampers.${k}`] = k;
 }
 
+const PHYSICS_TO_FALLBACK = {
+  compound: ['tyres.compound'],
+  fuelL: ['fuel.load'],
+  finalDrive: ['gears.finalDrive'],
+  tc: ['electronics.tc'],
+  abs: ['electronics.abs'],
+  ecuMap: ['electronics.engineMap'],
+  engineBrake: ['electronics.engineBrake'],
+  brakeBias: ['electronics.brakeBias'],
+  brakePower: ['electronics.brakePower'],
+  frontWing: ['aero.frontWing'],
+  rearWing: ['aero.rearWing'],
+  brakeDuctF: ['aero.brakeDuctF'],
+  brakeDuctR: ['aero.brakeDuctR'],
+  camberF: ['alignment.camberFL', 'alignment.camberFR'],
+  camberR: ['alignment.camberRL', 'alignment.camberRR'],
+  toeF: ['alignment.toeF'],
+  toeR: ['alignment.toeR'],
+  steerRatio: ['alignment.steerRatio'],
+  diffPower: ['drivetrain.diffPower'],
+  diffCoast: ['drivetrain.diffCoast'],
+  diffPreload: ['drivetrain.diffPreload'],
+  springF: ['suspensions.springF'],
+  springR: ['suspensions.springR'],
+  arbF: ['suspensions.arbF'],
+  arbR: ['suspensions.arbR'],
+  rideHeightF: ['suspensions.rideHeightF'],
+  rideHeightR: ['suspensions.rideHeightR'],
+  bumpstopRangeF: ['suspensions.bumpstopRangeF'],
+  bumpstopRangeR: ['suspensions.bumpstopRangeR'],
+};
+for (const c of ['FL', 'FR', 'RL', 'RR']) PHYSICS_TO_FALLBACK[`pressure${c}`] = [`tyres.pressure${c}`];
+for (const k of ['bumpF', 'bumpR', 'reboundF', 'reboundR', 'fastBumpF', 'fastBumpR', 'fastReboundF', 'fastReboundR']) {
+  PHYSICS_TO_FALLBACK[k] = [`dampers.${k}`];
+}
+const COMPOUND_TO_FALLBACK = {
+  street: 'Street', semi: 'Semislick', slickS: 'Slick Soft',
+  slickM: 'Slick Medium', slickH: 'Slick Hard', formula: 'Slick Soft', wet: 'Wet',
+};
+const FALLBACK_TO_COMPOUND = {
+  street: 'street', semislick: 'semi', semi: 'semi',
+  'slick soft': 'slickS', 'slick medium': 'slickM', 'slick hard': 'slickH',
+  formula: 'formula', 'formula slick': 'formula', wet: 'wet',
+};
+const CANONICAL_PRESETS = new Map([
+  ...SETUP_PRESETS.map((p) => [p.id.toLowerCase(), p.id]),
+  ['default', 'default'], ['safe', 'safe'], ['aggressive', 'aggressive'], ['wet', 'wet'],
+]);
+
+function flatPhysicsFromValues(values, car) {
+  const out = { class: car?.class || 'road' };
+  const byFallback = Object.entries(values || {});
+  const numOrUndef = (val) => (val !== '' && val !== null && val !== undefined && Number.isFinite(+val) ? +val : undefined);
+  for (const [k, val] of byFallback) {
+    if (!k.includes('.')) {
+      out[k] = val;
+      continue;
+    }
+    const pk = KEY_ALIASES[k];
+    if (pk && !(pk in out)) {
+      if (pk === 'compound') {
+        out.compound = FALLBACK_TO_COMPOUND[String(val || '').trim().toLowerCase()] || 'street';
+      } else {
+        const n = numOrUndef(val);
+        if (n !== undefined) out[pk] = n;
+      }
+    }
+  }
+  const sf = numOrUndef(values?.['suspensions.springF']);
+  const sr = numOrUndef(values?.['suspensions.springR']);
+  if (sf !== undefined && !('springF' in out)) out.springF = sf * 1000;
+  if (sr !== undefined && !('springR' in out)) out.springR = sr * 1000;
+  const gearKeys = Object.keys(values || {}).filter((k) => /^gears\.gear\d+$/.test(k))
+    .sort((a, b) => Number(a.slice(10)) - Number(b.slice(10)));
+  if (gearKeys.length) {
+    out.gearRatios = gearKeys.map((k) => +values[k]).filter((v) => Number.isFinite(v) && v > 0);
+  }
+  return out;
+}
+
+function mapPhysicsPresetToSchema(presetFlat, schema, currentValues) {
+  const out = { ...currentValues };
+  const fieldsByKey = Object.fromEntries(schemaFields(schema).map((f) => [f.key, f]));
+  for (const [pk, val] of Object.entries(presetFlat || {})) {
+    if (pk === 'class' || pk === 'preset') continue;
+    if (fieldsByKey[pk]) {
+      out[pk] = val;
+      continue;
+    }
+    const targets = PHYSICS_TO_FALLBACK[pk];
+    if (!targets) continue;
+    for (const tk of targets) {
+      if (!fieldsByKey[tk]) continue;
+      if (pk === 'compound') out[tk] = COMPOUND_TO_FALLBACK[val] || String(val);
+      else if (pk === 'springF' || pk === 'springR') out[tk] = val / 1000;
+      else out[tk] = val;
+    }
+  }
+  if (presetFlat?.compound === 'wet' && fieldsByKey['pitstop.compound']) {
+    out['pitstop.compound'] = 'Wet';
+  }
+  return out;
+}
+
 export function adaptPhysicsSchema(mod, car) {
   let fields;
   try { fields = mod.getSetupSchema(car?.class); } catch { return null; }
@@ -401,7 +510,14 @@ export function mount(root, game, ctx = {}) {
   const lastApplied = storeGet(LAST_STORE_KEY, {})?.[carId];
   let values = coerceAll(schema, { ...flattenSetup(lastApplied), ...flattenSetup(ctx.setup || ctx.values) });
   let appliedSnapshot = { ...values };
-  let presetName = ctx.presetName || (lastApplied ? 'Last applied' : 'Safe');
+  const initialPresetId = String(ctx.setup?.preset || lastApplied?.preset || '').toLowerCase();
+  let activePresetId = CANONICAL_PRESETS.has(initialPresetId) && SETUP_PRESETS.some((p) => p.id.toLowerCase() === initialPresetId)
+    ? CANONICAL_PRESETS.get(initialPresetId)
+    : (lastApplied || ctx.setup ? null : 'default');
+  let presetName = ctx.presetName
+    || (activePresetId ? SETUP_PRESETS.find((p) => p.id === activePresetId)?.label : null)
+    || (lastApplied ? 'Last applied' : 'Baseline');
+  let presetSelected = false;
   let activeTab = schema.tabs[0].id;
   const touched = new Set();
   let notice = '';
@@ -418,6 +534,8 @@ export function mount(root, game, ctx = {}) {
         ${trackLabel ? `<span class="stp-track">${esc(trackLabel)}</span>` : ''}</div>
       <div class="stp-headmeta" data-el="headmeta"></div>
     </header>
+    <div class="stp-preset-strip" data-el="presetStrip" role="group" aria-label="Setup presets"></div>
+    <div class="stp-summary-bar" data-el="summaryBar" aria-label="Live garage summary"></div>
     <nav class="stp-tabs" data-el="tabs" role="tablist"></nav>
     <div class="stp-body">
       <section class="stp-panel">
@@ -442,12 +560,50 @@ export function mount(root, game, ctx = {}) {
   </div>`;
   const el = (n) => root.querySelector(`[data-el="${n}"]`);
   const tabsEl = el('tabs'), rowsEl = el('rows'), statusEl = el('status');
+  const presetStripEl = el('presetStrip'), summaryBarEl = el('summaryBar');
 
   const fmt = (fld, v) => fld.type === 'bool' ? (v ? 'ON' : 'OFF')
     : fld.options ? String(fld.optionLabels?.[v] ?? v)
     : Math.abs(v) >= 10000 ? Math.round(v).toLocaleString('en-GB') : (+v).toFixed(fld.dec || 0);
   const changedKeys = () => Object.keys(values).filter((k) => values[k] !== appliedSnapshot[k]);
 
+  function renderPresetStrip() {
+    presetStripEl.innerHTML = `<span class="stp-strip-label">PRESETS</span>` +
+      SETUP_PRESETS.map((p) => {
+        const active = activePresetId === p.id;
+        return `<button type="button" class="stp-preset-btn${active ? ' is-active' : ''}"
+          data-preset="${esc(p.id)}" title="${esc(p.desc)}" aria-pressed="${active}">${esc(p.label)}</button>`;
+      }).join('');
+  }
+  function renderSummary() {
+    const flat = flatPhysicsFromValues(values, car);
+    const fuelOverride = num(values['fuel.perLap'], 0);
+    const summaryCar = fuelOverride > 0 ? { ...car, fuelPerLap: fuelOverride } : car;
+    const summary = estimateSetupSummary(summaryCar, flat);
+    const compKey = String(flat.compound || 'street').replace(/[^a-zA-Z0-9_-]/g, '');
+    const activeFd = num(values.finalDrive ?? values['gears.finalDrive'], num(car.finalDrive, 3.8));
+    const maxGear = Math.max(...summary.gearRatios, 1);
+    const maxEff = Math.max(maxGear * 5.5, maxGear * activeFd, 1);
+    const bars = summary.gearRatios.map((r, i) => {
+      const eff = r * activeFd;
+      const pct = clamp(Math.round((eff / maxEff) * 100), 10, 100);
+      return `<div class="stp-gear-col" title="G${i + 1}: ${r.toFixed(2)}:1 (eff ${eff.toFixed(2)})">
+        <span class="stp-gear-bar" style="height:${pct}%"></span>
+        <span class="stp-gear-lbl">${i + 1}</span>
+      </div>`;
+    }).join('');
+    summaryBarEl.innerHTML = `
+      <div class="stp-stat"><span class="stp-stat-k">EST. TOP SPEED</span>
+        <span class="stp-stat-v"><b>${summary.estTopSpeedKmh}</b><small>km/h</small></span></div>
+      <div class="stp-stat"><span class="stp-stat-k">AERO BALANCE</span>
+        <span class="stp-stat-v"><b>${summary.aeroBalancePct.toFixed(1)}%</b><small>Front</small></span></div>
+      <div class="stp-stat"><span class="stp-stat-k">FUEL RANGE</span>
+        <span class="stp-stat-v"><b>${summary.fuelLaps.toFixed(1)}</b><small>laps</small></span></div>
+      <div class="stp-stat"><span class="stp-stat-k">COMPOUND</span>
+        <span class="stp-comp-badge stp-comp-${esc(compKey)}">${esc(summary.compoundLabel)}</span></div>
+      <div class="stp-stat stp-stat-gears"><span class="stp-stat-k">GEARS <small>FD ${activeFd.toFixed(2)}</small></span>
+        <div class="stp-gears-chart" role="img" aria-label="Gear ratio chart">${bars}</div></div>`;
+  }
   function renderTabs() {
     tabsEl.innerHTML = schema.tabs.map((t) =>
       `<button role="tab" aria-selected="${t.id === activeTab}" data-tab="${esc(t.id)}"
@@ -544,14 +700,15 @@ export function mount(root, game, ctx = {}) {
       (names.length ? `<optgroup label="Saved for this car">${names
         .map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '');
   }
-  const renderAll = () => { renderTabs(); renderRows(); renderStatus(); };
+  const renderAll = () => { renderPresetStrip(); renderSummary(); renderTabs(); renderRows(); renderStatus(); };
 
   function setValue(key, next, { silent = false } = {}) {
     const fld = schemaFields(schema).find((f) => f.key === key);
     if (!fld) return;
     values[key] = coerce(fld, next);
     touched.add(key);
-    if (!silent) { notice = ''; renderRows(); renderStatus(); }
+    activePresetId = null;
+    if (!silent) { notice = ''; renderPresetStrip(); renderSummary(); renderRows(); renderStatus(); }
     try { ctx.onChange?.({ ...values }, key); } catch (e) { console.warn(e); }
   }
   function stepValue(key, dir, mult = 1) {
@@ -569,24 +726,43 @@ export function mount(root, game, ctx = {}) {
     setValue(key, values[key] + dir * fld.step * mult);
   }
 
-  function apply() {
+  function apply(opts = {}) {
+    const close = opts.close !== false;
+    const resolvedPreset = activePresetId
+      || CANONICAL_PRESETS.get(String(presetName).toLowerCase())
+      || 'default';
     const nested = { class: car.class || 'gt3',
-      preset: ['default', 'safe', 'aggressive', 'wet'].includes(presetName.toLowerCase())
-        ? presetName.toLowerCase() : 'default',
+      preset: resolvedPreset,
       ...unflattenSetup(values) };
-    const meta = { flat: { ...values }, carId, preset: presetName, changed: changedKeys() };
+    const meta = { flat: { ...values }, carId, preset: presetName, presetId: resolvedPreset, changed: changedKeys() };
     const all = storeGet(LAST_STORE_KEY, {}); all[carId] = nested; storeSet(LAST_STORE_KEY, all);
     appliedSnapshot = { ...values };
-    notice = 'Applied ✓';
+    notice = opts.noticeText || 'Applied ✓';
     try {
       if (ctx.onApply) ctx.onApply(nested, meta);
       else if (typeof game.applySetup === 'function') game.applySetup(nested, meta);
       else game.setup = nested;
       game.events?.emit?.('setup:apply', nested, meta);
     } catch (e) { console.warn(e); notice = 'Apply callback failed — setup kept locally'; }
+    renderPresetStrip();
+    renderSummary();
     renderStatus();
-    if (ctx.closeOnApply) unmount();
+    if (close && ctx.closeOnApply) unmount();
     return nested;
+  }
+  function applyPreset(presetId) {
+    const presetObj = SETUP_PRESETS.find((p) => p.id === presetId);
+    if (!presetObj) return null;
+    const nextFlat = applySetupPreset(presetObj.id, car, flatPhysicsFromValues(values, car));
+    const mapped = mapPhysicsPresetToSchema(nextFlat, schema, values);
+    values = coerceAll(schema, mapped);
+    for (const k of Object.keys(values)) touched.add(k);
+    activePresetId = presetObj.id;
+    presetName = presetObj.label;
+    presetSelected = true;
+    try { ctx.onChange?.({ ...values }, 'preset'); } catch (e) { console.warn(e); }
+    renderRows();
+    return apply({ close: false, noticeText: `Applied “${presetObj.label}” ✓` });
   }
   function back() {
     try {
@@ -611,6 +787,8 @@ export function mount(root, game, ctx = {}) {
     repeatTimer = setInterval(() => { if (++ticks > 2) stepValue(row.dataset.key, dir, mult); }, 90);
   };
   const onClick = (e) => {
+    const presetBtn = e.target.closest?.('[data-preset]');
+    if (presetBtn) { applyPreset(presetBtn.dataset.preset); return; }
     const tab = e.target.closest?.('[data-tab]');
     if (tab) { activeTab = tab.dataset.tab; renderTabs(); renderRows(); return; }
     const act = e.target.closest?.('[data-act]')?.dataset.act;
@@ -618,11 +796,12 @@ export function mount(root, game, ctx = {}) {
     if (act === 'back') back();
     else if (act === 'apply') apply();
     else if (act === 'reset') {
-      values = coerceAll(schema, defaultsOf()); presetName = 'Default';
-      notice = 'Reset to defaults (not applied)'; renderRows(); renderStatus();
+      values = coerceAll(schema, defaultsOf()); presetName = 'Baseline'; activePresetId = 'default';
+      presetSelected = true;
+      notice = 'Reset to defaults (not applied)'; renderPresetStrip(); renderSummary(); renderRows(); renderStatus();
     } else if (act === 'save') {
       const name = el('presetName').value.trim() || presetName;
-      if (!name || ['Default', 'Safe', 'Aggressive', 'Wet'].includes(name)) {
+      if (!name || ['Default', 'Safe', 'Aggressive', 'Wet', ...SETUP_PRESETS.map((p) => p.label)].includes(name)) {
         notice = 'Type a preset name first'; renderStatus(); return;
       }
       const all = storeGet(PRESET_STORE_KEY, {});
@@ -636,8 +815,10 @@ export function mount(root, game, ctx = {}) {
         : storeGet(PRESET_STORE_KEY, {})?.[carId]?.[name]?.values;
       if (!src) { notice = 'Nothing to load'; renderStatus(); return; }
       values = coerceAll(schema, flattenSetup(src));
+      activePresetId = kind === 'builtin' && name.toLowerCase() === 'default' ? 'default' : null;
+      presetSelected = true;
       presetName = name; notice = `Loaded “${name}” (not applied)`;
-      renderRows(); renderStatus();
+      renderPresetStrip(); renderSummary(); renderRows(); renderStatus();
     } else if (act === 'delete') {
       const sel = el('presetSelect').value || '';
       if (!sel.startsWith('saved:')) { notice = 'Built-in presets cannot be deleted'; renderStatus(); return; }
@@ -700,19 +881,27 @@ export function mount(root, game, ctx = {}) {
       const adapted = adaptPhysicsSchema(mod, car);
       if (!adapted) return;
       physicsMod = mod;
+      const mapFallbackEntry = (target, k, val) => {
+        if (k === 'suspensions.springF' && Number.isFinite(+val)) { target.springF = +val * 1000; return; }
+        if (k === 'suspensions.springR' && Number.isFinite(+val)) { target.springR = +val * 1000; return; }
+        if (k === 'tyres.compound') {
+          target.compound = FALLBACK_TO_COMPOUND[String(val || '').trim().toLowerCase()] || val;
+          return;
+        }
+        target[KEY_ALIASES[k] || k] = val;
+      };
       const keep = {};
-      for (const k of touched) keep[KEY_ALIASES[k] || k] = values[k];
+      for (const k of touched) mapFallbackEntry(keep, k, values[k]);
       const prior = {};
-      for (const [k, val] of Object.entries(values)) prior[KEY_ALIASES[k] || k] = val;
+      for (const [k, val] of Object.entries(values)) mapFallbackEntry(prior, k, val);
       schema = adapted;
       if (!schema.tabs.some((t) => t.id === activeTab)) activeTab = schema.tabs[0].id;
       // Physics defaults seed anything the fallback/last-applied values
-      // do not already cover; user edits win.
-      values = coerceAll(schema, {
-        ...physicsPresetValues(presetName === 'Last applied' ? 'Safe' : presetName),
-        ...prior, ...keep,
-        ...flattenSetup(ctx.setup || ctx.values),
-      });
+      // do not already cover; user edits and clicked presets win.
+      const baseSeed = physicsPresetValues(presetName === 'Last applied' ? 'Safe' : presetName);
+      values = coerceAll(schema, presetSelected
+        ? { ...baseSeed, ...flattenSetup(ctx.setup || ctx.values), ...prior, ...keep }
+        : { ...baseSeed, ...prior, ...keep, ...flattenSetup(ctx.setup || ctx.values) });
       appliedSnapshot = { ...values };
       renderPresets(); renderAll();
     }).catch(() => { /* setup.js absent — fallback schema stands */ });
@@ -723,6 +912,7 @@ export function mount(root, game, ctx = {}) {
     getSetup: () => unflattenSetup(values),
     getFlatSetup: () => ({ ...values }),
     apply,
+    applyPreset,
     setTab(id) { if (schema.tabs.some((t) => t.id === id)) { activeTab = id; renderTabs(); renderRows(); } },
     root,
   };
@@ -775,6 +965,34 @@ const CSS = `
 .stp-track{margin-left:12px;color:#9a9a94}
 .stp-headmeta{display:flex;gap:16px;color:#9a9a94;white-space:nowrap}
 .stp-headmeta b{color:#e8e8e6}
+.stp-preset-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none;
+  padding:6px 18px;background:#16181c;border-top:1px solid #2b2e35;border-bottom:1px solid #2b2e35}
+.stp-strip-label{font-size:11px;font-weight:800;letter-spacing:.12em;color:#8e949d;margin-right:4px}
+.stp-preset-btn{background:#23262c;border:1px solid #3a3f47;color:#d6d8db;font:inherit;
+  font-size:12px;font-weight:700;letter-spacing:.05em;padding:5px 12px;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.stp-preset-btn:hover{background:#30353e;border-color:#5a6270;color:#fff}
+.stp-preset-btn.is-active{background:#bf0709;border-color:#e10600;color:#fff}
+.stp-summary-bar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;flex:none;
+  padding:8px 18px;background:#1b1d22;border-bottom:1px solid #333331}
+.stp-stat{display:flex;flex-direction:column;gap:2px;min-width:96px}
+.stp-stat-k{font-size:10px;font-weight:700;letter-spacing:.1em;color:#8e949d;white-space:nowrap}
+.stp-stat-k small{font-weight:600;color:#b8bcc4;margin-left:6px;letter-spacing:.04em}
+.stp-stat-v{font-size:15px;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stp-stat-v small{font-size:11px;color:#9a9a94;margin-left:4px}
+.stp-comp-badge{display:inline-block;padding:2px 8px;font-size:11px;font-weight:700;
+  letter-spacing:.04em;background:#2a2e35;color:#f4f5f6;border-left:3px solid #8b949e;white-space:nowrap}
+.stp-comp-slickS{border-left-color:#e10600}
+.stp-comp-slickM{border-left-color:#f0b429}
+.stp-comp-slickH{border-left-color:#d0d4da}
+.stp-comp-formula{border-left-color:#c060ff}
+.stp-comp-wet{border-left-color:#2f9eff}
+.stp-comp-semi{border-left-color:#ff7a2f}
+.stp-comp-street{border-left-color:#8b949e}
+.stp-stat-gears{flex:1 1 160px;min-width:140px;max-width:260px;margin-left:auto}
+.stp-gears-chart{display:flex;align-items:flex-end;gap:4px;height:28px;padding-top:2px}
+.stp-gear-col{flex:1 1 0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:1px}
+.stp-gear-bar{display:block;width:100%;min-height:3px;background:linear-gradient(180deg,#e10600,#8a0b0d)}
+.stp-gear-lbl{font-size:9px;line-height:1;color:#8e949d;font-variant-numeric:tabular-nums}
 .stp-tabs{display:flex;overflow-x:auto;flex:none;background:#3a4652;scrollbar-width:none}
 .stp-tabs::-webkit-scrollbar{display:none}
 .stp-tab{flex:1 0 auto;background:transparent;border:0;border-right:1px solid rgba(255,255,255,.25);
@@ -829,5 +1047,8 @@ const CSS = `
   .stp-body{flex-direction:column;overflow-y:auto}
   .stp-panel,.stp-status{flex:none;max-width:none;overflow:visible}
   .stp-headmeta{display:none}
+  .stp-summary-bar{gap:10px 14px}
+  .stp-stat{min-width:78px}
+  .stp-stat-gears{margin-left:0;max-width:none}
   .stp-value{min-width:104px}
 }`;

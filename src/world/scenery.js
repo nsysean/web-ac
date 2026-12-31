@@ -214,6 +214,30 @@ const THEMES = {
     house: [0xe6e0d4, 0xd8dce2, 0xece2d2, 0xd2d8de], roof: [0x5b6570, 0x4a525c, 0x6b5a4a],
     bush: 0x4d8442, tuft: 0x63a04e, accent: 0xd63a2f, sand: 0xd9c69a, pineShare: 0.2, treeMul: 0.7,
   },
+  bathurst: {
+    canopy: [0x5a6b47, 0x677752, 0x4f6140, 0x738057], pine: 0x46583b, trunk: 0x7c6a58,
+    hill: [0x8a925e, 0x9b9a63, 0x798454], mountain: 0x9c8e74, rock: 0xa6674a,
+    house: [0xf0e4ce, 0xe4d5ba, 0xd9cbb0, 0xede5d6], roof: [0x8d4935, 0x6b5c4d, 0x5c6669, 0xa25a3c],
+    bush: 0x63714a, tuft: 0x9a9456, accent: 0xc8432b, sand: 0xd8bd8a, haze: 0xd6ccb8, pineShare: 0.12, treeMul: 0.95,
+  },
+  fuji: {
+    canopy: [0x264b36, 0x315940, 0x3c664a, 0x1e3f2d], pine: 0x1c3d2c, trunk: 0x46382d,
+    hill: [0x466351, 0x54705e, 0x3d5748], mountain: 0x5d6a72, rock: 0x5a6168,
+    house: [0xe9ecef, 0xdde2e6, 0xe4dfd6], roof: [0x3c454e, 0x4f5a64, 0x62574f],
+    bush: 0x305841, tuft: 0x4f7862, accent: 0xd92d27, sand: 0xa5a7a0, haze: 0xc4d5e3, pineShare: 0.78, treeMul: 1.25,
+  },
+  interlagos: {
+    canopy: [0x2e7531, 0x3d883c, 0x4e9b47, 0x26652a], pine: 0x245e2c, trunk: 0x5d442e,
+    hill: [0x467b3b, 0x568d45, 0x3b6c33], mountain: 0x68836e, rock: 0x9b745a,
+    house: [0xf2ead8, 0xe8dfd0, 0xf5e5d2, 0xe1e6ea], roof: [0xb25438, 0xc76d3b, 0x5b646d, 0x8f4632],
+    bush: 0x367a38, tuft: 0x569c46, accent: 0xe0961e, sand: 0xcfb584, haze: 0xc2d5df, pineShare: 0.14, treeMul: 1.05,
+  },
+  tsukuba: {
+    canopy: [0x3c7d3b, 0x4c8f46, 0x5ca052, 0x326d33], pine: 0x2a5a38, trunk: 0x634b36,
+    hill: [0x648d56, 0x749c60, 0x567f4c], mountain: 0x7d8f86, rock: 0x8c908b,
+    house: [0xf2f4f5, 0xe8ebed, 0xeee9df], roof: [0x4c5864, 0x3f6078, 0x6c5a4d],
+    bush: 0x3f7e3d, tuft: 0x5b9e4b, accent: 0x1f72c9, sand: 0xd6d2c4, haze: 0xc2d6e4, pineShare: 0.28, treeMul: 0.9,
+  },
 };
 
 /* Per-circuit dressing profiles. Corner-anchored items match
@@ -274,6 +298,7 @@ const PROFILES = {
     flood: 0.1, billboards: 0.4, adBoards: 0.6, marshalM: 380, ground: 1.15,
     pitLen: 86, mainStand: 44, crowdAccent: 0.12, blimp: false,
     clubPit: true, // low 1-2 storey garages + compact race-control tower
+    pitLabel: 'WEB-AC  •  BRANDS HATCH  •  PIT LANE',
     stands: [{ match: 'paddock', width: 44, rows: 7, label: 'WEB-AC  •  CLUB CIRCUIT' }],
     banks: [
       { match: 'druids', width: 42 }, { match: 'graham hill', width: 40 },
@@ -281,12 +306,102 @@ const PROFILES = {
     ],
     bridges: [],
   },
+  bathurst: {
+    // Sunlit Australian tableland climb: muted olive/eucalyptus bush gums,
+    // reddish-sandstone outcrops, warm rolling hillsides, mountain parks.
+    theme: 'bathurst',
+    treeMul: 0.95, pineShare: 0.12, treeH: 1.08, treeLat: [8, 78],
+    hillH: 1.15, mountains: 7, snow: false, houses: 0.35, pond: false,
+    flood: 0.25, billboards: 0.65, adBoards: 0.75, marshalM: 480, ground: 1.0,
+    blimp: false,
+    pitLen: 126, mainStand: 76, crowdAccent: 0.22,
+    stands: [
+      { match: "murray's", width: 52, rows: 8, label: "WEB-AC  •  MURRAY'S CORNER" },
+      { match: 'hell corner', width: 48, rows: 8, label: 'WEB-AC  •  HELL CORNER' },
+      { match: 'the chase', width: 54, rows: 8, label: 'WEB-AC  •  THE CHASE' },
+    ],
+    banks: [
+      { match: 'mcphillamy', width: 48 },
+      { match: 'skyline', width: 42 },
+      { match: 'griffins', width: 42 },
+    ],
+    bridges: [],
+  },
+  fuji: {
+    // Alpine volcanic circuit beneath Mt. Fuji: dark cedar/pine conifers,
+    // slate rock tones, distant snow-capped Mt. Fuji silhouette peak.
+    theme: 'fuji', fujiPeak: true,
+    treeMul: 1.25, pineShare: 0.78, treeH: 1.22, treeLat: [8, 76],
+    hillH: 1.05, mountains: 8, snow: true, houses: 0.15, pond: false,
+    flood: 0.35, billboards: 0.75, adBoards: 0.85, marshalM: 460, ground: 0.9,
+    blimp: false,
+    pitLen: 146, mainStand: 96, crowdAccent: 0.25,
+    stands: [
+      { match: 'tgr', width: 58, rows: 9, label: 'WEB-AC  •  TGR CORNER' },
+      { match: 'advan', width: 48, rows: 8, label: 'WEB-AC  •  ADVAN HAIRPIN' },
+      { match: 'panasonic', width: 54, rows: 8, label: 'WEB-AC  •  PANASONIC CORNER' },
+    ],
+    banks: [
+      { match: '100r', width: 48 },
+      { match: 'dunlop', width: 44 },
+    ],
+    bridges: [],
+  },
+  interlagos: {
+    // Lush São Paulo amphitheatre bowl: vibrant tropical foliage, warm
+    // gold-amber accents, suburban bowl backdrop and infield lakes.
+    theme: 'interlagos',
+    treeMul: 1.05, pineShare: 0.14, treeH: 1.05, treeLat: [8, 76],
+    hillH: 1.05, mountains: 6, snow: false, houses: 1.0, pond: true,
+    flood: 0.45, billboards: 0.85, adBoards: 0.9, marshalM: 460, ground: 1.0,
+    blimp: false,
+    pitLen: 136, mainStand: 88, crowdAccent: 0.35,
+    stands: [
+      { match: 'senna s', width: 66, rows: 10, label: 'WEB-AC  •  SENNA S' },
+      { match: 'subida', width: 60, rows: 9, label: 'WEB-AC  •  SUBIDA DOS BOXES' },
+      { match: 'descida', width: 52, rows: 8, label: 'WEB-AC  •  DESCIDA DO LAGO' },
+      { match: 'ferradura', width: 46, rows: 7, label: 'WEB-AC  •  FERRADURA' },
+    ],
+    banks: [
+      { match: 'curva do sol', width: 48 },
+      { match: 'junção', width: 46 },
+      { match: 'mergulho', width: 44 },
+    ],
+    bridges: [],
+  },
+  tsukuba: {
+    // Crisp Japanese club parkland circuit: manicured trees, gentle Kanto
+    // plain, compact bright paddock and low club pit garages.
+    theme: 'tsukuba',
+    treeMul: 0.9, pineShare: 0.28, treeH: 0.96, treeLat: [7, 56],
+    hillH: 0.35, mountains: 5, snow: false, houses: 0.3, pond: false,
+    flood: 0.35, billboards: 0.6, adBoards: 0.8, marshalM: 380, ground: 1.05,
+    blimp: false, clubPit: true,
+    pitLabel: 'WEB-AC  •  TSUKUBA  •  PIT LANE',
+    pitLen: 84, mainStand: 48, crowdAccent: 0.2,
+    stands: [
+      { match: 'turn 1', width: 42, rows: 7, label: 'WEB-AC  •  TURN 1 HAIRPIN' },
+      { match: 'final sweeper', width: 40, rows: 6, label: 'WEB-AC  •  CLUB CIRCUIT' },
+    ],
+    banks: [
+      { match: 'dunlop', width: 40 },
+      { match: 'back hairpin', width: 38 },
+    ],
+    bridges: [],
+  },
 };
 function profileFor(trackDef, themeName) {
   const id = String(trackDef.id ?? '').toLowerCase();
+  const ident = `${trackDef.id ?? ''} ${trackDef.name ?? ''}`.toLowerCase();
   if (id.includes('monza')) return { key: 'monza', ...PROFILES.monza };
   if (id.includes('spa')) return { key: 'spa', ...PROFILES.spa };
   if (id.includes('brands')) return { key: 'brands', ...PROFILES.brands };
+  if (ident.includes('bathurst') || ident.includes('panorama')) return { key: 'bathurst', ...PROFILES.bathurst };
+  if (ident.includes('fuji')) return { key: 'fuji', ...PROFILES.fuji };
+  if (ident.includes('interlagos') || ident.includes('sao paulo') || ident.includes('são paulo') || ident.includes('jose carlos')) {
+    return { key: 'interlagos', ...PROFILES.interlagos };
+  }
+  if (ident.includes('tsukuba')) return { key: 'tsukuba', ...PROFILES.tsukuba };
   // Unknown circuit: dress by scenery theme alone.
   return {
     key: themeName, treeMul: 1, treeH: 1, treeLat: [6, 95], hillH: 1,
@@ -440,11 +555,12 @@ function makeContext(trackDef = {}, trackObj = {}, opts = {}) {
 
   // --- theme: trackDef.scenery may be a string or {theme, colors:{...}} ---
   const sceneryDef = trackDef.scenery ?? {};
-  const themeName = String(
+  const rawThemeName = String(
     (typeof sceneryDef === 'string' ? sceneryDef : (sceneryDef.theme ?? sceneryDef.type ?? trackDef.theme ?? 'parkland'))
   ).toLowerCase();
-  const base = THEMES[themeName] || THEMES.parkland;
-  const profile = profileFor(trackDef, themeName);
+  const profile = profileFor(trackDef, rawThemeName);
+  const themeName = profile.theme || rawThemeName;
+  const base = THEMES[themeName] || THEMES[rawThemeName] || THEMES.parkland;
   const namedCorners = Array.isArray(trackDef.corners)
     ? trackDef.corners.filter((c) => c && typeof c.progress === 'number')
     : [];
@@ -1192,12 +1308,159 @@ function buildHorizonRing(ctx, group, o) {
   return { mesh, triangles: indices.length / 3 };
 }
 
+// Iconic distant snow-capped Mt. Fuji stratovolcano silhouette peak, placed
+// beyond the outer horizon mountain ring and grounded relative to circuit
+// median elevation. Smooth concave multi-segment profile with recessed crater
+// rim and soft directional atmospheric snow-cap vertex colouring.
+function buildMtFujiPeak(ctx, group, R, innerR2, outerR2, hazeColor) {
+  const { centroid, mat, track, qScale } = ctx;
+  const radSeg = qScale < 0.3 ? 48 : 72;
+  const rings = qScale < 0.3 ? 16 : 24;
+  const cols = radSeg + 1; // duplicated seam column for clean normal wrap
+
+  const centreYs = ctx.centre.map((s) => (Number.isFinite(s.y) ? s.y : 0)).sort((a, b) => a - b);
+  const centreMedianY = centreYs[Math.floor(centreYs.length / 2)] || 0;
+
+  // Frame Mt. Fuji beyond the outer horizon ridge, slightly left of +X so it
+  // towers across the main straight vista while staying inside camera.far (4000 m).
+  const peakAngle = -0.35;
+  const dist = Math.min(outerR2 + 340, 2320);
+  const px = centroid.x + Math.cos(peakAngle) * dist;
+  const pz = centroid.z + Math.sin(peakAngle) * dist;
+  const baseR = 920;
+  const craterR = 112;
+  const height = 880;
+  const skirtDrop = 60;
+  const baseY = centreMedianY - 55;
+
+  const sideVerts = cols * (rings + 1);
+  const craterCenterIdx = sideVerts;
+  const vCount = sideVerts + 1;
+  const positions = new Float32Array(vCount * 3);
+  const colors = new Float32Array(vCount * 3);
+  const indices = [];
+
+  for (let j = 0; j <= rings; j++) {
+    const t = j / rings;
+    // Concave hyperbolic volcanic silhouette tapering to a broad crater rim.
+    const rProfile = craterR + (baseR - craterR) * Math.pow(1 - t, 1.85);
+    const emerge = t <= 0 ? 0 : Math.min(1, t / 0.14);
+    const buried = 1 - emerge * emerge * (3 - 2 * emerge);
+    const flankMask = Math.sin(Math.PI * t) * (1 - t * 0.65);
+    for (let i = 0; i < cols; i++) {
+      const ii = i % radSeg;
+      const a = (ii / radSeg) * Math.PI * 2;
+      const ridge = 0.026 * Math.sin(a * 7 + 0.6) + 0.015 * Math.sin(a * 13 - 1.2) + 0.008 * Math.sin(a * 19 + 2.1);
+      const r = rProfile * (1 + ridge * flankMask);
+      const rimRipple = t > 0.85 ? (t - 0.85) / 0.15 * (4.2 * Math.sin(a * 3 + 0.4) + 2.4 * Math.sin(a * 5 - 0.9)) : 0;
+      const y = baseY + height * t - skirtDrop * buried + rimRipple;
+      const idx = (j * cols + i) * 3;
+      positions[idx] = px + Math.cos(a) * r;
+      positions[idx + 1] = y;
+      positions[idx + 2] = pz + Math.sin(a) * r;
+    }
+  }
+  positions[craterCenterIdx * 3] = px;
+  positions[craterCenterIdx * 3 + 1] = baseY + height - 24;
+  positions[craterCenterIdx * 3 + 2] = pz;
+
+  // Outward-facing flank quads (a0 -> c0 -> b0, b0 -> c0 -> d0).
+  for (let j = 0; j < rings; j++) {
+    for (let i = 0; i < radSeg; i++) {
+      const a0 = j * cols + i;
+      const b0 = a0 + 1;
+      const c0 = (j + 1) * cols + i;
+      const d0 = c0 + 1;
+      indices.push(a0, c0, b0, b0, c0, d0);
+    }
+  }
+  // Recessed caldera cap so elevated cameras never see an open rim.
+  const rimRow = rings * cols;
+  for (let i = 0; i < radSeg; i++) {
+    indices.push(rimRow + i, craterCenterIdx, rimRow + i + 1);
+  }
+
+  const geo = track(new THREE.BufferGeometry());
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  // Average duplicated seam column normals for seamless lighting wrap.
+  const nAttr = geo.getAttribute('normal');
+  for (let j = 0; j <= rings; j++) {
+    const a = j * cols;
+    const b = j * cols + radSeg;
+    const nx = nAttr.getX(a) + nAttr.getX(b);
+    const ny = nAttr.getY(a) + nAttr.getY(b);
+    const nz = nAttr.getZ(a) + nAttr.getZ(b);
+    const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
+    nAttr.setXYZ(a, nx * inv, ny * inv, nz * inv);
+    nAttr.setXYZ(b, nx * inv, ny * inv, nz * inv);
+  }
+
+  const cBaseLo = new THREE.Color(0x3f4e5b);
+  const cBaseHi = new THREE.Color(0x526273);
+  const cSnowLit = new THREE.Color(0xf4f8fc);
+  const cSnowShade = new THREE.Color(0xc9d9ea);
+  const cCrater = new THREE.Color(0x6e7b88);
+  const cHaze = new THREE.Color(hazeColor);
+  const tmp = new THREE.Color();
+  const tmpSnow = new THREE.Color();
+  const sunX = 0.42, sunY = 0.64, sunZ = -0.64;
+
+  for (let j = 0; j <= rings; j++) {
+    const t = j / rings;
+    for (let i = 0; i < cols; i++) {
+      const ii = i % radSeg;
+      const a = (ii / radSeg) * Math.PI * 2;
+      const vIdx = j * cols + i;
+      const nx = nAttr.getX(vIdx), ny = nAttr.getY(vIdx), nz = nAttr.getZ(vIdx);
+      const sunDot = clamp(nx * sunX + ny * sunY + nz * sunZ, 0, 1);
+      const lit = 0.56 + 0.52 * sunDot;
+
+      // Iconic undulating snow fingers descending the volcanic gullies.
+      const snowLine = 0.49 + 0.075 * Math.sin(a * 7 + 0.8)
+        + 0.045 * Math.sin(a * 13 - 1.1) + 0.025 * Math.sin(a * 21 + 2.4);
+      const snowMix = clamp((t - (snowLine - 0.13)) / 0.24, 0, 1);
+      const smoothSnow = snowMix * snowMix * (3 - 2 * snowMix);
+
+      tmp.copy(cBaseLo).lerp(cBaseHi, clamp(t * 1.4, 0, 1)).multiplyScalar(lit);
+      tmpSnow.copy(cSnowShade).lerp(cSnowLit, clamp(0.18 + sunDot * 0.92, 0, 1));
+      tmp.lerp(tmpSnow, smoothSnow * 0.95);
+
+      const baseFade = clamp((0.36 - t) / 0.36, 0, 1);
+      const haze = clamp(0.14 + baseFade * baseFade * 0.38, 0, 0.6);
+      tmp.lerp(cHaze, haze);
+
+      const cIdx = vIdx * 3;
+      colors[cIdx] = tmp.r;
+      colors[cIdx + 1] = tmp.g;
+      colors[cIdx + 2] = tmp.b;
+    }
+  }
+  tmp.copy(cCrater).lerp(cHaze, 0.28);
+  colors[craterCenterIdx * 3] = tmp.r;
+  colors[craterCenterIdx * 3 + 1] = tmp.g;
+  colors[craterCenterIdx * 3 + 2] = tmp.b;
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeBoundingSphere();
+  const material = mat(0xffffff, { vertexColors: true, rough: 0.96 });
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = 'mt-fuji-peak';
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+  return 1;
+}
+
 function buildHorizon(ctx, group) {
   const { rng, theme, instanced, tint, centroid, bboxRadius, groundY, nearestCentreY, themeName, profile } = ctx;
   const R = Math.max(bboxRadius, 260);
-  const hazeColor = themeName === 'desert' ? 0xd9c6a4
+  const hazeColor = theme.haze ?? (themeName === 'desert' ? 0xd9c6a4
     : themeName === 'coastal' ? 0xc4d6de
-      : themeName === 'urban' ? 0xbfcdd8 : 0xb7cde2;
+      : themeName === 'urban' ? 0xbfcdd8 : 0xb7cde2);
   const hasMountains = (profile.mountains ?? (themeName === 'alpine' ? 10 : 7)) > 0;
   const hillScale = (profile.hillH ?? 1) * (themeName === 'desert' ? 0.72 : 1);
   const mtnRaw = profile.mountains ?? (themeName === 'alpine' ? 10 : 7);
@@ -1218,9 +1481,10 @@ function buildHorizon(ctx, group) {
   // profiles that previously had zero cone mountains so the horizon is never
   // an empty flat line). Snow-dusted crests on snow-capable themes.
   const innerR2 = R + Math.max(360, 300);
+  const outerR2 = Math.min(2900, innerR2 + Math.max(700, R * 0.8));
   buildHorizonRing(ctx, group, {
     name: 'horizon-mountains',
-    innerR: innerR2, outerR: Math.min(2900, innerR2 + Math.max(700, R * 0.8)),
+    innerR: innerR2, outerR: outerR2,
     minH: (hasMountains ? 118 : 74) * mtnScale,
     maxH: (hasMountains ? 310 : 152) * mtnScale,
     risePower: 1.7, fallPower: 1.05, sharpness: 1.5, skirtDrop: 14,
@@ -1229,6 +1493,9 @@ function buildHorizon(ctx, group) {
     hazeAmt: [0.38, 0.72], snow: !!profile.snow && hasMountains,
     seedPhase: 2.3, rng, angSeg: 168, rows: 12,
   });
+
+  // Iconic Mt. Fuji volcanic cone silhouette (only on the Fuji circuit).
+  const fujiPeak = profile.fujiPeak ? buildMtFujiPeak(ctx, group, R, innerR2, outerR2, hazeColor) : 0;
 
   // Distant tree-line silhouettes between circuit and foothills (2-tier
   // instanced conifers, grounded on terrain elevation via groundY).
@@ -1253,7 +1520,7 @@ function buildHorizon(ctx, group) {
   const lineMat = ctx.mat(0xffffff, { rough: 0.9, foliage: true, vertexColors: true });
   instanced(group, ctx.GEO.pineTier, lineMat, lineLow);
   instanced(group, ctx.GEO.pineTier, lineMat, lineHigh);
-  return { hills: 2, mountains: 2, treeline: lineLow.length, horizonRings: 2 };
+  return { hills: 2, mountains: 2, treeline: lineLow.length, horizonRings: 2, ...(fujiPeak ? { fujiPeak } : {}) };
 }
 
 // A pond with a sandy rim, if a clear spot exists away from the circuit.
@@ -1445,7 +1712,7 @@ function buildHospitalityTents(ctx, group, stand) {
 // glazed upper VIP / race-control deck, cantilevered roof canopies carried on
 // dark structural trusses, crisp facade striping, and a full level foundation
 // pad (footprint in userData) covering garages + tower + paddock apron.
-function buildPitBuilding(ctx, { length = 118, club = false } = {}) {
+function buildPitBuilding(ctx, { length = 118, club = false, label = null } = {}) {
   const { rng, theme, GEO, mat, mesh, box, instanced, tint } = ctx;
   const g = new THREE.Group();
   g.name = club ? 'pitBuildingClub' : 'pitBuilding';
@@ -1479,7 +1746,7 @@ function buildPitBuilding(ctx, { length = 118, club = false } = {}) {
     }
   }
   const signTex = ctx.track(bannerTexture(
-    club ? 'WEB-AC  •  BRANDS HATCH  •  PIT LANE' : 'WEB-AC  •  PIT LANE  •  PADDOCK',
+    label || (club ? 'WEB-AC  •  CLUB CIRCUIT  •  PIT LANE' : 'WEB-AC  •  PIT LANE  •  PADDOCK'),
     '#14181f', '#ffffff', '#e63a2e'));
   if (signTex) {
     if (club) {
@@ -2294,6 +2561,7 @@ export function buildScenery(trackDef = {}, trackObj = {}, scene = null, opts = 
   const pit = buildPitBuilding(ctx, {
     length: ctx.profile.pitLen ?? 118,
     club: !!ctx.profile.clubPit,
+    label: ctx.profile.pitLabel ?? null,
   });
   const pitProgress = ctx.startProgress + 26 / ctx.length;
   // Strict side: the pit complex must stay on pitSide. Sliding back toward the

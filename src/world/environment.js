@@ -75,13 +75,14 @@ export const SURFACE_GRIP_PRESETS = Object.freeze({
 // ambient wash) so terrain ridges, FIA track lines and clearcoat cars pop;
 // fog densities trimmed so the procedural sky + ridge horizon stay readable
 // instead of fogging out to flat grey, while fog colour tracks the sky horizon.
+// Round-6: dawn/sunset/dusk push warmer direct key vs cooler sky fill.
 const TIME_PRESETS = {
   dawn: {
-    hour: 6.5, az: 35, el: 9, sun: 0xffb36b, sunI: 2.45,
-    top: 0x36578f, horizon: 0xf5a468, bottom: 0x4a3b33,
-    hemiSky: 0x8fb0d8, hemiGround: 0x5c4a3a, hemiI: 0.48,
-    amb: 0xffd9b0, ambI: 0.1, fog: 0xd9a37e, fogBase: 0.00125,
-    stars: 0.12, flood: 0.3, disc: 0xffc98a, discScale: 150, shadowF: 0.9,
+    hour: 6.5, az: 35, el: 9, sun: 0xffad5c, sunI: 2.72,
+    top: 0x315590, horizon: 0xf7a45f, bottom: 0x473931,
+    hemiSky: 0x7fa9e0, hemiGround: 0x5e4937, hemiI: 0.43,
+    amb: 0xffd2a0, ambI: 0.11, fog: 0xdba077, fogBase: 0.0012,
+    stars: 0.12, flood: 0.3, disc: 0xffc483, discScale: 150, shadowF: 0.94,
   },
   morning: { // 10:00 — AC late morning, sun climbing, shadows shortening
     hour: 10, az: 82, el: 40, sun: 0xffe9c8, sunI: 3.12,
@@ -105,18 +106,18 @@ const TIME_PRESETS = {
     stars: 0, flood: 0, disc: 0xffedc8, discScale: 130, shadowF: 1,
   },
   sunset: { // 17:30 — golden hour inside/just past the AC window
-    hour: 17.5, az: 192, el: 13, sun: 0xffa04e, sunI: 2.6,
-    top: 0x33528f, horizon: 0xf8b26e, bottom: 0x4c3d34,
-    hemiSky: 0x93a8d4, hemiGround: 0x5d4c3c, hemiI: 0.5,
-    amb: 0xffd2a4, ambI: 0.1, fog: 0xe0a878, fogBase: 0.00105,
-    stars: 0.04, flood: 0.15, disc: 0xffb877, discScale: 158, shadowF: 0.92,
+    hour: 17.5, az: 192, el: 13, sun: 0xff9846, sunI: 2.86,
+    top: 0x2f4f92, horizon: 0xfab066, bottom: 0x4a3a31,
+    hemiSky: 0x7e9ede, hemiGround: 0x604a38, hemiI: 0.45,
+    amb: 0xffcc98, ambI: 0.11, fog: 0xe2a672, fogBase: 0.001,
+    stars: 0.04, flood: 0.15, disc: 0xffb066, discScale: 158, shadowF: 0.96,
   },
   dusk: {
-    hour: 19.5, az: 208, el: 7, sun: 0xff7a3c, sunI: 2.12,
-    top: 0x2a3970, horizon: 0xf2834c, bottom: 0x3a2f33,
-    hemiSky: 0x7d86c0, hemiGround: 0x4c3a34, hemiI: 0.44,
-    amb: 0xffc4a0, ambI: 0.09, fog: 0xc87e60, fogBase: 0.00135,
-    stars: 0.3, flood: 0.5, disc: 0xff9a55, discScale: 165, shadowF: 0.85,
+    hour: 19.5, az: 208, el: 7, sun: 0xff7435, sunI: 2.3,
+    top: 0x273872, horizon: 0xf5824a, bottom: 0x382d30,
+    hemiSky: 0x7089cc, hemiGround: 0x4e3a32, hemiI: 0.4,
+    amb: 0xffbe94, ambI: 0.095, fog: 0xca7958, fogBase: 0.0013,
+    stars: 0.3, flood: 0.5, disc: 0xff9350, discScale: 165, shadowF: 0.9,
   },
   night: { // "sun" becomes dim blue moonlight from el 38°
     hour: 22, az: 252, el: 38, sun: 0x8fb4ff, sunI: 0.4,
@@ -179,10 +180,22 @@ const QUALITY = {
   // Sky/cloud counts are near-free (points / 80-tri puffs / 2-tri shadow
   // quads), so even low gets a real cloud layer, stars and fake cloud
   // shadows — low has no shadow map, so the fake shadows matter most there.
-  high:   { shadow: 2048, rain: 1500, stars: 1400, clouds: 160, cloudShadows: 32, shadowExtent: 65 }, // perf: 4K shadow map was a frame killer
-  medium: { shadow: 1024, rain: 900,  stars: 850,  clouds: 110, cloudShadows: 24, shadowExtent: 58 },
-  low:    { shadow: 0,    rain: 400,  stars: 450,  clouds: 70,  cloudShadows: 16, shadowExtent: 0 },
+  high:   { shadow: 2048, rain: 1500, rainStreaks: 480, stars: 1400, clouds: 160, cloudShadows: 32, shadowExtent: 65 }, // perf: 4K shadow map was a frame killer
+  medium: { shadow: 1024, rain: 900,  rainStreaks: 280, stars: 850,  clouds: 110, cloudShadows: 24, shadowExtent: 58 },
+  low:    { shadow: 0,    rain: 400,  rainStreaks: 120, stars: 450,  clouds: 70,  cloudShadows: 16, shadowExtent: 0 },
 };
+
+// Rain-tier wetness (0..1) driving the instanced 3D rain streaks: dry presets
+// are 0, rain tiers ascend lightRain < rain < heavyRain < storm.
+const RAIN_WETNESS = {
+  lightRain: 0.4, rain: 0.65, heavyRain: 0.85, storm: 1.0,
+};
+
+// Instanced rain streak box extents relative to _focus (world-metre offsets,
+// so it tracks focus.y identically at Spa ~54 m and Bathurst ~174 m).
+const STREAK_HALF_XZ = 24;
+const STREAK_BOTTOM = -1.5;
+const STREAK_HEIGHT = 22;
 
 // Weather presets that read as full cloud cover / murk for the HDRI pick.
 const OVERCAST_WEATHERS = new Set(['midClouds', 'heavyClouds', 'lightFog', 'heavyFog',
@@ -196,8 +209,8 @@ const BG_LOOK = {
 };
 
 const NUM_KEYS = ['sunI', 'hemiI', 'ambI', 'fogDensity', 'stars', 'flood',
-  'cloud', 'cloudOp', 'rain', 'discScale', 'discOp', 'envI', 'shadowI', 'mist',
-  'bgI', 'bgBlur'];
+  'cloud', 'cloudOp', 'rain', 'wetness', 'discScale', 'discOp', 'envI', 'shadowI',
+  'mist', 'bgI', 'bgBlur'];
 const COL_KEYS = ['sun', 'top', 'horizon', 'bottom', 'hemiSky', 'hemiGround',
   'amb', 'fog', 'disc', 'cloudCol'];
 
@@ -733,7 +746,7 @@ export class Environment {
         uniform float uOpacity;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
-          float a = smoothstep(1.0, 0.15, d) * uOpacity * vFade;
+          float a = (1.0 - smoothstep(0.15, 1.0, d)) * uOpacity * vFade;
           if (a < 0.004) discard;
           gl_FragColor = vec4(vCol, a);
           #include <colorspace_fragment>
@@ -822,6 +835,40 @@ export class Environment {
     this._rain.visible = false;
     this.group.add(this._rain);
 
+    // ---- 3D instanced rain streaks: slim velocity-angled prisms around focus -
+    // One instanced draw call when wetness > 0.15; hidden and zero-cost when
+    // dry. Count and opacity scale with rain tier and quality.
+    this._streakMax = q.rainStreaks;
+    this._streakData = new Float32Array(this._streakMax * 6); // x,y,z,speed,len,rad
+    for (let i = 0; i < this._streakMax; i++) {
+      this._streakData.set([
+        (rng() * 2 - 1) * STREAK_HALF_XZ,
+        STREAK_BOTTOM + rng() * STREAK_HEIGHT,
+        (rng() * 2 - 1) * STREAK_HALF_XZ,
+        26 + rng() * 14,
+        0.65 + rng() * 0.55,
+        0.011 + rng() * 0.009,
+      ], i * 6);
+    }
+    this._streakMat = new THREE.MeshBasicMaterial({
+      color: 0xc4d8ec, transparent: true, opacity: 0, depthWrite: false,
+      side: THREE.DoubleSide, fog: true,
+    });
+    const streakGeo = new THREE.CylinderGeometry(1, 1, 1, 4, 1, true);
+    this._streaks = new THREE.InstancedMesh(streakGeo, this._streakMat, this._streakMax);
+    this._streaks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this._streaks.frustumCulled = false;
+    this._streaks.renderOrder = 4;
+    this._streaks.visible = false;
+    this._streaks.count = 0;
+    this.group.add(this._streaks);
+    this._streakUp = new THREE.Vector3(0, 1, 0);
+    this._streakDir = new THREE.Vector3(0, 1, 0);
+    this._streakQuat = new THREE.Quaternion();
+    this._streakM4 = new THREE.Matrix4();
+    this._streakPos = new THREE.Vector3();
+    this._streakScale = new THREE.Vector3();
+
     // ---- ground mist / rain spray haze: big soft sprites hugging the
     // surface, drifting with the wind (ACC spray murk, fog banks). ---------
     this._mistMax = Math.round(q.rain / 7);
@@ -850,6 +897,7 @@ export class Environment {
     this._apply();
     this._placeSkyAndSun();
     this._updateClouds(0);
+    this._updateStreaks(0);
   }
 
   // ---- HDRI selection --------------------------------------------------------
@@ -1033,6 +1081,7 @@ export class Environment {
       flood: clamp(t.flood + w.floodAdd, 0, 1),
       cloud: w.cloud, cloudOp: w.cloudOp,
       rain: w.rain,
+      wetness: RAIN_WETNESS[this.weatherPreset] || 0,
       discScale: t.discScale,
       // Sun/moon disc is occluded by cloud cover, not just greyed.
       discOp: (1 - w.grey * 0.7) * (1 - w.cloud * 0.88)
@@ -1077,6 +1126,7 @@ export class Environment {
     this.fogDensity = this._target.fogDensity;
     this.visibilityM = Math.round(1.98 / Math.max(this.fogDensity, 1e-5));
     this.rainAmount = w.rain;
+    this.wetness = RAIN_WETNESS[this.weatherPreset] ?? (w.rain > 0 ? clamp(w.rain, 0, 1) : 0);
     this.sunElevationDeg = Math.round(t.el * 10) / 10;
     this.isNight = this.clockHour < 6 || this.clockHour >= 20.5;
     // Headlights: required at night (ACC), wanted at low sun and in
@@ -1185,6 +1235,19 @@ export class Environment {
     this._cloudShadows.visible = csOp > 0.008 && csN > 0;
 
     this._rainMat.opacity = 0.46 * c.rain;
+    // Instanced 3D rain streaks: only above 0.15 wetness (dry = hidden, no
+    // matrix updates, no draw call), scaled by rain tier and quality tier.
+    const wet = clamp(c.wetness, 0, 1);
+    const streaksOn = wet > 0.15;
+    this._streaks.visible = streaksOn;
+    if (streaksOn) {
+      this._streaks.count = Math.max(1, Math.min(this._streakMax,
+        Math.round(this._streakMax * wet)));
+      this._streakMat.opacity = 0.16 + 0.30 * wet;
+      this._streakMat.color.copy(c.fog).lerp(WHITE, 0.45);
+    } else {
+      this._streaks.count = 0;
+    }
     this._mistMat.opacity = c.mist;
     this._mistMat.color.copy(c.fog).lerp(WHITE, 0.25);
     this._mist.visible = c.mist > 0.004;
@@ -1317,6 +1380,49 @@ export class Environment {
     this._rain.geometry.attributes.position.needsUpdate = true;
   }
 
+  _updateStreaks(dt) {
+    if (!this._streaks || !this._streaks.visible) return;
+    const count = this._streaks.count;
+    if (count <= 0) return;
+    const focus = this._focus;
+    const fx = focus.x;
+    const fy = Number.isFinite(focus.y) ? focus.y : 0;
+    const fz = focus.z;
+    // Subtle wind tilt: cap horizontal drift so streaks stay near-vertical.
+    const wx = clamp(this._windX * 1.8, -6, 6);
+    const wz = clamp(this._windZ * 1.8, -6, 6);
+    // Shared tilted streak axis (cylinder is symmetric, so point it upwind).
+    this._streakDir.set(-wx, 34, -wz).normalize();
+    this._streakQuat.setFromUnitVectors(this._streakUp, this._streakDir);
+    const spanXZ = STREAK_HALF_XZ * 2;
+    const spanY = STREAK_HEIGHT;
+    const yBase = fy + STREAK_BOTTOM;
+    const data = this._streakData;
+    const m = this._streakM4;
+    const p = this._streakPos;
+    const s = this._streakScale;
+    for (let i = 0; i < count; i++) {
+      const j = i * 6;
+      const x = data[j] + wx * dt;
+      const y = data[j + 1] - data[j + 3] * dt;
+      const z = data[j + 2] + wz * dt;
+      let dx = x - fx;
+      dx = ((dx + STREAK_HALF_XZ) % spanXZ + spanXZ) % spanXZ - STREAK_HALF_XZ;
+      let dz = z - fz;
+      dz = ((dz + STREAK_HALF_XZ) % spanXZ + spanXZ) % spanXZ - STREAK_HALF_XZ;
+      let dy = y - yBase;
+      dy = ((dy % spanY) + spanY) % spanY;
+      data[j] = fx + dx;
+      data[j + 1] = yBase + dy;
+      data[j + 2] = fz + dz;
+      p.set(data[j], data[j + 1], data[j + 2]);
+      s.set(data[j + 5], data[j + 4], data[j + 5]);
+      m.compose(p, this._streakQuat, s);
+      this._streaks.setMatrixAt(i, m);
+    }
+    this._streaks.instanceMatrix.needsUpdate = true;
+  }
+
   _updateMist(dt) {
     if (!this._mist.visible) return;
     const centre = this._hasCam ? this._camPos : this._focus;
@@ -1410,6 +1516,7 @@ export class Environment {
     this._placeSkyAndSun();
     this._updateClouds(dt);
     this._updateRain(dt);
+    this._updateStreaks(dt);
     this._updateMist(dt);
   }
 
@@ -1444,6 +1551,14 @@ export class Environment {
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const m of mats) { if (m.map) m.map.dispose(); m.dispose(); }
     });
+    // InstancedMesh releases its per-instance matrix buffer explicitly;
+    // geometry + material were already disposed by the traversal above.
+    if (this._streaks && typeof this._streaks.dispose === 'function') {
+      this._streaks.dispose();
+    }
+    this._streaks = null;
+    this._streakMat = null;
+    this._streakData = null;
     if (this.sun.shadow && this.sun.shadow.map) {
       this.sun.shadow.map.dispose();
       this.sun.shadow.map = null;

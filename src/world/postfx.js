@@ -6,7 +6,7 @@
 //   post.setSize(width, height, pixelRatio);  // CSS size + DPR; reallocates RTs
 //   post.applyOptions({ postProcessing, saturation, exposure, effectPreset,
 //                       glareQuality, crepuscularRays, fxaa }); // live settings
-//   post.render(scene, camera, { dt, environment });
+//   post.render(scene, camera, { dt, environment, speedKmh });
 //   post.dispose();
 //   post.enabled                              // getter
 //
@@ -23,6 +23,7 @@
 //   6. HDR bloom: threshold+soft-knee extract, separable Gaussian (half),
 //      wider quarter-res blur (high only)
 //   7. ACES filmic (three fit) + linear->sRGB + CA + filmic S-curve/vibrance
+//      + speed-scaled peripheral micro-blur / edge CA / velocity vignette
 //      + vignette + dither -> LDR RT
 //   8. sharpen + light FXAA -> screen
 //
@@ -31,10 +32,14 @@
 
 import * as THREE from 'three';
 
-const EMPTY_PARAMS = { dt: 0, environment: null };
+const EMPTY_PARAMS = { dt: 0, environment: null, speedKmh: 0 };
 const SSAO_MAX = 24;
 const GOD_MAX = 32;
 const FAIL = { postfx: 'failed' };
+// Tighter HDR bloom window: emissives (brake lights, headlights, backfire
+// flames) still pop while white paint/overcast sky stay clean.
+const BLOOM_THRESHOLD = 1.12;
+const BLOOM_KNEE = 0.32;
 
 const FS_VERT = /* glsl */`
 varying vec2 vUv;
@@ -319,7 +324,9 @@ void main() {
     vec3 viewPos = vp.xyz / vp.w;
     float dist = length(viewPos);
     vec3 worldPos = (uCamWorld * vec4(viewPos, 1.0)).xyz;
-    vec3 dir = normalize(worldPos - uCamPos);
+    vec3 toCam = worldPos - uCamPos;
+    float camDist = length(toCam);
+    vec3 dir = camDist > 1e-5 ? toCam / camDist : uSunDir;
 
     // Exponential height fog, integrated analytically along the view ray.
     float falloff = 0.016;
@@ -425,6 +432,7 @@ uniform float uBloomB;
 uniform float uVignette;
 uniform float uTime;
 uniform float uCA;
+uniform float uSpeedFactor;
 uniform float uContrast;
 uniform float uSaturation;
 uniform float uVibrance;
@@ -477,16 +485,35 @@ vec3 fetchHDR(vec2 uv) {
 void main() {
   vec2 q = vUv - 0.5;
   float r2 = dot(q, q);
+  float r = sqrt(r2);
+  // High-speed treatment stays on the outer rim and is exactly zero at
+  // screen centre and when uSpeedFactor is 0 (below 140 km/h).
+  float speedRim = smoothstep(0.20, 0.62, r);
+  float speedEdge = clamp(uSpeedFactor, 0.0, 1.0) * speedRim;
 
   // Edge-only chromatic aberration, sampled in linear HDR before tonemap.
+  // At speed a crisp micro-fringe is added to the outer rim only.
+  float caAmt = r2 * uCA + speedEdge * r2 * 0.0055;
   vec3 c;
-  if (uCA > 0.00001) {
-    vec2 off = q * (r2 * uCA);
+  if (caAmt > 0.000001) {
+    vec2 off = q * caAmt;
     c.r = fetchHDR(vUv + off).r;
     c.g = fetchHDR(vUv).g;
     c.b = fetchHDR(vUv - off).b;
   } else {
     c = fetchHDR(vUv);
+  }
+
+  // Ultra-subtle peripheral radial micro-blur (velocity streak feel).
+  if (speedEdge > 0.001) {
+    vec2 rdir = r > 1e-4 ? q / r : vec2(0.0);
+    vec2 stepUv = rdir * (0.0042 * speedEdge);
+    vec3 acc = c * 2.0;
+    acc += fetchHDR(clamp(vUv + stepUv * 0.55, 0.0, 1.0));
+    acc += fetchHDR(clamp(vUv - stepUv * 0.55, 0.0, 1.0));
+    acc += fetchHDR(clamp(vUv + stepUv * 1.15, 0.0, 1.0));
+    acc += fetchHDR(clamp(vUv - stepUv * 1.15, 0.0, 1.0));
+    c = mix(c, acc / 6.0, clamp(speedEdge * 0.55, 0.0, 0.5));
   }
 
   c = acesFilmic(c);
@@ -531,6 +558,7 @@ void main() {
   }
 
   float vig = 1.0 - dot(q, q) * uVignette;
+  vig *= 1.0 - speedEdge * 0.09; // high-speed velocity vignette (rim only)
   c *= saturate1(vig);
 
   float n = hash12(gl_FragCoord.xy + vec2(uTime * 13.0, uTime * 7.0));
@@ -649,6 +677,7 @@ export class PostFX {
     this._satScale = 1;
     this._baseSat = 1.07;
     this._baseVibrance = 0.12;
+    this._speedFactor = 0;
 
     this._halfW = 1;
     this._halfH = 1;
@@ -851,8 +880,8 @@ export class PostFX {
     this._mBright = mk(BRIGHT_FRAG, {
       tScene: { value: null },
       uTexel: { value: new THREE.Vector2(0.001, 0.001) },
-      uThreshold: { value: 1.0 },
-      uKnee: { value: 0.5 },
+      uThreshold: { value: BLOOM_THRESHOLD },
+      uKnee: { value: BLOOM_KNEE },
     });
 
     this._mTonemap = mk(TONEMAP_FRAG, {
@@ -865,6 +894,7 @@ export class PostFX {
       uVignette: { value: 0.5 },
       uTime: { value: 0 },
       uCA: { value: 0.0035 },
+      uSpeedFactor: { value: 0 },
       uContrast: { value: 0.16 },
       uSaturation: { value: 1.07 },
       uVibrance: { value: 0.12 },
@@ -1265,6 +1295,11 @@ export class PostFX {
     const dt = isNum(params.dt) ? Math.min(Math.max(params.dt, 0), 0.1) : 0;
     this._time += dt;
     const time = this._time % 3600;
+    // Optional speed cue: 0 below 140 km/h (or when omitted/non-finite),
+    // ramping smoothly to 1 at 320 km/h.
+    const speedKmh = isNum(params.speedKmh) ? params.speedKmh : 0;
+    const speedFactor = smoothstepJS(140, 320, speedKmh);
+    this._speedFactor = speedFactor;
 
     const env = params.environment || null;
     const cur = env && env._cur ? env._cur : null;
@@ -1485,8 +1520,8 @@ export class PostFX {
       const uBright = this._mBright.uniforms;
       uBright.tScene.value = rt.lit.texture;
       uBright.uTexel.value.set(1 / w, 1 / h);
-      uBright.uThreshold.value = 1.0;
-      uBright.uKnee.value = 0.5;
+      uBright.uThreshold.value = BLOOM_THRESHOLD;
+      uBright.uKnee.value = BLOOM_KNEE;
       this._pass(this._mBright, rt.bright);
 
       uBlur.tColor.value = rt.bright.texture;
@@ -1523,6 +1558,7 @@ export class PostFX {
       }
       uTM.uVignette.value = 0.5;
       uTM.uTime.value = time;
+      uTM.uSpeedFactor.value = speedFactor;
       this._pass(this._mTonemap, rt.ldr);
 
       // 7. Sharpen + FXAA -> screen.

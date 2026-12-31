@@ -237,20 +237,50 @@ function coversLap(samples, lapMs) {
   return lastT >= lapMs - tail && lastT <= lapMs + tail;
 }
 
-/** Velocity tangent (m/s) for Hermite interpolation at samples[i]. */
-function tangentAt(samples, i) {
-  const s = samples[i];
-  const speedMs = s.speedKmh / 3.6;
-  // Trust recorded velocity unless it contradicts the recorded speed
-  // (e.g. a caller that zeroes vx/vz) — then use finite differences.
-  if (speedMs < 1 || Math.hypot(s.vx, s.vz) > speedMs * 0.1) {
-    return { x: s.vx, z: s.vz };
+/**
+ * Time-parameterized Catmull-Rom / cubic Hermite interpolation across four
+ * samples (u0..u3) at normalised progress f in [0, 1] inside [u1, u2].
+ * Fritsch-Carlson slope limiting keeps straight segments exact and prevents
+ * overshoot on flat plateaus, crests and steep elevation transitions.
+ */
+function cubicHermiteSample(u0, u1, u2, u3, dt01, dt12, dt23, f) {
+  const sec = (u2 - u1) / dt12;
+  if (sec === 0) return u1;
+  const s01 = (u1 - u0) / dt01;
+  const s23 = (u3 - u2) / dt23;
+
+  let m1 = (s01 * dt12 + sec * dt01) / (dt01 + dt12);
+  let m2 = (sec * dt23 + s23 * dt12) / (dt12 + dt23);
+
+  if (s01 * sec <= 0) m1 = 0;
+  if (sec * s23 <= 0) m2 = 0;
+  const a = m1 / sec;
+  const b = m2 / sec;
+  const magSq = a * a + b * b;
+  if (magSq > 9) {
+    const tau = 3 / Math.sqrt(magSq);
+    m1 = tau * a * sec;
+    m2 = tau * b * sec;
   }
-  const prev = samples[Math.max(0, i - 1)];
-  const next = samples[Math.min(samples.length - 1, i + 1)];
-  const dt = (next.t - prev.t) / 1000;
-  if (dt <= 0) return { x: s.vx, z: s.vz };
-  return { x: (next.x - prev.x) / dt, z: (next.z - prev.z) / dt };
+
+  const f2 = f * f;
+  const f3 = f2 * f;
+  const h00 = 2 * f3 - 3 * f2 + 1;
+  const h10 = f3 - 2 * f2 + f;
+  const h01 = -2 * f3 + 3 * f2;
+  const h11 = f3 - f2;
+  return h00 * u1 + h10 * dt12 * m1 + h01 * u2 + h11 * dt12 * m2;
+}
+
+/** True when [p, q] is a plausible driving segment rather than a teleport. */
+function segmentContinuous(p, q, dt) {
+  if (!(dt > 0)) return false;
+  const segDist = Math.hypot(q.x - p.x, (q.y ?? 0) - (p.y ?? 0), q.z - p.z);
+  const maxSpeedKmh = Math.max(p.speedKmh, q.speedKmh);
+  const maxDist = maxSpeedKmh > 1
+    ? (maxSpeedKmh / 3.6) * dt * 1.5 + 5
+    : 130 * dt + 5;
+  return segDist <= maxDist;
 }
 
 // ---------------------------------------------------------------------------
@@ -472,11 +502,13 @@ export class Ghost {
 
   /**
    * Interpolated ghost pose at a lap-elapsed time.
-   * Position uses cubic Hermite interpolation with recorded velocity as the
-   * tangent, so the ghost follows the driven line through corners instead of
-   * chord-cutting between 20 Hz samples; heading takes the short way around
-   * the circle; speed/rpm/steering/wheelSpin/vx/vz lerp; gear steps at the
-   * segment midpoint.
+   * Position (x, y, z) uses monotone cubic Hermite / Catmull-Rom
+   * interpolation across four neighboring samples so the ghost glides
+   * smoothly through corners and elevation changes (Spa / Bathurst), falling
+   * back cleanly to linear near start/end frames, with < 4 samples, or across
+   * large teleports; heading takes the short way around the circle;
+   * speed/rpm/steering/wheelSpin/vx/vz lerp; gear steps at the segment
+   * midpoint.
    *
    * Returns null when there is no ghost, before the recording starts, or
    * once the ghost has crossed the line (elapsed + advantage > bestLapMs) —
@@ -526,31 +558,39 @@ export class Ghost {
     const f = spanMs > 0 ? clamp((t - a.t) / spanMs, 0, 1) : 0;
     const dt = spanMs / 1000;
 
-    // Hermite position, with a linear fallback for implausible jumps
-    // (teleport/reset inside a recording) where tangents would fling it.
+    // Cubic Hermite / Catmull-Rom position (x, y, z), with linear fallback
+    // near start/end frames, with < 4 frames, or across teleports.
     let x;
+    let y;
     let z;
-    const segDist = Math.hypot(b.x - a.x, b.z - a.z);
-    const maxDist = Math.max(a.speedKmh, b.speedKmh) / 3.6 * dt * 1.5 + 5;
-    if (dt > 0 && segDist <= maxDist) {
-      const ma = tangentAt(samples, lo);
-      const mb = tangentAt(samples, hi);
-      const f2 = f * f;
-      const f3 = f2 * f;
-      const h00 = 2 * f3 - 3 * f2 + 1;
-      const h10 = f3 - 2 * f2 + f;
-      const h01 = -2 * f3 + 3 * f2;
-      const h11 = f3 - f2;
-      x = h00 * a.x + h10 * dt * ma.x + h01 * b.x + h11 * dt * mb.x;
-      z = h00 * a.z + h10 * dt * ma.z + h01 * b.z + h11 * dt * mb.z;
+    const hasNeighbors = samples.length >= 4 && lo >= 1 && hi <= samples.length - 2;
+    if (hasNeighbors && dt > 0) {
+      const p0 = samples[lo - 1];
+      const p3 = samples[hi + 1];
+      const dt01 = (a.t - p0.t) / 1000;
+      const dt23 = (p3.t - b.t) / 1000;
+      if (
+        segmentContinuous(p0, a, dt01) &&
+        segmentContinuous(a, b, dt) &&
+        segmentContinuous(b, p3, dt23)
+      ) {
+        x = cubicHermiteSample(p0.x, a.x, b.x, p3.x, dt01, dt, dt23, f);
+        y = cubicHermiteSample(p0.y ?? 0, a.y ?? 0, b.y ?? 0, p3.y ?? 0, dt01, dt, dt23, f);
+        z = cubicHermiteSample(p0.z, a.z, b.z, p3.z, dt01, dt, dt23, f);
+      } else {
+        x = lerp(a.x, b.x, f);
+        y = lerp(a.y ?? 0, b.y ?? 0, f);
+        z = lerp(a.z, b.z, f);
+      }
     } else {
       x = lerp(a.x, b.x, f);
+      y = lerp(a.y ?? 0, b.y ?? 0, f);
       z = lerp(a.z, b.z, f);
     }
 
     return {
       x,
-      y: lerp(a.y ?? 0, b.y ?? 0, f),
+      y,
       z,
       heading: angleLerp(a.heading, b.heading, f),
       vx: lerp(a.vx, b.vx, f),

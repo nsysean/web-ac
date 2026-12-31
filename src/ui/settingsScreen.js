@@ -1276,7 +1276,8 @@ export function mount(rootEl, game) {
     });
     const UI_MODULES = [['standings', 'Standings'], ['relative', 'Relative'],
       ['tyres', 'Tyres'], ['damage', 'Damage'], ['pedals', 'Pedals'],
-      ['session', 'Session'], ['gears', 'Gears'], ['inputs', 'Inputs']];
+      ['session', 'Session'], ['gears', 'Gears'], ['inputs', 'Inputs'],
+      ['radar', 'Proximity Radar']];
     general.append(
       el('h2', null, 'General'),
       row('Language', 'Placeholder — interface stays in English for now',

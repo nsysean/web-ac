@@ -31,11 +31,13 @@
 //   setDistance(m)                    opponent attenuation + air lowpass
 //   setPitLimiter(active)             pit-limiter stutter on/off
 //
-// carDef fields used: engine ('v12'|'v10'|'v8'|'v8turbo'|'flat12'|
-// 'flat6'|'v6turbo'|'v6hybrid'|'i6'|'i4turbo'|'i4supercharged'),
-// redlineRpm, idleRpm (all optional, sensible defaults). Unknown
-// strings in the same grammar (e.g. 'i6turbo') are parsed and voiced
-// from the nearest archetype instead of silently becoming a V8.
+// carDef fields used: engine ('v12'|'v12turbo'|'v10'|'v8'|'v8turbo'|
+// 'flat12'|'flat6'|'v6turbo'|'v6hybrid'|'i6'|'i4turbo'|'i4supercharged'|
+// 'rotary'), redlineRpm, idleRpm (all optional, sensible defaults).
+// Wankel aliases: 'wankel', 'rotary2' (2-rotor) plus 'rotary3'/'rotary4'
+// for 3-/4-rotor voicings. Unknown strings in the same grammar (e.g.
+// 'i6turbo') are parsed and voiced from the nearest archetype instead of
+// silently becoming a V8.
 
 import { getAudioContext, engineGain, masterGain } from './audioContext.js';
 
@@ -64,6 +66,16 @@ const PROFILES = {
     turbo: false, hybrid: false, supercharged: false,
     pop: 0.65, limiterHz: 20, pitLimiterHz: 9, detune: 3, whistleLevel: 0,
     redline: 8800, idle: 1000,
+  },
+  v12turbo: { // boosted V12: V12 silk with a mellow turbine edge and boost rush
+    cylinders: 12, cutoff: 8800, drive: 1.65, lope: 0.07,
+    sub: 0.30, main: 0.52, octave: 0.36, odd: 0.20, oddRatio: 1.5,
+    aux: 0.14, auxRatio: 3, auxWave: 'sawtooth',
+    intake: 0.10, rumble: 0.11, resonance: 1.45, resonanceGain: 3.5,
+    formantRatio: 2.5, formantGain: 3.5,
+    turbo: true, hybrid: false, supercharged: false,
+    pop: 0.85, limiterHz: 21, pitLimiterHz: 9, detune: 3, whistleLevel: 0.016,
+    spoolUp: 2.4, spoolDown: 1.2, redline: 8600, idle: 1000,
   },
   flat12: { // boxer-12: V12 pitch, wider/lower/rougher, metallic third
     cylinders: 12, cutoff: 7800, drive: 2.0, lope: 0.14,
@@ -165,6 +177,18 @@ const PROFILES = {
     pop: 0.8, limiterHz: 16, pitLimiterHz: 9, detune: 5, whistleLevel: 0.024,
     redline: 8200, idle: 950,
   },
+  rotary: { // Wankel: brap-brap high-lope idle, metallic 9k scream, sharp partials
+    // `cylinders: 4` makes fFire = rpm/60 * 2 (a 2-rotor fires twice per
+    // eccentric-shaft rev). 3-/4-rotor aliases scale cylinders in resolveProfile.
+    cylinders: 4, cutoff: 9800, drive: 2.35, lope: 0.60,
+    sub: 0.48, main: 0.58, octave: 0.38, odd: 0.44, oddRatio: 3,
+    aux: 0.26, auxRatio: 1.5, auxWave: 'square',
+    intake: 0.115, rumble: 0.17, resonance: 1.3, resonanceGain: 5.5,
+    formantRatio: 2.9, formantGain: 6,
+    turbo: false, hybrid: false, supercharged: false,
+    pop: 1.25, limiterHz: 19, pitLimiterHz: 10, detune: 14, whistleLevel: 0,
+    redline: 9000, idle: 1000,
+  },
 };
 const DEFAULT_PROFILE = PROFILES.v8;
 
@@ -174,8 +198,10 @@ const PROFILE_ALIASES = {
   boxer12: 'flat12', boxer6: 'flat6',
   inline6: 'i6', straight6: 'i6',
   v6t: 'v6turbo', v8t: 'v8turbo', i4t: 'i4turbo',
+  v12t: 'v12turbo', twinturbov12: 'v12turbo',
   i4sc: 'i4supercharged', supercharged4: 'i4supercharged',
   hybridv6: 'v6hybrid', v6h: 'v6hybrid',
+  wankel: 'rotary', rotary2: 'rotary', rotary3: 'rotary', rotary4: 'rotary',
 };
 
 // ----------------------------------------------------------------- helpers
@@ -184,7 +210,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
 
 /** Resolve a carDef (or bare engine string / missing def) to a profile. */
-function resolveProfile(carDef) {
+export function resolveProfile(carDef) {
   let key = null;
   let cylinders = null;
   if (typeof carDef === 'string') {
@@ -222,16 +248,34 @@ function resolveProfile(carDef) {
       }
     }
   }
+  if (!base && norm && /^(rotary[234]?|wankel)$/.test(norm)) base = PROFILES.rotary;
   base = base || DEFAULT_PROFILE;
+  // Wankel rotor count: every rotor contributes two firing pulses per
+  // eccentric-shaft revolution, so cylinders = rotors * 2 in the 4-stroke
+  // firing formula. 3-/4-rotor engines are smoother and more metallic.
+  if (norm && /^(rotary[234]?|wankel)$/.test(norm)) {
+    const rotors = norm === 'rotary3' ? 3 : norm === 'rotary4' ? 4 : 2;
+    base = { ...base, cylinders: rotors * 2 };
+    if (rotors > 2) {
+      base.lope *= rotors === 3 ? 0.86 : 0.76;
+      base.odd = Math.min(0.56, base.odd + 0.05 * (rotors - 2));
+      base.aux = Math.min(0.40, base.aux + 0.04 * (rotors - 2));
+      base.formantGain = Math.min(7.5, base.formantGain + 0.5 * (rotors - 2));
+    }
+  }
   const profile = { pop: 1, limiterHz: 16, pitLimiterHz: 9, detune: 5, whistleLevel: 0,
     spoolUp: 2.6, spoolDown: 1.1, supercharged: false, turbo: false, hybrid: false,
     aux: 0, auxRatio: 3, auxWave: 'triangle', formantRatio: 2.4, formantGain: 3, ...base };
   if (Number.isFinite(cylinders) && cylinders >= 2 && cylinders <= 16) {
     profile.cylinders = Math.round(cylinders);
   }
-  profile.redline = finiteOr(carDef?.redlineRpm, base.redline);
-  profile.idle = finiteOr(carDef?.idleRpm, base.idle);
-  if (profile.redline <= profile.idle) profile.redline = profile.idle + 4000;
+  if (!Number.isFinite(profile.cylinders)) profile.cylinders = 8;
+  profile.cylinders = clamp(Math.round(profile.cylinders), 2, 16);
+  const idle = finiteOr(carDef?.idleRpm, base.idle);
+  profile.idle = Number.isFinite(idle) && idle > 0 ? idle : 1000;
+  let redline = finiteOr(carDef?.redlineRpm, base.redline);
+  if (!Number.isFinite(redline) || redline <= profile.idle) redline = profile.idle + 4000;
+  profile.redline = redline;
   return profile;
 }
 
@@ -498,8 +542,9 @@ export class EngineAudio {
     const p = this._profile;
     const cut = this._nodes.shiftCut.gain;
     const rpmNorm = this._rpmNorm(this._rpm);
-    const hardShift = rpmNorm > 0.4 && this._throttle > 0.3;
     const upshift = g > prev;
+    const hardShift = rpmNorm > 0.4 && this._throttle > 0.3;
+    const popShift = p.pop > 0 && (hardShift || (!upshift && rpmNorm > 0.35));
     const cutTo = hardShift ? 0.06 : 0.24;
     const hold = upshift ? 0.058 : 0.042;
     const edge = 0.006;
@@ -512,13 +557,25 @@ export class EngineAudio {
       cut.linearRampToValueAtTime(1, now + edge + hold + 0.05);
     } catch { /* ignore */ }
 
-    if (hardShift) {
+    if (popShift) {
       const t0 = now + edge + hold;
+      const bite = hardShift ? 1 : 0.78;
       // Pops go to the post-gate `pops` bus, so the cut cannot mute them.
-      this._pop(t0 + 0.004, (0.46 + rpmNorm * 0.62) * p.pop);
+      this._pop(t0 + 0.004, (0.40 + rpmNorm * 0.54) * p.pop * bite);
       if (!upshift) {
-        // Downshift bark: a second, deeper crackle as the blip catches the revs.
-        this._pop(t0 + 0.075, (0.32 + rpmNorm * 0.5) * p.pop);
+        // Downshift overrun: bark, then a decaying burble cascade as the
+        // over-rev settles. Strengths taper and spacing varies so repeats
+        // overlap gently instead of stacking into a clip.
+        this._pop(t0 + 0.075, (0.30 + rpmNorm * 0.46) * p.pop * bite);
+        const extra = 2 + Math.round(rpmNorm * 2);
+        let t = t0 + 0.118 + Math.random() * 0.02;
+        for (let i = 0; i < extra; i++) {
+          const decay = Math.pow(0.66, i + 1);
+          const strength = (0.24 + rpmNorm * 0.4) * p.pop * bite * decay
+            * (0.85 + Math.random() * 0.3);
+          this._pop(t, strength, 0.75);
+          t += 0.041 + Math.random() * 0.052;
+        }
       } else if (rpmNorm > 0.7) {
         this._pop(t0 + 0.06, (0.3 + rpmNorm * 0.35) * p.pop);
       }
@@ -692,12 +749,31 @@ export class EngineAudio {
 
     // --- lift-off: exhaust pops + turbo blow-off flutter ---------------
     const lifted = prevThrottle > 0.55 && throttle < 0.18;
-    if (lifted && rpm > p.idle + 1500 && now - this._lastPopEventAt > 0.4) {
+    const hardLift = lifted && rpmNorm > 0.65;
+    const popGapMin = hardLift ? 0.3 : 0.4;
+    if (lifted && rpm > p.idle + 1500 && p.pop > 0
+      && now - this._lastPopEventAt > popGapMin) {
       this._lastPopEventAt = now;
-      const count = 2 + Math.round(rpmNorm * 3 + Math.random() * 1.5);
-      for (let i = 0; i < count; i++) {
-        const t = now + 0.02 + i * (0.05 + Math.random() * 0.065);
-        this._pop(t, (0.42 + rpmNorm * 0.72) * p.pop * (1 - i / (count + 1)));
+      if (hardLift) {
+        // High-throttle lift above ~65% of redline: richer multi-pop burble
+        // cascade. A firm initial crack is followed by clustered decaying
+        // pops spread over ~0.4-0.7 s; each envelope is smoothed in _pop()
+        // and strengths taper so overlapping pops never clip or click.
+        const count = 5 + Math.round(rpmNorm * 4 + Math.random() * 2.5);
+        let t = now + 0.02;
+        for (let i = 0; i < count; i++) {
+          const taper = Math.pow(1 - i / (count + 0.6), 0.85);
+          const strength = (0.27 + rpmNorm * 0.46) * p.pop * taper
+            * (0.82 + Math.random() * 0.36);
+          this._pop(t, strength, i % 3 === 0 ? 0.72 : 0.95);
+          t += 0.034 + Math.random() * 0.062 + (i % 2 ? 0.014 : 0);
+        }
+      } else {
+        const count = 2 + Math.round(rpmNorm * 3 + Math.random() * 1.5);
+        for (let i = 0; i < count; i++) {
+          const t = now + 0.02 + i * (0.05 + Math.random() * 0.065);
+          this._pop(t, (0.42 + rpmNorm * 0.72) * p.pop * (1 - i / (count + 1)));
+        }
       }
     }
     const closed = prevThrottle - throttle;
@@ -1036,19 +1112,21 @@ export class EngineAudio {
 
   /**
    * One exhaust pop at ctx time `t`: short bandpassed noise crack plus
-   * a low sine thump. `strength` ~0..1.4 scales both. Routed through the
-   * post-gate pops bus so volume/distance/air absorption apply and ignition
-   * cuts cannot mute it.
+   * a low sine thump. `strength` ~0..1.4 scales both; `durScale` (0.5..1.4)
+   * shortens or lengthens the envelope for crisp crackles versus deep pops.
+   * Routed through the post-gate pops bus so volume/distance/air absorption
+   * apply and ignition cuts cannot mute it.
    */
-  _pop(t, strength) {
+  _pop(t, strength, durScale = 1) {
     if (!this._nodes || !this._ctx) return;
     const ctx = this._ctx;
     const dest = this._nodes.pops;
     if (!dest) return;
     const s = clamp(finiteOr(strength, 0.6), 0, 1.4);
+    const scale = clamp(finiteOr(durScale, 1), 0.5, 1.4);
     const dist = this.isOpponent ? this.distance : 0;
     const att = 1 / (1 + Math.pow(dist / 13, 1.55));
-    const amp = 0.36 * s * att * this.volume;
+    const amp = 0.34 * s * att * this.volume;
     if (amp < 0.004) return;
     try {
       const src = ctx.createBufferSource();
@@ -1059,7 +1137,7 @@ export class EngineAudio {
       bp.frequency.value = 260 + Math.random() * 700;
       bp.Q.value = 1.15;
       const g = ctx.createGain();
-      const dur = 0.045 + Math.random() * 0.065;
+      const dur = (0.045 + Math.random() * 0.065) * scale;
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(amp, t + 0.003);
       g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
@@ -1073,13 +1151,15 @@ export class EngineAudio {
       const thump = ctx.createOscillator();
       thump.type = 'sine';
       thump.frequency.setValueAtTime(100 + Math.random() * 45, t);
-      thump.frequency.exponentialRampToValueAtTime(44, t + 0.085);
+      thump.frequency.exponentialRampToValueAtTime(44, t + 0.085 * scale);
       const tg = ctx.createGain();
-      tg.gain.setValueAtTime(amp * 0.85, t);
-      tg.gain.exponentialRampToValueAtTime(0.0008, t + 0.095);
+      const thumpDur = 0.095 * scale;
+      tg.gain.setValueAtTime(0, t);
+      tg.gain.linearRampToValueAtTime(amp * 0.85, t + 0.004);
+      tg.gain.exponentialRampToValueAtTime(0.0008, t + thumpDur);
       thump.connect(tg).connect(dest);
       thump.start(t);
-      thump.stop(t + 0.12);
+      thump.stop(t + thumpDur + 0.03);
       thump.onended = () => {
         try { thump.disconnect(); tg.disconnect(); } catch { /* noop */ }
       };

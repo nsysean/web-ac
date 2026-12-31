@@ -644,11 +644,11 @@ export class CameraRig {
         break;
       case 'hood':
         ({ fovTarget, shakeScale, rollScale, fovKickScale } =
-          this._rigid(dt, s, 0, 1.02, -1.5, 0.85, 2.5, 0.5, 0.8));
+          this._rigid(dt, s, 0, 1.18, -1.68, 1.02, 2.5, 0.5, 0.8));
         break;
       case 'bumper':
         ({ fovTarget, shakeScale, rollScale, fovKickScale } =
-          this._rigid(dt, s, 0, 0.42, -2.0, 0.3, 5, 0.65, 0.9));
+          this._rigid(dt, s, 0, 0.56, -2.52, 0.50, 5, 0.65, 0.9));
         break;
       case 'tv':
         ({ fovTarget, shakeScale, rollScale, fovKickScale, fovLambda } = this._tv(dt, s, track));
@@ -816,8 +816,8 @@ export class CameraRig {
     // rise. Reversing pulls it away so the car doesn't fill the frame.
     const gLatK = this._gScale('lat');
     const gLongK = this._gScale('long');
-    let dist = far ? 11 + speedT * 4 : 6.9 + speedT * 3.2;
-    let height = far ? 3.9 + speedT * 1.0 : 2.5 + speedT * 0.7;
+    let dist = far ? 10.2 + speedT * 3.6 : 6.2 + speedT * 2.8;
+    let height = far ? 3.25 + speedT * 0.70 : 2.05 + speedT * 0.45;
     dist += clamp(this._gLong, -1.2, 1) * (far ? 0.35 : 0.55) * gLongK;
     height += clamp(this._gLong, -1.2, 1) * 0.12 * gLongK;
     if (signedSpeed < -2) {
@@ -869,16 +869,18 @@ export class CameraRig {
 
     // Look ahead of the car (more at speed), biased toward the inside of
     // the corner so the apex is in frame; looking back, look past the car
-    // at what's behind it.
-    const ahead = (far ? 5 : 3.2) + speedT * 8;
+    // at what's behind it. Lower-third motorsport framing keeps more road
+    // ahead and sculpted 3D hills above the horizon line.
+    const ahead = (far ? 9.5 : 7.5) + speedT * (far ? 12 : 11);
     const lookAngle = s.heading + lb * Math.PI
       + this._glanceYaw * this._glanceActive * (1 - lb);
     const lookLat = (clamp(steer * (2 + speedT * 6), -4.5, 4.5)
       + clamp(latVel * 0.06, -1.2, 1.2)) * (1 - lb)
       * (1 - Math.min(1, Math.abs(this._glanceYaw) / GLANCE_YAW) * this._glanceActive);
+    const gradeLift = this._lockHorizon ? 0 : finite(s.grade) * ahead * 0.65 * (1 - lb);
     const look = this._v3.set(
       s.x + Math.sin(lookAngle) * ahead + Math.cos(s.heading) * lookLat,
-      s.y + 1.0 - speedT * 0.15 + lb * 0.2,
+      s.y + (far ? 1.55 : 1.38) - speedT * (far ? 0.12 : 0.10) + lb * 0.18 + gradeLift,
       s.z - Math.cos(lookAngle) * ahead + Math.sin(s.heading) * lookLat,
     );
 
@@ -891,7 +893,7 @@ export class CameraRig {
       this._pos.lerp(desired, dampT(far ? 6.5 : 8 + speedT * 3, dt));
       this._look.lerp(look, dampT(10, dt));
     }
-    this._pos.y = Math.max(this._pos.y, s.y + 0.5); // never under the ground
+    this._pos.y = Math.max(this._pos.y, s.y + 0.55); // never under the ground
 
     return {
       // Speed FOV mostly past 90 km/h; effects accel kick adds on top

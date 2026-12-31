@@ -1,15 +1,18 @@
-// wetReflection.js — planar reflection for the wet asphalt (plane y = 0).
+// wetReflection.js — planar reflection for the wet asphalt (plane y = h).
 //
-// Renders the scene from a virtual camera mirrored across the road plane into
-// a half/quarter-res render target, then patches the track's asphalt material
+// Renders the scene from a virtual camera mirrored across the road plane y = h
+// (caller-supplied planeY, track.sampleSurface(camX, camZ).y, or 0) into a
+// half/quarter-res render target, then patches the track's asphalt material
 // via onBeforeCompile so the fragment shader samples that target projectively
-// and blends it into outgoingLight (Fresnel-weighted, map-driven distortion,
-// lower roughness and darker diffuse when wet).
+// and blends it into outgoingLight (Fresnel-weighted, puddle-patch and
+// wheel-track variation, map-driven distortion, lower roughness and darker
+// diffuse when wet).
 //
 // API:
 //   const wet = new WetReflection(renderer, scene, track, { quality: 'high' });
-//   wet.update(camera, wetness);   // wetness 0..1, call once per frame
-//   wet.active;                    // true while reflections are being rendered
+//   wet.update(camera, wetness, planeY);   // wetness 0..1, call once per frame
+//   wet.planeY;                            // last resolved reflection plane y
+//   wet.active;                            // true while reflections are being rendered
 //   wet.dispose();
 //
 // Requires track.materials.asphalt and track.roadMeshes (see buildTrack).
@@ -19,49 +22,110 @@
 import * as THREE from 'three';
 
 const MIN_WETNESS = 0.02;
-const RECOMPILE_KEY = 'wetReflection';
+const RECOMPILE_KEY = 'wetReflection-v2';
 const QUALITY_SCALE = { high: 0.5, medium: 0.34, low: 0.25 };
 
 // Shader chunks: standard (MeshStandardMaterial) shader in three r188.
 const VERT_PARS = `
 uniform mat4 uReflMatrix;
 varying vec4 vReflCoord;
+varying vec3 vWetWorldPos;
+varying vec2 vWetRoadUv;
 `;
 
 const VERT_PROJECT = `
-	vReflCoord = uReflMatrix * modelMatrix * vec4( position, 1.0 );
+	vec4 wetWorldPos = vec4( position, 1.0 );
+	#ifdef USE_INSTANCING
+		wetWorldPos = instanceMatrix * wetWorldPos;
+	#endif
+	wetWorldPos = modelMatrix * wetWorldPos;
+	vWetWorldPos = wetWorldPos.xyz;
+	vReflCoord = uReflMatrix * wetWorldPos;
+	vWetRoadUv = uv;
 `;
 
 const FRAG_PARS = `
 uniform float uWetness;
 uniform sampler2D uReflMap;
 varying vec4 vReflCoord;
+varying vec3 vWetWorldPos;
+varying vec2 vWetRoadUv;
+
+float wetHash21( vec2 p ) {
+	p = fract( p * vec2( 123.34, 456.21 ) );
+	p += dot( p, p + 45.32 );
+	return fract( p.x * p.y );
+}
+
+float wetValueNoise( vec2 p ) {
+	vec2 i = floor( p );
+	vec2 f = fract( p );
+	vec2 u = f * f * ( 3.0 - 2.0 * f );
+	float a = wetHash21( i );
+	float b = wetHash21( i + vec2( 1.0, 0.0 ) );
+	float c = wetHash21( i + vec2( 0.0, 1.0 ) );
+	float d = wetHash21( i + vec2( 1.0, 1.0 ) );
+	return mix( mix( a, b, u.x ), mix( c, d, u.x ), u.y );
+}
+
+float wetPuddleAmount( vec2 worldXZ, float roadU, float wetness ) {
+	float nMacro = wetValueNoise( worldXZ * 0.045 );
+	float nMid = wetValueNoise( worldXZ * 0.13 + vec2( 17.3, -9.1 ) );
+	float nFine = wetValueNoise( worldXZ * 0.34 + vec2( -5.7, 23.4 ) );
+	float n = nMacro * 0.56 + nMid * 0.30 + nFine * 0.14;
+	// Subtle dry-line / wheel-track variation around worn tyre lanes (u ~ 0.28, 0.72).
+	float dL = abs( roadU - 0.28 );
+	float dR = abs( roadU - 0.72 );
+	float trackDist = min( dL, dR );
+	float wheelTrack = 1.0 - smoothstep( 0.04, 0.16, trackDist );
+	float trackDry = wheelTrack * ( 0.22 + 0.18 * ( 1.0 - wetness ) );
+	float lo = mix( 0.58, 0.24, wetness );
+	float hi = lo + 0.30;
+	return clamp( smoothstep( lo, hi, n - trackDry ), 0.0, 1.0 );
+}
 `;
 
 const FRAG_DARKEN = `
-	diffuseColor.rgb *= mix( 1.0, 0.62, uWetness );
+	if ( uWetness > 0.001 ) {
+		float wetPuddleD = wetPuddleAmount( vWetWorldPos.xz, vWetRoadUv.x, uWetness );
+		float wetDarken = uWetness * mix( 0.72, 1.0, wetPuddleD );
+		diffuseColor.rgb *= mix( 1.0, 0.54, wetDarken );
+	}
 `;
 
 const FRAG_ROUGHNESS = `
-	roughnessFactor = mix( roughnessFactor, 0.32, uWetness );
+	if ( uWetness > 0.001 ) {
+		float wetPuddleR = wetPuddleAmount( vWetWorldPos.xz, vWetRoadUv.x, uWetness );
+		float wetTargetR = mix( 0.46, 0.08, wetPuddleR );
+		roughnessFactor = mix( roughnessFactor, wetTargetR, uWetness );
+	}
 `;
 
 const FRAG_REFLECT = `
-	if ( uWetness > 0.001 && vReflCoord.w > 0.0 ) {
+	if ( uWetness > 0.001 && vReflCoord.w > 0.0001 ) {
 		vec2 wetReflUv = vReflCoord.xy / vReflCoord.w;
+		float wetPuddle = wetPuddleAmount( vWetWorldPos.xz, vWetRoadUv.x, uWetness );
 		vec2 wetDistort = vec2( 0.0 );
 		#ifdef USE_MAP
 			vec2 wetNoiseUv = vMapUv * vec2( 5.0, 2.0 );
 			float wetNoiseA = texture2D( map, wetNoiseUv ).g - 0.5;
 			float wetNoiseB = texture2D( map, wetNoiseUv + vec2( 0.17, 0.31 ) ).g - 0.5;
-			wetDistort = vec2( wetNoiseA, wetNoiseB ) * ( 0.014 * uWetness );
+			float wetRipple = mix( 1.0, 0.32, wetPuddle );
+			wetDistort = vec2( wetNoiseA, wetNoiseB ) * ( 0.015 * uWetness * wetRipple );
 		#endif
-		vec3 wetViewDir = normalize( vViewPosition );
-		float wetNdotV = saturate( dot( normalize( normal ), wetViewDir ) );
-		float wetFresnel = pow( 1.0 - wetNdotV, 5.0 );
-		float wetGrazing = pow( 1.0 - wetNdotV, 3.0 );
-		float wetAmount = uWetness * mix( 0.10, 0.80, wetGrazing ) * ( 0.35 + 0.65 * ( 0.04 + 0.96 * wetFresnel ) );
-		vec3 wetReflColor = texture2D( uReflMap, wetReflUv + wetDistort ).rgb;
+		vec2 wetSampleUv = clamp( wetReflUv + wetDistort, vec2( 0.001 ), vec2( 0.999 ) );
+		float wetViewLen = length( vViewPosition );
+		vec3 wetViewDir = wetViewLen > 1e-5 ? vViewPosition / wetViewLen : vec3( 0.0, 0.0, 1.0 );
+		float wetNormLen = length( normal );
+		vec3 wetNormal = wetNormLen > 1e-5 ? normal / wetNormLen : vec3( 0.0, 1.0, 0.0 );
+		float wetNdotV = clamp( dot( wetNormal, wetViewDir ), 0.0, 1.0 );
+		float wetOneMinus = clamp( 1.0 - wetNdotV, 0.0, 1.0 );
+		float wetOm2 = wetOneMinus * wetOneMinus;
+		float wetGrazing = wetOm2 * wetOneMinus;
+		float wetFresnel = wetOm2 * wetOm2 * wetOneMinus;
+		float wetCoverage = mix( 0.22, 1.0, wetPuddle );
+		float wetAmount = uWetness * wetCoverage * mix( 0.10, 0.84, wetGrazing ) * ( 0.35 + 0.65 * ( 0.04 + 0.96 * wetFresnel ) );
+		vec3 wetReflColor = texture2D( uReflMap, wetSampleUv ).rgb;
 		outgoingLight = outgoingLight * ( 1.0 - wetAmount ) + wetReflColor * wetAmount;
 	}
 `;
@@ -155,6 +219,8 @@ export class WetReflection {
 		this.renderer = renderer || null;
 		this.scene = scene || null;
 		this.track = track || null;
+		this._track = this.track;
+		this.planeY = 0;
 		this.quality = normaliseQuality(quality);
 		this._scale = QUALITY_SCALE[this.quality];
 
@@ -238,8 +304,9 @@ export class WetReflection {
 	 * Update wetness and refresh the reflection target.
 	 * @param {THREE.Camera} camera main scene camera
 	 * @param {number} wetness 0 (dry) .. 1 (soaked)
+	 * @param {number} [planeY] optional reflection plane height (defaults to track surface y or 0)
 	 */
-	update(camera, wetness) {
+	update(camera, wetness, planeY) {
 		if (this._disposed) return;
 		const w = Math.min(1, Math.max(0, Number(wetness) || 0));
 
@@ -253,7 +320,7 @@ export class WetReflection {
 		this._uniforms.uWetness.value = w;
 
 		try {
-			this._renderReflection(camera);
+			this._renderReflection(camera, planeY);
 		} catch (err) {
 			// WebGL context lost / disabled target: degrade to dry road.
 			this._failed = true;
@@ -263,10 +330,31 @@ export class WetReflection {
 		}
 	}
 
-	_renderReflection(camera) {
+	_sampleTrackY(x, z) {
+		const track = this._track;
+		if (!track || typeof track.sampleSurface !== 'function') return 0;
+		try {
+			const surf = track.sampleSurface(x, z);
+			return Number.isFinite(surf?.y) ? surf.y : 0;
+		} catch {
+			return 0;
+		}
+	}
+
+	_renderReflection(camera, planeY) {
 		const renderer = this.renderer;
 		const scene = this.scene;
-		if (!scene || this._rendering) return;
+		if (this._rendering) return;
+
+		// --- Virtual camera mirrored across the plane y = h ------------------
+		if (typeof camera.updateMatrixWorld === 'function') camera.updateMatrixWorld();
+		const vc = this._virtualCamera;
+		this._vPos.setFromMatrixPosition(camera.matrixWorld);
+		const h = Number.isFinite(planeY)
+			? planeY
+			: this._sampleTrackY(this._vPos.x, this._vPos.z);
+		this.planeY = h;
+		if (!scene) return;
 
 		// Keep RT size in sync with the drawing buffer.
 		renderer.getDrawingBufferSize(this._size);
@@ -274,18 +362,14 @@ export class WetReflection {
 		const rh = Math.max(64, Math.floor(Math.max(this._size.y, 1) * this._scale));
 		if (this._rt.width !== rw || this._rt.height !== rh) this._rt.setSize(rw, rh);
 
-		// --- Virtual camera mirrored across the plane y = 0 ------------------
-		camera.updateMatrixWorld();
-		const vc = this._virtualCamera;
-		this._vPos.setFromMatrixPosition(camera.matrixWorld);
 		// World-space camera forward (-Z) and up (+Y).
 		this._vDir.set(0, 0, -1).transformDirection(camera.matrixWorld);
 		this._vUp.set(0, 1, 0).transformDirection(camera.matrixWorld);
 		this._vTarget.copy(this._vPos).add(this._vDir);
 
-		// Reflect position, look target and up across y = 0.
-		this._vPos.y = -this._vPos.y;
-		this._vTarget.y = -this._vTarget.y;
+		// Reflect position, look target and up across y = h.
+		this._vPos.y = 2 * h - this._vPos.y;
+		this._vTarget.y = 2 * h - this._vTarget.y;
 		this._vUp.y = -this._vUp.y;
 		if (this._vUp.lengthSq() < 1e-10) this._vUp.set(0, -1, 0);
 

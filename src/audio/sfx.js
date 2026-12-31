@@ -5,12 +5,18 @@
 //                      harmonic squeal, gain from slip angles & speed, pitch
 //                      climbs with slip (progressive scrub -> squeal)
 //   road / spray       rolling road noise + wet spray hiss
-//   wind               lowpassed noise, gain ~ speed^1.8, plus aero whistle
-//   kerb rumble        AM noise with square/triangle harmonics while on kerb
-//   off-track rumble   low AM rumble + gravel crunch on grass / gravel
+//   wind               lowpassed noise, gain ~ speed^1.8, aero whistle, plus
+//                      a bandpass aero rush that fades in smoothly above 80 km/h
+//   kerb rumble        AM noise with square/triangle harmonics plus a low
+//                      FIA kerb-block thump pulse (on 'kerb' or kerbVib > 0)
+//   off-track rumble   low AM rumble + gravel crunch + crisp pebble rattle
+//   gearbox whine      quiet straight-cut triangle/sine whisper for gt3/formula
 // One-shots: UI click / hover / back / deny blips, countdown red-light beeps
 // and a distinct GO chord, gear-shift clunk, impact thud + noise burst scaled
 // by impulse, kerb thump, off-track burst, barrier scrape, lap/finish chimes.
+//
+// Car class for the gearbox whine can be supplied via start(carDef),
+// update(state, surface, dt, carDef), state.carClass/class, or setCar().
 //
 // Bus routing (audioContext.js): tyre layers -> tyreGain(); wind layers ->
 // windGain(); UI blips -> uiGain(); everything else -> sfxGain(). All buses
@@ -51,6 +57,7 @@ export class Sfx {
     this.uiOut = null;     // UI blip trim -> uiGain()
     this.volume = 1;       // subsystem trim (keep 1.0; user levels live on buses)
     this.tyreSkidOnset = 133; // AC "tyre skid onset" percent, 50..200 (133 = stock)
+    this.carClass = '';    // 'gt3' / 'formula' enables the straight-cut whine
     this.running = false;
     this._loops = [];      // loop sources + loop-stage nodes for teardown
     this._oneShots = new Set(); // live one-shot voices (sources, filters, gains)
@@ -60,6 +67,7 @@ export class Sfx {
     this._speedKmh = 0;
     this._slip = 0;
     this._offTrackBoost = 0; // seconds of extra rumble after offTrack()
+    this._gravelTimer = 0;   // countdown to next gravel pebble burst
     this._nodes = null;
     this._userStopped = false; // legacy flag; update() still auto-restarts after stop()
     this._lastAutoStart = 0;
@@ -70,7 +78,8 @@ export class Sfx {
   // ---------------------------------------------------------------- lifecycle
 
   /** Create/resume the context and start the continuous loops. Idempotent. */
-  start() {
+  start(carDef) {
+    if (carDef !== undefined && carDef !== null) this.setCar(carDef);
     this._userStopped = false;
     if (this.running && this._nodes) {
       this._resume();
@@ -112,6 +121,7 @@ export class Sfx {
     this._speedKmh = 0;
     this._slip = 0;
     this._offTrackBoost = 0;
+    this._gravelTimer = 0;
     if (!this.running && !this._nodes && !this._loops.length) {
       // Still release any stray one-shot voices.
       if (this._oneShots.size) {
@@ -171,6 +181,25 @@ export class Sfx {
     return this.tyreSkidOnset;
   }
 
+  /**
+   * Set the car class that drives the straight-cut gearbox whine. Safe to
+   * call without Web Audio; unrecognised classes simply disable the whine.
+   */
+  setCarClass(cls) {
+    if (typeof cls === 'string') this.carClass = cls.trim().toLowerCase();
+    return this.carClass;
+  }
+
+  /** Convenience: pass a car definition (or bare class string). Node-safe. */
+  setCar(carDef) {
+    let cls = '';
+    if (typeof carDef === 'string') cls = carDef;
+    else if (carDef && typeof carDef === 'object') {
+      cls = typeof carDef.class === 'string' ? carDef.class : '';
+    }
+    return this.setCarClass(cls);
+  }
+
   // ------------------------------------------------------------ continuous
 
   /** Resume after a gesture / tab switch (game calls this generically). */
@@ -185,7 +214,7 @@ export class Sfx {
    * @param {object|string} surface  surface sample {surface, grip, ...} or a name
    * @param {number} dt  frame delta, seconds
    */
-  update(state, surface, dt) {
+  update(state, surface, dt, carDef) {
     if (!this.running || !this.ctx || !this._nodes) {
       // The game drives update() in-race and may not call start() itself:
       // bring the loops up here (throttled; also restarts after stop()).
@@ -232,6 +261,22 @@ export class Sfx {
     const rolling = clamp01(kmh / 30); // sounds fade in once actually moving
     const n = this._nodes;
     const offRoad = surfaceName === 'grass' || surfaceName === 'gravel';
+
+    // Car class: explicit setter, 4th arg, or state fields (first wins).
+    let clsRaw = '';
+    if (typeof carDef === 'string') clsRaw = carDef;
+    else if (carDef && typeof carDef === 'object' && typeof carDef.class === 'string') {
+      clsRaw = carDef.class;
+    }
+    if (!clsRaw) {
+      const fromState = [s.carClass, s.vehicleClass, s.class, s.carDef && s.carDef.class];
+      for (const c of fromState) {
+        if (typeof c === 'string' && c) { clsRaw = c; break; }
+      }
+    }
+    if (!clsRaw) clsRaw = this.carClass;
+    const clsNorm = String(clsRaw || '').trim().toLowerCase();
+    const straightCut = clsNorm === 'gt3' || clsNorm === 'formula';
 
     // Wetness: explicit wet surfaces, or reduced grip on asphalt (the
     // environment folds weather grip in: dry ~0.86-1.0, wet ~0.6-0.8).
@@ -305,18 +350,51 @@ export class Sfx {
     smooth(n.whistleGain.gain, 0.03 * whistleAmt * whistleAmt, ctx, 0.25);
     smooth(n.whistleFilter.frequency, 900 + speedNorm * 1700, ctx, 0.3);
     if (n.windLfoDepth) smooth(n.windLfoDepth.gain, windLevel * 0.42, ctx, 0.4);
+    // Aero rush: extra bandpass air noise that only appears above ~80 km/h
+    // and rises smoothly with speed (subtle, wind bus).
+    const aeroAmt = clamp01((kmh - 80) / 170);
+    smooth(n.aeroGain.gain, 0.07 * Math.pow(aeroAmt, 1.35), ctx, 0.25);
+    smooth(n.aeroFilter.frequency, 480 + aeroAmt * 1650 + speedNorm * 220, ctx, 0.3);
 
-    // --- kerb rumble: AM noise + harmonics, thump rate from speed -------
-    const onKerb = surfaceName === 'kerb' && kmh > 4;
-    const kerbAmt = onKerb ? clamp01(kmh / 90) * (0.45 + 0.55 * rolling) : 0;
+    // --- straight-cut gearbox whine (gt3/formula only, whisper quiet) ---
+    const rpmRaw = Number.isFinite(s.rpm) ? Math.max(0, s.rpm) : 0;
+    const gearRaw = Number.isFinite(s.gear) ? Math.max(0, s.gear) : 0;
+    const whineDrive = straightCut
+      ? clamp01((rpmRaw - 900) / 8500) * clamp01((kmh - 25) / 130)
+        * (0.55 + 0.45 * rolling)
+      : 0;
+    const whineFreq = clamp(
+      rpmRaw * 0.5 * (1 + 0.025 * Math.min(gearRaw, 7)),
+      420,
+      5600,
+    );
+    smooth(n.gearboxOsc.frequency, whineFreq, ctx, 0.045);
+    smooth(n.gearboxHarm.frequency, whineFreq * 2.015, ctx, 0.045);
+    smooth(n.gearboxFilter.frequency, clamp(whineFreq * 0.6, 380, 3200), ctx, 0.12);
+    smooth(n.gearboxGain.gain, straightCut ? 0.022 * whineDrive : 0, ctx, straightCut ? 0.09 : 0.16);
+
+    // --- kerb rumble: AM noise + harmonics + low FIA thump pulses -------
+    const kerbVib = Number.isFinite(s.kerbVib) && s.kerbVib > 0 ? clamp01(s.kerbVib) : 0;
+    const onKerbSurface = surfaceName === 'kerb';
+    const onKerb = (onKerbSurface || kerbVib > 0) && kmh > 4;
+    const kerbMix = onKerbSurface ? 1 : kerbVib;
+    const kerbAmt = onKerb ? kerbMix * clamp01(kmh / 90) * (0.45 + 0.55 * rolling) : 0;
     smooth(n.kerbGain.gain, 0.19 * kerbAmt, ctx, onKerb ? 0.03 : 0.07);
     smooth(n.kerbHarmGain.gain, 0.085 * kerbAmt * (0.55 + 0.45 * speedNorm), ctx, onKerb ? 0.035 : 0.07);
     smooth(n.kerbHighGain.gain, 0.04 * kerbAmt * speedNorm, ctx, onKerb ? 0.035 : 0.07);
-    // ~1 m kerb blocks: thumps at speed(m/s), capped to a rumble.
+    // ~1 m FIA kerb blocks: thumps at speed(m/s), capped to a fast buzz.
     const kerbRate = clamp(kmh / 3.2, 5, 34);
+    const kerbThumpAmt = onKerb
+      ? kerbMix * Math.pow(clamp01(kmh / 180), 0.7) * (0.5 + 0.5 * rolling)
+      : 0;
     smooth(n.kerbLfo.frequency, kerbRate, ctx, 0.08);
     smooth(n.kerbHarmLfo.frequency, kerbRate * 1.01, ctx, 0.08);
     smooth(n.kerbHighLfo.frequency, kerbRate * 0.995, ctx, 0.08);
+    smooth(n.kerbThumpLfo.frequency, kerbRate, ctx, 0.06);
+    smooth(n.kerbThumpGain.gain, 0.26 * kerbThumpAmt, ctx, onKerb ? 0.025 : 0.08);
+    smooth(n.kerbSubLfo.frequency, kerbRate, ctx, 0.06);
+    smooth(n.kerbSubOsc.frequency, clamp(70 + kerbRate * 0.75, 70, 118), ctx, 0.12);
+    smooth(n.kerbSubGain.gain, 0.12 * kerbThumpAmt, ctx, onKerb ? 0.03 : 0.08);
 
     // --- off-track rumble: grass is soft/low, gravel is louder/crunchier
     const boost = this._offTrackBoost > 0 ? 0.6 : 0;
@@ -346,6 +424,25 @@ export class Sfx {
     const rumbleRate = clamp(7 + kmh / 8, 7, 24);
     smooth(n.rumbleLfo.frequency, rumbleRate, ctx, 0.1);
     smooth(n.crunchLfo.frequency, rumbleRate * 1.35 + 2, ctx, 0.1);
+
+    // --- gravel: crisp speed-scaled pebble rattle bed + discrete bursts --
+    const onGravel = surfaceName === 'gravel' && kmh > 6;
+    const gravelSpeed = clamp01(kmh / 140);
+    const gravelRattleAmt = onGravel
+      ? Math.pow(gravelSpeed, 0.85) * (0.45 + 0.55 * rolling)
+      : 0;
+    smooth(n.gravelRattleGain.gain, 0.085 * gravelRattleAmt, ctx, onGravel ? 0.035 : 0.08);
+    smooth(n.gravelRattleLfo.frequency, clamp(16 + kmh / 5.5, 16, 46), ctx, 0.1);
+    if (onGravel && kmh > 12) {
+      this._gravelTimer -= step;
+      if (this._gravelTimer <= 0) {
+        this._pebbleRattle(clamp01(kmh / 170));
+        this._gravelTimer = clamp(0.3 / Math.sqrt(Math.max(kmh, 25) / 20), 0.035, 0.2)
+          * (0.7 + Math.random() * 0.6);
+      }
+    } else {
+      this._gravelTimer = 0;
+    }
   }
 
   // -------------------------------------------------------------- one-shots
@@ -456,6 +553,32 @@ export class Sfx {
       dur: 0.12, type: 'bandpass', freq: 560, freqEnd: 380, q: 1.4,
       gain: 0.1 * (0.35 + 0.65 * i),
     });
+  }
+
+  /**
+   * Short crisp gravel pebble bursts (2-5 kHz bandpassed noise ticks).
+   * update() gates the cadence by speed; each burst scales with intensity.
+   */
+  _pebbleRattle(intensity = 0.5) {
+    if (!this.ctx || !this.out) return;
+    const i = clamp01(intensity);
+    if (i <= 0.02) return;
+    const bursts = 1 + Math.floor(Math.random() * (i > 0.55 ? 3 : 2));
+    let delay = 0;
+    for (let k = 0; k < bursts; k++) {
+      const f0 = 2100 + Math.random() * 2600;
+      this._noiseBurst({
+        dur: 0.016 + Math.random() * 0.026,
+        type: 'bandpass',
+        freq: f0,
+        freqEnd: f0 * (0.55 + Math.random() * 0.4),
+        q: 2.4 + Math.random() * 2.6,
+        gain: (0.022 + 0.052 * i) * (0.65 + Math.random() * 0.55) * Math.pow(0.7, k),
+        delay,
+        attack: 0.0015,
+      });
+      delay += 0.011 + Math.random() * 0.026;
+    }
   }
 
   /**
@@ -715,6 +838,9 @@ export class Sfx {
     // --- wind layers (wind bus): rush + aero whistle + slow buffeting ---
     const wind = this._loop(ctx, { type: 'lowpass', freq: 320, q: 0.5, playbackRate: 0.83 }, this.windOut);
     const whistle = this._loop(ctx, { type: 'bandpass', freq: 1300, q: 9, playbackRate: 1.43 }, this.windOut);
+    const aeroRush = this._loop(
+      ctx, { type: 'bandpass', freq: 650, q: 0.6, playbackRate: 0.92 }, this.windOut,
+    );
     const windLfo = ctx.createOscillator();
     windLfo.type = 'sine'; windLfo.frequency.value = 0.37;
     const windLfoDepth = ctx.createGain(); windLfoDepth.gain.value = 0.04;
@@ -736,13 +862,63 @@ export class Sfx {
     const kerbHigh = this._amLoop(
       ctx, { type: 'bandpass', freq: 880, q: 1.4, playbackRate: 0.91 }, 11.94, 'triangle',
     );
+    // FIA kerb-block thump: lowpassed noise pulse + sub sine knock, both
+    // chopped at the speed-proportional kerb block rate in update().
+    const kerbThump = this._amLoop(
+      ctx, { type: 'lowpass', freq: 150, q: 1.6, playbackRate: 0.46 }, 16, 'square',
+    );
+    const kerbSubOsc = ctx.createOscillator();
+    kerbSubOsc.type = 'sine';
+    kerbSubOsc.frequency.value = 82;
+    const kerbSubPulse = ctx.createGain();
+    kerbSubPulse.gain.value = 0.55;
+    const kerbSubLfo = ctx.createOscillator();
+    kerbSubLfo.type = 'square';
+    kerbSubLfo.frequency.value = 16;
+    const kerbSubLfoDepth = ctx.createGain();
+    kerbSubLfoDepth.gain.value = 0.45;
+    const kerbSubGain = ctx.createGain();
+    kerbSubGain.gain.value = 0;
+    kerbSubLfo.connect(kerbSubLfoDepth).connect(kerbSubPulse.gain);
+    kerbSubOsc.connect(kerbSubPulse).connect(kerbSubGain).connect(this.out);
+    kerbSubOsc.start();
+    kerbSubLfo.start();
+    this._loops.push(kerbSubOsc, kerbSubLfo, kerbSubPulse, kerbSubLfoDepth, kerbSubGain);
 
-    // Off-track: low rumble + brighter gravel crunch layer.
+    // Off-track: low rumble + brighter gravel crunch layer + crisp pebble bed.
     const rumble = this._amLoop(
       ctx, { type: 'lowpass', freq: 340, playbackRate: 0.53 }, 11, 'triangle',
     );
     const crunch = this._amLoop(
       ctx, { type: 'bandpass', freq: 1500, q: 0.8, playbackRate: 1.27 }, 15, 'triangle',
+    );
+    const gravelRattle = this._amLoop(
+      ctx, { type: 'bandpass', freq: 3400, q: 1.6, playbackRate: 1.37 }, 24, 'triangle',
+    );
+
+    // Straight-cut gearbox whine (gt3/formula only): triangle fundamental
+    // plus a quiet sine overtone, faded in/out by update().
+    const gearboxOsc = ctx.createOscillator();
+    gearboxOsc.type = 'triangle';
+    gearboxOsc.frequency.value = 1400;
+    const gearboxHarm = ctx.createOscillator();
+    gearboxHarm.type = 'sine';
+    gearboxHarm.frequency.value = 2800;
+    const gearboxHarmGain = ctx.createGain();
+    gearboxHarmGain.gain.value = 0.28;
+    const gearboxFilter = ctx.createBiquadFilter();
+    gearboxFilter.type = 'highpass';
+    gearboxFilter.frequency.value = 700;
+    gearboxFilter.Q.value = 0.5;
+    const gearboxGain = ctx.createGain();
+    gearboxGain.gain.value = 0;
+    gearboxOsc.connect(gearboxFilter);
+    gearboxHarm.connect(gearboxHarmGain).connect(gearboxFilter);
+    gearboxFilter.connect(gearboxGain).connect(this.out);
+    gearboxOsc.start();
+    gearboxHarm.start();
+    this._loops.push(
+      gearboxOsc, gearboxHarm, gearboxHarmGain, gearboxFilter, gearboxGain,
     );
 
     this._nodes = {
@@ -761,17 +937,30 @@ export class Sfx {
       windLfoDepth,
       whistleFilter: whistle.filter,
       whistleGain: whistle.gain,
+      aeroFilter: aeroRush.filter,
+      aeroGain: aeroRush.gain,
+      gearboxOsc,
+      gearboxHarm,
+      gearboxFilter,
+      gearboxGain,
       kerbGain: kerb.gain,
       kerbHarmGain: kerbHarm.gain,
       kerbHighGain: kerbHigh.gain,
       kerbLfo: kerb.lfo,
       kerbHarmLfo: kerbHarm.lfo,
       kerbHighLfo: kerbHigh.lfo,
+      kerbThumpGain: kerbThump.gain,
+      kerbThumpLfo: kerbThump.lfo,
+      kerbSubOsc,
+      kerbSubLfo,
+      kerbSubGain,
       rumbleFilter: rumble.filter,
       rumbleGain: rumble.gain,
       rumbleLfo: rumble.lfo,
       crunchGain: crunch.gain,
       crunchLfo: crunch.lfo,
+      gravelRattleGain: gravelRattle.gain,
+      gravelRattleLfo: gravelRattle.lfo,
     };
   }
 

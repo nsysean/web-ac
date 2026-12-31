@@ -285,8 +285,12 @@ const CSS = `
 .wa-gears-rpm{color:${COL.label};font-size:11px;font-weight:700}
 .wa-gears-bar{height:9px;margin-top:6px;border-radius:3px;position:relative;overflow:hidden;
   background:rgba(255,255,255,.12)}
-.wa-gears-bar i{display:block;height:100%;width:0;background:#fff;border-radius:3px}
-.wa-gears-bar.wa-flashbar i{animation:wa-blink .18s steps(2,start) infinite}
+.wa-gears-bar i{display:block;height:100%;width:0;background:#fff;border-radius:3px;
+  transition:width .09s linear,background-color .09s linear,box-shadow .09s linear}
+.wa-gears-bar.wa-flashbar i{animation:wa-shift-flash .12s steps(1,end) infinite}
+@keyframes wa-shift-flash{
+  0%,49%{background:#ff3b30;box-shadow:0 0 9px rgba(255,59,48,.95)}
+  50%,100%{background:#7e1111;box-shadow:none}}
 .wa-subbar{display:flex;align-items:center;gap:6px;margin-top:5px;
   font-variant-numeric:tabular-nums}
 .wa-subbar label{width:34px;flex:0 0 auto;font-size:9px;font-weight:800;
@@ -2104,10 +2108,15 @@ export function createApps(opts = {}) {
     const rpm = num(pick(state, ['rpm', 'engineRpm', 'revs']));
     const rpmFrac = Number.isFinite(rpm) && shiftRpm > 0
       ? clamp(rpm / shiftRpm, 0, 1) : 0;
+    const redlineFrac = Number.isFinite(rpm) && redline > 0
+      ? clamp(rpm / redline, 0, 1.1) : 0;
     setText(gearsRpm, Number.isFinite(rpm) ? `${Math.round(rpm)} RPM` : '-- RPM');
-    setStyle(gearsBarFill, 'width', `${Math.round(rpmFrac * 100)}%`);
+    // 0.1% width steps keep the bar sweep smooth at HUD update rates.
+    const wPct = Math.round(rpmFrac * 1000) / 10;
+    setStyle(gearsBarFill, 'width', `${wPct}%`);
     setStyle(gearsBarFill, 'background', ramp(RPM_STOPS, rpmFrac));
-    const atShift = Number.isFinite(rpm) && rpmFrac >= 0.99
+    // Crisp redline flash above ~96% redline (matches HUD shift-light bar).
+    const atShift = Number.isFinite(rpm) && redlineFrac >= 0.96
       && Number.isFinite(gear) && gear > 0;
     setClass(gearsBar, 'wa-flashbar', atShift);
     setClass(gearsDigit, 'wa-shift', atShift);

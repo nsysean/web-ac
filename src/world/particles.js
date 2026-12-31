@@ -1,19 +1,24 @@
 // particles.js — pooled particle effects for WEB-AC (World team, B4-5, W2-5e).
 //
-// Five preallocated THREE.Points pools (one draw call each, hidden while
+// Six preallocated THREE.Points pools (one draw call each, hidden while
 // empty), tuned towards Assetto Corsa's look:
 //   smoke    dense white tyre smoke, emitted per axle from slip angle,
 //            drift angle, wheelspin AND lockup (|tyre surface speed - road
 //            speed|); a small opaque core + a large faint billow per puff,
 //            low velocity inheritance so the cloud is left behind, dark at
 //            birth lightening as it expands, suppressed in rain.
-//   dust     tan/olive dust from all four wheels on grass, paler on gravel,
-//            speed-scaled, suppressed when wet, settles back to the ground.
-//   spray    rain rooster tail: hanging mist plume + ballistic droplets
-//            from the rear contact patches, height/density scale with speed
-//            and rain intensity (lightRain < rain < heavyRain < storm).
-//   sparks   additive sparks that cool white -> orange -> deep red, bounce
-//            off the ground, spawned via burst(x, y, z, 'sparks').
+//   dust     tan/olive dust on grass and warm amber rooster tails with
+//            loose pebble kick-up on gravel, speed-scaled, suppressed when
+//            wet, settles back to the ground.
+//   spray    fuller rain rooster tail: speed-scaled trailing mist wake,
+//            rising plumes + ballistic droplets from the rear contact
+//            patches, height/density scale with speed and rain intensity
+//            (lightRain < rain < heavyRain < storm).
+//   sparks   additive sparks that stay white-hot -> bright orange -> deep
+//            red, bounce off the ground, spawned via burst(..., 'sparks').
+//   flames   additive exhaust backfire: blue-white core flash + fiery
+//            orange-amber flame, short-lived, via burst(..., 'backfire')
+//            or automatically on a rising edge of state.exhaustPop.
 //   confetti tumbling (size-oscillating) fluttering confetti via
 //            burst(..., 'confetti').
 //
@@ -774,10 +779,12 @@ export class Particles {
 
     // Pool split of the total cap; remainder goes to smoke (the hero pool).
     const dustCap = Math.max(4, Math.floor(cap * 0.20));
-    const sprayCap = Math.max(4, Math.floor(cap * 0.28));
+    const sprayCap = Math.max(4, Math.floor(cap * 0.30));
     const sparksCap = Math.max(4, Math.floor(cap * 0.04));
+    const flameCap = Math.max(8, Math.floor(cap * 0.05));
     const confettiCap = Math.max(4, Math.floor(cap * 0.08));
-    const smokeCap = Math.max(8, cap - dustCap - sprayCap - sparksCap - confettiCap);
+    const smokeCap = Math.max(8,
+      cap - dustCap - sprayCap - sparksCap - flameCap - confettiCap);
 
     this.smoke = new Pool(scene, this.smokeTexture, smokeCap, {
       gravity: 0.38, drag: 0.80, turbulence: 0.5, spin: 0.55,
@@ -799,11 +806,16 @@ export class Particles {
       fadeIn: 0.02, fadeOut: 0.55, colSqrt: true, nearFade: 0.35,
       renderOrder: 12,
     });
+    this.flames = new Pool(scene, this.softTexture, flameCap, {
+      gravity: 1.0, drag: 3.0, additive: true, fog: false,
+      fadeIn: 0.05, fadeOut: 0.18, colSqrt: true, nearFade: 0.35,
+      renderOrder: 14,
+    });
     this.confetti = new Pool(scene, this.hardTexture, confettiCap, {
       gravity: -3.2, drag: 1.7, flutter: 2.4, maxFall: 1.9, tumble: true,
       fadeIn: 0.03, fadeOut: 0.82, nearFade: 0.6, renderOrder: 13,
     });
-    this.pools = [this.smoke, this.dust, this.spray, this.sparks, this.confetti];
+    this.pools = [this.smoke, this.dust, this.spray, this.sparks, this.flames, this.confetti];
     this.capacity = 0;
     for (let i = 0; i < this.pools.length; i++) {
       this.pools[i].sizeScale = sizeScale;
@@ -816,6 +828,7 @@ export class Particles {
     // Preallocated; cars beyond MAX_CARS share the last slot.
     this.acc = new Float32Array(MAX_CARS * ACC_STRIDE);
     this.toggle = new Uint8Array(MAX_CARS * ACC_STRIDE);
+    this._backfirePrev = new Uint8Array(MAX_CARS); // rising-edge latch per car
 
     if (Number.isFinite(o.pixelScale)) this.setPixelScale(o.pixelScale);
   }
@@ -1006,7 +1019,7 @@ export class Particles {
         let dustRate = 0;
         const dustSpeed = Math.max(speed, Math.min(diffMax, 18));
         if (offRoad && dustSpeed > 4) {
-          const base = gravel ? 100 : 75;
+          const base = gravel ? 128 : 75;
           const curve = clamp((dustSpeed - 4) / 20, 0.12, 1);
           const slipBoost = 1 + 0.5 * Math.max(frontI, rearI);
           dustRate = base * curve * slipBoost * rateMul * dustOcc *
@@ -1018,9 +1031,23 @@ export class Particles {
         let sprayRate = 0;
         if (rain > 0 && speed > 7) {
           const curve = clamp((speed - 7) / 30, 0, 1);
-          sprayRate = 165 * rain * (0.15 + 0.85 * curve) * rateMul * sprayOcc;
+          sprayRate = 185 * rain * (0.15 + 0.85 * curve) * rateMul * sprayOcc;
         }
-        this.emitSpray(slot + 3, dt, sprayRate, x, z, fx, fz, rx, rz, vx, vz, speed, groundY);
+        this.emitSpray(slot + 3, dt, sprayRate, x, z, fx, fz, rx, rz,
+          vx, vz, speed, groundY, rain);
+
+        // --- Exhaust backfire on a rising edge of state.exhaustPop ---
+        const bSlot = ci < MAX_CARS ? ci : MAX_CARS - 1;
+        const pop = st.exhaustPop === true ? 1 : 0;
+        if (pop && this._backfirePrev[bSlot] === 0) {
+          // Rear tailpipe offset for heading 0 facing -Z:
+          // (-sin h * 2.15, y + 0.34, +cos h * 2.15); rear dir = (-fx, -fz).
+          this._emitBackfire(
+            x - fx * 2.15, groundElev + 0.34, z - fz * 2.15,
+            -fx, -fz, 9, groundY,
+          );
+        }
+        this._backfirePrev[bSlot] = pop;
       }
     }
 
@@ -1098,91 +1125,225 @@ export class Particles {
   emitDust(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, speed, gravel, groundY) {
     const n = this.take(idx, dt, rate);
     const gy = Number.isFinite(groundY) ? groundY : 0.05;
+    const speedK = clamp(speed / 45, 0, 1);
     for (let k = 0; k < n; k++) {
-      const c = this._next(idx) % 6;
-      // All four wheels, rear-biased: RL RR RL FL RR FR.
-      const axle = (c === 3 || c === 5) ? 1.35 : -1.35;
-      const side = (c === 0 || c === 2 || c === 3) ? -0.82 : 0.82;
-      const along = axle - 0.25;
-      const px = x + fx * along + rx * side + rand(-0.2, 0.2);
-      const pz = z + fz * along + rz * side + rand(-0.2, 0.2);
-      const shade = rand(0.85, 1.12);
-      // Olive-brown for grass, paler grey-tan for gravel/sand; both pale
-      // towards a dusty haze colour as they expand.
-      const r0 = (gravel ? 0.70 : 0.55) * shade;
-      const g0 = (gravel ? 0.63 : 0.48) * shade;
-      const b0 = (gravel ? 0.50 : 0.30) * shade;
-      const back = rand(0.5, 2.2) + speed * 0.03;
-      const lat = rand(-0.9, 0.9);
-      this.dust.spawn(
-        px, gy + rand(0.0, 0.25), pz,
-        vx * 0.22 - fx * back + rx * lat,
-        rand(0.7, 2.2) + speed * 0.02,
-        vz * 0.22 - fz * back + rz * lat,
-        rand(1.1, 2.6),
-        rand(0.50, 0.90), rand(2.4, 4.2),
-        r0, g0, b0,
-        gravel ? rand(0.18, 0.30) : rand(0.14, 0.26),
-        rand(0.4, 1.0),
-        r0 + (0.82 - r0) * 0.55, g0 + (0.78 - g0) * 0.55, b0 + (0.68 - b0) * 0.55,
-        gy,
-      );
-    }
-  }
-
-  emitSpray(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, speed, groundY) {
-    const n = this.take(idx, dt, rate);
-    const gy = Number.isFinite(groundY) ? groundY : 0.05;
-    for (let k = 0; k < n; k++) {
-      const c = this._next(idx) % 5;
-      // Rear contact patches + centre diffuser; 3 mist : 2 droplets.
-      const mist = c >= 2;
-      const side = c === 0 || c === 3 ? -0.82 : c === 1 || c === 4 ? 0.82 : rand(-0.35, 0.35);
-      const along = -1.60;
-      const px = x + fx * along + rx * side + rand(-0.15, 0.15);
-      const pz = z + fz * along + rz * side + rand(-0.15, 0.15);
-      const back = 1.5 + speed * rand(0.08, 0.18);
-      const lat = rand(-1.2, 1.2);
-      const pale = rand(0.85, 1.05);
-      if (mist) {
-        // Hanging plume: weak gravity, grows large, faint.
-        this.spray.spawn(
-          px, gy + rand(0.0, 0.30), pz,
-          vx * 0.32 - fx * back + rx * lat,
-          rand(1.0, 2.2) + speed * 0.075,
-          vz * 0.32 - fz * back + rz * lat,
-          rand(0.9, 1.6),
-          rand(0.60, 1.00), rand(2.4, 3.6),
-          0.74 * pale, 0.81 * pale, 0.90 * pale,
-          rand(0.10, 0.20),
-          0.22,
-          0.86 * pale, 0.90 * pale, 0.96 * pale,
-          gy,
-        );
+      const c = this._next(idx) % 9;
+      if (gravel) {
+        // Warm amber rooster tail from the rear wheels + loose pebble kick-up.
+        const pebble = c >= 6;
+        const wheel = pebble ? c - 6 : c;
+        // Rear-biased wheel order: RL RR RL RR FL FR; pebbles rear only.
+        const axle = (pebble || (wheel !== 4 && wheel !== 5)) ? -1.35 : 1.35;
+        const side = (wheel & 1) === 0 ? -0.82 : 0.82;
+        const along = axle - (pebble ? 0.38 : 0.25);
+        const px = x + fx * along + rx * side + rand(-0.22, 0.22);
+        const pz = z + fz * along + rz * side + rand(-0.22, 0.22);
+        const shade = rand(0.86, 1.14);
+        const back = rand(0.8, 2.8) + speed * (0.045 + 0.03 * speedK);
+        const lat = rand(-1.25, 1.25);
+        const carry = pebble ? 0.26 : 0.22;
+        const pvx = vx * carry - fx * back + rx * lat;
+        const pvz = vz * carry - fz * back + rz * lat;
+        if (pebble) {
+          // Coarse chips and grit flung up in the rooster tail.
+          const pr = rand(0.46, 0.62) * shade;
+          const pg = rand(0.35, 0.48) * shade;
+          const pb = rand(0.22, 0.32) * shade;
+          this.dust.spawn(
+            px, gy + rand(0.02, 0.20), pz,
+            pvx, rand(2.4, 4.6) + speed * 0.045, pvz,
+            rand(0.45, 0.95),
+            rand(0.12, 0.22), rand(0.30, 0.52),
+            pr, pg, pb,
+            rand(0.38, 0.58),
+            rand(1.15, 1.75),
+            pr + (0.72 - pr) * 0.35, pg + (0.58 - pg) * 0.35, pb + (0.38 - pb) * 0.35,
+            gy,
+          );
+        } else {
+          const r0 = rand(0.78, 0.92) * shade;
+          const g0 = rand(0.62, 0.74) * shade;
+          const b0 = rand(0.40, 0.50) * shade;
+          this.dust.spawn(
+            px, gy + rand(0.0, 0.30), pz,
+            pvx, rand(1.0, 2.6) + speed * (0.025 + 0.045 * speedK), pvz,
+            rand(1.2, 2.8),
+            rand(0.55, 0.98), rand(2.6, 4.8),
+            r0, g0, b0,
+            rand(0.20, 0.33),
+            rand(0.35, 0.9),
+            r0 + (0.88 - r0) * 0.55, g0 + (0.78 - g0) * 0.55, b0 + (0.60 - b0) * 0.55,
+            gy,
+          );
+        }
       } else {
-        // Ballistic droplets thrown up by the tread.
-        this.spray.spawn(
-          px, gy + rand(0.0, 0.22), pz,
-          vx * 0.32 - fx * back + rx * lat,
-          rand(1.8, 4.2) + speed * 0.05,
-          vz * 0.32 - fz * back + rz * lat,
-          rand(0.5, 0.9),
-          rand(0.18, 0.35), rand(0.5, 0.9),
-          0.80 * pale, 0.87 * pale, 0.95 * pale,
-          rand(0.28, 0.45),
-          2.2,
-          0.88 * pale, 0.92 * pale, 0.97 * pale,
+        // Grass / dirt: olive-brown dust from all four wheels, rear-biased.
+        const wheel = c % 6;
+        const axle = (wheel === 3 || wheel === 5) ? 1.35 : -1.35;
+        const side = (wheel & 1) === 0 ? -0.82 : 0.82;
+        const along = axle - 0.25;
+        const px = x + fx * along + rx * side + rand(-0.2, 0.2);
+        const pz = z + fz * along + rz * side + rand(-0.2, 0.2);
+        const shade = rand(0.85, 1.12);
+        const r0 = 0.55 * shade;
+        const g0 = 0.48 * shade;
+        const b0 = 0.30 * shade;
+        const back = rand(0.5, 2.2) + speed * 0.03;
+        const lat = rand(-0.9, 0.9);
+        this.dust.spawn(
+          px, gy + rand(0.0, 0.25), pz,
+          vx * 0.22 - fx * back + rx * lat,
+          rand(0.7, 2.2) + speed * 0.02,
+          vz * 0.22 - fz * back + rz * lat,
+          rand(1.1, 2.6),
+          rand(0.50, 0.90), rand(2.4, 4.2),
+          r0, g0, b0,
+          rand(0.14, 0.26),
+          rand(0.4, 1.0),
+          r0 + (0.82 - r0) * 0.55, g0 + (0.78 - g0) * 0.55, b0 + (0.68 - b0) * 0.55,
           gy,
         );
       }
     }
   }
 
+  emitSpray(idx, dt, rate, x, z, fx, fz, rx, rz, vx, vz, speed, groundY, rain) {
+    const n = this.take(idx, dt, rate);
+    const gy = Number.isFinite(groundY) ? groundY : 0.05;
+    const wet = clamp(fin(rain, 0.7), 0.35, 1);
+    const speedK = clamp(speed / 55, 0, 1);
+    for (let k = 0; k < n; k++) {
+      const c = this._next(idx) % 7;
+      const pale = rand(0.86, 1.06);
+      if (c === 0 || c === 1 || c === 6) {
+        // Rooster-tail plume off each rear tyre (plus centre diffuser mist):
+        // weak gravity, grows large, rises higher with speed and rain.
+        const side = c === 0 ? -0.82 : c === 1 ? 0.82 : rand(-0.38, 0.38);
+        const along = (c === 6 ? -1.80 : -1.60) - rand(0, 0.22);
+        const px = x + fx * along + rx * side + rand(-0.16, 0.16);
+        const pz = z + fz * along + rz * side + rand(-0.16, 0.16);
+        const back = 1.4 + speed * rand(0.10, 0.22);
+        const lat = rand(-1.1, 1.1) + (c === 0 ? -0.35 : c === 1 ? 0.35 : 0);
+        this.spray.spawn(
+          px, gy + rand(0.0, 0.26), pz,
+          vx * 0.30 - fx * back + rx * lat,
+          (rand(1.3, 2.7) + speed * (0.075 + 0.04 * speedK)) * (0.78 + 0.22 * wet),
+          vz * 0.30 - fz * back + rz * lat,
+          rand(0.95, 1.65),
+          rand(0.62, 1.02), rand(2.6, 4.1),
+          0.74 * pale, 0.82 * pale, 0.92 * pale,
+          rand(0.11, 0.21) * (0.85 + 0.15 * wet),
+          0.22,
+          0.88 * pale, 0.92 * pale, 0.97 * pale,
+          gy,
+        );
+      } else if (c === 2 || c === 3) {
+        // Ballistic droplets thrown up and back by the tread.
+        const side = c === 2 ? -0.82 : 0.82;
+        const along = -1.62 - rand(0, 0.18);
+        const px = x + fx * along + rx * side + rand(-0.16, 0.16);
+        const pz = z + fz * along + rz * side + rand(-0.16, 0.16);
+        const back = 1.2 + speed * rand(0.11, 0.23);
+        const lat = rand(-1.6, 1.6);
+        this.spray.spawn(
+          px, gy + rand(0.0, 0.24), pz,
+          vx * 0.34 - fx * back + rx * lat,
+          rand(2.0, 4.6) + speed * (0.055 + 0.035 * speedK),
+          vz * 0.34 - fz * back + rz * lat,
+          rand(0.55, 1.0),
+          rand(0.16, 0.32), rand(0.46, 0.88),
+          0.80 * pale, 0.87 * pale, 0.96 * pale,
+          rand(0.28, 0.46) * (0.85 + 0.15 * wet),
+          2.25,
+          0.88 * pale, 0.92 * pale, 0.98 * pale,
+          gy,
+        );
+      } else {
+        // Trailing mist wake left hanging behind the car: a fuller, lower
+        // plume that stretches further back with speed.
+        const side = c === 4 ? rand(-0.76, -0.12) : rand(0.12, 0.76);
+        const along = -1.95 - rand(0, 0.65) - speedK * 0.35;
+        const px = x + fx * along + rx * side;
+        const pz = z + fz * along + rz * side;
+        const back = 0.6 + speed * rand(0.04, 0.10);
+        const lat = rand(-0.9, 0.9);
+        this.spray.spawn(
+          px, gy + rand(0.02, 0.34) + speedK * 0.10, pz,
+          vx * 0.24 - fx * back + rx * lat,
+          rand(0.55, 1.45) + speed * 0.028,
+          vz * 0.24 - fz * back + rz * lat,
+          rand(1.15, 2.05),
+          rand(0.76, 1.25), rand(3.0, 4.9),
+          0.76 * pale, 0.83 * pale, 0.92 * pale,
+          rand(0.09, 0.17) * (0.85 + 0.15 * wet),
+          0.16,
+          0.87 * pale, 0.91 * pale, 0.97 * pale,
+          gy,
+        );
+      }
+    }
+  }
+
+  // Additive exhaust backfire flash shared by burst('backfire') and the
+  // automatic state.exhaustPop path. dirX/dirZ = backward tailpipe axis when
+  // known; zero falls back to a radial fan. Scalar args: no allocation.
+  _emitBackfire(x, y, z, dirX, dirZ, count, gy) {
+    const pool = this.flames;
+    if (!pool) return 0;
+    const n = clamp(Math.round(fin(count, 8)), 0, pool.capacity);
+    const hasDir = dirX !== 0 || dirZ !== 0;
+    for (let i = 0; i < n; i++) {
+      // Alternate blue-white cores and fiery orange-amber flashes.
+      const core = (i & 1) === 0;
+      const spd = core ? rand(3.6, 7.8) : rand(2.8, 6.8);
+      let vx;
+      let vz;
+      if (hasDir) {
+        const lat = rand(-0.78, 0.78);
+        vx = (dirX - dirZ * lat) * spd;
+        vz = (dirZ + dirX * lat) * spd;
+      } else {
+        const theta = Math.random() * Math.PI * 2;
+        vx = Math.cos(theta) * spd;
+        vz = Math.sin(theta) * spd;
+      }
+      const vy = rand(-0.5, 1.5) + (core ? 0 : 0.35);
+      const px = x + rand(-0.08, 0.08);
+      const py = y + rand(-0.08, 0.10);
+      const pz = z + rand(-0.08, 0.08);
+      if (core) {
+        this.flames.spawn(
+          px, py, pz, vx, vy, vz,
+          rand(0.12, 0.15),
+          rand(0.14, 0.26), rand(0.30, 0.52),
+          0.72, 0.88, 1.25,
+          rand(0.85, 1.0),
+          rand(0.7, 1.1),
+          0.22, 0.42, 1.0,
+          gy,
+        );
+      } else {
+        this.flames.spawn(
+          px, py, pz, vx, vy, vz,
+          rand(0.13, 0.16),
+          rand(0.22, 0.40), rand(0.62, 1.05),
+          1.25, 0.82, 0.28,
+          rand(0.80, 1.0),
+          rand(0.7, 1.1),
+          0.85, 0.16, 0.02,
+          gy,
+        );
+      }
+    }
+    return n;
+  }
+
   // -------------------------------------------------------------------------
   // One-shot bursts. kind: 'sparks' (collision; aliases 'spark', 'impact',
-  // 'collision') or 'confetti' (finish). 'smoke' / 'dust' / 'spray' puffs
-  // are also accepted. count is optional; optional groundY sets the local
-  // road height particles settle/bounce on (default 0.03). Returns spawned.
+  // 'collision'), 'backfire' (exhaust flame flash) or 'confetti' (finish).
+  // 'smoke' / 'dust' / 'spray' puffs are also accepted. count is optional;
+  // optional groundY sets the local road height particles settle/bounce on
+  // (default 0.03). Returns spawned.
   // -------------------------------------------------------------------------
   burst(x, y, z, kind, count, groundY) {
     if (this.disposed) return 0;
@@ -1195,28 +1356,34 @@ export class Particles {
     if (k === 'sparks' || k === 'spark' || k === 'impact' || k === 'collision') {
       const n = clamp(Math.round(fin(count, 36)), 0, this.sparks.capacity);
       for (let i = 0; i < n; i++) {
-        // Fast, mostly horizontal fan; cools white -> orange -> deep red.
+        // Fast, mostly horizontal fan; brighter cooling curve:
+        // white-hot -> bright orange -> deep red.
         const theta = Math.random() * Math.PI * 2;
         const up = rand(-0.10, 0.85);
         const horiz = Math.sqrt(Math.max(0, 1 - up * up * 0.6));
         const spd = rand(2.5, 11);
-        const heat = Math.random(); // 0 = orange, 1 = near-white
+        const heat = Math.random(); // 0 = bright orange, 1 = white-hot
         const glow = i % 5 === 4;   // every fifth is a larger soft glow
         this.sparks.spawn(
           x + rand(-0.1, 0.1), Math.max(gy + 0.02, y + rand(-0.1, 0.1)), z + rand(-0.1, 0.1),
           Math.cos(theta) * horiz * spd,
           up * spd * 0.8 + rand(0.5, 2.0),
           Math.sin(theta) * horiz * spd,
-          rand(0.3, 1.0),
-          glow ? rand(0.10, 0.16) : rand(0.035, 0.07), 0.012,
-          1.0, 0.50 + 0.48 * heat, 0.16 + 0.72 * heat * heat,
-          glow ? rand(0.30, 0.45) : rand(0.80, 1.0),
+          rand(0.32, 1.05),
+          glow ? rand(0.10, 0.17) : rand(0.035, 0.075), 0.012,
+          1.0, 0.62 + 0.38 * heat, 0.20 + 0.74 * heat * heat,
+          glow ? rand(0.34, 0.50) : rand(0.84, 1.0),
           rand(0.85, 1.15),
-          0.45, 0.06, 0.01,
+          0.62, 0.10, 0.015,
           gy,
         );
       }
       return n;
+    }
+
+    if (k === 'backfire') {
+      const n = clamp(Math.round(fin(count, 8)), 0, this.flames.capacity);
+      return this._emitBackfire(x, y, z, 0, 0, n, gy);
     }
 
     if (k === 'confetti') {
@@ -1275,6 +1442,7 @@ export class Particles {
   clear() {
     for (let i = 0; i < this.pools.length; i++) this.pools[i].clear();
     this.acc.fill(0);
+    this._backfirePrev.fill(0);
   }
 
   dispose() {

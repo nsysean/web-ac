@@ -42,6 +42,9 @@
  * entries) and disabled with an honest note when unplayable from the menu.
  */
 
+import { CARS } from '../data/cars.js';
+import { TRACKS } from '../data/tracks.js';
+
 const STYLE_ID = 'acm-menu-style';
 
 /* Thin white line icons (original paths, 24x24, stroke only). */
@@ -188,9 +191,9 @@ const CSS = `
   animation:acm-fade .18s ease-out both}
 .acm-rail-btn{position:relative;width:74px;height:75px;border:0;padding:0;cursor:pointer;
   background:var(--acm-red);color:#fff;display:grid;place-items:center;
-  transition:background .12s ease-out,transform .12s ease-out}
+  transition:background .14s cubic-bezier(.22,.9,.28,1),transform .14s cubic-bezier(.22,.9,.28,1),box-shadow .14s ease}
 .acm-rail-btn:hover{background:var(--acm-red-bright)}
-.acm-rail-btn:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.acm-rail-btn:focus-visible{outline:2px solid #fff;outline-offset:-2px;box-shadow:inset 0 0 0 4px rgba(0,0,0,.35)}
 .acm-rail-btn.is-selected{background:var(--acm-red);transform:translateX(74px)}
 
 /* ---- centre column: driver card + mode rows ---- */
@@ -220,9 +223,10 @@ const CSS = `
 .acm-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;
   min-height:44px;padding:6px 12px;background:var(--acm-panel);border:0;
   border-top:1px solid var(--acm-line);border-left:4px solid transparent;
-  color:var(--acm-text);font:inherit;transition:background .15s ease,border-color .15s ease}
-.acm-item:hover{background:var(--acm-row);filter:brightness(1.15)}
-.acm-item:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+  color:var(--acm-text);font:inherit;
+  transition:background .15s cubic-bezier(.22,.9,.28,1),border-color .15s ease,transform .12s cubic-bezier(.22,.9,.28,1),filter .15s ease}
+.acm-item:hover{background:var(--acm-row);filter:brightness(1.12);transform:translateX(2px)}
+.acm-item:focus-visible{outline:2px solid #fff;outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--acm-red)}
 .acm-item .acm-icon{color:var(--acm-muted);transition:color .15s ease}
 .acm-item-main{flex:1;min-width:0}
 .acm-item-label{display:block;font-size:14px;font-weight:400;line-height:1.2;color:#fff;
@@ -275,8 +279,9 @@ const CSS = `
 .acm-profile-chip:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .acm-profile-chip .acm-icon{color:var(--acm-muted)}
 .acm-chip-name{font-size:12.5px;font-weight:400;white-space:nowrap}
-.acm-chip-version{color:var(--acm-muted);white-space:nowrap}
-.acm-chip-version::before{content:"·";margin-right:8px;color:var(--acm-red-bright)}
+.acm-chip-version,.acm-chip-roster{color:var(--acm-muted);white-space:nowrap}
+.acm-chip-version::before,.acm-chip-roster::before{content:"·";margin-right:8px;color:var(--acm-red-bright)}
+.acm-chip-roster{color:#C8CED1;font-variant-numeric:tabular-nums}
 .acm-tip{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
 .acm-tip-label{flex:none;font-size:10px;letter-spacing:.22em;text-transform:uppercase;
   color:var(--acm-red-bright)}
@@ -294,6 +299,7 @@ const CSS = `
   cursor:pointer;text-decoration:underline;text-underline-offset:3px;
   text-decoration-color:var(--acm-red)}
 .acm-footer-link:hover,.acm-footer-link:focus-visible{color:#fff;outline:none}
+@media (max-width:960px){.acm-chip-roster{display:none}}
 @media (max-width:860px){.acm-footer-prompts{display:none}}
 @media (max-width:620px){.acm-tip-label,.acm-chip-version{display:none}}
 
@@ -448,8 +454,9 @@ const CSS = `
   display:grid;grid-template-columns:316px 316px;gap:6px;animation:acm-fade .18s ease-out both}
 .acm-start[hidden]{display:none}
 .acm-tile{position:relative;width:316px;height:164px;border:0;padding:0;cursor:pointer;
-  overflow:hidden;color:#fff;font:inherit;text-align:left;transition:filter .15s ease}
-.acm-tile:hover,.acm-tile:focus-visible{filter:brightness(1.15);outline:2px solid #fff;outline-offset:-2px}
+  overflow:hidden;color:#fff;font:inherit;text-align:left;
+  transition:filter .16s ease,transform .16s cubic-bezier(.22,.9,.28,1)}
+.acm-tile:hover,.acm-tile:focus-visible{filter:brightness(1.16);transform:translateY(-1px);outline:2px solid #fff;outline-offset:-2px}
 .acm-tile .acm-icon{position:absolute;right:14px;bottom:10px;opacity:.28}
 .acm-tile-label{position:absolute;z-index:1;font-size:13px;font-weight:400;color:#fff;
   text-shadow:0 1px 6px rgba(0,0,0,.8);padding:12px 14px}
@@ -470,6 +477,8 @@ const CSS = `
 .acm-start-badge b i{font-style:normal;color:var(--acm-red-bright);font-weight:600}
 .acm-start-badge span{display:block;margin-top:3px;font-size:8px;letter-spacing:.3em;
   text-transform:uppercase;color:var(--acm-muted)}
+.acm-start-badge .acm-start-stats{margin-top:6px;font-size:9px;letter-spacing:.18em;
+  color:#d2d7da;font-variant-numeric:tabular-nums}
 
 /* ---- Drive section: mode strip + band + GO (deep 3.4) ---- */
 .acm-drive{position:absolute;left:90px;top:94px;width:726px;height:560px;z-index:2;
@@ -735,6 +744,7 @@ export function mount(rootEl, game = {}) {
     btn.tabIndex = -1;
     btn.title = cell.label;
     btn.setAttribute('aria-label', cell.label);
+    if (cell.item === -1) btn.setAttribute('aria-haspopup', 'dialog');
     btn.appendChild(icon(cell.icon, 34));
     rail.appendChild(btn);
     return btn;
@@ -803,7 +813,9 @@ export function mount(rootEl, game = {}) {
   /* Start screen (AC 2x2): Main Menu -> home; others open Drive strip
      preselected (their dedicated sections do not exist yet). */
   const start = el('div', 'acm-start');
+  start.setAttribute('role', 'region');
   start.setAttribute('aria-label', 'Start');
+  const rosterStats = `${CARS.length} cars \u00b7 ${TRACKS.length} circuits`;
   const TILES = [
     { id: 'main', pos: 'tl', label: 'Main Menu', icon: 'home' },
     { id: 'career', pos: 'tr', label: 'Career', icon: 'trophy', career: true },
@@ -822,7 +834,8 @@ export function mount(rootEl, game = {}) {
   const badgeName = el('b'); badgeName.append(document.createTextNode('WEB'),
     el('i', null, '-'), document.createTextNode('AC'));
   const badgeInner = el('div');
-  badgeInner.append(badgeName, el('span', null, 'Racing Simulator'));
+  badgeInner.append(badgeName, el('span', null, 'Racing Simulator'),
+    el('span', 'acm-start-stats', rosterStats));
   badge.appendChild(badgeInner); start.appendChild(badge);
   root.appendChild(start);
 
@@ -860,7 +873,7 @@ export function mount(rootEl, game = {}) {
       d.append(document.createTextNode(`${k} `), el('b', null, v));
       return d;
     };
-    driverRows.append(line('Assists', sum.assists), line('Camera', sum.camera));
+    driverRows.append(line('Garage', rosterStats), line('Assists', sum.assists), line('Camera', sum.camera));
     favBody.replaceChildren();
     if (sum.last) {
       favBody.append(document.createTextNode('Last session  '), el('b', null, sum.last));
@@ -871,7 +884,7 @@ export function mount(rootEl, game = {}) {
   function refreshDriveMeta() {
     const sum = settingsSummary(game);
     driveMeta.replaceChildren();
-    const bits = [`Assists `, sum.assists, `  \u00b7  Camera `, sum.camera];
+    const bits = ['Garage ', rosterStats, '  \u00b7  Assists ', sum.assists, '  \u00b7  Camera ', sum.camera];
     if (sum.last) bits.push(`  \u00b7  Last session `, sum.last);
     bits.forEach((t, i) => driveMeta.append(i % 2 ? el('b', null, t) : document.createTextNode(t)));
   }
@@ -886,11 +899,14 @@ export function mount(rootEl, game = {}) {
   const initialTip = tipOfDayIndex();
   captionText.textContent = TIPS[initialTip];
   const footer = el('footer', 'acm-footer');
+  footer.setAttribute('aria-label', 'Menu status and tips');
   const profileChip = el('button', 'acm-profile-chip');
   profileChip.type = 'button';
-  profileChip.setAttribute('aria-label', `Profile: ${profileName}, WEB-AC ${version}. Open options`);
+  profileChip.setAttribute('aria-label',
+    `Profile: ${profileName}, WEB-AC ${version}, ${CARS.length} cars and ${TRACKS.length} circuits. Open options`);
   profileChip.append(icon('person', 16), el('span', 'acm-chip-name', profileName),
-    el('span', 'acm-chip-version', `WEB-AC ${version}`));
+    el('span', 'acm-chip-version', `WEB-AC ${version}`),
+    el('span', 'acm-chip-roster', rosterStats));
   const tipBox = el('div', 'acm-tip');
   const tipText = el('span', 'acm-tip-text', TIPS[initialTip]);
   const nextTipBtn = el('button', 'acm-tip-next', '\u203a');
@@ -909,6 +925,7 @@ export function mount(rootEl, game = {}) {
   /* Overlay sheet (How to Play / Credits). */
   const overlay = el('div', 'acm-overlay');
   overlay.hidden = true;
+  overlay.setAttribute('aria-hidden', 'true');
   const sheet = el('section', 'acm-sheet');
   sheet.setAttribute('role', 'dialog');
   sheet.setAttribute('aria-modal', 'true');
@@ -986,7 +1003,12 @@ export function mount(rootEl, game = {}) {
       else btn.removeAttribute('aria-current');
     });
     const cell = SECTION_OF[selected];
-    railBtns.forEach((btn, i) => btn.classList.toggle('is-selected', !homeIdle && i === cell));
+    railBtns.forEach((btn, i) => {
+      const active = !homeIdle && i === cell;
+      btn.classList.toggle('is-selected', active);
+      if (active) btn.setAttribute('aria-current', 'true');
+      else btn.removeAttribute('aria-current');
+    });
     section.style.visibility = homeIdle ? 'hidden' : '';
     sectionTitle.textContent = cell >= 0 ? RAIL[cell].label : MENU_ITEMS[selected].label;
     sectionSub.textContent = MENU_ITEMS[selected].sub;
@@ -1781,7 +1803,7 @@ export function mount(rootEl, game = {}) {
       sheetBody.append(
         el('p', null, 'An original browser racing simulator: procedural cars, circuits, liveries and sound, built with Three.js and vanilla JavaScript. No downloads — just drive.'),
         el('p', null, 'Every car, track and menu in WEB-AC is fictional and made for this game.'),
-        el('p', null, `Build ${version}. Thanks for playing — see you at the apex.`),
+        el('p', null, `Build ${version} · ${rosterStats}. Thanks for playing — see you at the apex.`),
       );
     } else if (kind === 'replays') {
       renderReplaysSheet();
@@ -1806,6 +1828,7 @@ export function mount(rootEl, game = {}) {
         + 'on-screen pedals. Key bindings can be changed in Settings.'));
     }
     overlay.hidden = false;
+    overlay.setAttribute('aria-hidden', 'false');
     overlayOpen = true;
     requestAnimationFrame(() => { if (!destroyed) overlay.classList.add('is-open'); });
     closeBtn.focus({ preventScroll: true });
@@ -1819,6 +1842,7 @@ export function mount(rootEl, game = {}) {
     overlayOpen = false;
     overlay.classList.remove('is-open');
     overlay.hidden = true;
+    overlay.setAttribute('aria-hidden', 'true');
     emit(game, 'ui:overlay', { open: false });
     setSelected(selected); // restore rail pop / section title
     const target = (lastFocused && root.contains(lastFocused)) ? lastFocused : buttons[selected];
@@ -1888,7 +1912,11 @@ export function mount(rootEl, game = {}) {
       // last replay action, the saved replays list (Play/Export/Delete) and
       // JSON import.
       homeIdle = false; section.style.visibility = '';
-      railBtns.forEach((b, j) => b.classList.toggle('is-selected', j === i));
+      railBtns.forEach((b, j) => {
+        b.classList.toggle('is-selected', j === i);
+        if (j === i) b.setAttribute('aria-current', 'true');
+        else b.removeAttribute('aria-current');
+      });
       sectionTitle.textContent = 'Replays';
       sectionSub.textContent = 'Watch back or manage saved replays';
       section.style.top = `${61 + i * 75}px`;

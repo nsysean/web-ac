@@ -160,6 +160,48 @@ const RACE = [
   ['A racing life', 'Abarth 595 SS', null, 'Brands Hatch Indy', 'brands-hatch-indy'],
 ];
 
+// ---------------------------------------------------------------------------
+// Round-6 curated showcase events (20 events appended after the verbatim
+// 82-event AC console recon set -> 102 total). All carId/trackId values are
+// exact matches from the 48-car fleet and 13-circuit roster. These are
+// web-ac originals, NOT AC console achievements; unpublished hotlap and
+// time-attack targets remain null (never invented records).
+// ---------------------------------------------------------------------------
+const CURATED_SHOWCASE = [
+  // Mount Panorama GT3 Endurance & Mustang Challenge (bathurst)
+  ['race', ['Mustang Mountain Challenge', 'Ford Mustang GT3', 'ford-mustang-gt3', 'Mount Panorama Circuit (Bathurst)', 'bathurst']],
+  ['race', ['Mount Panorama GT3 Endurance', 'Aston Martin Vantage GT3', 'aston-martin-vantage-gt3', 'Mount Panorama Circuit (Bathurst)', 'bathurst']],
+  ['hotlap', ['Conrod Prototype Run', 'Audi R18 LMP1', 'audi-r18-lmp1', 'Mount Panorama Circuit (Bathurst)', 'bathurst', null]],
+  // Mt. Fuji F1 Time Attack & Hypercar Sprint (fuji)
+  ['timeattack', ['Fuji F1 Time Attack', 'Aston Martin AMR23', 'aston-martin-amr23', 'Fuji Speedway', 'fuji']],
+  ['hotlap', ['Papaya at Mt. Fuji', 'McLaren MCL60', 'mclaren-mcl60', 'Fuji Speedway', 'fuji', null]],
+  ['race', ['Fuji Hypercar Sprint', 'Porsche 918 Spyder', 'porsche-918-spyder', 'Fuji Speedway', 'fuji']],
+  // Interlagos Hypercar Battle & Senna Sprint (interlagos)
+  ['race', ['Senna Sprint at Interlagos', 'McLaren Senna', 'mclaren-senna', 'Autódromo José Carlos Pace (Interlagos)', 'interlagos']],
+  ['race', ['Interlagos Hypercar Battle', 'Ferrari LaFerrari', 'ferrari-laferrari', 'Autódromo José Carlos Pace (Interlagos)', 'interlagos']],
+  // Tsukuba JDM Time Attack & Drift Kings (tsukuba)
+  ['drift', ['Rotary Drift King', 'Mazda RX-7 FD', 'mazda-rx-7-fd', 'Tsukuba Circuit', 'tsukuba']],
+  ['drift', ['Silvia Touge Slide', 'Nissan Silvia S15 Drift', 'nissan-silvia-s15-drift', 'Tsukuba Circuit', 'tsukuba']],
+  ['timeattack', ['Tsukuba NSX-R Attack', 'Honda NSX-R', 'honda-nsx-r', 'Tsukuba Circuit', 'tsukuba']],
+  ['timeattack', ['Supra Street Attack', 'Toyota Supra MK4', 'toyota-supra-mk4', 'Tsukuba Circuit', 'tsukuba']],
+  ['hotlap', ['Godzilla at Tsukuba', 'Nissan Skyline GT-R R34', 'nissan-skyline-r34', 'Tsukuba Circuit', 'tsukuba', null]],
+  ['drift', ['Hachiroku Drift Kings', 'Toyota AE86 Drift', 'toyota-ae86-drift', 'Tsukuba Circuit', 'tsukuba']],
+  // Legends & Icons (existing circuits)
+  ['hotlap', ['Maranello Icon at Monza', 'Ferrari F40', 'ferrari-f40', 'Monza', 'monza', null]],
+  ['race', ['Eau Rouge Endurance Legend', 'Ford GT40 Mk II', 'ford-gt40-mk2', 'Spa', 'spa-francorchamps']],
+  ['race', ['DTM Evolution at the Ring', 'Mercedes-Benz 190E 2.5-16 Evo II', 'mercedes-190e-evo2', 'Nürburgring GP', 'nurburgring-gp']],
+  ['hotlap', ['Corkscrew Mid-Engine Sprint', 'Chevrolet Corvette C8', 'corvette-c8', 'Laguna Seca', 'laguna-seca', null]],
+  ['timeattack', ['Brands Hatch Clublight CSL', 'BMW M4 CSL', 'bmw-m4-csl', 'Brands Hatch Indy', 'brands-hatch-indy']],
+  ['hotlap', ['V12 Bull at Imola', 'Lamborghini Aventador SVJ', 'lamborghini-aventador-svj', 'Imola', 'imola', null]],
+];
+
+const CURATED_NOTES = Object.freeze({
+  drift: 'Round-6 curated showcase event (not in the 82-event AC console set). Drift gold uses the shared 25,000-pt benchmark; bronze/silver unpublished.',
+  race: 'Round-6 curated showcase event (not in the 82-event AC console set). Uses inferred P3/P2/P1 podium medals; laps and grid size are chosen at launch.',
+  hotlap: 'Round-6 curated showcase event (not in the 82-event AC console set). Medal targets are unpublished (no verified AC record).',
+  timeattack: 'Round-6 curated showcase event (not in the 82-event AC console set). Score targets are unpublished (no verified AC record).',
+});
+
 // Per-event recon caveats worth surfacing on a card / in a report.
 const NOTES = Object.freeze({
   'drift-rolling': 'Track conflict in recon: Drift (TA) vs Mugello (trophieshunter), unresolved.',
@@ -195,7 +237,7 @@ function medalsFor(type) {
   }
 }
 
-function buildEvent(type, tuple) {
+function buildEvent(type, tuple, noteOverride = null) {
   const [name, carLabel, carId, trackLabel, trackId, extra] = tuple;
   const id = `${type}-${slug(name)}`;
   const engineMode = ENGINE_MODE_BY_TYPE[type];
@@ -224,7 +266,7 @@ function buildEvent(type, tuple) {
     // Race only, unpublished in recon: teammate/UI must choose before launch.
     laps: null,
     opponents: null,
-    note: NOTES[id] || null,
+    note: noteOverride ?? NOTES[id] ?? null,
   });
 }
 
@@ -233,6 +275,7 @@ export const SPECIAL_EVENTS = Object.freeze([
   ...TIMEATTACK.map((t) => buildEvent('timeattack', t)),
   ...HOTLAP.map((t) => buildEvent('hotlap', t)),
   ...RACE.map((t) => buildEvent('race', t)),
+  ...CURATED_SHOWCASE.map(([type, t]) => buildEvent(type, t, CURATED_NOTES[type])),
 ]);
 
 const BY_ID = new Map(SPECIAL_EVENTS.map((e) => [e.id, e]));

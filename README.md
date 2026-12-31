@@ -27,7 +27,7 @@ and licences are listed in [`assets/CREDITS.md`](assets/CREDITS.md).
 | **Build step** | None — serve the folder statically and play |
 | **Input** | Keyboard · gamepad · touch |
 | **Audio** | Fully synthesized (Web Audio) — no samples |
-| **Cars / tracks** | 48 cars on 45 bundled `.glb` models · 9 circuits with sculpted 3D terrain & elevation |
+| **Cars / tracks** | 48 cars on 45 bundled `.glb` models · 13 circuits with sculpted 3D terrain & elevation |
 | **Persistence** | Settings, best laps, seat position and event progress in `localStorage` |
 
 ---
@@ -94,9 +94,10 @@ Events** open their own series and event screens.
   gold/silver/bronze; single-series medal quotas and championship points goals unlock
   the next series. Where no verified target exists the UI shows `--` rather than a
   guessed number, and any car/track fallback is flagged in `src/data/career.js`.
-- **Special Events** — 82 events across Drift, Time Attack, Hotlap and Race with
-  bronze/silver/gold medals where targets are published (unpublished targets display
-  as `—`). Progress persists in `localStorage`.
+- **Special Events** — 102 events (82 AC console reference events + 20 curated Round-6
+  showcase events across the expanded roster and circuits) across Drift, Time Attack,
+  Hotlap and Race with bronze/silver/gold medals where targets are published (unpublished
+  targets display as `—`). Progress persists in `localStorage`.
 
 Race setup also covers session conditions: time of day (08:00–18:00 clock in setup),
 weather presets (Heavy Fog, Light Fog, Clear, Mid Clear, Light Clouds, Mid Clouds,
@@ -169,17 +170,22 @@ offsets and hidden nodes lives in [`assets/cars/manifest.json`](assets/cars/mani
 Some figures are calibrated estimates where the reference data is approximate or blank;
 see the header of `src/data/cars.js` for sources and notes.
 
-### Tracks — 9 circuits with sculpted 3D terrain and left/right pit lanes
+### Tracks — 13 circuits with sculpted 3D terrain and left/right pit lanes
 
 Each circuit is built procedurally from a closed spline scaled to the real lap length,
 seated inside a continuous vertex-coloured 3D heightfield terrain mesh with biome
 palettes, FIA white edge lines, a rubbered racing groove, post-mounted chevron apex
 boards, elevated 3D grass, grounded trees/structures, continuous two-ring mountain
-horizons, a Rayleigh/Mie procedural sky, and a motorsport HUD minimap with a checkered
-start/finish bar and directional player chevron. Elevation drives the 3D road mesh,
-kerbs, pit lane, car height, ghost and replay playback, and vehicle/AI grade. Corner
-names and order follow the real layouts; the geometry itself is an original
-approximation, so apex positions are close in spirit rather than surveyed.
+horizons (plus a snow-capped Mt. Fuji peak at Fuji Speedway), a Rayleigh/Mie procedural
+sky with 3D rain streaks, elevated wet-asphalt reflections with puddle variation, and a
+motorsport HUD minimap with a checkered start/finish bar and directional player chevron.
+Driving features include clean cockpit mode with car-coloured bonnets/Formula nose cones
+and gloved hands, slipstream drafting, exhaust backfire flames, treaded skidmarks with
+heat tint, Wankel rotary audio, Helicorsa-style proximity radar, one-click garage setup
+presets, results sector/consistency telemetry, and Photo Mode film grading. Elevation
+drives the 3D road mesh, kerbs, pit lane, car height, ghost and replay playback, and
+vehicle/AI grade. Corner names and order follow the real layouts; the geometry itself is
+an original approximation, so apex positions are close in spirit rather than surveyed.
 
 | Circuit | Country | Length | Direction | Pit lane |
 |---|---|---:|---|---|
@@ -192,6 +198,10 @@ approximation, so apex positions are close in spirit rather than surveyed.
 | Red Bull Ring | Austria | 4.318 km | Clockwise | Right |
 | Nürburgring GP-Strecke | Germany | 5.148 km | Clockwise | Right |
 | WeatherTech Raceway Laguna Seca | USA | 3.602 km | Anti-clockwise | Left |
+| Autódromo José Carlos Pace (Interlagos) | Brazil | 4.309 km | Anti-clockwise | Left |
+| Mount Panorama Circuit (Bathurst) | Australia | 6.213 km | Anti-clockwise | Left |
+| Fuji Speedway | Japan | 4.563 km | Clockwise | Right |
+| Tsukuba Circuit | Japan | 2.045 km | Clockwise | Right |
 
 ### Driving model
 

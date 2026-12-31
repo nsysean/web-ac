@@ -169,6 +169,7 @@ export const DEFAULT_SETTINGS = deepFreeze({
   // = unset, so photo mode falls back to the driving fov as before.
   photoFov: null, photoRoll: 0, photoGrid: false, photoLetterbox: false,
   photoCaptureScale: 1, photoFlySpeed: 14,
+  photoWarmth: 0, photoContrast: 100, photoVignette: 0,
   video: {
     resolution: 'native', renderingMode: 'single', fullscreen: true,
     vsync: false, framerateLimit: 0, anisotropic: 8, msaa: 2,
@@ -204,7 +205,7 @@ export const DEFAULT_SETTINGS = deepFreeze({
     // session. Keys mirror apps.js APP_IDS.
     uiModules: {
       standings: true, relative: true, tyres: true, damage: true,
-      pedals: true, session: true, gears: true, inputs: true,
+      pedals: true, session: true, gears: true, inputs: true, radar: true,
     },
   },
   // Minimap prefs (minimap.js applySettings shape: size is a multiplier
@@ -642,6 +643,9 @@ export function validateSettings(input) {
     out.photoLetterbox = boolOr(input.photoLetterbox, d.photoLetterbox);
     out.photoCaptureScale = input.photoCaptureScale === 2 ? 2 : 1;
     out.photoFlySpeed = clampNumber(input.photoFlySpeed, 1, 80, d.photoFlySpeed);
+    out.photoWarmth = clampNumber(input.photoWarmth, -100, 100, d.photoWarmth);
+    out.photoContrast = clampNumber(input.photoContrast, 50, 180, d.photoContrast);
+    out.photoVignette = clampNumber(input.photoVignette, 0, 100, d.photoVignette);
     if (isPlainObject(input.video)) {
       const v = input.video; const dv = d.video; const ov = out.video;
       ov.resolution = enumOr(v.resolution,
